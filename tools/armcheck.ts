@@ -8,6 +8,14 @@ import { buildRig, L } from '../src/rig';
 const arms = L.upperArm + L.foreArm;
 const sim = new VaultSim();
 
+const norm = (v: { x: number; y: number }) => {
+  const l = Math.hypot(v.x, v.y) || 1;
+  return { x: v.x / l, y: v.y / l };
+};
+const dot = (a: { x: number; y: number }, b: { x: number; y: number }) => a.x * b.x + a.y * b.y;
+const interior = (sh: { x: number; y: number }, el: { x: number; y: number }, ha: { x: number; y: number }) =>
+  Math.acos(Math.max(-1, Math.min(1, dot(norm({ x: sh.x - el.x, y: sh.y - el.y }), norm({ x: ha.x - el.x, y: ha.y - el.y }))))) * (180 / Math.PI);
+
 type Row = {
   st: string;
   stt: number;
@@ -20,6 +28,8 @@ type Row = {
   d: number;
 };
 const rows: Row[] = [];
+type ArmPose = { stt: number; top: number; bottom: number };
+const polePoses: ArmPose[] = [];
 
 const probe = (label: string): void => {
   const f = sim.frame();
@@ -40,10 +50,18 @@ const probe = (label: string): void => {
     hang: +rig.stretch.toFixed(3),
     d: +Math.hypot(f.handTop.x - f.root.x, f.handTop.y - f.root.y).toFixed(3),
   });
+  if (label === 'pole') {
+    polePoses.push({
+      stt: +sim.stageTime.toFixed(3),
+      top: interior(j.shoulderN, j.elbowN, j.handN),
+      bottom: interior(j.shoulderF, j.elbowF, j.handF),
+    });
+  }
 };
 
 const runOnce = (): void => {
   rows.length = 0;
+  polePoses.length = 0;
   sim.reset();
   sim.runQ = 1;
   sim.plantQ = 1;
@@ -111,9 +129,26 @@ const worstPole = worstOf('pole')?.over ?? 0;
 // few extra cm there are hidden by the body and the pole itself
 const worstNear = rows.reduce((a, r) => Math.max(a, r.near), -9);
 const worstFar = rows.reduce((a, r) => Math.max(a, r.far), -9);
-const ok = worstNear <= 0.03 && worstFar <= 0.05;
+// The pole pose itself, not only its reach: the top arm has to stay almost
+// straight while the bottom arm keeps a bend that opens through the swing.
+// Use the settled part of the pole stage (the plant blends in for ~0.22 s).
+const settled = polePoses.filter((p) => p.stt >= 0.22 && p.stt <= 1.12);
+const topMin = settled.length ? Math.min(...settled.map((p) => p.top)) : 0;
+const bottomMin = settled.length ? Math.min(...settled.map((p) => p.bottom)) : 0;
+const bottomMax = settled.length ? Math.max(...settled.map((p) => p.bottom)) : 0;
+const nearest = (t: number): ArmPose | null =>
+  settled.length ? settled.reduce((a, b) => (Math.abs(b.stt - t) < Math.abs(a.stt - t) ? b : a)) : null;
+const early = nearest(0.35);
+const turn = nearest(1.05);
+const bottomOpen = early && turn ? turn.bottom - early.bottom : 0;
+const poseOk = settled.length > 0 && topMin >= 155 && bottomMin >= 105 && bottomMax <= 168 && bottomOpen >= 12;
 console.log(
-  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm)`,
+  `arm pose: top min=${topMin.toFixed(1)} deg, bottom ${bottomMin.toFixed(1)}..${bottomMax.toFixed(1)} deg, ` +
+    `bottom opens ${bottomOpen.toFixed(1)} deg (${early?.bottom.toFixed(1) ?? '-'} -> ${turn?.bottom.toFixed(1) ?? '-'})`,
+);
+const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk;
+console.log(
+  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'})`,
 );
 const exit = (code: number): void => {
   const proc = (globalThis as { process?: { exit?: (c: number) => void } }).process;

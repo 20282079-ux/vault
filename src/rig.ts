@@ -235,6 +235,108 @@ export function hangShift(root: Vec, up: Vec, fwd: Vec, handTop: Vec, handLow?: 
   return len(shift) > 0.9 ? mul(norm(shift), 0.9) : shift;
 }
 
+/** The rig's exact near/far shoulder positions, before any grip body shift. */
+function gripShoulders(root: Vec, up: Vec, fwd: Vec, curl: number, twist: number): { n: Vec; f: Vec } {
+  const side = mul(fwd, 0.12 + 0.88 * Math.abs(up.y));
+  const spread = 1 - 0.35 * Math.abs(twist);
+  const scissor = -0.09 * twist;
+  const shBase = add(add(root, up, L.neckUp), fwd, bendBy(curl, L.neckUp));
+  return {
+    n: add(add(shBase, side, L.shoulderHalf * spread), up, scissor),
+    f: add(add(shBase, side, -L.shoulderHalf * spread), up, -scissor),
+  };
+}
+
+/**
+ * Place the drawn body for a two-hand grip: the top arm is held close to full
+ * extension and the bottom arm keeps a controlled bend.  The two shoulder-to-
+ * hand distances are two circles in shift space, so solve them together instead
+ * of averaging each arm's ideal shift (which used to pull the body onto the
+ * top hand and fold that arm through the swing).
+ *
+ * `t` is pole-stage time. The bottom arm opens gradually from the plant into
+ * the turn, while the top arm stays almost straight throughout.
+ */
+export function gripShift(
+  root: Vec,
+  up: Vec,
+  fwd: Vec,
+  handTop: Vec,
+  handLow: Vec,
+  t: number,
+  curl: number,
+  twist: number,
+  prev?: Vec,
+): Vec {
+  // Use the same shoulder construction as buildRig below. The old hang
+  // approximation omitted the spine's arch and the turn's shoulder scissor,
+  // which left the actual shoulders up to 20 cm from the solved points.
+  const { n: topShoulder, f: lowShoulder } = gripShoulders(root, up, fwd, curl, twist);
+  // leave a few millimetres at the top so the elbow never locks dead straight
+  const topReach = L.upperArm + L.foreArm - 0.005;
+  const open = smoothstep((t - 0.35) / 0.85);
+  // the bottom arm starts bent (about 115 deg) and opens through the swing,
+  // finishing with a slight bend at the turn: a support arm that visibly
+  // lengthens, not a second straight arm
+  const lowReach = 0.52 + 0.06 * open;
+  // In shift space the shoulders must land on circles centred at the hand
+  // offsets: |s - p| = topReach, |s - q| = lowReach.
+  const p = sub(handTop, topShoulder);
+  const q = sub(handLow, lowShoulder);
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  const d = Math.hypot(dx, dy) || 1e-6;
+  const a = (topReach * topReach - lowReach * lowReach + d * d) / (2 * d);
+  const h2 = topReach * topReach - a * a;
+  let shift: Vec;
+  if (h2 >= 0) {
+    const h = Math.sqrt(h2);
+    const base = add(p, { x: dx / d, y: dy / d }, a);
+    const c1 = { x: base.x - (dy / d) * h, y: base.y + (dx / d) * h };
+    const c2 = { x: base.x + (dy / d) * h, y: base.y - (dx / d) * h };
+    // Both intersections satisfy the two reaches. Pick the one nearest last
+    // frame's shift so the body cannot teleport when the hand line crosses and
+    // the lower intersection swaps sides; start on the upper (over-the-bar)
+    // branch on the first pole frame.
+    shift = prev
+      ? len(sub(c1, prev)) <= len(sub(c2, prev))
+        ? c1
+        : c2
+      : c1.y > c2.y
+        ? c1
+        : c2;
+  } else {
+    // No exact two-hand pose (a crash or an extreme reach): keep the top arm
+    // on its target and let the bottom arm take the closest available bend.
+    shift = add(p, norm(sub(q, p)), topReach);
+  }
+  // Late in the turn the vaulter's mass is over the bar while the top hand is
+  // still below it. Rotating the body a little around the straight top arm
+  // lifts the torso over the bar without lengthening that arm; the bottom arm
+  // is allowed to straighten toward its limit for it.
+  if (h2 >= 0) {
+    let lift = (7 * Math.PI / 180) * smoothstep((t - 0.85) / 0.3);
+    const v = sub(shift, p);
+    if (lift > 1e-4 && Math.abs(v.x) > 1e-4) {
+      lift *= Math.sign(v.x);
+      const maxLow = L.upperArm + L.foreArm - 0.002;
+      let cand = shift;
+      for (let i = 0; i < 6; i++) {
+        const c = Math.cos(lift);
+        const s = Math.sin(lift);
+        cand = add(p, { x: v.x * c - v.y * s, y: v.x * s + v.y * c });
+        if (len(sub(q, cand)) <= maxLow) break;
+        lift *= 0.75;
+      }
+      shift = cand;
+    }
+  }
+  // one body length of shift is already a crash-pose rescue; never draw the
+  // athlete detached by more than that
+  const max = 1.2;
+  return len(shift) > max ? mul(norm(shift), max) : shift;
+}
+
 export function buildRig(f: Frame): Rig {
   const up = norm(f.up);
   // keep the body frame orthonormal: a sheared torso is what makes a rig look
@@ -294,18 +396,21 @@ export function buildRig(f: Frame): Rig {
   if (gripping && f.handTop && f.handLow) {
     handN = f.handTop;
     handF = f.handLow;
-    // The press: the top arm pushes down the pole as the body rises, so it
-    // is the straight one (the wrist at its full reach, the elbow guided
-    // down-out), while the lower hand only holds the pole with a bent elbow
-    // (its wrist short of the reach, the elbow guided down-back). Both arms
-    // solved the same bent way read as a hanging guard instead.
+    // the grip wrist solves all the way to the palm: 12 mm of "wrist short of
+    // the grip" cost the top elbow ~22 deg of extension on its own
+    const gripWristReach = L.upperArm + L.foreArm - 0.002;
+    // The press: the top arm is held almost straight by the body placement
+    // (gripShift), while the lower hand only holds the pole with a bent elbow.
+    // Solve both wrists at the grip: a short wrist hack folded the top elbow
+    // even when the shoulder was at full reach, and the drawn forearm is long
+    // enough to meet the palm there anyway.
     // the elbows stay below the hands and beside the chest, never behind it:
     // a back-pointing hint pulled the drawn elbows behind the torso, which
     // read as collapsed, bent arms through the press and the swing
     const hintN = norm(add(mul(fwd, 0.3), mul(up, -0.6)));
     const hintF = norm(add(mul(up, -1), mul(fwd, 0.15)));
-    const wristN = along(shoulderN, handN, Math.min(wristReach, len(sub(handN, shoulderN))));
-    const wristF = along(shoulderF, handF, Math.min(wristReach * 0.9, len(sub(handF, shoulderF))));
+    const wristN = along(shoulderN, handN, Math.min(gripWristReach, len(sub(handN, shoulderN))));
+    const wristF = along(shoulderF, handF, Math.min(gripWristReach, len(sub(handF, shoulderF))));
     elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, hintN).mid;
     elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, hintF).mid;
   } else if (f.armMode !== 'pole' && f.handFreeNear && f.handFreeFar) {

@@ -1,4 +1,4 @@
-import { buildRig, hangShift, L, legPose, LIMB } from './rig';
+import { buildRig, gripShift, hangShift, L, legPose, LIMB } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -434,6 +434,9 @@ export class VaultSim {
   private frameCache: Frame | null = null;
   private lastPose: PoseSnapshot | null = null;
   private blendFrom: PoseSnapshot | null = null;
+  /** last frame's two-hand body shift, so the circle-pair branch stays
+   *  continuous through the end of the swing */
+  private gripHang: Vec | null = null;
   /** whether the seam blend also carries the body's up-vector. On the air->land
    *  seam the body is continuous and already turning at the settle's cap, so
    *  easing the up in from the frozen flight pose doubled the drawn rate; the
@@ -517,6 +520,7 @@ export class VaultSim {
     this.blendFrom = null;
     this.blendUp = true;
     this.lastPose = null;
+    this.gripHang = null;
     this.takeoffFeet = null;
     this.barWobble = 0;
     this.lastWobbleT = -1;
@@ -1531,9 +1535,43 @@ export class VaultSim {
       root = { x: this.cm.x - u.x * 0.1, y: this.cm.y - u.y * 0.1 };
       up = u;
       fwd = { x: u.y, y: -u.x };
-      // hang the drawn body from the planted hand: the arm is then straight at
-      // its own length instead of the forearm stretching to reach the grip
-      const hangPole = hangShift(root, up, fwd, this.handTop!);
+      // the lower hand takes its real grip as the pole is planted; solve the
+      // body placement against both grips so the top arm stays near full
+      // extension and the bottom arm keeps its bend through the swing
+      const loadIn = this.stageTime < 0.09 ? smooth(clamp(this.stageTime / 0.09, 0, 1)) : 1;
+      const drawBend = this.bend * loadIn;
+      let drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, drawBend, 1 - C.GRIP_GAP / C.GRIP);
+      if (this.blendFrom) {
+        const k = smooth(clamp(this.stageTime / 0.22, 0, 1));
+        drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, drawBend, lerp(1, 1 - C.GRIP_GAP / C.GRIP, k));
+      }
+      const drawCurl = curlAt(this.psi);
+      const twoHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, drawCurl, twist, this.gripHang ?? undefined);
+      this.gripHang = twoHang;
+      // Technique quality decides how far the grip body actually leaves the
+      // old physics line. A clean plant and taps near ideal get the full
+      // straight-arm press; a weak or late attempt folds back toward the old
+      // hanging shape, which is also the shape the bar and landing were tuned
+      // for. The change eases in over a beat after each tap so the body cannot
+      // snap when a grade arrives.
+      const qBase = Math.max(0, Math.min(1, Math.min(this.runQ, this.plantQ)));
+      let q = qBase;
+      if (this.clickedSwing && this.swingT >= 0 && this.swingQ >= 0) {
+        const k = smooth(clamp((this.stageTime - this.swingT) / 0.12, 0, 1));
+        q = lerp(q, Math.min(q, Math.max(0, Math.min(1, this.swingQ))), k);
+      }
+      if (this.clickedTurn && this.turnT >= 0 && this.turnQ >= 0) {
+        const k = smooth(clamp((this.stageTime - this.turnT) / 0.12, 0, 1));
+        q = lerp(q, Math.min(q, Math.max(0, Math.min(1, this.turnQ))), k);
+      }
+      // A clean attempt keeps the full straight-arm pose; only a genuinely
+      // weak approach or a bad tap folds back toward the old hanging body.
+      const extend = q >= 0.9 ? 1 : Math.pow(Math.max(0, (q - 0.7) / 0.2), 2);
+      const oldHang = hangShift(root, up, fwd, this.handTop!);
+      const hangPole = {
+        x: oldHang.x + (twoHang.x - oldHang.x) * extend,
+        y: oldHang.y + (twoHang.y - oldHang.y) * extend,
+      };
       hang = hangPole;
       root = { x: root.x + hangPole.x, y: root.y + hangPole.y };
       const v = this.vaultLegAngles();
@@ -1571,22 +1609,11 @@ export class VaultSim {
       }
       tip = { x: C.BOX_X, y: C.BOX_Y };
       poleHand = this.handTop;
-      // the load springs on in the first frames, which pulls the grip point a
-      // few cm along the pole; ramp the *drawn* bend (physics untouched) so the
-      // lower hand slides with the pole instead of ticking off it
-      const loadIn = this.stageTime < 0.09 ? smooth(clamp(this.stageTime / 0.09, 0, 1)) : 1;
-      bend = this.bend * loadIn;
-      handLow = polePoint(tip, this.handTop, bend, 1 - C.GRIP_GAP / C.GRIP);
-      // the run carries the pole in one hand; the lower hand takes its real
-      // grip as the pole is planted, so ease it down the shaft instead of
-      // snapping it 0.5 m in the first pole frame
-      if (this.blendFrom) {
-        // slide the lower hand down the drawn shaft from the carry (both hands
-        // at the top hand) to its real grip: a straight lerp between the two
-        // points leaves the curved pole for a few frames
-        const k = smooth(clamp(this.stageTime / 0.22, 0, 1));
-        handLow = polePoint(tip, this.handTop, bend, lerp(1, 1 - C.GRIP_GAP / C.GRIP, k));
-      }
+      // the load springs on in the first frames; the drawn bend and lower
+      // hand were already resolved before the body shift so the arms and the
+      // body placement use the same grip
+      bend = drawBend;
+      handLow = drawLow;
     } else {
       // air / land: free body around the CM
       const a = this.bodyAng;
