@@ -6,9 +6,13 @@
 // Design targets (the numbers below encode them):
 //   step    drawn up-angle never jumps more than 6 deg between frames (1/240)
 //   rate    the drawn body never turns faster than 12 rad/s
-//   total   release -> rest rotation stays within 300 deg either way; the
-//           finish rolls the short way onto the back (a 270-degree lap read
-//           as a somersault over the bar)
+//   total   release -> rest rotation stays within 300 deg either way, and a
+//           clean landing turns no more than 200 deg on from the release (a
+//           lap after the top read as a somersault over the bar)
+//   finish  a made vault's rotation after the release never reverses: the
+//           vaulter turns through the invert onto the back instead of
+//           flipping back the other way in the air (a vault that never got
+//           inverted has no turn to finish and may tip the short way down)
 //   settle  body after contact stays within 120 deg of horizontal at all times
 //   land    on the mat the feet stay on the runway side of the pelvis, the head
 //           on the pit side, and the chest up ("lands facing the runway")
@@ -87,8 +91,8 @@ interface Sample {
   upY: number;
   /** drawn joint positions, for the cross-seam continuity check */
   pts: Record<string, { x: number; y: number }>;
-  /** drawn chest normal along fwd: +1 faces fwd, -1 faces back (on the back) */
-  front: number;
+  /** the drawn chest normal's world-y: > 0.6 is on the back (chest to the sky) */
+  chestY: number;
 }
 
 /** Every drawn joint, so a one-frame pop at a stage seam cannot hide. */
@@ -147,7 +151,7 @@ for (const [name, p] of PATHS) {
       upX: f.up.x,
       upY: f.up.y,
       pts: jointPts(f),
-      front: f.front,
+      chestY: f.front * f.fwd.y,
     });
   }
 
@@ -208,17 +212,29 @@ for (const [name, p] of PATHS) {
     worstFlat = Math.max(worstFlat, Math.abs(Math.atan2(s.upY, Math.abs(s.upX))) / D2R);
   }
   // landing orientation: on the back (chest up) with the legs toward the
-  // runway (ankles on the runway side of the pelvis) and the head toward the pit
+  // runway (ankles on the runway side of the pelvis) and the head toward the
+  // pit — the pose the invert turns into, not the reverse of it
   let landBad = '';
   for (const s of samples) {
     if (!s.onMat || s.st < 0.5) continue;
-    // the real landing lies on the back with the head toward the box and the
-    // feet toward the pit: the ankles are toward the pit (to the right) and the
-    // head toward the box (to the left). The old expectation had it backwards.
-    if (s.pts.ankleN.x < s.pts.pelvis.x + 0.1 || s.pts.ankleF.x < s.pts.pelvis.x + 0.1) landBad = 'feet';
-    if (!landBad && s.pts.head.x > s.pts.pelvis.x - 0.1) landBad = 'head';
-    if (!landBad && s.front > -0.6) landBad = 'chest';
+    // head toward the pit (to the right), feet toward the runway (to the left),
+    // chest up: a real vaulter finishes the rotation the invert started
+    if (s.pts.ankleN.x > s.pts.pelvis.x - 0.1 || s.pts.ankleF.x > s.pts.pelvis.x - 0.1) landBad = 'feet';
+    if (!landBad && s.pts.head.x < s.pts.pelvis.x + 0.1) landBad = 'head';
+    if (!landBad && s.chestY < 0.6) landBad = 'chest';
   }
+  // the finish continues the invert: a made vault's drawn body angle must not
+  // reverse after the release (a reversal is the back-flip it used to do). A
+  // vault that never got inverted has no turn to finish, so it may tip the
+  // short way onto the mat instead of looping through the runway side.
+  let back = 0;
+  let prevBody = samples[Math.min(firstAir, samples.length - 1)]?.body ?? 0;
+  for (let i = firstAir + 1; i < samples.length; i++) {
+    const b = samples[i].body;
+    if (b < prevBody) back += prevBody - b;
+    prevBody = b;
+  }
+  const backDeg = back / D2R;
   // feet first over the bar: both toes cross the bar's plane above it before the
   // pelvis, and the pelvis before the head. The end pose would still pass if the
   // body reversed over the bar, so this is the order the request asks for.
@@ -248,7 +264,7 @@ for (const [name, p] of PATHS) {
 
   rows.push(
     `${name.padEnd(16)} step ${(maxStep / D2R).toFixed(1)} deg @${maxStepAt.padEnd(10)} rate ${maxRate.toFixed(1)} rad/s  ` +
-      `release->rest ${total >= 0 ? '+' : ''}${total.toFixed(0)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
+      `release->rest ${total >= 0 ? '+' : ''}${total.toFixed(0)} deg  back ${backDeg.toFixed(1)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
       `cross ${(orderOk ? 'ok' : 'BAD').padEnd(3)}  land ${(landBad || 'ok').padEnd(5)}  headbal ${headBalanced.toFixed(2)}s  ` +
       `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  ${clean ? 'clean' : 'bar'}`,
   );
@@ -256,12 +272,14 @@ for (const [name, p] of PATHS) {
   if (maxStep / D2R > 6) problems.push(`${name}: drawn body jumps ${(maxStep / D2R).toFixed(1)} deg in one frame at ${maxStepAt}`);
   if (maxRate > 12) problems.push(`${name}: drawn body turns at ${maxRate.toFixed(1)} rad/s`);
   if (Math.abs(total) > 300) problems.push(`${name}: release->rest rotation ${total.toFixed(0)} deg`);
+  if (clean && Math.abs(total) > 200) problems.push(`${name}: a clean landing turns ${Math.abs(total).toFixed(0)} deg after the release (a flip rather than the finish of the invert)`);
+  if (clean && backDeg > 3) problems.push(`${name}: the drawn body reverses ${backDeg.toFixed(0)} deg after the release (it flips back the other way instead of turning through the invert)`);
   if (worstFlat > 120) problems.push(`${name}: rests ${worstFlat.toFixed(0)} deg off flat on the mat`);
   if (clean && landBad) {
     const msg =
       landBad === 'chest' ? 'lies chest-down instead of on the back' :
-      landBad === 'feet' ? 'lands with the feet toward the runway instead of the pit' :
-      'lands with the head toward the pit instead of the box';
+      landBad === 'feet' ? 'lands with the feet toward the pit instead of the runway' :
+      'lands with the head toward the box instead of the pit';
     problems.push(`${name}: ${msg}`);
   }
   if (clean && !orderOk) {

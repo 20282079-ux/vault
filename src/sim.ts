@@ -175,14 +175,18 @@ const D_KEYS: readonly [number, number][] = [
   [1.16, 0.74],
 ];
 
-/** The nearest supine representative of a body angle: the body flat on its
- *  back with the head toward the box, whichever full turn is closest. The
- *  release's flight target and the landing's settle both use it, so the two
- *  can never pick opposite sides of the mat and spin the athlete. */
-function supineNear(ang: number): number {
-  // +pi/2 is the real landing: on the back, head toward the box, chest up.
-  // -pi/2 was the prone orientation (chest into the mat).
-  const supine = Math.PI / 2;
+/** The nearest supine pose with the head toward the pit and the legs toward
+ *  the runway: flat on the back, chest to the sky. A real vault releases
+ *  inverted (the drawn body is still at ~160 deg), so the nearest copy is the
+ *  one the vault's own rotation reaches next: the body carries the invert on
+ *  through the top instead of reversing in the air, which read as a flip and
+ *  left the legs pointing at the pit. Only a vault that never swings up
+ *  (released near upright) takes the short way down onto the mat, because it
+ *  has no invert to finish. */
+function supineRest(ang: number): number {
+  // -pi/2 has up = +x and the turn's roll ends with front = -1, so the chest
+  // normal (front * fwd) points up: on the back, feet back down the runway.
+  const supine = -Math.PI / 2;
   return supine + 2 * Math.PI * Math.round((ang - supine) / (2 * Math.PI));
 }
 
@@ -1082,16 +1086,19 @@ export class VaultSim {
     v.x = clamp(v.x, 0.4, C.CARRY_MAX * (0.75 + 0.25 * this.runQ));
     this.cmVel = v;
 
-    // Body angle for free flight: 0 = upright, PI = inverted, PI/2 = flat on
-    // the back. The release hands the drawn pole stage's capped angle over
-    // unchanged, so the body never jumps or mirrors at the release (2PI - psi,
-    // the old value, snapped it back to the vertical line on the release frame),
-    // then rolls onto the nearest supine over the last third of its own fall.
-    // Deriving the roll from the solved flight is what keeps a short (missed)
-    // flight from handing the landing's settle a 90 degree snap instead.
+    // Body angle for free flight: 0 = upright, PI = inverted, 3PI/2 = flat on
+    // the back with the head toward the pit. The release hands the drawn pole
+    // stage's capped angle over unchanged, so the body never jumps or mirrors
+    // at the release (2PI - psi, the old value, snapped it back to the vertical
+    // line on the release frame), then carries that rotation on through the top
+    // onto its back. The reference vaulter turns *through* the invert: the head
+    // goes down past the top and then toward the pit, the legs come down on the
+    // runway side, and the back takes the mat. Deriving the roll from the
+    // solved flight is what keeps a short (missed) flight from handing the
+    // landing's settle a snap instead.
     this.bodyAng = Math.min(this.psi, DRAWN_PSI);
     this.airFromAng = this.bodyAng;
-    this.airToAng = supineNear(this.bodyAng);
+    this.airToAng = supineRest(this.bodyAng);
     this.releaseCurl = curlAt(this.psi);
     // Start rolling once the bar is passed and finish at contact: the old
     // last-0.4 s flip read as a somersault just before impact.
@@ -1337,18 +1344,15 @@ export class VaultSim {
     const rest = this.landSurface + 0.15;
     this.cm.y = lerp(this.landY, rest, drop) - 0.14 * this.landImpact * comp;
     this.cm.y = Math.max(this.cm.y, this.landSurface + 0.12);
-    // Settle onto the back: the rest is the supine pose with the head toward
-    // the box and the legs toward the pit, an absolute +PI/2 that continues the
-    // flight's rotation. The pull is speed-capped -- a crash arrival can
-    // still be head-down at contact and uncapped it whipped the drawn body
-    // round in a few frames (and the old nearest-representative pull could pick
-    // the long way and spin the athlete on the mat). The cap scales with the
-    // remaining turn: a normal landing is already within a few degrees and only
-    // needs a quiet nudge, while a missed turn can arrive with a half-turn to go
-    // and a flat 6 rad/s left it balancing on its head for a visible beat.
-    // settle to the nearest supine representative: an absolute +PI/2 could spin
-    // a body that finished at +3PI/2 a whole extra turn on the mat
-    const settleTo = supineNear(this.bodyAng);
+    // Settle onto the back: the rest is the supine pose the flight was already
+    // turning into — head toward the pit, legs toward the runway, chest up.
+    // The pull is speed-capped: a crash arrival can still be head-down at
+    // contact, and uncapped it whipped the drawn body round in a few frames.
+    // The cap scales with the remaining turn: a normal landing is already
+    // within a few degrees and only needs a quiet nudge, while a missed turn
+    // can arrive with a half-turn to go and a flat 6 rad/s left it balancing
+    // on its head for a visible beat.
+    const settleTo = supineRest(this.bodyAng);
     const angGap = settleTo - this.bodyAng;
     const settleRate = 6 + 4 * Math.min(1, Math.abs(angGap) / 1.6);
     this.bodyAng += clamp(angGap, -settleRate * dt, settleRate * dt);
@@ -1412,13 +1416,13 @@ export class VaultSim {
     ankleFar: number;
   } {
     const settle = clamp(this.landT / 0.55, 0, 1);
-    // on the back, head toward the box: the legs lie along the mat toward the
-    // pit, knees up, feet folded down onto the foam. A crash arrival can
+    // on the back, head toward the pit: the legs lie along the mat toward the
+    // runway, knees up, feet folded down onto the foam. A crash arrival can
     // still be head-down when it touches; keep the feet where the fall left them
     // until the body has pivoted near flat, then fold them in. Easing straight
     // away dragged the feet under the hips while the body was inverted and the
     // leg IK's knee flipped sides.
-    const toFlat = Math.abs(Math.PI / 2 - this.bodyAng);
+    const toFlat = Math.abs(this.bodyAng - supineRest(this.bodyAng));
     const ease = smooth(clamp((this.landT - Math.min(0.5, toFlat * 0.16)) / 0.45, 0, 1));
     // captured together when the flight touches the foam, before the stage
     // becomes 'land', so both are set here
@@ -1718,23 +1722,27 @@ export class VaultSim {
         };
       } else {
         // on the mat: the arms are already forward from the fall, then come
-        // down onto the foam (both hands stay above the mat surface)
+        // down onto the mat (both hands stay above the surface). Authored in
+        // the body's own frame, so a crash that only pivots flat after contact
+        // carries the arms with the chest instead of pinning them to the world.
         const settle = smooth(clamp((this.landT - 0.3) / 0.45, 0, 1));
         // a head-first arrival leaves the shoulders below the pelvis, so an
         // unclamped hand target would land inside the foam; the hands stay on top
         const surf = this.landSurface;
-        const onFoam = (y: number): number => Math.max(y, surf + 0.04);
-        // the shoulders sit toward the pit now, so the arms fold back over the
-        // chest toward the legs instead of reaching past the head into the foam
-        // the arms come forward/up over the chest to protect the head as the
-        // body lands on its back, then settle beside it (they used to fold
-        // back toward the legs, which read as a guard, not a landing)
-        const upN = { x: shoulder.x - 0.1, y: onFoam(shoulder.y + 0.3) };
-        const restN = { x: shoulder.x + 0.12, y: surf + 0.12 };
-        const upF = { x: shoulder.x - 0.04, y: onFoam(shoulder.y + 0.26) };
-        const restF = { x: shoulder.x + 0.06, y: surf + 0.2 };
-        handFreeNear = { x: lerp(upN.x, restN.x, settle), y: lerp(upN.y, restN.y, settle) };
-        handFreeFar = { x: lerp(upF.x, restF.x, settle), y: lerp(upF.y, restF.y, settle) };
+        const onFoam = (p: Vec): Vec => ({ x: p.x, y: Math.max(p.y, surf + 0.04) });
+        const chestN = { x: front * fwd.x, y: front * fwd.y };
+        // guard: the hands come up over the chest toward the head as the body
+        // lands on its back; then they settle beside the waist on the foam
+        const at = (alongUp: number, outChest: number): Vec => ({
+          x: shoulder.x + up.x * alongUp + chestN.x * outChest,
+          y: shoulder.y + up.y * alongUp + chestN.y * outChest,
+        });
+        const guardN = onFoam(at(0.16, 0.3));
+        const guardF = onFoam(at(0.04, 0.26));
+        const restN = onFoam(at(-0.28, 0.06));
+        const restF = onFoam(at(-0.16, 0.02));
+        handFreeNear = { x: lerp(guardN.x, restN.x, settle), y: lerp(guardN.y, restN.y, settle) };
+        handFreeFar = { x: lerp(guardF.x, restF.x, settle), y: lerp(guardF.y, restF.y, settle) };
       }
     }
 
