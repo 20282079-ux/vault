@@ -101,13 +101,14 @@ export const C = {
   BEAT_ARM: 0.18,
 
   // The pit has to catch every landing the vault can produce: with the run at
-  // 9.2 m/s and the bar at 5.62 the athlete touches down as far as ~7 m past
-  // the box, so the far half is longer than the runway-side half (the near
-  // edge still meets the box at 0.45). A clamp that dragged a far landing back
-  // onto a shorter mat teleported the body metres at contact.
-  MAT_X: 4.5,
+  // 9.2 m/s and the bar at 5.0 the athlete touches down as far as ~7.5 m past
+  // the box (a late-swing crash reaches ~9.4 with the drawn body), so the far
+  // half is longer than the runway-side half (the near edge still meets the box
+  // at 0.45). A clamp that dragged a far landing back onto a shorter mat
+  // teleported the body metres at contact.
+  MAT_X: 5.0,
   MAT_TOP: 0.8,
-  MAT_HALF: 4.05,
+  MAT_HALF: 4.55,
 
   // decision slow-motion (time-scale targets)
   SLOW_BEAT: 0.72,
@@ -127,15 +128,6 @@ const TURN_TIME = 0.26;
  *  the drawing. Capping at 2.0 also keeps the body horizontal as it crosses the
  *  bar (feet first, then pelvis, then head) instead of crossing head-down. */
 const DRAWN_PSI = 2.0;
-
-/** the drawn body's angle cap in the pole stage and at the release: the
- *  physics' psi keeps the bar's clearance real, the drawing stays readable.
- *  The single owner of every stage's drawn up-vector, legs' world angles and
- *  the release, so no seam can snap; the flight hands that pose over and the
- *  landing rolls onto the back. */
-
-
-
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
  *  vaulter's back and holds through the flight. The press and the release
  *  read the same curve, so the chest never jumps at a stage seam. */
@@ -393,6 +385,10 @@ export class VaultSim {
    *  cannot cut into the foam */
   /** the pelvis position at the previous check, for its crossing of the bar */
   private pelvisPrev: { x: number; y: number } | null = null;
+  /** the body has begun passing the bar (some part went above its plane) */
+  private barPass = false;
+  /** the surface the landing met: the foam or, past the pit, the track */
+  private landSurface = C.MAT_TOP;
   private landFootPitch: { n: number; f: number } | null = null;
   /** the landing feet in the body's own frame (down the body, out of the
    *  chest): a crash can still be head-down at contact, and pinning the feet in
@@ -518,6 +514,8 @@ export class VaultSim {
     this.hairPrev = [];
     this.matDent = 0;
     this.pelvisPrev = null;
+    this.barPass = false;
+    this.landSurface = C.MAT_TOP;
     this.landFootPitch = null;
     this.landFeetRel = null;
     this.plantQShown = 1;
@@ -860,7 +858,7 @@ export class VaultSim {
     this.psiDot += (0.35 + 1.5 * q) * ready * (0.55 + 0.45 * this.plantQ);
     // the push is the pole's reaction too: the vaulter's drive slows the rod's
     // forward rotation instead of letting it keep whipping through the release
-    this.phiDot = Math.max(0.35, this.phiDot - C.PUSH_BRAKE * ready * (0.5 + 0.5 * this.plantQ));
+    this.phiDot -= C.PUSH_BRAKE * ready * (0.5 + 0.5 * this.plantQ);
     this.pushEnergy += (40 + 240 * q) * ready * (0.5 + 0.5 * this.plantQ) * (0.82 + 0.18 * this.runQ);
 
     // the earlier the turn, the longer the vaulter hangs on; ramp that penalty
@@ -1121,7 +1119,10 @@ export class VaultSim {
     for (const sg of bodySegments(frame)) low = Math.min(low, sg.a.y - sg.ra, sg.b.y - sg.rb);
     const overMat = this.cm.x > C.MAT_X - C.MAT_HALF - 0.6 && this.cm.x < C.MAT_X + C.MAT_HALF + 0.6;
     if ((overMat && low <= C.MAT_TOP) || (low <= 0.4 && this.cm.y < 2.2)) {
-      if (!overMat) this.cm.x = clamp(this.cm.x, C.MAT_X - C.MAT_HALF, C.MAT_X + C.MAT_HALF);
+      // land where the body actually arrives: dragging a far landing back onto
+      // the mat teleported the body metres at contact, and the pit now reaches
+      // far enough that normal landings arrive on the foam anyway
+      this.landSurface = this.surfaceTopAt(this.cm.x);
       this.landImpact = clamp(-this.cmVel.y / 8, 0, 1.4);
       this.landingSpeed = Math.hypot(this.cmVel.x, this.cmVel.y);
       this.landY = this.cm.y;
@@ -1161,6 +1162,13 @@ export class VaultSim {
       }
       this.onLand?.(this.landImpact);
     }
+  }
+
+  /** Height of the surface under `x`: the landing mat over the pit, else the
+   *  track. Shared with the landing settle so a crash that arrives past the
+   *  foam lies on the track instead of floating at mat height. */
+  private surfaceTopAt(x: number): number {
+    return x >= C.MAT_X - C.MAT_HALF && x <= C.MAT_X + C.MAT_HALF ? C.MAT_TOP : 0;
   }
 
   private checkBar(frame: Frame): void {
@@ -1207,9 +1215,14 @@ export class VaultSim {
     // under it is not a clearance, and it must not read as one. A limb that
     // passes the plane below the bar (the head of a real back-first landing) is
     // under it rather than a miss, so the pelvis decides the outcome.
+    // The pass starts at the first part to go over the bar and lasts for the
+    // rest of the flight: the margin is the tightest clearance of ANY drawn
+    // part at the plane, including a leading foot or thigh that crosses before
+    // the pelvis. The outcome still requires the pelvis itself over the bar:
+    // a hand or foot over it while the body passes under is not a clearance.
     const pel = segs.find((s) => s.key === 'pelvis');
     if (pel) {
-      const p = pel.a;
+      const p = { x: (pel.a.x + pel.b.x) / 2, y: pel.a.y };
       if (
         this.pelvisPrev &&
         (this.pelvisPrev.x - C.BAR_X) * (p.x - C.BAR_X) <= 0 &&
@@ -1218,8 +1231,6 @@ export class VaultSim {
         const u = (C.BAR_X - this.pelvisPrev.x) / (p.x - this.pelvisPrev.x);
         const y = this.pelvisPrev.y + (p.y - this.pelvisPrev.y) * u;
         const clearing = y - pel.ra - C.BAR_R - C.BAR_H;
-        // the body cleared only if the pelvis itself went over the bar; a pass
-        // under it is a short vault, however high a hand or foot was
         this.margin = Math.min(this.margin, clearing);
         if (clearing > 0) this.crossedBar = true;
       }
@@ -1229,9 +1240,10 @@ export class VaultSim {
       const cross = segAtX(s, C.BAR_X);
       if (!cross) continue;
       const clearing = cross.y - cross.r - C.BAR_R - C.BAR_H;
-      if (clearing > 0 && this.crossedBar) {
-        if (clearing < this.margin) this.margin = clearing;
-      }
+      if (clearing > 0) this.barPass = true;
+      // once the pass has started, a part crossing the plane below the bar is
+      // a miss even if nothing touches it (the body went under, not over)
+      if (this.barPass && clearing > -0.6 && clearing < this.margin) this.margin = clearing;
     }
   }
 
@@ -1282,7 +1294,9 @@ export class VaultSim {
     this.landT += dt;
     // foam gives under the body: peak on impact, recover as the athlete settles
     const press = smooth(clamp(this.landT / 0.08, 0, 1));
-    this.matDent = Math.min(1, (0.35 + 0.65 * this.landImpact) * press * Math.exp(-Math.max(0, this.landT - 0.3) * 1.4));
+    this.matDent = this.landSurface > 0
+      ? Math.min(1, (0.35 + 0.65 * this.landImpact) * press * Math.exp(-Math.max(0, this.landT - 0.3) * 1.4))
+      : 0;
     // the foam compression must ramp in: exp() alone is 1 on the first land
     // frame, which dropped the drawn hips 0.11 m in one frame on impact
     const comp = Math.exp(-this.landT * 7.5) * smooth(clamp(this.landT / 0.1, 0, 1));
@@ -1300,9 +1314,9 @@ export class VaultSim {
     this.cm.x = clamp(this.cm.x, C.MAT_X - C.MAT_HALF + 0.6, C.MAT_X + C.MAT_HALF - 0.3);
     // absorb: the body drops onto the mat, bounces once, then settles flat
     const drop = smooth(clamp(this.landT / 0.26, 0, 1));
-    const rest = C.MAT_TOP + 0.15;
+    const rest = this.landSurface + 0.15;
     this.cm.y = lerp(this.landY, rest, drop) - 0.14 * this.landImpact * comp;
-    this.cm.y = Math.max(this.cm.y, C.MAT_TOP + 0.12);
+    this.cm.y = Math.max(this.cm.y, this.landSurface + 0.12);
     // Settle onto the back: the rest is the supine pose with the head toward
     // the pit and the legs toward the runway, an absolute -PI/2 that continues
     // the flight's rotation. The pull is speed-capped -- a crash arrival can
@@ -1648,16 +1662,17 @@ export class VaultSim {
         const settle = smooth(clamp((this.landT - 0.3) / 0.45, 0, 1));
         // a head-first arrival leaves the shoulders below the pelvis, so an
         // unclamped hand target would land inside the foam; the hands stay on top
-        const onFoam = (y: number): number => Math.max(y, C.MAT_TOP + 0.04);
+        const surf = this.landSurface;
+        const onFoam = (y: number): number => Math.max(y, surf + 0.04);
         // the shoulders sit toward the pit now, so the arms fold back over the
         // chest toward the legs instead of reaching past the head into the foam
         // the arms come forward/up over the chest to protect the head as the
         // body lands on its back, then settle beside it (they used to fold
         // back toward the legs, which read as a guard, not a landing)
         const upN = { x: shoulder.x - 0.1, y: onFoam(shoulder.y + 0.3) };
-        const restN = { x: shoulder.x + 0.12, y: C.MAT_TOP + 0.12 };
+        const restN = { x: shoulder.x + 0.12, y: surf + 0.12 };
         const upF = { x: shoulder.x - 0.04, y: onFoam(shoulder.y + 0.26) };
-        const restF = { x: shoulder.x + 0.06, y: C.MAT_TOP + 0.2 };
+        const restF = { x: shoulder.x + 0.06, y: surf + 0.2 };
         handFreeNear = { x: lerp(upN.x, restN.x, settle), y: lerp(upN.y, restN.y, settle) };
         handFreeFar = { x: lerp(upF.x, restF.x, settle), y: lerp(upF.y, restF.y, settle) };
       }
@@ -1752,7 +1767,8 @@ export class VaultSim {
     // accumulate into a floating rest, and measured on the capsules so a knee
     // between hip and ankle is held up too
     if (f.stage === 'land' || f.stage === 'done') {
-      const padGive = C.MAT_TOP - FOAM_GIVE;
+      const surf = this.surfaceTopAt(f.root.x);
+      const padGive = surf - (surf > 0 ? FOAM_GIVE : 0.02);
       for (let i = 0; i < 2; i++) {
         let low = Infinity;
         for (const sg of bodySegments(f)) low = Math.min(low, sg.a.y - sg.ra, sg.b.y - sg.rb);

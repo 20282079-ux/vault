@@ -4,7 +4,7 @@
 // ONE smooth C whose belly bulges toward the pit (never back over the runway),
 // with the base steep in the box and the stub above the top hand level or up.
 //
-// Design targets for this stylised 4.9 m vault (the numbers below encode them):
+// Design targets for this stylised 5.0 m vault (the numbers below encode them):
 //   plant   straight, |bend| <= 0.05
 //   load    starts by 0.45 s, peaks in 0.35..0.78 s at 0.40..MAX_BEND (0.62)
 //   shape   one C on the mat side (no offset flips beyond 1 cm), max offset

@@ -86,6 +86,10 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
             crossed = true;
             if (s.key === 'pelvis') run.crossedPelvis = true;
             if (clear < run.plane) run.plane = clear;
+          } else if (crossed && clear > -0.6 && clear < run.plane) {
+            // a part crossing the plane below the bar once the pass has begun
+            // means the body went under it, however high the leading part was
+            run.plane = clear;
           }
         }
       }
@@ -123,6 +127,7 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
   }
   if (run.cleared && !run.crossedBar) run.bad.push('cleared but no drawn part ever crossed above the bar');
   if (run.cleared && !run.crossedPelvis) run.bad.push('cleared without the pelvis crossing above the bar');
+  if (run.cleared && run.plane < -0.01) run.bad.push('cleared with the drawn body below the bar at the plane');
   if (run.barHit && run.contact < -0.01) run.bad.push('bar knocked without a drawn capsule touching it');
   if (!run.barHit && run.contact > 0.02) run.bad.push(`a drawn ${run.contactKey} goes ${run.contact.toFixed(2)} m through the standing bar`);
   if (run.mat > 0.08) run.bad.push(`body ${run.mat.toFixed(2)} m into the foam (${run.matKey} at ${run.matAt})`);

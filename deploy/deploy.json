@@ -5,5 +5,5 @@
     { "name": "index.js", "type": "esm", "path": "./site-worker.js" }
   ],
   "assetsDirectory": "../dist",
-  "spa": true
+  "spa": false
 }
