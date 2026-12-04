@@ -28,6 +28,12 @@ export const L = {
   foot: 0.21,
   upperArm: 0.32,
   foreArm: 0.3,
+  /** shoulder-to-hand distance of the lower (press) arm: essentially straight
+   *  through the plant and swing (~170 deg interior) */
+  gripLowReach: 0.620,
+  /** shoulder-to-hand distance of the top arm: the few degrees of leniency
+   *  (~154 deg interior) that stay through the press and the invert */
+  gripTopReach: 0.604,
 } as const;
 
 /** Stroke radii of the drawn limbs, start joint -> end joint. The renderer
@@ -275,9 +281,10 @@ export function gripShift(
   // The lower hand is the press arm: it stays essentially straight through the
   // plant and swing. The top arm carries a little leniency, opening a few
   // degrees more toward the turn so it never looks locked.
-  const open = smoothstep((t - 0.35) / 0.85);
-  const topReach = 0.607 - 0.003 * open;
-  const lowReach = 0.618;
+  // hold both targets through the press: a schedule on the top arm added a
+  // smoothstep for 1.4 deg and then lost it again at the handover
+  const topReach = L.gripTopReach;
+  const lowReach = L.gripLowReach;
   // In shift space the shoulders must land on circles centred at the hand
   // offsets: |s - p| = topReach, |s - q| = lowReach.
   const p = sub(handTop, topShoulder);
@@ -346,7 +353,7 @@ export function topGripShift(
   const v = sub(handTop, sh);
   const d = len(v) || 1e-6;
   // keep the top arm's few degrees of leniency through the invert as well
-  const r = L.upperArm + L.foreArm - 0.013;
+  const r = L.gripTopReach;
   const shift = mul(v, 1 - r / d);
   return len(shift) > 1.2 ? mul(norm(shift), 1.2) : shift;
 }
@@ -362,7 +369,7 @@ export function blendTopReach(
   const sh = add(gripShoulders(root, up, fwd, curl, twist).n, shift);
   const v = sub(handTop, sh);
   const d = len(v);
-  const r = L.upperArm + L.foreArm - 0.013;
+  const r = L.gripTopReach;
   if (d > 1e-6) shift = add(shift, mul(v, 1 - r / d));
   else shift = add(shift, mul(up, r));
   return len(shift) > 1.2 ? mul(norm(shift), 1.2) : shift;
@@ -431,8 +438,8 @@ export function buildRig(f: Frame): Rig {
     // the grip wrist solves all the way to the palm: 12 mm of "wrist short of
     // the grip" cost the top elbow ~22 deg of extension on its own
     const gripWristReach = L.upperArm + L.foreArm - 0.002;
-    // The press: the top arm is held almost straight by the body placement
-    // (gripShift), while the lower hand only holds the pole with a bent elbow.
+    // The press: the lower arm is held essentially straight by the body
+    // placement (gripShift), while the top arm carries the tiny leniency.
     // Solve both wrists at the grip: a short wrist hack folded the top elbow
     // even when the shoulder was at full reach, and the drawn forearm is long
     // enough to meet the palm there anyway.

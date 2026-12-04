@@ -133,19 +133,25 @@ const worstFar = rows.reduce((a, r) => Math.max(a, r.far), -9);
 // extended through the press, and the top arm carries the bit of tiny leniency.
 // The plant blend in and the turn release are separate windows.
 const pressing = polePoses.filter((p) => p.stt >= 0.3 && p.stt <= 0.78);
+const invert = polePoses.filter((p) => p.stt >= 0.84 && p.stt <= 1.06);
 const topMin = pressing.length ? Math.min(...pressing.map((p) => p.top)) : 0;
 const topMax = pressing.length ? Math.max(...pressing.map((p) => p.top)) : 0;
 const bottomMin = pressing.length ? Math.min(...pressing.map((p) => p.bottom)) : 0;
 const bottomMax = pressing.length ? Math.max(...pressing.map((p) => p.bottom)) : 0;
 const topSpread = topMax - topMin;
 const bottomSpread = bottomMax - bottomMin;
-const poseOk = pressing.length > 0 &&
+const invertTopMin = invert.length ? Math.min(...invert.map((p) => p.top)) : 0;
+const invertTopMax = invert.length ? Math.max(...invert.map((p) => p.top)) : 0;
+const poseOk = pressing.length > 0 && invert.length > 0 &&
   topMin >= 150 && topMax <= 170 && topSpread <= 12 &&
   bottomMin >= 160 && bottomMax <= 175 && bottomSpread <= 6 &&
-  bottomMin > topMax + 4;
+  bottomMin > topMax + 4 &&
+  // the top arm keeps its leniency through the invert instead of locking
+  invertTopMin >= 150 && invertTopMax <= 168;
 console.log(
   `arm pose: top press ${topMin.toFixed(1)}..${topMax.toFixed(1)} deg (spread ${topSpread.toFixed(1)}), ` +
-    `bottom press ${bottomMin.toFixed(1)}..${bottomMax.toFixed(1)} deg (spread ${bottomSpread.toFixed(1)})`,
+    `bottom press ${bottomMin.toFixed(1)}..${bottomMax.toFixed(1)} deg (spread ${bottomSpread.toFixed(1)}), ` +
+  `invert top ${invertTopMin.toFixed(1)}..${invertTopMax.toFixed(1)} deg`,
 );
 const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk;
 console.log(
