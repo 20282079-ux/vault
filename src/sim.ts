@@ -36,6 +36,10 @@ export const C = {
   BAR_H: 4.9, // matched to the drawn flight: the tightest part clears by ~0.26 m
   BAR_X: 1.62,
   BAR_R: 0.03, // drawn crossbar radius
+  // A part crossing the bar's plane up to this far under it is a graze the
+  // reported margin follows; a deeper part is plainly under the bar, not a
+  // near miss. One number, shared by the sim and the collision audit.
+  BAR_GRAZE: 0.6,
   STAND_W: 0.17, // half width of the drawn crossbar, seen along its length
 
   BOX_X: 0.42,
@@ -311,7 +315,6 @@ export interface Result {
 
 const vsub = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y });
 const vlen = (a: Vec) => Math.hypot(a.x, a.y);
-const vdot = (a: Vec, b: Vec) => a.x * b.x + a.y * b.y;
 
 
 interface PoseSnapshot {
@@ -339,7 +342,6 @@ export class VaultSim {
   lean = 0;
   footNear: FootTarget = { x: C.START_X, y: 0, planted: true };
   footFar: FootTarget = { x: C.START_X - 1, y: 0, planted: false };
-  stride = 0;
   dust: Frame['dust'] = [];
 
   // pole / athlete physics
@@ -464,7 +466,6 @@ export class VaultSim {
     this.dist = 0;
     this.speed = C.RUN_ACCEL * 0.55;
     this.lean = 0;
-    this.stride = 0;
     this.dust = [];
     this.phi = C.PHI0;
     this.phiDot = 1.2;
@@ -522,6 +523,13 @@ export class VaultSim {
     this.hairPts = [];
     this.hairPrev = [];
     this.matDent = 0;
+    this.boxDent = 0;
+    // every per-attempt energy/load accumulator: a restart mid-vault must
+    // not hand the next attempt the previous one's stored push or pole load
+    this.pushEnergy = 0;
+    this.bendKick = 0;
+    this.swingBudget = 0;
+    this.swingUsed = 0;
     this.pelvisPrev = null;
     this.barPass = false;
     this.landSurface = C.MAT_TOP;
@@ -1215,9 +1223,10 @@ export class VaultSim {
     // The pass starts at the first part to go over the bar and lasts for the
     // rest of the flight: the margin is the tightest clearance of ANY drawn
     // part at the plane, including a leading foot or thigh that crosses before
-    // the pelvis. Once the pass has begun, a part crossing the plane below the
-    // bar makes the margin negative (the body went under, not over). The
-    // outcome still requires the pelvis itself over the bar: a hand or foot
+    // the pelvis. Once the pass has begun, a part crossing the plane within
+    // 0.6 m below the bar makes the margin negative (a graze under it, not a
+    // clearance); anything deeper is plainly under the bar, not a near miss.
+    // The outcome still requires the pelvis itself over the bar: a hand or foot
     // over it while the chest and pelvis pass under is not a clearance.
     const pel = segs.find((s) => s.key === 'pelvis');
     if (pel) {
@@ -1242,7 +1251,7 @@ export class VaultSim {
       if (clearing > 0) this.barPass = true;
       // once the pass has started, a part crossing the plane below the bar is
       // a miss even if nothing touches it (the body went under, not over)
-      if (this.barPass && clearing > -0.6 && clearing < this.margin) this.margin = clearing;
+      if (this.barPass && clearing > -C.BAR_GRAZE && clearing < this.margin) this.margin = clearing;
     }
   }
 
@@ -1328,13 +1337,11 @@ export class VaultSim {
     const angGap = settleTo - this.bodyAng;
     const settleRate = 6 + 4 * Math.min(1, Math.abs(angGap) / 1.6);
     this.bodyAng += clamp(angGap, -settleRate * dt, settleRate * dt);
-    // the foam gives under the settled pose, but nothing may pass through it:
-    // a bad landing can arrive head-first, and the head must not sink in
-    this.frameCache = null;
+    // the drawn body is held out of the foam by buildFrame's clamp (the cache
+    // is dropped at the top of every step), so a head-first arrival cannot sink
     if (this.landT > 1.15) {
       this.stage = 'done';
       this.finish();
-      if (!this.cleared && !this.barHit) this.margin = -9;
     }
   }
 
@@ -1511,8 +1518,8 @@ export class VaultSim {
       // The drawn body never rolls past 2 rad (its up-vector at most ~25
       // degrees below horizontal): at the turn the physics reaches psi ~3.1,
       // which drew the vaulter as a rigid vertical line, head at the bottom,
-      // legs straight up. The bar's clearance is still the pole's physics, so
-      // the pose is capped only for the drawing.
+      // legs straight up. The bar is judged on this drawn frame, so the cap is
+      // gameplay, not decoration.
       const drawPsi = Math.min(this.psi, DRAWN_PSI);
       const u = { x: -Math.sin(drawPsi), y: Math.cos(drawPsi) };
       // anchor the drawn pelvis slightly below the CM
@@ -1918,7 +1925,7 @@ export class VaultSim {
     // the tail rests on whatever is under it instead of sinking into the foam
     for (let i = 1; i < N; i++) {
       const p = this.hairPts[i];
-      const floor = (p.x >= C.MAT_X - C.MAT_HALF ? C.MAT_TOP : 0) + 0.03;
+      const floor = matSurfaceAt(p.x) + 0.03; // the same surface the body lands on
       if (p.y < floor) {
         p.y = floor;
         this.hairPrev[i].y = floor;
@@ -2053,7 +2060,7 @@ export function segAtX(s: BodySeg, x: number): { y: number; r: number } | null {
 }
 
 
-export { vsub, vlen, vdot };
+export { vsub, vlen };
 
 /** Human-readable quality grade for an input. */
 export function grade(q: number): { label: string; tone: number } {

@@ -103,3 +103,4 @@ if (notes.length) {
   for (const n of notes.slice(0, 6)) console.log(' -', n);
   if (notes.length > 6) console.log(` - ... ${notes.length - 6} more`);
 }
+if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;

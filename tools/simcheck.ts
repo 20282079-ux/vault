@@ -44,7 +44,7 @@ function attempt(o: RunOpts = {}) {
       const f = sim.frame();
       for (const p of clearancePoints(f)) {
         const dx = p.x - C.BAR_X;
-        const m = Math.hypot(dx, p.y - C.BAR_H) - p.r - 0.035;
+        const m = Math.hypot(dx, p.y - C.BAR_H) - p.r - C.BAR_R;
         if (m < barCrossMargin) {
           barCrossMargin = m;
           worstPt = p.key;
@@ -77,10 +77,12 @@ const cases: [string, RunOpts][] = [
 
 console.log('\n=== VAULT PHYSICS TUNING ===\n');
 console.log('case                 peak  peakH  margin   bar  airT landSpd  reason  lowpt@x');
+let noEnd = 0;
 for (const [name, opts] of cases) {
   const r = attempt(opts);
   const s = r.sim;
   const res = s.result;
+  if (!res) noEnd++;
   console.log(
     name +
       f(res ? res.peak : s.peak) +
@@ -94,7 +96,56 @@ for (const [name, opts] of cases) {
   );
 }
 
+// A restart must be a true reset. Abort a vault after the pole is loaded and
+// the turn is pressed, restart, and run the ideal inputs: every result field
+// must equal a fresh attempt's (the stored push/pole load used to leak through
+// reset and made the replay clear with a different margin).
+function scripted(sim: VaultSim) {
+  sim.runQ = 1;
+  sim.plantQ = 1;
+  let swingDone = false;
+  let turnDone = false;
+  let guard = 0;
+  while (!sim.result && guard++ < 20_000) {
+    sim.step(1 / 240);
+    if (sim.stage === 'pole') {
+      if (!swingDone && sim.stageTime >= 0.4) { swingDone = true; sim.swing(); }
+      if (!turnDone && sim.stageTime >= 1.0) { turnDone = true; sim.turn(); }
+    }
+  }
+  return sim.result;
+}
+const fresh = new VaultSim();
+fresh.reset();
+const freshResult = scripted(fresh);
+const aborted = new VaultSim();
+aborted.reset();
+let guard = 0;
+while (aborted.stage !== 'pole' && guard++ < 20_000) aborted.step(1 / 240);
+while (aborted.stageTime < 1.02 && guard++ < 20_000) aborted.step(1 / 240);
+aborted.swing();
+aborted.turn();
+aborted.reset();
+const replayResult = scripted(aborted);
+const restartClean = JSON.stringify(freshResult) === JSON.stringify(replayResult);
+console.log('\n=== RESTART ===');
+console.log(
+  restartClean
+    ? 'aborted attempt, then the same vault: identical to a fresh vault'
+    : 'aborted attempt, then the same vault: DIFFERENT — state leaked through reset',
+);
+if (!restartClean) {
+  console.log(' fresh ', JSON.stringify(freshResult));
+  console.log(' replay', JSON.stringify(replayResult));
+  (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
+}
+
 const r = attempt({ swingDelay: 0.4, turnDelay: 1.12 });
+if (noEnd) {
+  console.log(`\n=== SIM PROBLEMS (${noEnd}) ===`);
+  console.log(` - ${noEnd} attempt(s) never reached a result`);
+  (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
+}
 console.log('\nIdeal pole phase (t, cmY, phi, psi, bend, handY):');
 for (const row of r.trajectory) {
   console.log(

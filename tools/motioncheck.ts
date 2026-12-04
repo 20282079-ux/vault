@@ -286,3 +286,4 @@ console.log('path             body motion (drawn)                     knees / fo
 for (const r of rows) console.log(r);
 console.log(`\n=== MOTION PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' -', p);
+if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;

@@ -1,5 +1,5 @@
 // Verifies that no joint teleports between frames, especially at phase seams.
-import { VaultSim, C } from '../src/sim';
+import { VaultSim } from '../src/sim';
 import { buildRig } from '../src/rig';
 
 const sim = new VaultSim();
@@ -10,7 +10,6 @@ const dt = 1 / 120;
 let swingDone = false;
 let turnDone = false;
 let prev: Record<string, { x: number; y: number }> | null = null;
-let prevStage = sim.stage;
 const worst: Record<string, { d: number; stage: string; t: number }> = {};
 // planted feet must stay under the athlete: a foot planted a stride ahead or
 // behind means the gait base index is wrong, and the leg IK then clamps and
@@ -18,10 +17,7 @@ const worst: Record<string, { d: number; stage: string; t: number }> = {};
 const stance = { ahead: -99, behind: 99, bad: 0, t: 0 };
 
 while (sim.time < 14) {
-  const before = sim.stage;
   sim.step(dt);
-  if (before !== sim.stage) { // keep TS quiet about unused
-  }
   if (sim.stage === 'pole') {
     if (!swingDone && sim.stageTime >= 0.4) {
       swingDone = true;
@@ -39,7 +35,10 @@ while (sim.time < 14) {
       const ahead = ft.x - sim.hipX;
       if (ahead > stance.ahead) { stance.ahead = ahead; stance.t = sim.stageTime; }
       if (ahead < stance.behind) stance.behind = ahead;
-      if (ahead > 0.6 || ahead < -0.5) stance.bad++;
+      // a trailing planted foot is behind the hip at push-off (the body has
+      // passed over it); a wrong gait base would put it a whole stride (~1.95 m)
+      // off, so 0.75 m is still far inside that failure
+      if (ahead > 0.6 || ahead < -0.75) stance.bad++;
     }
   }
   const r = buildRig(f);
@@ -60,11 +59,8 @@ while (sim.time < 14) {
     }
   }
   prev = cur;
-  prevStage = sim.stage;
   if (sim.stage === 'done') break;
 }
-void prevStage;
-void C;
 
 console.log('\n=== MAX JOINT TRAVEL PER 1/120 s FRAME ===');
 for (const [k, v] of Object.entries(worst)) {
@@ -75,3 +71,14 @@ console.log('\n=== PLANTED FEET (run) ===');
 console.log(
   `plant x offset from hip: ${stance.behind.toFixed(2)} .. +${stance.ahead.toFixed(2)} m, out of range: ${stance.bad} frames`,
 );
+
+const problems: string[] = [];
+if (sim.stage !== 'done') problems.push(`the attempt never reached its done stage (stopped in ${sim.stage})`);
+const worstEntry = Object.entries(worst).reduce((m, e) => (e[1].d > m[1].d ? e : m), Object.entries(worst)[0]);
+// at 1/120 s sampling the normal worst joint is ~0.13 m per frame; the old
+// run->pole hang shift teleported joints 0.33 m, so 0.34 m still catches it
+if (worstEntry[1].d > 0.34) problems.push(`a joint moves ${worstEntry[1].d.toFixed(2)} m in one frame (${worstEntry[0]})`);
+if (stance.bad > 0) problems.push(`${stance.bad} planted stance frames put a foot outside 0.6 m ahead / 0.75 m behind the hip`);
+console.log(`\n=== POSE PROBLEMS (${problems.length}) ===`);
+for (const p of problems) console.log(' - ' + p);
+if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;

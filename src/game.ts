@@ -742,7 +742,7 @@ export class Game {
     if (!r) return;
     const cleared = r.cleared;
     const near = cleared && r.margin < 0.12;
-    this.el.verdict.textContent = cleared ? (near ? 'NEAR MISS' : 'CLEARED') : r.barHit ? 'BAR DOWN' : 'NO HEIGHT';
+    this.el.verdict.textContent = cleared ? 'CLEARED' : r.barHit ? 'BAR DOWN' : 'NO HEIGHT';
     this.el.verdict.classList.toggle('fail', !cleared);
     this.el.verdict.classList.toggle('tight', !!near);
     this.el.resHeight.textContent = cleared ? C.BAR_H.toFixed(2) : '—';

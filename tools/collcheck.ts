@@ -6,8 +6,6 @@
 // through the foam, and no foot goes under the runway.
 import { VaultSim, C, bodySegments, segAtX, segClearance, matSurfaceAt, type Frame } from '../src/sim';
 
-const BAR_R = 0.03;
-
 /** Independent of the sim's checks; the shape itself is shared with the game. */
 function drawn(f: Frame) {
   return bodySegments(f);
@@ -71,22 +69,23 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
     for (const s of drawn(f)) {
       if (air) {
         // the drawn tapered capsule vs the bar's cross-section: + = through it
-        const hit = BAR_R - segClearance(bar, s);
+        const hit = C.BAR_R - segClearance(bar, s);
         if (hit > run.contact) {
           run.contact = hit;
           run.contactKey = s.key;
         }
         const cross = segAtX(s, C.BAR_X);
         if (cross) {
-          const clear = cross.y - cross.r - BAR_R - C.BAR_H;
+          const clear = cross.y - cross.r - C.BAR_R - C.BAR_H;
           // a part above the bar starts the pass and counts its clearance; a
-          // part crossing the plane below the bar once the pass has begun
-          // means the body went under it
+          // part crossing the plane within 0.6 m below the bar once the pass
+          // has begun means the body grazed under it (deeper passes are
+          // plainly under the bar, not a near miss)
           if (clear > 0) {
             crossed = true;
             if (s.key === 'pelvis') run.crossedPelvis = true;
             if (clear < run.plane) run.plane = clear;
-          } else if (crossed && clear > -0.6 && clear < run.plane) {
+          } else if (crossed && clear > -C.BAR_GRAZE && clear < run.plane) {
             run.plane = clear;
           }
         }
@@ -126,11 +125,17 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
   if (run.cleared && !run.crossedBar) run.bad.push('cleared but no drawn part ever crossed above the bar');
   if (run.cleared && !run.crossedPelvis) run.bad.push('cleared without the pelvis crossing above the bar');
   if (run.cleared && run.plane < -0.01) run.bad.push('cleared with the drawn body below the bar at the plane');
+  // the result card's margin must be the plane the audit just measured
+  if (run.cleared && Math.abs(run.margin - run.plane) > 0.01)
+    run.bad.push(`cleared with the HUD margin ${run.margin.toFixed(2)} m but the drawn plane measures ${run.plane.toFixed(2)} m`);
   if (run.barHit && run.contact < -0.01) run.bad.push('bar knocked without a drawn capsule touching it');
   if (!run.barHit && run.contact > 0.02) run.bad.push(`a drawn ${run.contactKey} goes ${run.contact.toFixed(2)} m through the standing bar`);
   if (run.mat > 0.08) run.bad.push(`body ${run.mat.toFixed(2)} m into the foam (${run.matKey} at ${run.matAt})`);
   if (run.floor < -0.03) run.bad.push(`part ${(-run.floor).toFixed(2)} m under the runway (${run.floorKey})`);
-  if (run.landX < C.MAT_X - C.MAT_HALF || run.landX > C.MAT_X + C.MAT_HALF) run.bad.push(`landed at x=${run.landX.toFixed(2)}, outside the pit`);  if (run.jump > 0.25) run.bad.push(`position jumped ${run.jump.toFixed(2)} m in one frame`);
+  if (!r) run.bad.push('the attempt never reached its done stage');
+  if (run.landX < C.MAT_X - C.MAT_HALF || run.landX > C.MAT_X + C.MAT_HALF)
+    run.bad.push(`landed at x=${run.landX.toFixed(2)}, outside the pit`);
+  if (run.jump > 0.25) run.bad.push(`position jumped ${run.jump.toFixed(2)} m in one frame`);
   return run;
 }
 
@@ -159,6 +164,7 @@ for (const r of grid) {
 const bad = grid.flatMap((r) => r.bad.map((b) => `${r.plantQ.toFixed(2)}/${r.swingT}/${r.turnT}: ${b}`));
 console.log(`\n=== COLLISION PROBLEMS (${bad.length}) ===`);
 for (const b of bad) console.log(b);
+if (bad.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 const outcomes = new Map<string, number>();
 for (const r of grid) outcomes.set(r.reason, (outcomes.get(r.reason) ?? 0) + 1);
 console.log('outcomes:', [...outcomes].map(([k, v]) => `${k}=${v}`).join(' '));

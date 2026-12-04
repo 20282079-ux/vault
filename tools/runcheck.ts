@@ -114,3 +114,4 @@ for (const [i, r] of runs.entries()) {
 
 console.log(`\n=== APPROACH PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' - ' + p);
+if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
