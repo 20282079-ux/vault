@@ -1,4 +1,4 @@
-import { blendTopReach, buildRig, gripShift, gripShoulders, hangShift, L, legPose, LIMB, topGripShift } from './rig';
+import { buildRig, gripShift, gripShoulders, hangShift, L, legPose, LIMB } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -33,8 +33,13 @@ export const C = {
   G: 9.81,
   MASS: 78,
 
-  BAR_H: 4.9, // matched to the drawn flight: the tightest part clears by ~0.26 m
-  BAR_X: 1.62,
+  BAR_H: 4.9, // matched to the drawn flight: a clean vault clears with room
+  // Where the drawn hips actually pass the bar. The vaulter is still rising
+  // well after the pole stands up, so a bar placed closer to the box is crossed
+  // while the inverted torso is still behind it — a real vaulter's hips clear
+  // the bar with their shoulders passing it on the runway side. At 1.62 the
+  // shoulders brushed the bar on every inverted crossing.
+  BAR_X: 1.85,
   BAR_R: 0.03, // drawn crossbar radius
   // A part crossing the bar's plane up to this far under it is a graze the
   // reported margin follows; a deeper part is plainly under the bar, not a
@@ -133,14 +138,14 @@ export function matSurfaceAt(x: number): number {
  *  touching any timing window. Smoothstep rather than an ease-out: an ease-out
  *  put the first 90 degrees in the release frame and then crawled. */
 const TURN_TIME = 0.26;
-/** The drawn body never rolls past this angle (its up-vector at most ~25°
- *  below horizontal). The physics reaches psi ~3.3 at the turn, which would
- *  draw the vaulter as a rigid vertical line, head at the bottom, legs straight
- *  up; the cap keeps the crossing horizontal instead (feet first, then pelvis,
- *  then head). This is gameplay, not decoration: checkBar judges the drawn
- *  frame, so the pose is the collision truth and changing the cap changes the
- *  bar outcome. */
-const DRAWN_PSI = 2.0;
+/** The drawn body follows the physics' swing all the way upside down: at the
+ *  top the vaulter is head-down with the hips above the grip, which is the
+ *  position the whole move is judged on. The physics can roll past vertical
+ *  (psi ~3.3); the cap stops just short of it so the athlete never draws as a
+ *  straight, rigid line beyond upright, and the head stays behind the pelvis as
+ *  the hips cross the bar. checkBar judges this drawn frame, so the cap is
+ *  gameplay, not decoration. */
+const DRAWN_PSI = 2.8;
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
  *  vaulter's back and holds through the flight. The press and the release
  *  read the same curve, so the chest never jumps at a stage seam. */
@@ -1530,11 +1535,10 @@ export class VaultSim {
       kneeNear = 0;
       kneeFar = 0;
     } else if (st === 'pole') {
-      // The drawn body never rolls past 2 rad (its up-vector at most ~25
-      // degrees below horizontal): at the turn the physics reaches psi ~3.1,
-      // which drew the vaulter as a rigid vertical line, head at the bottom,
-      // legs straight up. The bar is judged on this drawn frame, so the cap is
-      // gameplay, not decoration.
+      // Invert with the physics: the drawn body goes head-down, hips above the
+      // grip, and the cap only stops it just short of the physics' roll past
+      // vertical. The bar is judged on this drawn frame, so the cap is gameplay,
+      // not decoration.
       const drawPsi = Math.min(this.psi, DRAWN_PSI);
       const u = { x: -Math.sin(drawPsi), y: Math.cos(drawPsi) };
       // anchor the drawn pelvis slightly below the CM
@@ -1552,17 +1556,11 @@ export class VaultSim {
         drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, drawBend, lerp(1, 1 - C.GRIP_GAP / C.GRIP, k));
       }
       const drawCurl = curlAt(this.psi);
-      const upperHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, drawCurl, twist, this.gripHang ?? undefined);
-      this.gripHang = upperHang;
-      // At the turn the lower hand lets go and the body swings toward the
-      // physics line under the top hand, which keeps the top arm straight and
-      // clears the torso through the bar instead of carrying the two-hand body
-      // forward over it.
-      const topHang = topGripShift(root, up, fwd, this.handTop!, drawCurl, twist);
-      const riseK = smooth(clamp((this.stageTime - 0.86) / 0.2, 0, 1));
-      const twoHang = riseK > 0
-        ? blendTopReach(root, up, fwd, this.handTop!, drawCurl, twist, upperHang, topHang, riseK)
-        : upperHang;
+      // Both hands stay on the pole through the whole invert: a real vaulter
+      // grips with both hands until the push, then lets go at the release. The
+      // two-hand solve places the body, and the air seam takes the hands off.
+      const twoHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, drawCurl, twist, this.gripHang ?? undefined);
+      this.gripHang = twoHang;
       // Technique quality decides how far the grip body actually leaves the
       // old physics line. A clean plant and taps near ideal get the full
       // straight-arm press; a weak or late attempt folds back toward the old
@@ -1599,20 +1597,17 @@ export class VaultSim {
       }
       this.drawnRootPos = { x: root.x, y: root.y };
       let drawnLow = drawLow;
-      const handRelease = smooth(clamp((this.stageTime - 0.8) / 0.18, 0, 1)) * (extend > 0.98 ? 1 : 0);
-      if (handRelease > 0) {
+      // Never draw a hand beyond its arm: the grip solve can place the far
+      // shoulder up to a few centimetres off a weak attempt's lower grip, and a
+      // hand that stayed on the pole regardless would be drawn with a long arm.
+      {
         const shF = gripShoulders(root, up, fwd, drawCurl, twist).f;
-        const v0 = { x: drawLow.x - shF.x, y: drawLow.y - shF.y };
-        const hx = -up.x * 0.4 + fwd.x * 0.2;
-        const hy = -up.y * 0.4 + fwd.y * 0.2;
-        const a0 = Math.atan2(v0.y, v0.x);
-        const a1 = Math.atan2(hy, hx);
-        let da = a1 - a0;
-        while (da > Math.PI) da -= Math.PI * 2;
-        while (da < -Math.PI) da += Math.PI * 2;
-        const ang = a0 + da * handRelease;
-        const dist = lerp(Math.hypot(v0.x, v0.y), 0.60, handRelease);
-        drawnLow = { x: shF.x + Math.cos(ang) * dist, y: shF.y + Math.sin(ang) * dist };
+        const span = Math.hypot(drawnLow.x - shF.x, drawnLow.y - shF.y);
+        const max = L.upperArm + L.foreArm - 0.0005;
+        if (span > max) {
+          const k = max / span;
+          drawnLow = { x: shF.x + (drawnLow.x - shF.x) * k, y: shF.y + (drawnLow.y - shF.y) * k };
+        }
       }
       const v = this.vaultLegAngles();
       // the turn's row is a world-space sweep (thigh angles are world angles,
@@ -1757,9 +1752,10 @@ export class VaultSim {
     const b = this.blendFrom;
     if (b) {
       const k = smooth(clamp(this.stageTime / 0.18, 0, 1));
-      // the released hands travel much further than a limb blend, so give them a
-      // longer ease; snapping them to the sky reads as a flick on the first frames
-      const kh = smooth(clamp(this.stageTime / 0.34, 0, 1));
+      // The hands leave the grip and swing up fast: a long ease left the
+      // inverted arm hanging at bar height through the crossing, where the
+      // drawn forearm brushed the bar.
+      const kh = smooth(clamp(this.stageTime / 0.16, 0, 1));
       thighNear = lerpAng(b.thN, thighNear, k);
       thighFar = lerpAng(b.thF, thighFar, k);
       kneeNear = lerp(b.knN, kneeNear, k);

@@ -34,6 +34,11 @@ export const L = {
   /** shoulder-to-hand distance of the top arm: the few degrees of leniency
    *  (~154 deg interior) that stay through the press and the invert */
   gripTopReach: 0.604,
+  /** The bottom arm through the rockback/invert: its elbow folds to bring the
+   *  body in against the pole. A real vaulter "flexes in" here — the lower arm
+   *  bends and the pole comes in against the chest — while the top arm stays
+   *  long, which is what lifts the hips over the grip. */
+  gripLowFlex: 0.5,
 } as const;
 
 /** Stroke radii of the drawn limbs, start joint -> end joint. The renderer
@@ -254,14 +259,15 @@ export function gripShoulders(root: Vec, up: Vec, fwd: Vec, curl: number, twist:
 }
 
 /**
- * Place the drawn body for a two-hand grip: the lower (press) arm is held
- * essentially straight while the top arm carries a little leniency. The two
- * shoulder-to-hand distances are two circles in shift space, so solve them
- * together instead of averaging each arm's ideal shift (which used to pull the
- * body onto the top hand and fold the press arm through the swing).
+ * Place the drawn body for a two-hand grip. Both shoulder-to-hand distances are
+ * two circles in shift space, so solve them together instead of averaging each
+ * arm's ideal shift (which used to pull the body onto the top hand and fold the
+ * press arm through the swing).
  *
- * `t` is pole-stage time. The press arm stays long from the plant into the
- * turn; the top arm opens the few degrees of leniency toward the top.
+ * `t` is pole-stage time. The lower (press) arm is straight from the plant into
+ * the swing, then folds in through the rockback while the top arm stays long —
+ * the reference "flex-in", which puts the hips up over the grip and the head
+ * down, instead of holding the whole torso a body length above the pole.
  */
 export function gripShift(
   root: Vec,
@@ -278,13 +284,15 @@ export function gripShift(
   // approximation omitted the spine's arch and the turn's shoulder scissor,
   // which left the actual shoulders up to 20 cm from the solved points.
   const { n: topShoulder, f: lowShoulder } = gripShoulders(root, up, fwd, curl, twist);
-  // The lower hand is the press arm: it stays essentially straight through the
-  // plant and swing. The top arm carries a little leniency, opening a few
-  // degrees more toward the turn so it never looks locked.
-  // hold both targets through the press: a schedule on the top arm added a
-  // smoothstep for 1.4 deg and then lost it again at the handover
+  // The top arm carries its few degrees of leniency all the way up.
   const topReach = L.gripTopReach;
-  const lowReach = L.gripLowReach;
+  // The press arm is straight from the plant into the swing. Through the
+  // rockback it folds in — the reference flex-in, elbow out, pole close to the
+  // chest — while the top arm stays long. Holding the bottom arm straight all
+  // the way up pinned the whole torso a body length off the grip and drew the
+  // athlete as a rigid line above the pole instead of an invert.
+  const flex = smoothstep((t - 0.8) / 0.12);
+  const lowReach = L.gripLowReach + (L.gripLowFlex - L.gripLowReach) * flex;
   // In shift space the shoulders must land on circles centred at the hand
   // offsets: |s - p| = topReach, |s - q| = lowReach.
   const p = sub(handTop, topShoulder);
@@ -342,37 +350,6 @@ export function gripShift(
   // athlete detached by more than that
   const max = 1.2;
   return len(shift) > max ? mul(norm(shift), max) : shift;
-}
-
-/** The top-arm-only target nearest the physics body, so the vaulter can cross
- *  the bar under the hand once the lower hand lets go. */
-export function topGripShift(
-  root: Vec, up: Vec, fwd: Vec, handTop: Vec, curl: number, twist: number,
-): Vec {
-  const sh = gripShoulders(root, up, fwd, curl, twist).n;
-  const v = sub(handTop, sh);
-  const d = len(v) || 1e-6;
-  // keep the top arm's few degrees of leniency through the invert as well
-  const r = L.gripTopReach;
-  const shift = mul(v, 1 - r / d);
-  return len(shift) > 1.2 ? mul(norm(shift), 1.2) : shift;
-}
-
-/** Interpolate two grip shifts and project back onto the top arm's reach
- *  circle, keeping that arm straight through the turn handover. */
-export function blendTopReach(
-  root: Vec, up: Vec, fwd: Vec, handTop: Vec, curl: number, twist: number,
-  from: Vec, to: Vec, k: number,
-): Vec {
-  const t = Math.max(0, Math.min(1, k));
-  let shift = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
-  const sh = add(gripShoulders(root, up, fwd, curl, twist).n, shift);
-  const v = sub(handTop, sh);
-  const d = len(v);
-  const r = L.gripTopReach;
-  if (d > 1e-6) shift = add(shift, mul(v, 1 - r / d));
-  else shift = add(shift, mul(up, r));
-  return len(shift) > 1.2 ? mul(norm(shift), 1.2) : shift;
 }
 
 export function buildRig(f: Frame): Rig {
