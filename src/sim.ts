@@ -1,4 +1,4 @@
-import { buildRig, gripShift, gripShoulders, hangShift, L, legPose, LIMB } from './rig';
+import { buildRig, gripShift, hangShift, L, legPose, LIMB } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -1599,19 +1599,6 @@ export class VaultSim {
         }
       }
       this.drawnRootPos = { x: root.x, y: root.y };
-      let drawnLow = drawLow;
-      // Never draw a hand beyond its arm: the grip solve can place the far
-      // shoulder up to a few centimetres off a weak attempt's lower grip, and a
-      // hand that stayed on the pole regardless would be drawn with a long arm.
-      {
-        const shF = gripShoulders(root, up, fwd, drawCurl, twist).f;
-        const span = Math.hypot(drawnLow.x - shF.x, drawnLow.y - shF.y);
-        const max = L.upperArm + L.foreArm - 0.0005;
-        if (span > max) {
-          const k = max / span;
-          drawnLow = { x: shF.x + (drawnLow.x - shF.x) * k, y: shF.y + (drawnLow.y - shF.y) * k };
-        }
-      }
       const v = this.vaultLegAngles();
       // the turn's row is a world-space sweep (thigh angles are world angles,
       // 0 = straight down): both legs swing from the runway side of the bar to
@@ -1651,7 +1638,7 @@ export class VaultSim {
       // hand were already resolved before the body shift so the arms and the
       // body placement use the same grip
       bend = drawBend;
-      handLow = drawnLow;
+      handLow = drawLow;
     } else {
       // air / land: free body around the CM
       const a = this.bodyAng;

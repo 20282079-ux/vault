@@ -1,13 +1,14 @@
-// Arm-reach audit: how far the drawn hand sits beyond the rig's arm.
+// Arm-reach audit: how far the drawn hand sits beyond the rig's arm, and
+// whether the lower hand stays on the pole whatever the tap quality.
 //
 // Run with `npm run -s armcheck`. Prints the worst frames per stage and exits
-// non-zero if the gripping arm is ever drawn longer than the limb lengths.
+// non-zero if the gripping arm is ever drawn longer than the limb lengths, or a
+// drawn hand leaves the pole.
 import { VaultSim, C } from '../src/sim';
 import { buildRig, L } from '../src/rig';
 import { polePoint } from '../src/pole';
 
 const arms = L.upperArm + L.foreArm;
-const sim = new VaultSim();
 
 const norm = (v: { x: number; y: number }) => {
   const l = Math.hypot(v.x, v.y) || 1;
@@ -28,80 +29,96 @@ type Row = {
   hang: number;
   d: number;
 };
-const rows: Row[] = [];
 type ArmPose = { stt: number; top: number; bottom: number };
-const polePoses: ArmPose[] = [];
-
-const probe = (label: string): void => {
-  const f = sim.frame();
-  const rig = buildRig(f);
-  if (!f.handTop) return;
-  const j = rig.j;
-  const spanN = Math.hypot(j.handN.x - j.shoulderN.x, j.handN.y - j.shoulderN.y);
-  const spanF = Math.hypot(j.handF.x - j.shoulderF.x, j.handF.y - j.shoulderF.y);
-  const span = Math.max(spanN, spanF);
-  rows.push({
-    st: label,
-    stt: +sim.stageTime.toFixed(3),
-    t: +sim.time.toFixed(3),
-    arm: +span.toFixed(3),
-    over: +(span - arms).toFixed(3),
-    near: +(spanN - arms).toFixed(3),
-    far: +(spanF - arms).toFixed(3),
-    hang: +rig.stretch.toFixed(3),
-    d: +Math.hypot(f.handTop.x - f.root.x, f.handTop.y - f.root.y).toFixed(3),
-  });
-  if (label === 'pole') {
-    polePoses.push({
-      stt: +sim.stageTime.toFixed(3),
-      top: interior(j.shoulderN, j.elbowN, j.handN),
-      bottom: interior(j.shoulderF, j.elbowF, j.handF),
-    });
-  }
+type Run = {
+  label: string;
+  rows: Row[];
+  polePoses: ArmPose[];
+  /** worst distance of the DRAWN lower hand from its grip point on the pole */
+  gap: number;
+  /** worst drawn shoulder-to-hand span over the pole frames */
+  span: number;
 };
 
-const runOnce = (): void => {
-  rows.length = 0;
-  polePoses.length = 0;
+/** Drive one vault at the given tap times and qualities, collecting frames. */
+const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, plantQ: number): Run => {
+  const sim = new VaultSim();
   sim.reset();
-  sim.runQ = 1;
-  sim.plantQ = 1;
+  sim.runQ = runQ;
+  sim.plantQ = plantQ;
   sim.onStrideCycle = null;
-  let swingDone = false;
-  let turnDone = false;
+  const rows: Row[] = [];
+  const polePoses: ArmPose[] = [];
+  let gap = 0;
+  let span = 0;
+  const probe = (tag: string): void => {
+    const f = sim.frame();
+    // only frames with a grip are audited: the free/land arm targets are not
+    // clamped to the grip and are not what this check is about
+    if (!f.handTop) return;
+    const rig = buildRig(f);
+    const j = rig.j;
+    const spanN = Math.hypot(j.handN.x - j.shoulderN.x, j.handN.y - j.shoulderN.y);
+    const spanF = Math.hypot(j.handF.x - j.shoulderF.x, j.handF.y - j.shoulderF.y);
+    const worst = Math.max(spanN, spanF);
+    rows.push({
+      st: tag,
+      stt: +sim.stageTime.toFixed(3),
+      t: +sim.time.toFixed(3),
+      arm: +worst.toFixed(3),
+      over: +(worst - arms).toFixed(3),
+      near: +(spanN - arms).toFixed(3),
+      far: +(spanF - arms).toFixed(3),
+      hang: +rig.stretch.toFixed(3),
+      d: +Math.hypot(f.handTop.x - f.root.x, f.handTop.y - f.root.y).toFixed(3),
+    });
+    if (tag === 'pole' && f.handTop && f.handLow && sim.stageTime > 0.3) {
+      polePoses.push({
+        stt: +sim.stageTime.toFixed(3),
+        top: interior(j.shoulderN, j.elbowN, j.handN),
+        bottom: interior(j.shoulderF, j.elbowF, j.handF),
+      });
+      // The drawn lower hand must sit on the pole, not float beside it: the
+      // rig clamps a hand to the arm's reach, so a body the lower grip cannot
+      // reach used to pull that hand off the pole instead of bending the arm.
+      const grip = polePoint({ x: C.BOX_X, y: C.BOX_Y }, f.handTop, f.bend, 1 - C.GRIP_GAP / C.GRIP);
+      gap = Math.max(gap, Math.hypot(j.handF.x - grip.x, j.handF.y - grip.y));
+      span = Math.max(span, spanF);
+    }
+  };
+  let swung = false;
+  let turned = false;
   for (let i = 0; i < 60 * 240 && sim.stage === 'run'; i++) {
     probe('run');
     sim.step(1 / 240);
   }
   probe('pole');
   for (let i = 0; i < 240 * 20 && sim.stage === 'pole'; i++) {
-    if (!swingDone && sim.stageTime >= C.SWING_IDEAL) {
-      swingDone = true;
+    if (!swung && sim.stageTime >= swingAt) {
+      swung = true;
       sim.swing();
     }
-    if (!turnDone && sim.stageTime >= C.TURN_IDEAL) {
-      turnDone = true;
+    if (!turned && sim.stageTime >= turnAt) {
+      turned = true;
       sim.turn();
     }
     probe('pole');
     sim.step(1 / 240);
   }
-  sim.swing();
   for (let i = 0; i < 240 * 10 && sim.stage !== 'done'; i++) {
     probe(sim.stage);
     sim.step(1 / 240);
   }
+  return { label, rows, polePoses, gap, span };
 };
 
-runOnce();
-
-const worstOf = (label: string): Row | null => {
+const worstOf = (rows: Row[], label: string): Row | null => {
   const sel = rows.filter((r) => r.st === label);
   if (!sel.length) return null;
   return sel.reduce((a, b) => (b.over > a.over ? b : a));
 };
-const report = (label: string): void => {
-  const w = worstOf(label);
+const report = (rows: Row[], label: string): void => {
+  const w = worstOf(rows, label);
   const n = rows.filter((r) => r.st === label).length;
   if (!w) {
     console.log(`${label.padEnd(4)} (no frames)`);
@@ -111,30 +128,41 @@ const report = (label: string): void => {
     `${label.padEnd(4)} frames=${String(n).padStart(4)}  worst span=${w.arm.toFixed(3)}  over=${w.over.toFixed(3)} m  (near ${(w.near * 100).toFixed(1)} cm, far ${(w.far * 100).toFixed(1)} cm)  at stage t=${w.stt} (sim t=${w.t})  hang=${w.hang}  hand->root=${w.d}`,
   );
 };
-report('run');
-report('pole');
-report('air');
-report('land');
 
-const runTail = rows.filter((r) => r.st === 'run').slice(-10);
+const ideal = runOnce('ideal', C.SWING_IDEAL, C.TURN_IDEAL, 1, 1);
+// A graded-down attempt folds the body back toward the hanging shape; both
+// hands still have to stay on the pole there. The old fallback solved the top
+// hand only, which left the lower hand up to 8 cm off the pole on a late tap.
+const late = runOnce('late tap', C.SWING_IDEAL, C.TURN_IDEAL + 0.04, 1, 0.8);
+// A weak approach with both taps late is the deepest fold the game draws.
+const weak = runOnce('weak', C.SWING_IDEAL + 0.1, C.TURN_IDEAL + 0.06, 0.8, 0.8);
+
+report(ideal.rows, 'run');
+report(ideal.rows, 'pole');
+report(ideal.rows, 'air');
+report(ideal.rows, 'land');
+
+const runTail = ideal.rows.filter((r) => r.st === 'run').slice(-10);
 console.log('last run frames (span / over / hang):');
 console.log(runTail.map((r) => `${r.arm.toFixed(2)}/${r.over.toFixed(2)}/${r.hang.toFixed(2)}`).join('  '));
-const poleHead = rows.filter((r) => r.st === 'pole').slice(0, 12);
+
+const poleHead = ideal.rows.filter((r) => r.st === 'pole').slice(0, 12);
 console.log('first pole frames (t / span / over / hang):');
 console.log(poleHead.map((r) => `${r.stt}:${r.arm.toFixed(2)}/${r.over.toFixed(2)}/${r.hang.toFixed(2)}`).join('  '));
 
 console.log(`arm limit ${arms.toFixed(3)} m (upper ${L.upperArm} + fore ${L.foreArm})`);
-const worstRun = worstOf('run')?.over ?? 0;
-const worstPole = worstOf('pole')?.over ?? 0;
+const worstRun = worstOf(ideal.rows, 'run')?.over ?? 0;
+const worstPole = worstOf(ideal.rows, 'pole')?.over ?? 0;
 // the near arm is the one facing the camera; the far one rides behind it, so a
 // few extra cm there are hidden by the body and the pole itself
-const worstNear = rows.reduce((a, r) => Math.max(a, r.near), -9);
-const worstFar = rows.reduce((a, r) => Math.max(a, r.far), -9);
-// The pole pose itself, not only its reach: the lower (press) arm has to stay
+const worstNear = ideal.rows.reduce((a, r) => Math.max(a, r.near), -9);
+const worstFar = ideal.rows.reduce((a, r) => Math.max(a, r.far), -9);
+
+// The pole pose itself, not only its reach: the lower (press) arm stays
 // extended through the press, and the top arm carries the bit of tiny leniency.
 // The plant blend in and the turn release are separate windows.
-const pressing = polePoses.filter((p) => p.stt >= 0.3 && p.stt <= 0.78);
-const invert = polePoses.filter((p) => p.stt >= 0.84 && p.stt <= 1.06);
+const pressing = ideal.polePoses.filter((p) => p.stt >= 0.3 && p.stt <= 0.78);
+const invert = ideal.polePoses.filter((p) => p.stt >= 0.84 && p.stt <= 1.06);
 const topMin = pressing.length ? Math.min(...pressing.map((p) => p.top)) : 0;
 const topMax = pressing.length ? Math.max(...pressing.map((p) => p.top)) : 0;
 const bottomMin = pressing.length ? Math.min(...pressing.map((p) => p.bottom)) : 0;
@@ -154,49 +182,20 @@ console.log(
     `bottom press ${bottomMin.toFixed(1)}..${bottomMax.toFixed(1)} deg (spread ${bottomSpread.toFixed(1)}), ` +
   `invert top ${invertTopMin.toFixed(1)}..${invertTopMax.toFixed(1)} deg`,
 );
-// A graded-down attempt falls back toward the hanging body. That fallback used
-// to solve the top hand only, so on a late tap the far shoulder ended up 0.66 m
-// from a 0.62 m arm and the clamp drew the lower hand up to 8 cm off the pole.
-// Both hands must stay on the pole whatever the tap quality.
-const lateTap = (): { gap: number; span: number } => {
-  const s = new VaultSim();
-  s.reset();
-  s.runQ = 1;
-  s.plantQ = 0.8;
-  let swung = false;
-  let turned = false;
-  let gap = 0;
-  let span = 0;
-  for (let i = 0; i < 240 * 40 && s.stage !== 'done'; i++) {
-    if (s.stage === 'pole') {
-      if (!swung && s.stageTime >= C.SWING_IDEAL) {
-        swung = true;
-        s.swing();
-      }
-      if (!turned && s.stageTime >= C.TURN_IDEAL + 0.04) {
-        turned = true;
-        s.turn();
-      }
-    }
-    s.step(1 / 240);
-    if (s.stage !== 'pole' || s.stageTime <= 0.3 || s.stageTime >= 1.0) continue;
-    const f = s.frame();
-    if (!f.handLow || !f.handTop) continue;
-    const grip = polePoint({ x: C.BOX_X, y: C.BOX_Y }, f.handTop, f.bend, 1 - C.GRIP_GAP / C.GRIP);
-    gap = Math.max(gap, Math.hypot(f.handLow.x - grip.x, f.handLow.y - grip.y));
-    const r = buildRig(f);
-    span = Math.max(span, Math.hypot(r.j.handF.x - r.j.shoulderF.x, r.j.handF.y - r.j.shoulderF.y));
-  }
-  return { gap, span };
-};
-const late = lateTap();
-const lateOk = late.gap <= 0.015 && late.span <= arms;
+
+const runs = [ideal, late, weak];
 console.log(
-  `late-tap grip: lower hand off the pole ${(late.gap * 100).toFixed(1)} cm, far span ${late.span.toFixed(3)} m`,
+  'grip: ' +
+    runs
+      .map((r) => `${r.label} hand off the pole ${(r.gap * 100).toFixed(1)} cm, far span ${r.span.toFixed(3)} m`)
+      .join('; '),
 );
-const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk && lateOk;
+// the press arm is authored straight (gripLowReach == the arm), so allow a
+// floating-point hair at the limit
+const gripOk = runs.every((r) => r.gap <= 0.015 && r.span <= arms + 0.001);
+const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk && gripOk;
 console.log(
-  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'})`,
+  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'}, grip=${gripOk ? 'ok' : 'bad'})`,
 );
 const exit = (code: number): void => {
   const proc = (globalThis as { process?: { exit?: (c: number) => void } }).process;
