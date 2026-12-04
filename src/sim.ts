@@ -184,6 +184,9 @@ function supineNear(ang: number): number {
 /** seconds the takeoff foot blend takes to move the running feet into the
  *  plant stance; long enough that no foot has to whip across in a few frames */
 const TAKEOFF_BLEND = 0.18;
+/** pole-stage time after which the drawn root may ease from the pressed body to
+ *  the turn body; before it the arms are doing the press and the feet are planted */
+const DRAWN_ROOT_BLEND = 0.55;
 
 /** foot pitch through the run swing: toed down at toe-off, hanging, toes up for
  *  the reach; flat (0) at both ends so the stance and the swing join cleanly */
@@ -1539,8 +1542,8 @@ export class VaultSim {
       up = u;
       fwd = { x: u.y, y: -u.x };
       // the lower hand takes its real grip as the pole is planted; solve the
-      // body placement against both grips so the top arm stays near full
-      // extension and the bottom arm keeps its bend through the swing
+      // body placement against both grips so the press arm keeps its
+      // extension and the top arm keeps its slight leniency through the swing
       const loadIn = this.stageTime < 0.09 ? smooth(clamp(this.stageTime / 0.09, 0, 1)) : 1;
       const drawBend = this.bend * loadIn;
       let drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, drawBend, 1 - C.GRIP_GAP / C.GRIP);
@@ -1586,7 +1589,7 @@ export class VaultSim {
       };
       hang = hangPole;
       root = { x: root.x + hangPole.x, y: root.y + hangPole.y };
-      if (this.stageTime > 0.55 && this.drawnRootPos) {
+      if (this.stageTime > DRAWN_ROOT_BLEND && this.drawnRootPos) {
         const step = 0.02;
         const d = Math.hypot(root.x - this.drawnRootPos.x, root.y - this.drawnRootPos.y);
         if (d > step) {

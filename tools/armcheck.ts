@@ -129,11 +129,9 @@ const worstPole = worstOf('pole')?.over ?? 0;
 // few extra cm there are hidden by the body and the pole itself
 const worstNear = rows.reduce((a, r) => Math.max(a, r.near), -9);
 const worstFar = rows.reduce((a, r) => Math.max(a, r.far), -9);
-// The pole pose itself, not only its reach: the top arm has to stay almost
-// straight while the bottom arm keeps a bend that opens through the swing.
-// Use the settled part of the pole stage (the plant blends in for ~0.22 s).
-// The press: the lower hand stays on the pole and keeps its extension; the top
-// arm carries the leniency. The plant blend and the turn release are separate.
+// The pole pose itself, not only its reach: the lower (press) arm has to stay
+// extended through the press, and the top arm carries the bit of tiny leniency.
+// The plant blend in and the turn release are separate windows.
 const pressing = polePoses.filter((p) => p.stt >= 0.3 && p.stt <= 0.78);
 const topMin = pressing.length ? Math.min(...pressing.map((p) => p.top)) : 0;
 const topMax = pressing.length ? Math.max(...pressing.map((p) => p.top)) : 0;
@@ -143,7 +141,8 @@ const topSpread = topMax - topMin;
 const bottomSpread = bottomMax - bottomMin;
 const poseOk = pressing.length > 0 &&
   topMin >= 150 && topMax <= 170 && topSpread <= 12 &&
-  bottomMin >= 160 && bottomMax <= 175 && bottomSpread <= 6;
+  bottomMin >= 160 && bottomMax <= 175 && bottomSpread <= 6 &&
+  bottomMin > topMax + 4;
 console.log(
   `arm pose: top press ${topMin.toFixed(1)}..${topMax.toFixed(1)} deg (spread ${topSpread.toFixed(1)}), ` +
     `bottom press ${bottomMin.toFixed(1)}..${bottomMax.toFixed(1)} deg (spread ${bottomSpread.toFixed(1)})`,

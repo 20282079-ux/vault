@@ -248,14 +248,14 @@ export function gripShoulders(root: Vec, up: Vec, fwd: Vec, curl: number, twist:
 }
 
 /**
- * Place the drawn body for a two-hand grip: the top arm is held close to full
- * extension and the bottom arm keeps a controlled bend.  The two shoulder-to-
- * hand distances are two circles in shift space, so solve them together instead
- * of averaging each arm's ideal shift (which used to pull the body onto the
- * top hand and fold that arm through the swing).
+ * Place the drawn body for a two-hand grip: the lower (press) arm is held
+ * essentially straight while the top arm carries a little leniency. The two
+ * shoulder-to-hand distances are two circles in shift space, so solve them
+ * together instead of averaging each arm's ideal shift (which used to pull the
+ * body onto the top hand and fold the press arm through the swing).
  *
- * `t` is pole-stage time. The bottom arm opens gradually from the plant into
- * the turn, while the top arm stays almost straight throughout.
+ * `t` is pole-stage time. The press arm stays long from the plant into the
+ * turn; the top arm opens the few degrees of leniency toward the top.
  */
 export function gripShift(
   root: Vec,
@@ -345,7 +345,8 @@ export function topGripShift(
   const sh = gripShoulders(root, up, fwd, curl, twist).n;
   const v = sub(handTop, sh);
   const d = len(v) || 1e-6;
-  const r = L.upperArm + L.foreArm - 0.005;
+  // keep the top arm's few degrees of leniency through the invert as well
+  const r = L.upperArm + L.foreArm - 0.013;
   const shift = mul(v, 1 - r / d);
   return len(shift) > 1.2 ? mul(norm(shift), 1.2) : shift;
 }
@@ -361,7 +362,7 @@ export function blendTopReach(
   const sh = add(gripShoulders(root, up, fwd, curl, twist).n, shift);
   const v = sub(handTop, sh);
   const d = len(v);
-  const r = L.upperArm + L.foreArm - 0.005;
+  const r = L.upperArm + L.foreArm - 0.013;
   if (d > 1e-6) shift = add(shift, mul(v, 1 - r / d));
   else shift = add(shift, mul(up, r));
   return len(shift) > 1.2 ? mul(norm(shift), 1.2) : shift;
@@ -410,11 +411,12 @@ export function buildRig(f: Frame): Rig {
   // hips and shoulders scissor opposite ways: the torso visibly shears, which is
   // what a turn looks like from the side (a lateral squash alone is ~2 px)
   const hipScissor = 0.13 * tw;
-  const shoulderScissor = -0.09 * tw;
   const hipN = add(add(root, side, L.hipHalf * spread), up, -0.02 + hipScissor);
   const hipF = add(add(root, side, -L.hipHalf * spread), up, -0.02 - hipScissor);
-  const shoulderN = add(add(add(add(root, up, L.neckUp), fwd, bendBy(f.curl, L.neckUp)), side, L.shoulderHalf * spread), up, shoulderScissor);
-  const shoulderF = add(add(add(add(root, up, L.neckUp), fwd, bendBy(f.curl, L.neckUp)), side, -L.shoulderHalf * spread), up, -shoulderScissor);
+  // one owner for the shoulders: the same construction the arm solve uses
+  const shoulders = gripShoulders(root, up, fwd, f.curl, tw);
+  const shoulderN = shoulders.n;
+  const shoulderF = shoulders.f;
 
   // ---- arms: the wrist stops just short of the grip so the palm covers the pole
   const wristReach = L.upperArm + L.foreArm - 0.012;
