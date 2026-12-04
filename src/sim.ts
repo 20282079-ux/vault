@@ -33,7 +33,7 @@ export const C = {
   G: 9.81,
   MASS: 78,
 
-  BAR_H: 5.0, // matched to the drawn flight: the body clears it by ~0.13 m
+  BAR_H: 4.9, // matched to the drawn flight: the tightest part clears by ~0.26 m
   BAR_X: 1.62,
   BAR_R: 0.03, // drawn crossbar radius
   STAND_W: 0.17, // half width of the drawn crossbar, seen along its length
@@ -101,7 +101,7 @@ export const C = {
   BEAT_ARM: 0.18,
 
   // The pit has to catch every landing the vault can produce: with the run at
-  // 9.2 m/s and the bar at 5.0 the athlete touches down as far as ~7.5 m past
+  // 9.2 m/s and the bar at 4.9 the athlete touches down as far as ~7.5 m past
   // the box (a late-swing crash reaches ~9.4 with the drawn body), so the far
   // half is longer than the runway-side half (the near edge still meets the box
   // at 0.45). A clamp that dragged a far landing back onto a shorter mat
@@ -116,17 +116,26 @@ export const C = {
   SLOW_VAULT: 0.4,
 };
 
+/** Height of the surface under `x`: the landing mat over the pit, else the
+ *  track. The single owner of that rule for the sim, the renderer and the
+ *  collision audit, so a body past the far edge cannot be simulated on the
+ *  track while it is drawn at foam height. */
+export function matSurfaceAt(x: number): number {
+  return x >= C.MAT_X - C.MAT_HALF && x <= C.MAT_X + C.MAT_HALF ? C.MAT_TOP : 0;
+}
+
 /** seconds the authored half-turn takes: a real vaulter spins about the pole's
  *  axis over a beat at the top. Draw-only, so it can be readable without
  *  touching any timing window. Smoothstep rather than an ease-out: an ease-out
  *  put the first 90 degrees in the release frame and then crawled. */
 const TURN_TIME = 0.26;
 /** The drawn body never rolls past this angle (its up-vector at most ~25°
- *  below horizontal). The physics reaches psi ~3.3 at the turn, which draws the
- *  vaulter as a rigid vertical line, head at the bottom, legs straight up; the
- *  bar's clearance is the slate's own physics, so the pose is capped only for
- *  the drawing. Capping at 2.0 also keeps the body horizontal as it crosses the
- *  bar (feet first, then pelvis, then head) instead of crossing head-down. */
+ *  below horizontal). The physics reaches psi ~3.3 at the turn, which would
+ *  draw the vaulter as a rigid vertical line, head at the bottom, legs straight
+ *  up; the cap keeps the crossing horizontal instead (feet first, then pelvis,
+ *  then head). This is gameplay, not decoration: checkBar judges the drawn
+ *  frame, so the pose is the collision truth and changing the cap changes the
+ *  bar outcome. */
 const DRAWN_PSI = 2.0;
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
  *  vaulter's back and holds through the flight. The press and the release
@@ -1122,7 +1131,7 @@ export class VaultSim {
       // land where the body actually arrives: dragging a far landing back onto
       // the mat teleported the body metres at contact, and the pit now reaches
       // far enough that normal landings arrive on the foam anyway
-      this.landSurface = this.surfaceTopAt(this.cm.x);
+      this.landSurface = matSurfaceAt(this.cm.x);
       this.landImpact = clamp(-this.cmVel.y / 8, 0, 1.4);
       this.landingSpeed = Math.hypot(this.cmVel.x, this.cmVel.y);
       this.landY = this.cm.y;
@@ -1164,13 +1173,6 @@ export class VaultSim {
     }
   }
 
-  /** Height of the surface under `x`: the landing mat over the pit, else the
-   *  track. Shared with the landing settle so a crash that arrives past the
-   *  foam lies on the track instead of floating at mat height. */
-  private surfaceTopAt(x: number): number {
-    return x >= C.MAT_X - C.MAT_HALF && x <= C.MAT_X + C.MAT_HALF ? C.MAT_TOP : 0;
-  }
-
   private checkBar(frame: Frame): void {
     const bar = { x: C.BAR_X, y: C.BAR_H };
     const segs = bodySegments(frame);
@@ -1210,16 +1212,13 @@ export class VaultSim {
         }
       }
     }
-    // margin: how low the body crossed the bar's plane. The pelvis is the body:
-    // a hand or a trailing foot over the bar while the chest and pelvis pass
-    // under it is not a clearance, and it must not read as one. A limb that
-    // passes the plane below the bar (the head of a real back-first landing) is
-    // under it rather than a miss, so the pelvis decides the outcome.
     // The pass starts at the first part to go over the bar and lasts for the
     // rest of the flight: the margin is the tightest clearance of ANY drawn
     // part at the plane, including a leading foot or thigh that crosses before
-    // the pelvis. The outcome still requires the pelvis itself over the bar:
-    // a hand or foot over it while the body passes under is not a clearance.
+    // the pelvis. Once the pass has begun, a part crossing the plane below the
+    // bar makes the margin negative (the body went under, not over). The
+    // outcome still requires the pelvis itself over the bar: a hand or foot
+    // over it while the chest and pelvis pass under is not a clearance.
     const pel = segs.find((s) => s.key === 'pelvis');
     if (pel) {
       const p = { x: (pel.a.x + pel.b.x) / 2, y: pel.a.y };
@@ -1767,7 +1766,7 @@ export class VaultSim {
     // accumulate into a floating rest, and measured on the capsules so a knee
     // between hip and ankle is held up too
     if (f.stage === 'land' || f.stage === 'done') {
-      const surf = this.surfaceTopAt(f.root.x);
+      const surf = matSurfaceAt(f.root.x);
       const padGive = surf - (surf > 0 ? FOAM_GIVE : 0.02);
       for (let i = 0; i < 2; i++) {
         let low = Infinity;
@@ -2021,15 +2020,15 @@ export function bodySegments(f: Frame): BodySeg[] {
   add(j.kneeF, j.ankleF, LIMB.shin[0], LIMB.shin[1], 'shinf');
   add(j.ankleN, j.toeN, LIMB.foot[0], LIMB.foot[1], 'footn');
   add(j.ankleF, j.toeF, LIMB.foot[0], LIMB.foot[1], 'footf');
-  // the pelvis itself, for the collision audit's "the body crossed the bar"
-  // test: a hand or foot over the bar is not the body clearing it. A point
-  // capsule can never be found crossing the bar's plane, so give the hips the
-  // small width the drawn silhouette shows.
+  // the pelvis itself: the outcome and the margin require the body (not a hand
+  // or a foot) to clear the bar, and a point capsule can never be found
+  // crossing the bar's plane. It also feeds the collision audit's pelvis test,
+  // so it must be the drawn width rather than a slimmer stand-in.
   add(
     { x: j.pelvis.x - LIMB.torso[0], y: j.pelvis.y },
     { x: j.pelvis.x + LIMB.torso[0], y: j.pelvis.y },
-    LIMB.torso[0] * 0.8,
-    LIMB.torso[0] * 0.8,
+    LIMB.torso[0],
+    LIMB.torso[0],
     'pelvis',
   );
   add(j.handN, j.handN, LIMB.hand, LIMB.hand, 'handn');

@@ -4,7 +4,7 @@
 // still caught. Checks: bar knocks are real contacts and never missed, the
 // athlete lands inside the pit without being slid into it, nothing sinks
 // through the foam, and no foot goes under the runway.
-import { VaultSim, C, bodySegments, segAtX, segClearance, type Frame } from '../src/sim';
+import { VaultSim, C, bodySegments, segAtX, segClearance, matSurfaceAt, type Frame } from '../src/sim';
 
 const BAR_R = 0.03;
 
@@ -79,16 +79,14 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
         const cross = segAtX(s, C.BAR_X);
         if (cross) {
           const clear = cross.y - cross.r - BAR_R - C.BAR_H;
-          // the bar's plane is only crossed by a part that is *above* it: a
-          // limb that passes under the bar (the head of a back-first landing)
-          // is not "below the bar" at the plane, and it is not a miss
+          // a part above the bar starts the pass and counts its clearance; a
+          // part crossing the plane below the bar once the pass has begun
+          // means the body went under it
           if (clear > 0) {
             crossed = true;
             if (s.key === 'pelvis') run.crossedPelvis = true;
             if (clear < run.plane) run.plane = clear;
           } else if (crossed && clear > -0.6 && clear < run.plane) {
-            // a part crossing the plane below the bar once the pass has begun
-            // means the body went under it, however high the leading part was
             run.plane = clear;
           }
         }
@@ -102,7 +100,7 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
       }
       if (sim.stage === 'land' || sim.stage === 'done') {
         const mx = (s.a.x + s.b.x) / 2;
-        if (mx > C.MAT_X - C.MAT_HALF && mx < C.MAT_X + C.MAT_HALF) {
+        if (matSurfaceAt(mx) > 0) {
           const depth = C.MAT_TOP - Math.min(s.a.y - s.ra, s.b.y - s.rb);
           if (depth > run.mat) {
             run.mat = depth;

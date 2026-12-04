@@ -1,7 +1,7 @@
 // Canvas renderer. Purely procedural: stadium, equipment, pole arc and athlete
 // are all drawn from the simulation frame and the rig joints.
 
-import { C, type Frame, type Vec, clamp, lerp } from './sim';
+import { C, type Frame, type Vec, clamp, lerp, matSurfaceAt } from './sim';
 import { polePath, polePointOn, poleTop } from './pole';
 import { buildRig, L, type Rig, LIMB , bendBy } from './rig';
 
@@ -97,9 +97,9 @@ export class Renderer {
     this.H = h;
   }
 
-  /** Height of the surface under `x`: the landing mat over the pit, else the track. */
+  /** Height of the surface under `x`, from the sim's one surface rule. */
   private surfaceY(x: number): number {
-    return x >= C.MAT_X - C.MAT_HALF ? C.MAT_TOP : 0;
+    return matSurfaceAt(x);
   }
 
   private sx(x: number): number {
