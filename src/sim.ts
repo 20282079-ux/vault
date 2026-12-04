@@ -1301,31 +1301,28 @@ export class VaultSim {
     const comp = Math.exp(-this.landT * 7.5) * smooth(clamp(this.landT / 0.1, 0, 1));
     this.cmVel.x *= Math.exp(-dt * 4.2);
     this.cm.x += this.cmVel.x * dt;
-    // the pad's edge stops the slide: a hard landing must not skid off the end.
-    // Ease the stop -- a hard clamp teleported a landing a few cm past the line
-    // 0.27 m in one frame, and with the feet held in the body frame that jump
-    // went straight into the drawn ankles.
-    // land in the middle of the foam, not near its far end: a fast arrival used
-    // to slide out to ~5 m and read as landing past the pit
-    // the body keeps the place it landed on: the mat spans the whole pit, and
-    // a pull to its middle dragged the vaulter up to 1.7 m backwards across
-    // the foam after contact. Clamp only what would hang over the ends.
-    this.cm.x = clamp(this.cm.x, C.MAT_X - C.MAT_HALF + 0.6, C.MAT_X + C.MAT_HALF - 0.3);
+    // the body keeps the place it landed on. On the foam the pad's edge stops
+    // the slide (so the rest height can never jump); a body that came down on
+    // the track past the pit stays there instead of being pulled back.
+    this.landSurface = matSurfaceAt(this.cm.x);
+    if (this.landSurface > 0) {
+      this.cm.x = clamp(this.cm.x, C.MAT_X - C.MAT_HALF, C.MAT_X + C.MAT_HALF);
+    }
     // absorb: the body drops onto the mat, bounces once, then settles flat
     const drop = smooth(clamp(this.landT / 0.26, 0, 1));
     const rest = this.landSurface + 0.15;
     this.cm.y = lerp(this.landY, rest, drop) - 0.14 * this.landImpact * comp;
     this.cm.y = Math.max(this.cm.y, this.landSurface + 0.12);
     // Settle onto the back: the rest is the supine pose with the head toward
-    // the pit and the legs toward the runway, an absolute -PI/2 that continues
-    // the flight's rotation. The pull is speed-capped -- a crash arrival can
+    // the box and the legs toward the pit, an absolute +PI/2 that continues the
+    // flight's rotation. The pull is speed-capped -- a crash arrival can
     // still be head-down at contact and uncapped it whipped the drawn body
     // round in a few frames (and the old nearest-representative pull could pick
     // the long way and spin the athlete on the mat). The cap scales with the
     // remaining turn: a normal landing is already within a few degrees and only
     // needs a quiet nudge, while a missed turn can arrive with a half-turn to go
     // and a flat 6 rad/s left it balancing on its head for a visible beat.
-    // settle to the nearest supine representative: an absolute -PI/2 could spin
+    // settle to the nearest supine representative: an absolute +PI/2 could spin
     // a body that finished at +3PI/2 a whole extra turn on the mat
     const settleTo = supineNear(this.bodyAng);
     const angGap = settleTo - this.bodyAng;
@@ -1370,7 +1367,7 @@ export class VaultSim {
   }
 
   /** Landing legs: the shoes are held in the body's own frame while the athlete
-   *  pivots flat, then fold in to the supine rest (feet toward the runway, knees
+   *  pivots flat, then fold in to the supine rest (feet toward the pit, knees
    *  up) as the torso settles on the foam. Kept out of buildFrame so the landing
    *  failure paths (a head-down crash arrival) stay separate from the shared
    *  draw path. */
@@ -1390,8 +1387,8 @@ export class VaultSim {
     ankleFar: number;
   } {
     const settle = clamp(this.landT / 0.55, 0, 1);
-    // on the back, head toward the pit: the legs lie along the mat toward the
-    // runway, knees up, feet folded down onto the foam. A crash arrival can
+    // on the back, head toward the box: the legs lie along the mat toward the
+    // pit, knees up, feet folded down onto the foam. A crash arrival can
     // still be head-down when it touches; keep the feet where the fall left them
     // until the body has pivoted near flat, then fold them in. Easing straight
     // away dragged the feet under the hips while the body was inverted and the
