@@ -245,6 +245,9 @@ export class Game {
   }
 
   private hideOverlay(el: HTMLElement): void {
+    // aria-hidden is ignored (and warns) when focus is still inside; drop it to
+    // the page before the overlay hides so the controls leave together
+    if (el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     el.classList.add('hidden');
     el.setAttribute('inert', '');
     el.setAttribute('aria-hidden', 'true');
