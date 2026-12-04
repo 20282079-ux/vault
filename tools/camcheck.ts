@@ -1,5 +1,5 @@
 // Camera audit: the drawn vaulter must stay in frame through the whole vault
-// at every viewport shape, with and without the inspector panel; the camera
+// at every desktop viewport shape, with and without the inspector panel; the camera
 // must move smoothly (never jumping beyond the vaulter's own motion); and the
 // crossbar must be in the shot while the vaulter climbs to it.
 //
@@ -18,28 +18,22 @@ interface Taps {
 interface Shot {
   name: string;
   taps: Taps;
-  /** 0 = no inspector, 1 = the real panel width, 2 = a wide (phone) readout */
+  /** 0 = no inspector, 1 = the real panel width, 2 = a wide readout */
   inspect: 0 | 1 | 2;
 }
 
-/** The real inspector panel's screen fraction: 246px at 26px on a wide screen,
- *  min(214px, 46vw) at 14px on a phone, plus a 14px gap. */
+/** The inspector panel's screen fraction: 246px wide, 26px from the edge, plus
+ *  a 14px gap. Desktop-only, like the rest of the audit. */
 function panelInset(v: Viewport): number {
-  const narrow = v.W <= 640;
-  const left = narrow ? 14 : 26;
-  const w = narrow ? Math.min(214, v.W * 0.46) : 246;
-  return clamp((left + w + 14) / v.W, 0, 0.62);
+  return clamp((26 + 246 + 14) / v.W, 0, 0.62);
 }
 
+/** Desktop is the only target: phones and tablets are out of scope (AGENTS.md). */
 const VIEWS: { name: string; view: Viewport }[] = [
-  { name: 'phone portrait', view: { W: 390, H: 844 } },
-  { name: 'landscape phone', view: { W: 844, H: 390 } },
-  { name: 'small phone', view: { W: 320, H: 680 } },
-  { name: 'mid phone', view: { W: 360, H: 780 } },
-  { name: 'panel portrait', view: { W: 480, H: 650 } },
   { name: 'laptop 16:9', view: { W: 1280, H: 720 } },
+  { name: 'laptop 16:10', view: { W: 1440, H: 900 } },
+  { name: 'desktop 1080p', view: { W: 1920, H: 1080 } },
   { name: 'ultrawide', view: { W: 2560, H: 1080 } },
-  { name: 'tablet 4:3', view: { W: 820, H: 1100 } },
 ];
 
 const SHOTS: Shot[] = [
@@ -133,8 +127,8 @@ function run(shot: Shot, name: string, view: Viewport): void {
       );
     }
 
-    // the drawn vaulter must be inside the frame with a small margin, and on a
-    // narrow screen clear of the inspector readout
+    // the drawn vaulter must be inside the frame with a small margin, and clear
+    // of the inspector readout
     // the inset includes the 14px gap beside the readout: the athlete must stay
     // clear of the panel itself, and off the screen edge either way
     const freeLeft = inset > 0 ? inset * view.W - 14 : 0;
@@ -146,9 +140,8 @@ function run(shot: Shot, name: string, view: Viewport): void {
     const size = Math.max(b.maxX - b.minX, b.maxY - b.minY) * cam.scale;
     const runT = sim.stage === 'run' ? (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed) : 99;
     // the pre-plant shot (wide, the box in view) has its own lower size floor:
-    // on a portrait phone a shot that holds the athlete and the box is ~10%
-    // wide screens get the plant shot (the box cue in frame); portrait screens
-    // keep the athlete large instead, by design
+    // the shot that holds the athlete and the box is ~10% of the height, and
+    // desktop screens get the plant shot with the box cue in frame
     const plantCapable = view.W / view.H >= 0.9;
     const plantShot = plantCapable && runT <= 1.8;
     const plantWindow = plantCapable && runT <= C.PLANT_OPEN;
@@ -177,8 +170,8 @@ function run(shot: Shot, name: string, view: Viewport): void {
       const barX = sx(C.BAR_X);
       const barY = sy(C.BAR_H);
       // at the bar (the clearance and the turn) it must be on screen: that is
-      // the thing the vaulter is clearing. On the way up the framing prefers the
-      // athlete's size on a narrow screen, so the bar may sit at the edge.
+      // the thing the vaulter is clearing. On the way up the framing favours
+      // the athlete, so the bar may sit at the edge.
       const atBar = sim.stage === 'pole' && b.maxY > 4.3;
       if (atBar && (barX < 3 || barX > view.W - 3 || barY < 3)) {
         bad(
@@ -188,12 +181,11 @@ function run(shot: Shot, name: string, view: Viewport): void {
     }
   }
 
-  // the vaulter must never shrink to a speck: a phone shot that reads as "the
-  // camera is off the vaulter" is exactly this. Measured on the drawn box's
-  // longest side, so a curled vaulter at the turn is the worst case.
-  // the floor is 11% of the view height: the worst case is the curled vaulter at
-  // the turn on a 320px phone, where the drawn box is ~80px — still a readable
-  // figure, and a real regression (a camera that has lost them) is far below it
+  // the vaulter must never shrink to a speck: a shot that reads as "the camera
+  // is off the vaulter" is exactly this. Measured on the drawn box's longest
+  // side, so a curled vaulter at the turn is the worst case.
+  // the floor is 11% of the view height, comfortably above a camera that has
+  // lost them
   const minSize = 0.11;
   if (minHeight < minSize * view.H) {
     problems.push(
