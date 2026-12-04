@@ -29,7 +29,8 @@ export const L = {
   upperArm: 0.32,
   foreArm: 0.3,
   /** shoulder-to-hand distance of the lower (press) arm: essentially straight
-   *  through the plant and swing (~170 deg interior) */
+   *  through the plant and swing (~170 deg interior), then it gives way to
+   *  gripLowFlex as the vaulter rocks back */
   gripLowReach: 0.620,
   /** shoulder-to-hand distance of the top arm: the few degrees of leniency
    *  (~154 deg interior) that stay through the press and the invert */
@@ -208,10 +209,11 @@ export function legPose(
   };
 }
 
-/** Where the athlete has to hang so the planted top hand is within the arm's
- *  reach: the body is shifted along the hand direction, not just up, because
- *  at the plant the hand is behind and above the shoulder and a purely
+/** Where the athlete has to hang so the planted hand (or both hands) is within
+ *  the arms' reach: the body is shifted along the hand direction, not just up,
+ *  because at the plant the hand is behind and above the shoulder and a purely
  *  vertical shift cannot close that gap (the arm was then drawn 20 cm long).
+ *  With both hands it sits between the two grips, so neither arm stretches.
  *  Shared with the sim's takeoff foot blend, which must use the same shifted
  *  body or the feet pop when the IK hands over to the pose. */
 export function hangShift(root: Vec, up: Vec, fwd: Vec, handTop: Vec, handLow?: Vec): Vec {
@@ -327,8 +329,8 @@ export function gripShift(
   }
   // Late in the turn the vaulter's mass is over the bar while the top hand is
   // still below it. Rotating the body a little around the straight top arm
-  // lifts the torso over the bar without lengthening that arm; the bottom arm
-  // is allowed to straighten toward its limit for it.
+  // lifts the torso over the bar without lengthening that arm; the bottom arm's
+  // flex gives it the room to do that.
   if (h2 >= 0) {
     let lift = (7 * Math.PI / 180) * smoothstep((t - 0.85) / 0.3);
     const v = sub(shift, p);

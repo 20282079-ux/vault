@@ -29,7 +29,7 @@ type Row = {
   hang: number;
   d: number;
 };
-type ArmPose = { stt: number; top: number; bottom: number };
+type ArmPose = { stt: number; top: number; bottom: number; upY: number; pel: number };
 type Run = {
   label: string;
   rows: Row[];
@@ -77,6 +77,8 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
         stt: +sim.stageTime.toFixed(3),
         top: interior(j.shoulderN, j.elbowN, j.handN),
         bottom: interior(j.shoulderF, j.elbowF, j.handF),
+        upY: +f.up.y.toFixed(3),
+        pel: +(f.root.y - f.handTop.y).toFixed(3),
       });
       // The drawn lower hand must sit on the pole, not float beside it: the
       // rig clamps a hand to the arm's reach, so a body the lower grip cannot
@@ -163,6 +165,21 @@ const worstFar = ideal.rows.reduce((a, r) => Math.max(a, r.far), -9);
 // The plant blend in and the turn release are separate windows.
 const pressing = ideal.polePoses.filter((p) => p.stt >= 0.3 && p.stt <= 0.78);
 const invert = ideal.polePoses.filter((p) => p.stt >= 0.84 && p.stt <= 1.06);
+// The invert itself: once the turn is under way the body must be past
+// horizontal (up.y <= -0.75, i.e. >139 deg) with the hips above the grip and
+// the bottom elbow folded in. These are the numbers the user actually sees;
+// without them a cap back to the old lying-back pose would still pass every
+// tool.
+const deep = ideal.polePoses.filter((p) => p.stt >= 0.95 && p.stt <= 1.06);
+const peakUpY = ideal.polePoses.length ? Math.min(...ideal.polePoses.map((p) => p.upY)) : 0;
+const deepBottom = deep.map((p) => p.bottom);
+const invertOk =
+  deep.length > 0 &&
+  deep.every((p) => p.upY <= -0.75) &&
+  deep.every((p) => p.pel >= 0.08) &&
+  Math.min(...deepBottom) >= 105 &&
+  Math.max(...deepBottom) <= 132 &&
+  peakUpY <= -0.9;
 const topMin = pressing.length ? Math.min(...pressing.map((p) => p.top)) : 0;
 const topMax = pressing.length ? Math.max(...pressing.map((p) => p.top)) : 0;
 const bottomMin = pressing.length ? Math.min(...pressing.map((p) => p.bottom)) : 0;
@@ -182,6 +199,15 @@ console.log(
     `bottom press ${bottomMin.toFixed(1)}..${bottomMax.toFixed(1)} deg (spread ${bottomSpread.toFixed(1)}), ` +
   `invert top ${invertTopMin.toFixed(1)}..${invertTopMax.toFixed(1)} deg`,
 );
+if (deep.length) {
+  console.log(
+    `invert: up.y ${Math.max(...deep.map((p) => p.upY)).toFixed(2)}..${Math.min(...deep.map((p) => p.upY)).toFixed(2)} ` +
+      `(peak ${peakUpY.toFixed(2)}), bottom elbow ${Math.min(...deepBottom).toFixed(1)}..${Math.max(...deepBottom).toFixed(1)} deg, ` +
+      `hips above the grip ${Math.min(...deep.map((p) => p.pel)).toFixed(2)} m`,
+  );
+} else {
+  console.log('invert: no frames in the 0.95..1.06 window');
+}
 
 const runs = [ideal, late, weak];
 console.log(
@@ -193,9 +219,9 @@ console.log(
 // the press arm is authored straight (gripLowReach == the arm), so allow a
 // floating-point hair at the limit
 const gripOk = runs.every((r) => r.gap <= 0.015 && r.span <= arms + 0.001);
-const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk && gripOk;
+const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk && gripOk && invertOk;
 console.log(
-  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'}, grip=${gripOk ? 'ok' : 'bad'})`,
+  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'}, grip=${gripOk ? 'ok' : 'bad'}, invert=${invertOk ? 'ok' : 'bad'})`,
 );
 const exit = (code: number): void => {
   const proc = (globalThis as { process?: { exit?: (c: number) => void } }).process;
