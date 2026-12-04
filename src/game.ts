@@ -235,14 +235,29 @@ export class Game {
 
   // -------------------------------------------------------------- flow ----
 
+  /** One owner for overlay visibility: the class runs the opacity transition,
+   *  while inert + aria-hidden take the hidden controls out of the tab order
+   *  and the accessibility tree (opacity alone leaves both behind). */
+  private showOverlay(el: HTMLElement): void {
+    el.classList.remove('hidden');
+    el.removeAttribute('inert');
+    el.setAttribute('aria-hidden', 'false');
+  }
+
+  private hideOverlay(el: HTMLElement): void {
+    el.classList.add('hidden');
+    el.setAttribute('inert', '');
+    el.setAttribute('aria-hidden', 'true');
+  }
+
   private beginAttempt(): void {
     this.inspect = false;
     this.inspectPaused = false;
     this.el.inspect.classList.remove('on');
     this.el.inspect.setAttribute('aria-hidden', 'true');
     this.attempt++;
-    this.el.title.classList.add('hidden');
-    this.el.result.classList.add('hidden');
+    this.hideOverlay(this.el.title);
+    this.hideOverlay(this.el.result);
     this.el.hud.classList.add('on');
     this.el.prompt.classList.add('on');
     this.sim.reset();
@@ -283,7 +298,7 @@ export class Game {
   private restart(): void {
     this.sfx.init();
     this.sfx.resume();
-    this.el.result.classList.add('hidden');
+    this.hideOverlay(this.el.result);
     this.beginAttempt();
   }
 
@@ -318,11 +333,11 @@ export class Game {
     this.el.inspect.setAttribute('aria-hidden', 'true');
     this.el.hud.classList.remove('on');
     this.el.prompt.classList.remove('on');
-    this.el.result.classList.add('hidden');
+    this.hideOverlay(this.el.result);
     this.mode = 'title';
     this.sim.reset();
     this.snapCamera();
-    this.el.title.classList.remove('hidden');
+    this.showOverlay(this.el.title);
   }
 
   private setPrompt(title: string, sub: string, key = 'SPACE'): void {
@@ -364,7 +379,7 @@ export class Game {
       // a tap during the landing settle skips straight to the card
       if (this.resultTimer > 0) {
         this.resultTimer = 0;
-        this.el.result.classList.remove('hidden');
+        this.showOverlay(this.el.result);
       } else {
         this.restart();
       }
@@ -693,7 +708,7 @@ export class Game {
     }
     if (this.resultTimer > 0) {
       this.resultTimer -= dt;
-      if (this.resultTimer <= 0) this.el.result.classList.remove('hidden');
+      if (this.resultTimer <= 0) this.showOverlay(this.el.result);
     }
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 2.2);
     if (this.sim.barHit) {

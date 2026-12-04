@@ -1352,7 +1352,10 @@ export class VaultSim {
       cleared,
       barHit: this.barHit,
       peak: this.peak,
-      margin: this.crossedBar ? this.margin : -9,
+      // a bar hit measured its own overlap even when the pelvis never crossed,
+      // so keep that number for the card; only a vault with neither a crossing
+      // nor a hit has no margin to report
+      margin: this.crossedBar || this.barHit ? this.margin : -9,
       peakHand: this.peakHand,
       airTime: this.airTime,
       landingSpeed: this.landingSpeed,

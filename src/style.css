@@ -234,9 +234,9 @@ canvas#stage {
   transition: opacity 0.45s ease;
   z-index: 5;
 }
-/* visibility, not only opacity: a hidden overlay must not keep its buttons in
-   the tab order or its stale result text in the accessibility tree */
-.overlay.hidden { opacity: 0; pointer-events: none; visibility: hidden; }
+/* opacity owns the fade; Game's overlay helper pairs this class with inert and
+   aria-hidden so hidden controls drop out of the tab order and a11y tree */
+.overlay.hidden { opacity: 0; pointer-events: none; }
 
 .title-inner { text-align: center; max-width: 620px; padding: 20px; }
 .eyebrow {
