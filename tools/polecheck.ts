@@ -146,7 +146,7 @@ for (const r of runs) {
     `${r.name.padEnd(10)} peak ${peak.bend.toFixed(2)} @ t=${peak.t.toFixed(2)}  bulge ${maxBulge.toFixed(2)} m  ` +
       `release bend ${last.bend.toFixed(2)}  wrong-side ${wrongSide}  inflections ${inflections}  stub ${stubMin.toFixed(2)} m  ` +
       `flat-base ${low.length}  loaded by 0.42 ${early.length > 0 ? 'yes' : 'no'}  ` +
-      `low-hand max ${(frames.reduce((m, f) => Math.max(m, f.lowOff), 0) * 100).toFixed(2)} cm  ` +
+      `low-hand max ${(frames.filter((f) => f.t <= 0.8).reduce((m, f) => Math.max(m, f.lowOff), 0) * 100).toFixed(2)} cm  ` +
       `top lean ${top.lean.toFixed(0)} deg  grip ${(C.BOX_X - top.handX).toFixed(2)} m behind box`,
   );
 }
@@ -164,7 +164,9 @@ for (const r of runs) {
   if (peak.bend < 0.4) problems.push(`${r.name}: bend only reaches ${peak.bend.toFixed(2)} (want >= 0.40)`);
   if (peak.bend > C.MAX_BEND + 1e-6) problems.push(`${r.name}: bend ${peak.bend.toFixed(2)} exceeds MAX_BEND`);
   if (maxBulge > 1.1) problems.push(`${r.name}: drawn bulge reaches ${maxBulge.toFixed(2)} m (want <= 1.10)`);
-  const lowBad = frames.find((f) => f.lowOff > 0.01);
+  // The lower hand grips through the swing; at the turn it lets go so the
+  // body can rise on the top arm. Check the gripping frames only.
+  const lowBad = frames.find((f) => f.t <= 0.8 && f.lowOff > 0.01);
   if (lowBad) problems.push(`${r.name}: lower hand is ${(lowBad.lowOff * 100).toFixed(1)} cm off the drawn pole at t=${lowBad.t.toFixed(2)}`);
   const lenBad = frames.find((f) => f.bend > 0.02 && (f.len < C.GRIP * 0.85 || f.len > C.GRIP * 1.03));
   if (lenBad) problems.push(`${r.name}: drawn pole is ${lenBad.len.toFixed(2)} m for a ${C.GRIP} m grip at t=${lenBad.t.toFixed(2)}`);

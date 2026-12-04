@@ -236,7 +236,7 @@ export function hangShift(root: Vec, up: Vec, fwd: Vec, handTop: Vec, handLow?: 
 }
 
 /** The rig's exact near/far shoulder positions, before any grip body shift. */
-function gripShoulders(root: Vec, up: Vec, fwd: Vec, curl: number, twist: number): { n: Vec; f: Vec } {
+export function gripShoulders(root: Vec, up: Vec, fwd: Vec, curl: number, twist: number): { n: Vec; f: Vec } {
   const side = mul(fwd, 0.12 + 0.88 * Math.abs(up.y));
   const spread = 1 - 0.35 * Math.abs(twist);
   const scissor = -0.09 * twist;
@@ -296,8 +296,8 @@ export function gripShift(
     const c2 = { x: base.x + (dy / d) * h, y: base.y - (dx / d) * h };
     // Both intersections satisfy the two reaches. Pick the one nearest last
     // frame's shift so the body cannot teleport when the hand line crosses and
-    // the lower intersection swaps sides; start on the upper (over-the-bar)
-    // branch on the first pole frame.
+    // the intersections swap sides; start on the upper (over-the-bar) branch
+    // on the first pole frame.
     shift = prev
       ? len(sub(c1, prev)) <= len(sub(c2, prev))
         ? c1
@@ -335,6 +335,36 @@ export function gripShift(
   // athlete detached by more than that
   const max = 1.2;
   return len(shift) > max ? mul(norm(shift), max) : shift;
+}
+
+/** The top-arm-only target nearest the physics body, so the vaulter can cross
+ *  the bar under the hand once the lower hand lets go. */
+export function topGripShift(
+  root: Vec, up: Vec, fwd: Vec, handTop: Vec, curl: number, twist: number,
+): Vec {
+  const sh = gripShoulders(root, up, fwd, curl, twist).n;
+  const v = sub(handTop, sh);
+  const d = len(v) || 1e-6;
+  const r = L.upperArm + L.foreArm - 0.005;
+  const shift = mul(v, 1 - r / d);
+  return len(shift) > 1.2 ? mul(norm(shift), 1.2) : shift;
+}
+
+/** Interpolate two grip shifts and project back onto the top arm's reach
+ *  circle, keeping that arm straight through the turn handover. */
+export function blendTopReach(
+  root: Vec, up: Vec, fwd: Vec, handTop: Vec, curl: number, twist: number,
+  from: Vec, to: Vec, k: number,
+): Vec {
+  const t = Math.max(0, Math.min(1, k));
+  let shift = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+  const sh = add(gripShoulders(root, up, fwd, curl, twist).n, shift);
+  const v = sub(handTop, sh);
+  const d = len(v);
+  const r = L.upperArm + L.foreArm - 0.005;
+  if (d > 1e-6) shift = add(shift, mul(v, 1 - r / d));
+  else shift = add(shift, mul(up, r));
+  return len(shift) > 1.2 ? mul(norm(shift), 1.2) : shift;
 }
 
 export function buildRig(f: Frame): Rig {

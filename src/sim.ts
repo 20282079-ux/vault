@@ -1,4 +1,4 @@
-import { buildRig, gripShift, hangShift, L, legPose, LIMB } from './rig';
+import { blendTopReach, buildRig, gripShift, gripShoulders, hangShift, L, legPose, LIMB, topGripShift } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -437,6 +437,8 @@ export class VaultSim {
   /** last frame's two-hand body shift, so the circle-pair branch stays
    *  continuous through the end of the swing */
   private gripHang: Vec | null = null;
+  /** last drawn body root, to keep the turn handover from snapping the pose */
+  private drawnRootPos: Vec | null = null;
   /** whether the seam blend also carries the body's up-vector. On the air->land
    *  seam the body is continuous and already turning at the settle's cap, so
    *  easing the up in from the frozen flight pose doubled the drawn rate; the
@@ -521,6 +523,7 @@ export class VaultSim {
     this.blendUp = true;
     this.lastPose = null;
     this.gripHang = null;
+    this.drawnRootPos = null;
     this.takeoffFeet = null;
     this.barWobble = 0;
     this.lastWobbleT = -1;
@@ -1546,8 +1549,17 @@ export class VaultSim {
         drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, drawBend, lerp(1, 1 - C.GRIP_GAP / C.GRIP, k));
       }
       const drawCurl = curlAt(this.psi);
-      const twoHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, drawCurl, twist, this.gripHang ?? undefined);
-      this.gripHang = twoHang;
+      const upperHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, drawCurl, twist, this.gripHang ?? undefined);
+      this.gripHang = upperHang;
+      // At the turn the lower hand lets go and the body swings toward the
+      // physics line under the top hand, which keeps the top arm straight and
+      // clears the torso through the bar instead of carrying the two-hand body
+      // forward over it.
+      const topHang = topGripShift(root, up, fwd, this.handTop!, drawCurl, twist);
+      const riseK = smooth(clamp((this.stageTime - 0.86) / 0.2, 0, 1));
+      const twoHang = riseK > 0
+        ? blendTopReach(root, up, fwd, this.handTop!, drawCurl, twist, upperHang, topHang, riseK)
+        : upperHang;
       // Technique quality decides how far the grip body actually leaves the
       // old physics line. A clean plant and taps near ideal get the full
       // straight-arm press; a weak or late attempt folds back toward the old
@@ -1574,6 +1586,31 @@ export class VaultSim {
       };
       hang = hangPole;
       root = { x: root.x + hangPole.x, y: root.y + hangPole.y };
+      if (this.drawnRootPos) {
+        const step = 0.02;
+        const d = Math.hypot(root.x - this.drawnRootPos.x, root.y - this.drawnRootPos.y);
+        if (d > step) {
+          const k = step / d;
+          root = { x: this.drawnRootPos.x + (root.x - this.drawnRootPos.x) * k, y: this.drawnRootPos.y + (root.y - this.drawnRootPos.y) * k };
+        }
+      }
+      this.drawnRootPos = { x: root.x, y: root.y };
+      let drawnLow = drawLow;
+      const handRelease = smooth(clamp((this.stageTime - 0.8) / 0.18, 0, 1)) * (extend > 0.98 ? 1 : 0);
+      if (handRelease > 0) {
+        const shF = gripShoulders(root, up, fwd, drawCurl, twist).f;
+        const v0 = { x: drawLow.x - shF.x, y: drawLow.y - shF.y };
+        const hx = -up.x * 0.4 + fwd.x * 0.2;
+        const hy = -up.y * 0.4 + fwd.y * 0.2;
+        const a0 = Math.atan2(v0.y, v0.x);
+        const a1 = Math.atan2(hy, hx);
+        let da = a1 - a0;
+        while (da > Math.PI) da -= Math.PI * 2;
+        while (da < -Math.PI) da += Math.PI * 2;
+        const ang = a0 + da * handRelease;
+        const dist = lerp(Math.hypot(v0.x, v0.y), 0.60, handRelease);
+        drawnLow = { x: shF.x + Math.cos(ang) * dist, y: shF.y + Math.sin(ang) * dist };
+      }
       const v = this.vaultLegAngles();
       // the turn's row is a world-space sweep (thigh angles are world angles,
       // 0 = straight down): both legs swing from the runway side of the bar to
@@ -1613,7 +1650,7 @@ export class VaultSim {
       // hand were already resolved before the body shift so the arms and the
       // body placement use the same grip
       bend = drawBend;
-      handLow = drawLow;
+      handLow = drawnLow;
     } else {
       // air / land: free body around the CM
       const a = this.bodyAng;
