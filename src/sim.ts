@@ -1586,7 +1586,7 @@ export class VaultSim {
       };
       hang = hangPole;
       root = { x: root.x + hangPole.x, y: root.y + hangPole.y };
-      if (this.drawnRootPos) {
+      if (this.stageTime > 0.55 && this.drawnRootPos) {
         const step = 0.02;
         const d = Math.hypot(root.x - this.drawnRootPos.x, root.y - this.drawnRootPos.y);
         if (d > step) {

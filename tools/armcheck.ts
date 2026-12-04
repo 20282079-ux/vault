@@ -132,19 +132,21 @@ const worstFar = rows.reduce((a, r) => Math.max(a, r.far), -9);
 // The pole pose itself, not only its reach: the top arm has to stay almost
 // straight while the bottom arm keeps a bend that opens through the swing.
 // Use the settled part of the pole stage (the plant blends in for ~0.22 s).
-const settled = polePoses.filter((p) => p.stt >= 0.22 && p.stt <= 1.12);
-const topMin = settled.length ? Math.min(...settled.map((p) => p.top)) : 0;
-const bottomMin = settled.length ? Math.min(...settled.map((p) => p.bottom)) : 0;
-const bottomMax = settled.length ? Math.max(...settled.map((p) => p.bottom)) : 0;
-const nearest = (t: number): ArmPose | null =>
-  settled.length ? settled.reduce((a, b) => (Math.abs(b.stt - t) < Math.abs(a.stt - t) ? b : a)) : null;
-const early = nearest(0.35);
-const turn = nearest(1.05);
-const bottomOpen = early && turn ? turn.bottom - early.bottom : 0;
-const poseOk = settled.length > 0 && topMin >= 155 && bottomMin >= 105 && bottomMax <= 168 && bottomOpen >= 12;
+// The press: the lower hand stays on the pole and keeps its extension; the top
+// arm carries the leniency. The plant blend and the turn release are separate.
+const pressing = polePoses.filter((p) => p.stt >= 0.3 && p.stt <= 0.78);
+const topMin = pressing.length ? Math.min(...pressing.map((p) => p.top)) : 0;
+const topMax = pressing.length ? Math.max(...pressing.map((p) => p.top)) : 0;
+const bottomMin = pressing.length ? Math.min(...pressing.map((p) => p.bottom)) : 0;
+const bottomMax = pressing.length ? Math.max(...pressing.map((p) => p.bottom)) : 0;
+const topSpread = topMax - topMin;
+const bottomSpread = bottomMax - bottomMin;
+const poseOk = pressing.length > 0 &&
+  topMin >= 150 && topMax <= 170 && topSpread <= 12 &&
+  bottomMin >= 160 && bottomMax <= 175 && bottomSpread <= 6;
 console.log(
-  `arm pose: top min=${topMin.toFixed(1)} deg, bottom ${bottomMin.toFixed(1)}..${bottomMax.toFixed(1)} deg, ` +
-    `bottom opens ${bottomOpen.toFixed(1)} deg (${early?.bottom.toFixed(1) ?? '-'} -> ${turn?.bottom.toFixed(1) ?? '-'})`,
+  `arm pose: top press ${topMin.toFixed(1)}..${topMax.toFixed(1)} deg (spread ${topSpread.toFixed(1)}), ` +
+    `bottom press ${bottomMin.toFixed(1)}..${bottomMax.toFixed(1)} deg (spread ${bottomSpread.toFixed(1)})`,
 );
 const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk;
 console.log(

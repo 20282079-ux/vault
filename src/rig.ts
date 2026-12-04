@@ -272,13 +272,12 @@ export function gripShift(
   // approximation omitted the spine's arch and the turn's shoulder scissor,
   // which left the actual shoulders up to 20 cm from the solved points.
   const { n: topShoulder, f: lowShoulder } = gripShoulders(root, up, fwd, curl, twist);
-  // leave a few millimetres at the top so the elbow never locks dead straight
-  const topReach = L.upperArm + L.foreArm - 0.005;
+  // The lower hand is the press arm: it stays essentially straight through the
+  // plant and swing. The top arm carries a little leniency, opening a few
+  // degrees more toward the turn so it never looks locked.
   const open = smoothstep((t - 0.35) / 0.85);
-  // the bottom arm starts bent (about 115 deg) and opens through the swing,
-  // finishing with a slight bend at the turn: a support arm that visibly
-  // lengthens, not a second straight arm
-  const lowReach = 0.52 + 0.06 * open;
+  const topReach = 0.607 - 0.003 * open;
+  const lowReach = 0.618;
   // In shift space the shoulders must land on circles centred at the hand
   // offsets: |s - p| = topReach, |s - q| = lowReach.
   const p = sub(handTop, topShoulder);
@@ -306,9 +305,10 @@ export function gripShift(
         ? c1
         : c2;
   } else {
-    // No exact two-hand pose (a crash or an extreme reach): keep the top arm
-    // on its target and let the bottom arm take the closest available bend.
-    shift = add(p, norm(sub(q, p)), topReach);
+    // No exact two-hand pose (a crash or an extreme reach). The lower hand is
+    // the press arm, so keep it extended and let the top arm take the extra
+    // leniency; the reverse folds the arm the player is pressing on.
+    shift = add(q, norm(sub(p, q)), lowReach);
   }
   // Late in the turn the vaulter's mass is over the bar while the top hand is
   // still below it. Rotating the body a little around the straight top arm
