@@ -1,0 +1,27 @@
+{
+  "name": "vaultr",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "typecheck": "tsc --noEmit",
+    "simcheck": "tsx tools/simcheck.ts",
+    "posecheck": "tsx tools/posecheck.ts",
+    "anatomy": "tsx tools/anatomy.ts",
+    "collcheck": "tsx tools/collcheck.ts",
+    "polecheck": "tsx tools/polecheck.ts",
+    "gradecheck": "tsx tools/gradecheck.ts",
+    "motioncheck": "tsx tools/motioncheck.ts",
+    "runcheck": "tsx tools/runcheck.ts",
+    "camcheck": "tsx tools/camcheck.ts",
+    "paintcheck": "tsx tools/paintcheck.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.5"
+  }
+}

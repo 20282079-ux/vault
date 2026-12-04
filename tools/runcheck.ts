@@ -1,0 +1,116 @@
+// Approach audit: the run must be run on the track, and the pole must be carried
+// up and dropped to horizontal before the plant — not dragged at hip height.
+// These are the two things the athlete's run looked wrong doing: the planted
+// foot targets were past the drawn legs' reach (the IK left every stance foot
+// hovering 0.1-0.5 m above the runway, so the athlete "ran in the air"), and the
+// pole was carried near horizontal from the first step.
+//
+// Design targets for this stylised approach (the numbers below encode them):
+//   contact  every planted stance target within 1 cm of the drawn leg's reach
+//            (0.90 m thigh+shin from the drawn hip joint), the ankle at 0.045 m
+//            so the sole sits on the track, and the swing foot never through it
+//   drop     the box end carried >= 1.2 m above the hand for the first strides
+//            (up and forward), left 1.0-1.9 m above the hand through the middle
+//            of the approach (~15 deg of lay-back, not level, which read as
+//            dragging), then dipped into the box in the last third: the drop
+//   leap     the last 28% of the approach is the takeoff leap (the hip rises to
+//            the plant), so those frames are not required to touch the track
+import { VaultSim, type FootTarget } from '../src/sim';
+import { buildRig, L } from '../src/rig';
+
+// the rig's drawn hip joint hangs a touch below the root and its foot sits
+// at the ankle's height, so the drawn hip-to-ankle leg is 2.5 cm longer
+const REACH = L.thigh + L.shin + 0.025;
+const ANKLE_Y = 0.045;
+
+type Run = {
+  stance: number;
+  reachOff: number;
+  heightOff: number;
+  reachWorst: string;
+  minSwing: number;
+  carry: number;
+  midCarry: number;
+  plantDip: number;
+};
+
+function run(plantQ: number): Run {
+  const sim = new VaultSim();
+  sim.reset();
+  sim.runQ = 1;
+  sim.plantQ = plantQ;
+  const out: Run = {
+    stance: 0,
+    reachOff: 0,
+    heightOff: 0,
+    reachWorst: '',
+    minSwing: Infinity,
+    carry: -99,
+    midCarry: -99,
+    plantDip: -99,
+  };
+  while (sim.stage === 'run' && sim.time < 8) {
+    sim.step(1 / 240);
+    if (sim.stage !== 'run') break;
+    const f = sim.frame();
+    const rig = buildRig(f);
+    // the feet the rig actually solves from: the drawn (hung) targets, so the
+    // check is the drawn foot against the drawn leg, not the gait's ground
+    // target against a body lifted off it at the launch
+    const feet: [string, FootTarget, { x: number; y: number }][] = [
+      ['near', f.footNear ?? sim.footNear, rig.j.hipN],
+      ['far', f.footFar ?? sim.footFar, rig.j.hipF],
+    ];
+    for (const [name, ft, hipJoint] of feet) {
+      // the gate in sim.ts lifts the drawn body from plantT 0.55; after that
+      // the drawn feet leave the track on purpose (the leap), so only the
+      // grounded part of the approach is a contact check
+      if (ft.planted && sim.plantT() <= 0.55) {
+        out.stance++;
+        const d = Math.hypot(ft.x - hipJoint.x, ft.y - hipJoint.y);
+        if (d - REACH > out.reachOff) {
+          out.reachOff = d - REACH;
+          out.reachWorst = `${name} at t=${sim.stageTime.toFixed(2)}: target ${d.toFixed(2)} m from a ${REACH.toFixed(2)} m leg`;
+        }
+        out.heightOff = Math.max(out.heightOff, Math.abs(ft.y - ANKLE_Y));
+      } else {
+        out.minSwing = Math.min(out.minSwing, Math.min(rig.j.toeN.y, rig.j.toeF.y));
+      }
+    }
+    const p = sim.plantT();
+    const tip = f.tip;
+    if (p < 0.05) out.carry = Math.max(out.carry, tip.y - f.poleHand.y);
+    const rp = sim.runProgress();
+    if (rp > 0.42 && rp < 0.62) out.midCarry = Math.max(out.midCarry, tip.y - f.poleHand.y);
+    if (p > 0.97) out.plantDip = Math.max(out.plantDip, tip.y - f.poleHand.y);
+  }
+  return out;
+}
+
+const quals = [1, 0.75, 0.45];
+const runs = quals.map(run);
+
+console.log('=== APPROACH (contact, pole drop) ===');
+for (const [i, r] of runs.entries()) {
+  console.log(
+    `plantQ ${quals[i].toFixed(2)}  stance frames ${r.stance}  reach off ${(r.reachOff * 100).toFixed(1)} cm  ` +
+      `ankle off ${(r.heightOff * 100).toFixed(1)} cm  swing toe min ${r.minSwing.toFixed(2)} m  ` +
+      `carry +${r.carry.toFixed(2)} m  mid carry ${r.midCarry.toFixed(2)} m  plant dip ${r.plantDip.toFixed(2)} m`,
+  );
+}
+
+const problems: string[] = [];
+for (const [i, r] of runs.entries()) {
+  const q = quals[i];
+  if (r.stance < 20) problems.push(`plantQ ${q}: only ${r.stance} planted stance frames sampled`);
+  if (r.reachOff > 0.01) problems.push(`plantQ ${q}: planted foot ${(r.reachOff * 100).toFixed(1)} cm beyond the leg's reach (${r.reachWorst})`);
+  if (r.heightOff > 0.012) problems.push(`plantQ ${q}: stance ankle ${(r.heightOff * 100).toFixed(1)} cm off the track height`);
+  if (r.minSwing < -0.02) problems.push(`plantQ ${q}: swing foot dips ${(-r.minSwing * 100).toFixed(0)} cm through the track`);
+  if (r.carry < 1.2) problems.push(`plantQ ${q}: pole carried only ${r.carry.toFixed(2)} m above the hand at the start (want the box end up and forward)`);
+  if (r.midCarry < 1.0 || r.midCarry > 1.9)
+    problems.push(`plantQ ${q}: mid-run carry is ${r.midCarry.toFixed(2)} m above the hand (want ~15 deg of lay-back, 1.0-1.9 m; a level carry reads as dragging)`);
+  if (r.plantDip > -0.6) problems.push(`plantQ ${q}: pole does not dip to the box at the plant (${r.plantDip.toFixed(2)} m)`);
+}
+
+console.log(`\n=== APPROACH PROBLEMS (${problems.length}) ===`);
+for (const p of problems) console.log(' - ' + p);

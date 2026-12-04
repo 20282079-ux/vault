@@ -1,0 +1,77 @@
+// Verifies that no joint teleports between frames, especially at phase seams.
+import { VaultSim, C } from '../src/sim';
+import { buildRig } from '../src/rig';
+
+const sim = new VaultSim();
+sim.reset();
+sim.runQ = 1;
+sim.plantQ = 1;
+const dt = 1 / 120;
+let swingDone = false;
+let turnDone = false;
+let prev: Record<string, { x: number; y: number }> | null = null;
+let prevStage = sim.stage;
+const worst: Record<string, { d: number; stage: string; t: number }> = {};
+// planted feet must stay under the athlete: a foot planted a stride ahead or
+// behind means the gait base index is wrong, and the leg IK then clamps and
+// the shoe floats. This is the failure the joint-travel table cannot see.
+const stance = { ahead: -99, behind: 99, bad: 0, t: 0 };
+
+while (sim.time < 14) {
+  const before = sim.stage;
+  sim.step(dt);
+  if (before !== sim.stage) { // keep TS quiet about unused
+  }
+  if (sim.stage === 'pole') {
+    if (!swingDone && sim.stageTime >= 0.4) {
+      swingDone = true;
+      sim.swing();
+    }
+    if (!turnDone && sim.stageTime >= 1.0) {
+      turnDone = true;
+      sim.turn();
+    }
+  }
+  const f = sim.frame();
+  if (f.stage === 'run') {
+    for (const ft of [f.footNear, f.footFar]) {
+      if (!ft?.planted) continue;
+      const ahead = ft.x - sim.hipX;
+      if (ahead > stance.ahead) { stance.ahead = ahead; stance.t = sim.stageTime; }
+      if (ahead < stance.behind) stance.behind = ahead;
+      if (ahead > 0.6 || ahead < -0.5) stance.bad++;
+    }
+  }
+  const r = buildRig(f);
+  const cur: Record<string, { x: number; y: number }> = {
+    pelvis: r.j.pelvis,
+    head: r.j.head,
+    handN: r.j.handN,
+    handF: r.j.handF,
+    ankleN: r.j.ankleN,
+    ankleF: r.j.ankleF,
+    toeN: r.j.toeN,
+    toeF: r.j.toeF,
+  };
+  if (prev) {
+    for (const k of Object.keys(cur)) {
+      const d = Math.hypot(cur[k].x - prev[k].x, cur[k].y - prev[k].y);
+      if (!worst[k] || d > worst[k].d) worst[k] = { d, stage: sim.stage, t: sim.stageTime };
+    }
+  }
+  prev = cur;
+  prevStage = sim.stage;
+  if (sim.stage === 'done') break;
+}
+void prevStage;
+void C;
+
+console.log('\n=== MAX JOINT TRAVEL PER 1/120 s FRAME ===');
+for (const [k, v] of Object.entries(worst)) {
+  console.log(`${k.padEnd(8)} ${v.d.toFixed(3).padStart(6)} m   at ${v.stage} t=${v.t.toFixed(2)}`);
+}
+
+console.log('\n=== PLANTED FEET (run) ===');
+console.log(
+  `plant x offset from hip: ${stance.behind.toFixed(2)} .. +${stance.ahead.toFixed(2)} m, out of range: ${stance.bad} frames`,
+);
