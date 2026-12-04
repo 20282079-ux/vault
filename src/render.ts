@@ -1119,10 +1119,14 @@ export class Renderer {
     const calf = lp(knee, ankle, 0.28);
     capsule(ctx, this.sx(knee.x), this.sy(knee.y), this.sx(calf.x), this.sy(calf.y), this.px(0.05), this.px(0.048), shade(skin, near ? 0.1 : 0), 0, null);
 
-    // shoe: heel at the ankle, toe along the foot direction
+    // shoe: heel at the ankle, toe along the foot direction. A landing foot can
+    // point back down the body (toes toward the runway) with its sole still on
+    // the mat; that is a mirror across the foot's axis, not a rotation.
+    const flip = f.legIK && (near ? !!f.footNear?.flip : !!f.footFar?.flip);
     ctx.save();
     ctx.translate(this.sx(ankle.x), this.sy(ankle.y));
     ctx.rotate(-footAng);
+    if (flip) ctx.scale(1, -1);
     const fl = this.px(L.foot * 1.12);
     const fh = this.px(0.082);
     ctx.beginPath();

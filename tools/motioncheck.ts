@@ -11,11 +11,13 @@
 //           lap after the top read as a somersault over the bar)
 //   finish  a made vault's rotation after the release never reverses: the
 //           vaulter turns through the invert onto the back instead of
-//           flipping back the other way in the air (a vault that never got
-//           inverted has no turn to finish and may tip the short way down)
+//           flipping back the other way in the air. A vault that never got
+//           inverted has no turn to finish and may tip the short way down, so
+//           the reverse column is expected to be large on a miss.
 //   settle  body after contact stays within 120 deg of horizontal at all times
 //   land    on the mat the feet stay on the runway side of the pelvis, the head
-//           on the pit side, and the chest up ("lands facing the runway")
+//           on the pit side, the chest up and the toes pointing on down the
+//           runway ("lands legs facing the runway, on the back")
 //   cross   both toes cross the bar's plane above it before the pelvis, and the
 //           pelvis before the head (feet first over the bar)
 //   head    a missed turn may touch head-first but must not balance on its head
@@ -93,6 +95,29 @@ interface Sample {
   pts: Record<string, { x: number; y: number }>;
   /** the drawn chest normal's world-y: > 0.6 is on the back (chest to the sky) */
   chestY: number;
+}
+
+/** Why a drawn frame on the mat is not the landed pose, or '' when it is:
+ *  on the back, head toward the pit, legs and toes toward the runway. */
+function poseBad(s: Sample): string {
+  if (!s.onMat) return 'mat';
+  // head toward the pit (to the right), feet toward the runway (to the left),
+  // chest up: a real vaulter finishes the rotation the invert started
+  if (s.pts.ankleN.x > s.pts.pelvis.x - 0.1 || s.pts.ankleF.x > s.pts.pelvis.x - 0.1) return 'feet';
+  if (s.pts.head.x < s.pts.pelvis.x + 0.1) return 'head';
+  if (s.chestY < 0.6) return 'chest';
+  // the shoes point on down the runway, away from the body (a mirrored shoe),
+  // not back up the shin toward the pit-side head
+  if (s.pts.toeN.x > s.pts.ankleN.x - 0.03 || s.pts.toeF.x > s.pts.ankleF.x - 0.03) return 'toes';
+  return '';
+}
+
+function poseMsg(why: string): string {
+  return why === 'chest' ? 'lies chest-down instead of on the back' :
+    why === 'feet' ? 'lands with the feet toward the pit instead of the runway' :
+      why === 'toes' ? 'lands with the toes pointing back up the body instead of down the runway' :
+        why === 'mat' ? 'is not on the mat' :
+          'lands with the head toward the box instead of the pit';
 }
 
 /** Every drawn joint, so a one-frame pop at a stage seam cannot hide. */
@@ -217,12 +242,13 @@ for (const [name, p] of PATHS) {
   let landBad = '';
   for (const s of samples) {
     if (!s.onMat || s.st < 0.5) continue;
-    // head toward the pit (to the right), feet toward the runway (to the left),
-    // chest up: a real vaulter finishes the rotation the invert started
-    if (s.pts.ankleN.x > s.pts.pelvis.x - 0.1 || s.pts.ankleF.x > s.pts.pelvis.x - 0.1) landBad = 'feet';
-    if (!landBad && s.pts.head.x < s.pts.pelvis.x + 0.1) landBad = 'head';
-    if (!landBad && s.chestY < 0.6) landBad = 'chest';
+    landBad = poseBad(s);
+    if (landBad) break;
   }
+  // the rest pose is required of every path, not just a clean one: however the
+  // attempt went at the bar, the drawn vaulter has to end on the mat, on the
+  // back, legs toward the runway
+  const restBad = poseBad(samples[samples.length - 1]);
   // the finish continues the invert: a made vault's drawn body angle must not
   // reverse after the release (a reversal is the back-flip it used to do). A
   // vault that never got inverted has no turn to finish, so it may tip the
@@ -264,8 +290,8 @@ for (const [name, p] of PATHS) {
 
   rows.push(
     `${name.padEnd(16)} step ${(maxStep / D2R).toFixed(1)} deg @${maxStepAt.padEnd(10)} rate ${maxRate.toFixed(1)} rad/s  ` +
-      `release->rest ${total >= 0 ? '+' : ''}${total.toFixed(0)} deg  back ${backDeg.toFixed(1)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
-      `cross ${(orderOk ? 'ok' : 'BAD').padEnd(3)}  land ${(landBad || 'ok').padEnd(5)}  headbal ${headBalanced.toFixed(2)}s  ` +
+      `release->rest ${total >= 0 ? '+' : ''}${total.toFixed(0)} deg  reverse ${backDeg.toFixed(1)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
+      `cross ${(orderOk ? 'ok' : 'BAD').padEnd(3)}  land ${(landBad || 'ok').padEnd(5)}  rest ${(restBad || 'ok').padEnd(5)}  headbal ${headBalanced.toFixed(2)}s  ` +
       `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  ${clean ? 'clean' : 'bar'}`,
   );
 
@@ -275,13 +301,8 @@ for (const [name, p] of PATHS) {
   if (clean && Math.abs(total) > 200) problems.push(`${name}: a clean landing turns ${Math.abs(total).toFixed(0)} deg after the release (a flip rather than the finish of the invert)`);
   if (clean && backDeg > 3) problems.push(`${name}: the drawn body reverses ${backDeg.toFixed(0)} deg after the release (it flips back the other way instead of turning through the invert)`);
   if (worstFlat > 120) problems.push(`${name}: rests ${worstFlat.toFixed(0)} deg off flat on the mat`);
-  if (clean && landBad) {
-    const msg =
-      landBad === 'chest' ? 'lies chest-down instead of on the back' :
-      landBad === 'feet' ? 'lands with the feet toward the pit instead of the runway' :
-      'lands with the head toward the box instead of the pit';
-    problems.push(`${name}: ${msg}`);
-  }
+  if (clean && landBad) problems.push(`${name}: ${poseMsg(landBad)}`);
+  if (restBad) problems.push(`${name}: comes to rest wrong — ${poseMsg(restBad)}`);
   if (clean && !orderOk) {
     problems.push(
       `${name}: bar order toes/pelvis/head ${crossToe.toFixed(2)}/${crossPelvis.toFixed(2)}/${crossHead.toFixed(2)} s ` +

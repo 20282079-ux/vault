@@ -225,6 +225,11 @@ export interface FootTarget {
   /** world foot pitch in radians (+ = toes up). When set, the rig uses it
    *  directly instead of deriving the foot from the planted flag or the shin. */
   ang?: number;
+  /** Mirror the drawn shoe across the foot's own axis, so a foot whose toes
+   *  point back down the body can still lie sole-down on the mat. A 180 deg
+   *  foot pitch alone would turn the sole to the sky: the shoe is a 2D side
+   *  view, so a backward-pointing foot needs the mirror, not a rotation. */
+  flip?: boolean;
 }
 
 /** The air frame's drawn FK foot pitch, in the rig's convention, from the
@@ -386,7 +391,8 @@ export class VaultSim {
    *  every time instead of a velocity that ends wherever the tap quality left it */
   private turnStart = 0;
 
-  /** free-flight body angle (rad, 0 = upright, PI = inverted) */
+  /** free-flight body angle (rad, 0 = upright, PI = inverted, 3PI/2 = flat on
+   *  the back with the head toward the pit and the legs toward the runway) */
   bodyAng = 0;
 
   /** the flight's roll: its length and start are solved from the flight time
@@ -1396,7 +1402,7 @@ export class VaultSim {
   }
 
   /** Landing legs: the shoes are held in the body's own frame while the athlete
-   *  pivots flat, then fold in to the supine rest (feet toward the pit, knees
+   *  pivots flat, then fold in to the supine rest (feet toward the runway, knees
    *  up) as the torso settles on the foam. Kept out of buildFrame so the landing
    *  failure paths (a head-down crash arrival) stay separate from the shared
    *  draw path. */
@@ -1421,7 +1427,9 @@ export class VaultSim {
     // still be head-down when it touches; keep the feet where the fall left them
     // until the body has pivoted near flat, then fold them in. Easing straight
     // away dragged the feet under the hips while the body was inverted and the
-    // leg IK's knee flipped sides.
+    // leg IK's knee flipped sides. Measured contacts already arrive flat (the
+    // air roll finishes at the flight time), so this only guards a crash that
+    // touches the mat before it has finished turning.
     const toFlat = Math.abs(this.bodyAng - supineRest(this.bodyAng));
     const ease = smooth(clamp((this.landT - Math.min(0.5, toFlat * 0.16)) / 0.45, 0, 1));
     // captured together when the flight touches the foam, before the stage
@@ -1443,8 +1451,12 @@ export class VaultSim {
     };
     const fn = footAt('n', 0.45);
     const ff = footAt('f', 0.32);
-    const angN = lerp(pitch.n, 0, ease);
-    const angF = lerp(pitch.f, 0, ease);
+    // The feet end flat on the mat with the toes pointing back down the runway,
+    // away from the pit-side head. That is a mirrored shoe (sole still down),
+    // not a 180 deg pitch, which would turn the sole to the sky; the pitch
+    // eases the short way round from the flight's pointed toe.
+    const angN = lerpAng(pitch.n, -Math.PI, ease);
+    const angF = lerpAng(pitch.f, -Math.PI, ease);
     // The shoe is still pitched from the flight and rolls flat over the blend;
     // lift the ankle while the toe points down so the shoe cannot go through the
     // foam (a tilted arrival buried the toe 12 cm).
@@ -1455,8 +1467,8 @@ export class VaultSim {
     ff.y = Math.max(ff.y, soleY(angF));
     const legW = lerp(94, 86, settle) * D2R;
     return {
-      near: { x: fn.x, y: fn.y, planted: true, ang: angN },
-      far: { x: ff.x, y: ff.y, planted: true, ang: angF },
+      near: { x: fn.x, y: fn.y, planted: true, ang: angN, flip: true },
+      far: { x: ff.x, y: ff.y, planted: true, ang: angF, flip: true },
       thighNear: -legW + 0.06,
       thighFar: -legW - 0.08,
       kneeNear: lerp(1.12, 1.32, settle),
