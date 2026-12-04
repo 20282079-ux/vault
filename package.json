@@ -11,6 +11,7 @@
     "simcheck": "tsx tools/simcheck.ts",
     "posecheck": "tsx tools/posecheck.ts",
     "anatomy": "tsx tools/anatomy.ts",
+    "armcheck": "tsx tools/armcheck.ts",
     "collcheck": "tsx tools/collcheck.ts",
     "polecheck": "tsx tools/polecheck.ts",
     "gradecheck": "tsx tools/gradecheck.ts",

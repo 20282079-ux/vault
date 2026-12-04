@@ -6,7 +6,7 @@
 //
 // The camera rides the athlete's own motion (a feed-forward of the drawn
 // body's centre) and then drifts toward that framing. There is no pan-rate
-// cap: the run is 8.45 m/s, so any cap slow enough to look smooth gets
+// cap: the run reaches 9.2 m/s, so any cap slow enough to look smooth gets
 // out-run, and the athlete slides out of frame. A stage change only moves the
 // framing a couple of metres, and the drift takes the camera there instead of
 // cutting.

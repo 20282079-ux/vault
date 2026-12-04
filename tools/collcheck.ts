@@ -78,8 +78,8 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
         if (cross) {
           const clear = cross.y - cross.r - C.BAR_R - C.BAR_H;
           // a part above the bar starts the pass and counts its clearance; a
-          // part crossing the plane within 0.6 m below the bar once the pass
-          // has begun means the body grazed under it (deeper passes are
+          // part crossing the plane inside the sim's graze window once the
+          // pass has begun means the body grazed under it (deeper passes are
           // plainly under the bar, not a near miss)
           if (clear > 0) {
             crossed = true;
@@ -135,7 +135,9 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
   if (!r) run.bad.push('the attempt never reached its done stage');
   if (run.landX < C.MAT_X - C.MAT_HALF || run.landX > C.MAT_X + C.MAT_HALF)
     run.bad.push(`landed at x=${run.landX.toFixed(2)}, outside the pit`);
-  if (run.jump > 0.25) run.bad.push(`position jumped ${run.jump.toFixed(2)} m in one frame`);
+  // normal travel at the game's 1/240 s step is under 0.05 m; a teleport is
+  // unmistakably bigger, so a 0.12 m cap still leaves real headroom
+  if (run.jump > 0.12) run.bad.push(`position jumped ${run.jump.toFixed(2)} m in one frame`);
   return run;
 }
 

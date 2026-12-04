@@ -6,8 +6,9 @@
 // past it the pole is toppling and the vaulter is thrown down into the bar.
 //
 // Checks:
-//   - a bar-down is never graded GREAT/PERFECT on BOTH taps (the top grades
-//     must not lie about the outcome; one poor tap owning a miss is the point)
+//   - a bar-down graded GREAT/PERFECT on both taps is reported as a note when
+//     the TURN tap is within 0.045 s of ideal: the top grades must not silently
+//     lie about the outcome, and the note prints the turn, swing and margin
 //   - a late tap that still clears is never graded MISSED, and an ideal tap that
 //     clears is never graded below GOOD
 //   - clears graded LATE early in the cue window are reported as notes: early
@@ -16,9 +17,9 @@
 import { VaultSim, C, grade } from '../src/sim';
 
 const dt = 1 / 240; // the game's fixed step
-// +/-0.045 s: with a weaker approach (run/plant ~0.8) a tap this close to the
-// ideal can still miss by a centimetre, so the outcome there is genuinely on
-// the razor's edge; it is reported, not treated as a grading lie
+// +/-0.045 s on the turn: its late edge is steep, so a turn tap this close to
+// ideal is reported (with the swing timing and measured margin) instead of
+// being called a grading lie; with a weaker approach it can miss by a centimetre
 const NEAR = 0.045;
 
 type Cell = { swing: number; turn: number; runQ: number; plantQ: number; cleared: boolean; margin: number; swingQ: number; turnQ: number };
@@ -79,7 +80,7 @@ for (const c of cells) {
   const tag = `turn ${c.turn.toFixed(3)}, swing ${c.swing.toFixed(2)}, run ${c.runQ}/${c.plantQ}`;
   if (!c.cleared) {
     if (bothGreat && Math.abs(turnErr) <= NEAR) {
-      notes.push(`near-ideal tap clip (${tag}): ${c.margin.toFixed(2)} m`);
+      notes.push(`near-ideal turn clip (${tag}): ${c.margin.toFixed(2)} m`);
     } else if (bothGreat) {
       problems.push(`bar down with both taps graded ${tg.label}/${sg.label} (${tag}, margin ${c.margin.toFixed(2)})`);
     }

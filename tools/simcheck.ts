@@ -100,9 +100,9 @@ for (const [name, opts] of cases) {
 // the turn is pressed, restart, and run the ideal inputs: every result field
 // must equal a fresh attempt's (the stored push/pole load used to leak through
 // reset and made the replay clear with a different margin).
+// no quality is set here: reset itself has to restore the defaults, or the
+// restart test would mask the leak it exists to catch
 function scripted(sim: VaultSim) {
-  sim.runQ = 1;
-  sim.plantQ = 1;
   let swingDone = false;
   let turnDone = false;
   let guard = 0;
@@ -123,6 +123,10 @@ aborted.reset();
 let guard = 0;
 while (aborted.stage !== 'pole' && guard++ < 20_000) aborted.step(1 / 240);
 while (aborted.stageTime < 1.02 && guard++ < 20_000) aborted.step(1 / 240);
+// leave the aborted attempt with a poor approach and plant as well as stored
+// push: the reset has to clear all of it
+aborted.runQ = 0.25;
+aborted.plantQ = 0.3;
 aborted.swing();
 aborted.turn();
 aborted.reset();
@@ -140,7 +144,7 @@ if (!restartClean) {
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 }
 
-const r = attempt({ swingDelay: 0.4, turnDelay: 1.12 });
+const r = attempt({ swingDelay: C.SWING_IDEAL, turnDelay: C.TURN_IDEAL });
 if (noEnd) {
   console.log(`\n=== SIM PROBLEMS (${noEnd}) ===`);
   console.log(` - ${noEnd} attempt(s) never reached a result`);

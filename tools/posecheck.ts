@@ -75,9 +75,10 @@ console.log(
 const problems: string[] = [];
 if (sim.stage !== 'done') problems.push(`the attempt never reached its done stage (stopped in ${sim.stage})`);
 const worstEntry = Object.entries(worst).reduce((m, e) => (e[1].d > m[1].d ? e : m), Object.entries(worst)[0]);
-// at 1/120 s sampling the normal worst joint is ~0.13 m per frame; the old
-// run->pole hang shift teleported joints 0.33 m, so 0.34 m still catches it
-if (worstEntry[1].d > 0.34) problems.push(`a joint moves ${worstEntry[1].d.toFixed(2)} m in one frame (${worstEntry[0]})`);
+// at 1/120 s sampling the normal worst joint is ~0.13 m per frame; a 0.2 m
+// cap keeps real headroom for a fast limb while still catching a teleport (the
+// old run->pole hang shift moved joints 0.33 m in one frame)
+if (worstEntry[1].d > 0.2) problems.push(`a joint moves ${worstEntry[1].d.toFixed(2)} m in one frame (${worstEntry[0]})`);
 if (stance.bad > 0) problems.push(`${stance.bad} planted stance frames put a foot outside 0.6 m ahead / 0.75 m behind the hip`);
 console.log(`\n=== POSE PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' - ' + p);

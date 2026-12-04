@@ -1426,7 +1426,9 @@ export class VaultSim {
     // The shoe is still pitched from the flight and rolls flat over the blend;
     // lift the ankle while the toe points down so the shoe cannot go through the
     // foam (a tilted arrival buried the toe 12 cm).
-    const soleY = (p: number) => C.MAT_TOP + 0.05 - Math.min(0, Math.sin(p)) * L.foot;
+    // the surface the body actually landed on, not always the foam: a
+    // landing past the pit must stand its shoes on the track, not at mat height
+    const soleY = (p: number) => this.landSurface + 0.05 - Math.min(0, Math.sin(p)) * L.foot;
     fn.y = Math.max(fn.y, soleY(angN));
     ff.y = Math.max(ff.y, soleY(angF));
     const legW = lerp(94, 86, settle) * D2R;
@@ -1771,7 +1773,8 @@ export class VaultSim {
     // between hip and ankle is held up too
     if (f.stage === 'land' || f.stage === 'done') {
       const surf = matSurfaceAt(f.root.x);
-      const padGive = surf - (surf > 0 ? FOAM_GIVE : 0.02);
+      // only the foam gives; the track is hard
+      const padGive = surf > 0 ? surf - FOAM_GIVE : 0;
       for (let i = 0; i < 2; i++) {
         let low = Infinity;
         for (const sg of bodySegments(f)) low = Math.min(low, sg.a.y - sg.ra, sg.b.y - sg.rb);
