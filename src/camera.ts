@@ -95,15 +95,12 @@ function takeoffIn(sim: VaultSim): number {
 
 /** 0 far from the plant, 1 by the time the plant cue window opens: the shot
  *  widens progressively instead of snapping to the box. A window too narrow to
- *  hold the athlete and the box at a readable size keeps the athlete instead
- *  (legacy fallback, out of scope — see AGENTS.md). */
+ *  hold the athlete and the box at a readable size keeps the athlete instead;
+ *  that narrow-window path is a legacy fallback, out of scope (AGENTS.md). */
 function plantBlend(sim: VaultSim, view: Viewport): number {
   // The box comes into the plant shot on any supported desktop window, where
   // the vaulter and the box both fit at a readable size; a portrait window
-  // would shrink the athlete below the 8% plant floor, so it keeps the athlete
-  // and the runway instead (legacy fallback, not tested).
-  // portrait/narrow windows are out of scope (AGENTS.md): this branch is kept
-  // as a fallback for a squeezed desktop window, and is not tested
+  // would shrink the athlete below the 8% plant floor.
   if (sim.stage !== 'run' || view.W / view.H < 0.9) return 0;
   return smooth(clamp((1.8 - takeoffIn(sim)) / 1.1, 0, 1));
 }
