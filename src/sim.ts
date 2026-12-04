@@ -57,7 +57,7 @@ export const C = {
   // Pole rotation drive as the bend loads. Tuned so the pole stands up under
   // the athlete by the turn instead of hanging back over the runway (grip
   // ~0.75 m behind the box at 0.9 s). Trade: a perfect run clears the bar,
-  // and a turn later than ~1.05 s knocks it.
+  // and a turn later than ~1.03 s knocks it.
   POLE_TORQUE: 5500,
   // Push-off exchange: the vaulter's drive at the turn is a real reaction on
   // the pole, absorbing its forward rotation and storing that work as the rise
@@ -140,10 +140,10 @@ export function matSurfaceAt(x: number): number {
 const TURN_TIME = 0.26;
 /** The drawn body follows the physics' swing all the way upside down: at the
  *  top the vaulter is head-down with the hips above the grip, which is the
- *  position the whole move is judged on. The physics can roll past vertical
- *  (psi ~3.3); the cap stops just short of it so the athlete never draws as a
- *  straight, rigid line beyond upright, and the head stays behind the pelvis as
- *  the hips cross the bar. checkBar judges this drawn frame, so the cap is
+ *  position the whole move is judged on. The physics rolls to psi ~3.0-3.3
+ *  through the turn; the cap holds the drawn body at 160 deg so it never draws
+ *  as a straight, rigid line past upright, and the head stays behind the pelvis
+ *  as the hips cross the bar. checkBar judges this drawn frame, so the cap is
  *  gameplay, not decoration. */
 const DRAWN_PSI = 2.8;
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
@@ -445,7 +445,7 @@ export class VaultSim {
   /** last frame's two-hand body shift, so the circle-pair branch stays
    *  continuous through the end of the swing */
   private gripHang: Vec | null = null;
-  /** last drawn body root, to keep the turn handover from snapping the pose */
+  /** last drawn body root, so the drawn body cannot jump between frames */
   private drawnRootPos: Vec | null = null;
   /** whether the seam blend also carries the body's up-vector. On the air->land
    *  seam the body is continuous and already turning at the settle's cap, so
@@ -1580,7 +1580,10 @@ export class VaultSim {
       // A clean attempt keeps the full straight-arm pose; only a genuinely
       // weak approach or a bad tap folds back toward the old hanging body.
       const extend = q >= 0.9 ? 1 : Math.pow(Math.max(0, (q - 0.7) / 0.2), 2);
-      const oldHang = hangShift(root, up, fwd, this.handTop!);
+      // The fallback solves both grips as well: it is blended in by a weak tap,
+      // and a top-hand-only hang there left the lower hand off the pole (the rig
+      // then drew a folded arm reaching nowhere).
+      const oldHang = hangShift(root, up, fwd, this.handTop!, drawLow);
       const hangPole = {
         x: oldHang.x + (twoHang.x - oldHang.x) * extend,
         y: oldHang.y + (twoHang.y - oldHang.y) * extend,

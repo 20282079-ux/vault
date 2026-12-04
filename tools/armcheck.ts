@@ -4,6 +4,7 @@
 // non-zero if the gripping arm is ever drawn longer than the limb lengths.
 import { VaultSim, C } from '../src/sim';
 import { buildRig, L } from '../src/rig';
+import { polePoint } from '../src/pole';
 
 const arms = L.upperArm + L.foreArm;
 const sim = new VaultSim();
@@ -153,7 +154,47 @@ console.log(
     `bottom press ${bottomMin.toFixed(1)}..${bottomMax.toFixed(1)} deg (spread ${bottomSpread.toFixed(1)}), ` +
   `invert top ${invertTopMin.toFixed(1)}..${invertTopMax.toFixed(1)} deg`,
 );
-const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk;
+// A graded-down attempt falls back toward the hanging body. That fallback used
+// to solve the top hand only, so on a late tap the far shoulder ended up 0.66 m
+// from a 0.62 m arm and the clamp drew the lower hand up to 8 cm off the pole.
+// Both hands must stay on the pole whatever the tap quality.
+const lateTap = (): { gap: number; span: number } => {
+  const s = new VaultSim();
+  s.reset();
+  s.runQ = 1;
+  s.plantQ = 0.8;
+  let swung = false;
+  let turned = false;
+  let gap = 0;
+  let span = 0;
+  for (let i = 0; i < 240 * 40 && s.stage !== 'done'; i++) {
+    if (s.stage === 'pole') {
+      if (!swung && s.stageTime >= C.SWING_IDEAL) {
+        swung = true;
+        s.swing();
+      }
+      if (!turned && s.stageTime >= C.TURN_IDEAL + 0.04) {
+        turned = true;
+        s.turn();
+      }
+    }
+    s.step(1 / 240);
+    if (s.stage !== 'pole' || s.stageTime <= 0.3 || s.stageTime >= 1.0) continue;
+    const f = s.frame();
+    if (!f.handLow || !f.handTop) continue;
+    const grip = polePoint({ x: C.BOX_X, y: C.BOX_Y }, f.handTop, f.bend, 1 - C.GRIP_GAP / C.GRIP);
+    gap = Math.max(gap, Math.hypot(f.handLow.x - grip.x, f.handLow.y - grip.y));
+    const r = buildRig(f);
+    span = Math.max(span, Math.hypot(r.j.handF.x - r.j.shoulderF.x, r.j.handF.y - r.j.shoulderF.y));
+  }
+  return { gap, span };
+};
+const late = lateTap();
+const lateOk = late.gap <= 0.015 && late.span <= arms;
+console.log(
+  `late-tap grip: lower hand off the pole ${(late.gap * 100).toFixed(1)} cm, far span ${late.span.toFixed(3)} m`,
+);
+const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk && lateOk;
 console.log(
   `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'})`,
 );
