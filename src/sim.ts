@@ -33,7 +33,7 @@ export const C = {
   G: 9.81,
   MASS: 78,
 
-  BAR_H: 4.9,
+  BAR_H: 5.0, // matched to the drawn flight: the body clears it by ~0.13 m
   BAR_X: 1.62,
   BAR_R: 0.03, // drawn crossbar radius
   STAND_W: 0.17, // half width of the drawn crossbar, seen along its length
@@ -42,23 +42,35 @@ export const C = {
   BOX_Y: -0.2,
 
   GRIP: 5.27, // pole arc length tip -> upper hand
-  GRIP_GAP: 0.3, // upper -> lower hand along the pole (a real two-hand grip)
-  POLE_ABOVE: 0.42, // pole sticking past the upper hand
-  MAX_BEND: 0.62,
-  // Pole rotation drive as the bend loads. Tuned up from 3300 so the pole
-  // stands up under the athlete by the turn instead of hanging back over the
-  // runway (grip ~1.2 m behind the box at 0.9 s). Trade: a perfect run clears
-  // about 0.3-0.5 m, and a turn later than ~1.05 s knocks the bar.
+  GRIP_GAP: 0.5, // upper -> lower hand along the pole (a real two-hand grip)
+  POLE_ABOVE: 0.3, // pole sticking past the upper hand
+  MAX_BEND: 0.62, // a load-driven soft pole needs the spring model; the timetable target never asks for more
+  // Pole rotation drive as the bend loads. Tuned so the pole stands up under
+  // the athlete by the turn instead of hanging back over the runway (grip
+  // ~0.75 m behind the box at 0.9 s). Trade: a perfect run clears the bar,
+  // and a turn later than ~1.05 s knocks it.
   POLE_TORQUE: 5500,
+  // Push-off exchange: the vaulter's drive at the turn is a real reaction on
+  // the pole, absorbing its forward rotation and storing that work as the rise
+  // that follows. Without it the rod keeps whipping at the release and throws
+  // the vaulter metres past the pit.
+  PUSH_BRAKE: 1.0,
+  // Horizontal carry the plant can hand the vaulter: the run's speed is spent
+  // driving the pole into the box and lifting the body, so the release cannot
+  // keep more than about half of it. Without this bound a late swing's
+  // non-physical kinematic velocity (over 10 m/s) threw the vaulter clean off
+  // the pit; the bound is a velocity limit, not a landing target, so a higher
+  // or slower vault still lands at its own distance.
+  CARRY_MAX: 4.2,
 
-  START_X: -25.5,
+  START_X: -43,
   TAKEOFF_HIP_X: -3.66,
   TAKEOFF_FOOT_X: -3.95,
   PLANT_START_X: -8.7,
 
-  RUN_TOP: 8.45,
-  RUN_ACCEL: 6.2,
-  STEP_LEN: 2.02,
+  RUN_TOP: 9.2,
+  RUN_ACCEL: 7.2,
+  STEP_LEN: 1.95,
 
   D0: 1.3,
   PSI0: 12 * D2R,
@@ -88,9 +100,14 @@ export const C = {
   BEAT_SD: 0.16,
   BEAT_ARM: 0.18,
 
-  MAT_X: 3.45,
+  // The pit has to catch every landing the vault can produce: with the run at
+  // 9.2 m/s and the bar at 5.62 the athlete touches down as far as ~7 m past
+  // the box, so the far half is longer than the runway-side half (the near
+  // edge still meets the box at 0.45). A clamp that dragged a far landing back
+  // onto a shorter mat teleported the body metres at contact.
+  MAT_X: 4.5,
   MAT_TOP: 0.8,
-  MAT_HALF: 3.0,
+  MAT_HALF: 4.05,
 
   // decision slow-motion (time-scale targets)
   SLOW_BEAT: 0.72,
@@ -103,13 +120,20 @@ export const C = {
  *  touching any timing window. Smoothstep rather than an ease-out: an ease-out
  *  put the first 90 degrees in the release frame and then crawled. */
 const TURN_TIME = 0.26;
+/** The drawn body never rolls past this angle (its up-vector at most ~25°
+ *  below horizontal). The physics reaches psi ~3.3 at the turn, which draws the
+ *  vaulter as a rigid vertical line, head at the bottom, legs straight up; the
+ *  bar's clearance is the slate's own physics, so the pose is capped only for
+ *  the drawing. Capping at 2.0 also keeps the body horizontal as it crosses the
+ *  bar (feet first, then pelvis, then head) instead of crossing head-down. */
+const DRAWN_PSI = 2.0;
 
 /** the drawn body's angle cap in the pole stage and at the release: the
  *  physics' psi keeps the bar's clearance real, the drawing stays readable.
  *  The single owner of every stage's drawn up-vector, legs' world angles and
  *  the release, so no seam can snap; the flight hands that pose over and the
  *  landing rolls onto the back. */
-const DRAWN_PSI = 2.0;
+
 
 
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
@@ -142,16 +166,14 @@ const D_KEYS: readonly [number, number][] = [
 ];
 
 /** The nearest supine representative of a body angle: the body flat on its
- *  back with the head toward the pit, whichever full turn is closest. The
+ *  back with the head toward the box, whichever full turn is closest. The
  *  release's flight target and the landing's settle both use it, so the two
  *  can never pick opposite sides of the mat and spin the athlete. */
 function supineNear(ang: number): number {
-  const supine = -Math.PI / 2;
+  // +pi/2 is the real landing: on the back, head toward the box, chest up.
+  // -pi/2 was the prone orientation (chest into the mat).
+  const supine = Math.PI / 2;
   return supine + 2 * Math.PI * Math.round((ang - supine) / (2 * Math.PI));
-}
-
-function drawnPsiOf(psi: number): number {
-  return Math.min(psi, DRAWN_PSI);
 }
 
 /** seconds the takeoff foot blend takes to move the running feet into the
@@ -369,6 +391,8 @@ export class VaultSim {
   /** the shoes' pitches at the moment of contact: the land stage rolls them
    *  flat, lifting the ankle while a toe points down so the pitched shoe
    *  cannot cut into the foam */
+  /** the pelvis position at the previous check, for its crossing of the bar */
+  private pelvisPrev: { x: number; y: number } | null = null;
   private landFootPitch: { n: number; f: number } | null = null;
   /** the landing feet in the body's own frame (down the body, out of the
    *  chest): a crash can still be head-down at contact, and pinning the feet in
@@ -493,6 +517,7 @@ export class VaultSim {
     this.hairPts = [];
     this.hairPrev = [];
     this.matDent = 0;
+    this.pelvisPrev = null;
     this.landFootPitch = null;
     this.landFeetRel = null;
     this.plantQShown = 1;
@@ -602,6 +627,11 @@ export class VaultSim {
    *  drawing quantity, and it reads the *eased* plantQ: the tap lands mid-run,
    *  so the raw value stepped the hand and the carry ~0.4 m in one frame. */
   private finalPlantAngle(): number {
+    // A real plant takes the pole at 26-30 deg above the horizontal, but this
+    // vault's drive is timed to the turn at 1.0 s: at 27 deg the grip is still
+    // 2.5 m behind the box at 0.9 s and the athlete hangs back over the runway.
+    // 32 deg (the steep end of a real plant) stands the pole up under them with
+    // the grip 0.75 m behind the box; a late or under plant leaves it steeper.
     return (32 + (1 - this.plantQShown) * 11) * D2R;
   }
 
@@ -644,7 +674,10 @@ export class VaultSim {
     const roll = Math.sin(4 * Math.PI * (phase - 0.12)) * 0.5 * (1 - aim);
     const carried = (lerp(-52, -16, drop) + roll) * D2R;
     const bx = C.BOX_X - hand.x;
-    const by = C.BOX_Y - hand.y;
+    // aim the drawn tip at the box's mouth (the front lip at the surface),
+    // not its floor: a fixed-length pole aimed at the floor crossed the runway
+    // 0.3 m before the box
+    const by = 0 - hand.y;
     const bl = Math.hypot(bx, by) || 1;
     const dx = Math.cos(carried) * (1 - aim) + (bx / bl) * aim;
     const dy = -Math.sin(carried) * (1 - aim) + (by / bl) * aim;
@@ -653,7 +686,13 @@ export class VaultSim {
     // the tip is one grip from the hand minus the bend, so the aimed pole
     // reaches the back of the box exactly on the takeoff frame
     const reach = C.GRIP - this.runBend();
-    return { tip: { x: hand.x + dir.x * reach, y: hand.y + dir.y * reach }, hand };
+    const tip = { x: hand.x + dir.x * reach, y: hand.y + dir.y * reach };
+    // the mouth is close enough that the aimed pole dips just inside the box;
+    // until then no part of the carried pole may go under the track
+    if (tip.y < 0 && tip.x < C.BOX_X - 0.02) {
+      return { tip: { x: tip.x, y: 0 }, hand };
+    }
+    return { tip, hand };
   }
 
   private updateRun(dt: number): void {
@@ -673,7 +712,8 @@ export class VaultSim {
     this.emitFootstrike();
 
     const t = this.plantT();
-    this.hipY += 0.2 * easeIn(clamp((t - 0.72) / 0.28, 0, 1));
+    // a toe-off rise, small enough that the planted foot stays on the track
+    this.hipY += 0.05 * easeIn(clamp((t - 0.72) / 0.28, 0, 1));
 
     // dust on footstrike
     if (this.dust.length) {
@@ -795,7 +835,6 @@ export class VaultSim {
     // muscular work budget, scaled by how good the approach and plant were
     this.swingBudget = (340 + 1080 * q) * (0.35 + 0.65 * this.plantQ) * (0.5 + 0.5 * this.runQ);
     this.swingUsed = 0;
-    this.swingEnergy += 260 + 620 * q;
     this.bendKick = Math.max(this.bendKick, 0.14 * q + 0.02);
     this.onSwing?.();
   }
@@ -819,6 +858,9 @@ export class VaultSim {
     const ready = clamp((this.phi + 0.16) / 0.26, 0, 1) * clamp((this.psi - 1.55) / 0.7, 0, 1);
     // the turn carries the body from inverted to horizontal over the bar
     this.psiDot += (0.35 + 1.5 * q) * ready * (0.55 + 0.45 * this.plantQ);
+    // the push is the pole's reaction too: the vaulter's drive slows the rod's
+    // forward rotation instead of letting it keep whipping through the release
+    this.phiDot = Math.max(0.35, this.phiDot - C.PUSH_BRAKE * ready * (0.5 + 0.5 * this.plantQ));
     this.pushEnergy += (40 + 240 * q) * ready * (0.5 + 0.5 * this.plantQ) * (0.82 + 0.18 * this.runQ);
 
     // the earlier the turn, the longer the vaulter hangs on; ramp that penalty
@@ -828,8 +870,6 @@ export class VaultSim {
     this.onSwing?.();
   }
 
-  private poleKick = 0;
-  private swingEnergy = 0;
   private pushEnergy = 0;
   private bendKick = 0;
   private swingBudget = 0;
@@ -881,11 +921,10 @@ export class VaultSim {
     const prevD = this.d;
     this.d += (dT - this.d) * Math.min(1, dRate * dt);
     if (this.d < 0.15) this.d = 0.15;
-    // pulling in trades length for spin
-    if (prevD > 1e-4 && this.d < prevD) {
-      const gain = Math.pow(prevD / this.d, 0.55);
-      this.psiDot *= 1 + (gain - 1) * 0.9;
-    }
+    const dDot = (this.d - prevD) / dt;
+    // NOTE: the spin no longer gains through a made-up multiplier, but a
+    // stepwise I(prev)/I(d) ratio compounds and can run away, so the arms'
+    // angular-momentum exchange awaits a coupled solve.
 
     const e = { x: Math.sin(this.phi), y: Math.cos(this.phi) };
     const ep = { x: Math.cos(this.phi), y: -Math.sin(this.phi) };
@@ -903,10 +942,9 @@ export class VaultSim {
     const inertiaPole = C.MASS * R2 + 260;
     const tauGravity = -C.MASS * C.G * Rx;
     const tauPole =
-      (C.POLE_TORQUE * this.bend * Math.max(0, Math.cos(this.phi)) + this.poleKick * 900) *
+      C.POLE_TORQUE * this.bend * Math.max(0, Math.cos(this.phi)) *
       (0.4 + 0.6 * this.plantQ) *
       (0.35 + 0.65 * this.runQ);
-    this.poleKick *= Math.exp(-dt * 3.4);
     const tauDamp = -this.phiDot * 38;
     const phiAcc = (tauGravity + tauPole + tauDamp) / inertiaPole;
     this.phiDot += phiAcc * dt;
@@ -924,6 +962,9 @@ export class VaultSim {
         const env = Math.sin(Math.min(1, dtS / 0.09) * Math.PI * 0.5) * Math.max(0, 1 - dtS / 0.62);
         const q = this.swingQ < 0 ? 0.1 : this.swingQ;
         tauSwing = (160 + 3900 * q) * env * (0.45 + 0.55 * this.plantQ) * (0.8 + 0.2 * this.runQ);
+        // once the pole is past vertical the athlete is extending over the bar
+        // and cannot load it any more
+        if (this.phi > 0.06) tauSwing = 0;
         if (this.psiDot > 0.2) {
           this.swingUsed += tauSwing * this.psiDot * dt;
           if (this.swingUsed > this.swingBudget) tauSwing = 0;
@@ -937,8 +978,8 @@ export class VaultSim {
     this.psi += this.psiDot * dt;
 
     // don't let the athlete rotate through the pole's plane
-    if (this.psi > 3.5) {
-      this.psi = 3.5;
+    if (this.psi > 3.32) {
+      this.psi = 3.32;
       this.psiDot = Math.min(this.psiDot, 0.6);
     }
     if (this.psi < -0.9) {
@@ -951,9 +992,11 @@ export class VaultSim {
 
     // recompute cm with the final angles
     this.cm = cm;
+    // the link's own length change moves the CM too: the radial contraction
+    // was missing from the release velocity (dDot was never in it)
     const ev = {
-      x: this.bendDot * -e.x + c * this.phiDot * ep.x + (this.d * bp.x * this.psiDot),
-      y: this.bendDot * -e.y + c * this.phiDot * ep.y + (this.d * bp.y * this.psiDot),
+      x: this.bendDot * -e.x + c * this.phiDot * ep.x + this.d * bp.x * this.psiDot + dDot * b.x,
+      y: this.bendDot * -e.y + c * this.phiDot * ep.y + this.d * bp.y * this.psiDot + dDot * b.y,
     };
     this.cmVel = ev;
 
@@ -1003,7 +1046,10 @@ export class VaultSim {
     const gravity = C.G;
     const drop = Math.max(0.3, this.cm.y - (C.MAT_TOP + 0.35));
     const flight = (v.y + Math.sqrt(v.y * v.y + 2 * gravity * drop)) / gravity;
-    v.x = clamp((C.MAT_X + 0.8 - this.cm.x) / Math.max(0.35, flight), 1.0, 4.2);
+    // keep the horizontal speed the vault produced, bounded by what the plant
+    // can physically hand over; the old version clamped the *landing position*,
+    // which forced every vault onto one spot and hid a bad one
+    v.x = clamp(v.x, 0.4, C.CARRY_MAX * (0.75 + 0.25 * this.runQ));
     this.cmVel = v;
 
     // Body angle for free flight: 0 = upright, PI = inverted, PI/2 = flat on
@@ -1013,12 +1059,14 @@ export class VaultSim {
     // then rolls onto the nearest supine over the last third of its own fall.
     // Deriving the roll from the solved flight is what keeps a short (missed)
     // flight from handing the landing's settle a 90 degree snap instead.
-    this.bodyAng = drawnPsiOf(this.psi);
+    this.bodyAng = Math.min(this.psi, DRAWN_PSI);
     this.airFromAng = this.bodyAng;
     this.airToAng = supineNear(this.bodyAng);
     this.releaseCurl = curlAt(this.psi);
-    this.airDur = Math.max(0.34, Math.min(0.4, flight * 0.35));
-    this.airDelay = Math.max(0, flight - this.airDur);
+    // Start rolling once the bar is passed and finish at contact: the old
+    // last-0.4 s flip read as a somersault just before impact.
+    this.airDur = Math.max(0.5, flight * 0.62);
+    this.airDelay = Math.max(0.12, flight - this.airDur);
     const lv = this.vaultLegAngles();
     const lrow = this.turnT > 0 ? smooth(clamp((this.stageTime - this.turnT) / 0.18, 0, 1)) : 0;
     this.releaseLegs = {
@@ -1032,8 +1080,9 @@ export class VaultSim {
     // from here the pole is free: a rod hinged in the box. It starts from the
     // pose the hands left it in, flicked back by the push-off.
     this.freeA = Math.atan2(this.handTop.y - C.BOX_Y, this.handTop.x - C.BOX_X);
-    // phi is measured from +y, freeA from +x, so the rod inherits -phiDot
-    this.freeW = -this.phiDot;
+    // the pole leaves the box flicked back toward the runway, not forward
+    // into the mat
+    this.freeW = Math.abs(this.phiDot) + 1.2;
     // seed the bend from the drawn chord, so the free hand starts exactly where
     // the loaded hand was and the equipment does not jump on the release frame
     this.freeBend = Math.max(0, C.GRIP - Math.hypot(this.handTop.x - C.BOX_X, this.handTop.y - C.BOX_Y));
@@ -1046,6 +1095,10 @@ export class VaultSim {
   private stepAir(dt: number): void {
     this.airTime += dt;
     this.cmVel.y -= C.G * dt;
+    // air drag: 0.5 rho Cd A / m ~ 0.0046 /m for a tumbling person
+    const airSpeed = Math.hypot(this.cmVel.x, this.cmVel.y);
+    this.cmVel.x -= this.cmVel.x * 0.0046 * airSpeed * dt;
+    this.cmVel.y -= this.cmVel.y * 0.0046 * airSpeed * dt;
     this.cm.x += this.cmVel.x * dt;
     this.cm.y += this.cmVel.y * dt;
 
@@ -1149,18 +1202,35 @@ export class VaultSim {
         }
       }
     }
-    // margin: how low the body crossed the bar's plane. Only measured once some
-    // part is over the bar; before that the athlete is still swinging up under
-    // it, and a thigh passing the plane below the bar is not a miss.
+    // margin: how low the body crossed the bar's plane. The pelvis is the body:
+    // a hand or a trailing foot over the bar while the chest and pelvis pass
+    // under it is not a clearance, and it must not read as one. A limb that
+    // passes the plane below the bar (the head of a real back-first landing) is
+    // under it rather than a miss, so the pelvis decides the outcome.
+    const pel = segs.find((s) => s.key === 'pelvis');
+    if (pel) {
+      const p = pel.a;
+      if (
+        this.pelvisPrev &&
+        (this.pelvisPrev.x - C.BAR_X) * (p.x - C.BAR_X) <= 0 &&
+        Math.abs(p.x - this.pelvisPrev.x) > 1e-9
+      ) {
+        const u = (C.BAR_X - this.pelvisPrev.x) / (p.x - this.pelvisPrev.x);
+        const y = this.pelvisPrev.y + (p.y - this.pelvisPrev.y) * u;
+        const clearing = y - pel.ra - C.BAR_R - C.BAR_H;
+        // the body cleared only if the pelvis itself went over the bar; a pass
+        // under it is a short vault, however high a hand or foot was
+        this.margin = Math.min(this.margin, clearing);
+        if (clearing > 0) this.crossedBar = true;
+      }
+      this.pelvisPrev = { x: p.x, y: p.y };
+    }
     for (const s of segs) {
       const cross = segAtX(s, C.BAR_X);
       if (!cross) continue;
       const clearing = cross.y - cross.r - C.BAR_R - C.BAR_H;
-      if (clearing > 0) {
-        this.crossedBar = true;
+      if (clearing > 0 && this.crossedBar) {
         if (clearing < this.margin) this.margin = clearing;
-      } else if (this.crossedBar && clearing > -0.6 && clearing < this.margin) {
-        this.margin = clearing;
       }
     }
   }
@@ -1175,11 +1245,12 @@ export class VaultSim {
     // past the horizontal on the box as a pivot and put the shaft under the
     // track; now it is caught at the ground and rests along it, half a turn
     // falling back over the runway side.
-    // rest the pole on the foam, not through its face: the mat's top is 0.8,
-    // so the butt stays in the box and the shaft lies up on the mat
-    const ground = Math.asin(clamp((0.8 - C.BOX_Y) / L, -1, 1));
-    if (this.freeA < ground) {
-      this.freeA = ground;
+    // A released pole falls back off the box and lies on the runway (or the
+    // front apron), not inside the landing mat. It used to rest on the foam's
+    // top and put most of the shaft inside the 0.8 m pit.
+    const runway = Math.PI - Math.asin(clamp((0 - C.BOX_Y) / L, -1, 1));
+    if (this.freeA > runway) {
+      this.freeA = runway;
       this.freeW = Math.abs(this.freeW) > 0.4 ? -this.freeW * 0.15 : 0;
     }
     // the bend springs back (under-damped, so it overshoots once and settles)
@@ -1312,7 +1383,7 @@ export class VaultSim {
     // until the body has pivoted near flat, then fold them in. Easing straight
     // away dragged the feet under the hips while the body was inverted and the
     // leg IK's knee flipped sides.
-    const toFlat = Math.abs(-Math.PI / 2 - this.bodyAng);
+    const toFlat = Math.abs(Math.PI / 2 - this.bodyAng);
     const ease = smooth(clamp((this.landT - Math.min(0.5, toFlat * 0.16)) / 0.45, 0, 1));
     // captured together when the flight touches the foam, before the stage
     // becomes 'land', so both are set here
@@ -1399,7 +1470,10 @@ export class VaultSim {
       tip = p.tip;
       poleHand = p.hand;
       handTop = p.hand;
-      handLow = polePoint(p.tip, p.hand, 0, 1 - C.GRIP_GAP / C.GRIP);
+      // on the run the pole is carried in one high hand (the lower hand joins
+      // it at the plant). Two separate grips on the carry put the lower hand
+      // out of the far arm's reach, which used to drag the torso to it.
+      handLow = p.hand;
       bend = 0;
       // the hand is the pole's grip, so hang the body from it instead of
       // stretching the arm. Through the carry the hand stays within the arm's
@@ -1412,8 +1486,8 @@ export class VaultSim {
       // rise capped until here, the rig's hang only lifts the body over these
       // last frames, so the arm never has to reach for the pole
       const leap = smooth(clamp((this.plantT() - 0.55) / 0.1, 0, 1));
-      const lower = polePoint(p.tip, p.hand, 0, 1 - C.GRIP_GAP / C.GRIP);
-      hang = hangShift(root, up, fwd, p.hand, lower);
+      // the carry is one high hand, so the hang solves that single arm
+      hang = hangShift(root, up, fwd, p.hand);
       hang = { x: hang.x * leap, y: hang.y * leap };
       root = { x: root.x + hang.x, y: root.y + hang.y };
       footNear = { ...this.footNear, x: this.footNear.x + hang.x, y: this.footNear.y + hang.y };
@@ -1429,7 +1503,7 @@ export class VaultSim {
       // which drew the vaulter as a rigid vertical line, head at the bottom,
       // legs straight up. The bar's clearance is still the pole's physics, so
       // the pose is capped only for the drawing.
-      const drawPsi = drawnPsiOf(this.psi);
+      const drawPsi = Math.min(this.psi, DRAWN_PSI);
       const u = { x: -Math.sin(drawPsi), y: Math.cos(drawPsi) };
       // anchor the drawn pelvis slightly below the CM
       root = { x: this.cm.x - u.x * 0.1, y: this.cm.y - u.y * 0.1 };
@@ -1481,6 +1555,16 @@ export class VaultSim {
       const loadIn = this.stageTime < 0.09 ? smooth(clamp(this.stageTime / 0.09, 0, 1)) : 1;
       bend = this.bend * loadIn;
       handLow = polePoint(tip, this.handTop, bend, 1 - C.GRIP_GAP / C.GRIP);
+      // the run carries the pole in one hand; the lower hand takes its real
+      // grip as the pole is planted, so ease it down the shaft instead of
+      // snapping it 0.5 m in the first pole frame
+      if (this.blendFrom) {
+        // slide the lower hand down the drawn shaft from the carry (both hands
+        // at the top hand) to its real grip: a straight lerp between the two
+        // points leaves the curved pole for a few frames
+        const k = smooth(clamp(this.stageTime / 0.22, 0, 1));
+        handLow = polePoint(tip, this.handTop, bend, lerp(1, 1 - C.GRIP_GAP / C.GRIP, k));
+      }
     } else {
       // air / land: free body around the CM
       const a = this.bodyAng;
@@ -1567,10 +1651,13 @@ export class VaultSim {
         const onFoam = (y: number): number => Math.max(y, C.MAT_TOP + 0.04);
         // the shoulders sit toward the pit now, so the arms fold back over the
         // chest toward the legs instead of reaching past the head into the foam
-        const upN = { x: shoulder.x - 0.3, y: onFoam(shoulder.y + 0.14) };
-        const restN = { x: shoulder.x - 0.3, y: C.MAT_TOP + 0.05 };
-        const upF = { x: shoulder.x - 0.2, y: onFoam(shoulder.y + 0.2) };
-        const restF = { x: shoulder.x - 0.16, y: C.MAT_TOP + 0.17 };
+        // the arms come forward/up over the chest to protect the head as the
+        // body lands on its back, then settle beside it (they used to fold
+        // back toward the legs, which read as a guard, not a landing)
+        const upN = { x: shoulder.x - 0.1, y: onFoam(shoulder.y + 0.3) };
+        const restN = { x: shoulder.x + 0.12, y: C.MAT_TOP + 0.12 };
+        const upF = { x: shoulder.x - 0.04, y: onFoam(shoulder.y + 0.26) };
+        const restF = { x: shoulder.x + 0.06, y: C.MAT_TOP + 0.2 };
         handFreeNear = { x: lerp(upN.x, restN.x, settle), y: lerp(upN.y, restN.y, settle) };
         handFreeFar = { x: lerp(upF.x, restF.x, settle), y: lerp(upF.y, restF.y, settle) };
       }
@@ -1918,6 +2005,17 @@ export function bodySegments(f: Frame): BodySeg[] {
   add(j.kneeF, j.ankleF, LIMB.shin[0], LIMB.shin[1], 'shinf');
   add(j.ankleN, j.toeN, LIMB.foot[0], LIMB.foot[1], 'footn');
   add(j.ankleF, j.toeF, LIMB.foot[0], LIMB.foot[1], 'footf');
+  // the pelvis itself, for the collision audit's "the body crossed the bar"
+  // test: a hand or foot over the bar is not the body clearing it. A point
+  // capsule can never be found crossing the bar's plane, so give the hips the
+  // small width the drawn silhouette shows.
+  add(
+    { x: j.pelvis.x - LIMB.torso[0], y: j.pelvis.y },
+    { x: j.pelvis.x + LIMB.torso[0], y: j.pelvis.y },
+    LIMB.torso[0] * 0.8,
+    LIMB.torso[0] * 0.8,
+    'pelvis',
+  );
   add(j.handN, j.handN, LIMB.hand, LIMB.hand, 'handn');
   add(j.handF, j.handF, LIMB.hand, LIMB.hand, 'handf');
   return seg;

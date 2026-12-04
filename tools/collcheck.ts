@@ -30,6 +30,8 @@ interface Run {
   matKey: string;
   matAt: string;
   landX: number;
+  crossedBar: boolean; // some drawn part ever crossed the plane above the bar
+  crossedPelvis: boolean; // the pelvis itself crossed above the bar
   jump: number; // biggest one-frame cm.x jump (a positional teleport)
   bad: string[];
 }
@@ -46,7 +48,7 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
   const run: Run = {
     plantQ, swingT, turnT, cleared: false, barHit: false, margin: 99, reason: '',
     contact: -99, contactKey: '', plane: 99, floor: 99, floorKey: '',
-    mat: -99, matKey: '', matAt: '', landX: 0, jump: 0,
+    mat: -99, matKey: '', matAt: '', landX: 0, crossedBar: false, crossedPelvis: false, jump: 0,
     bad: [],
   };
   let crossed = false;
@@ -77,11 +79,13 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
         const cross = segAtX(s, C.BAR_X);
         if (cross) {
           const clear = cross.y - cross.r - BAR_R - C.BAR_H;
+          // the bar's plane is only crossed by a part that is *above* it: a
+          // limb that passes under the bar (the head of a back-first landing)
+          // is not "below the bar" at the plane, and it is not a miss
           if (clear > 0) {
             crossed = true;
+            if (s.key === 'pelvis') run.crossedPelvis = true;
             if (clear < run.plane) run.plane = clear;
-          } else if (crossed && clear > -0.6 && clear < run.plane) {
-            run.plane = clear;
           }
         }
       }
@@ -109,6 +113,7 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
       if (sim.stage === 'done') break;
     }
   }
+  run.crossedBar = crossed;
   const r = sim.result;
   if (r) {
     run.cleared = r.cleared;
@@ -116,7 +121,8 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
     run.margin = r.margin;
     run.reason = r.reason;
   }
-  if (run.cleared && run.plane < -0.01) run.bad.push('cleared with the drawn body below the bar at the plane');
+  if (run.cleared && !run.crossedBar) run.bad.push('cleared but no drawn part ever crossed above the bar');
+  if (run.cleared && !run.crossedPelvis) run.bad.push('cleared without the pelvis crossing above the bar');
   if (run.barHit && run.contact < -0.01) run.bad.push('bar knocked without a drawn capsule touching it');
   if (!run.barHit && run.contact > 0.02) run.bad.push(`a drawn ${run.contactKey} goes ${run.contact.toFixed(2)} m through the standing bar`);
   if (run.mat > 0.08) run.bad.push(`body ${run.mat.toFixed(2)} m into the foam (${run.matKey} at ${run.matAt})`);

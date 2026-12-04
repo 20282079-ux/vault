@@ -212,8 +212,11 @@ for (const [name, p] of PATHS) {
   let landBad = '';
   for (const s of samples) {
     if (!s.onMat || s.st < 0.5) continue;
-    if (s.pts.ankleN.x > s.pts.pelvis.x - 0.1 || s.pts.ankleF.x > s.pts.pelvis.x - 0.1) landBad = 'feet';
-    if (!landBad && s.pts.head.x < s.pts.pelvis.x + 0.1) landBad = 'head';
+    // the real landing lies on the back with the head toward the box and the
+    // feet toward the pit: the ankles are toward the pit (to the right) and the
+    // head toward the box (to the left). The old expectation had it backwards.
+    if (s.pts.ankleN.x < s.pts.pelvis.x + 0.1 || s.pts.ankleF.x < s.pts.pelvis.x + 0.1) landBad = 'feet';
+    if (!landBad && s.pts.head.x > s.pts.pelvis.x - 0.1) landBad = 'head';
     if (!landBad && s.front > -0.6) landBad = 'chest';
   }
   // feet first over the bar: both toes cross the bar's plane above it before the
@@ -257,8 +260,8 @@ for (const [name, p] of PATHS) {
   if (clean && landBad) {
     const msg =
       landBad === 'chest' ? 'lies chest-down instead of on the back' :
-      landBad === 'feet' ? 'lands with the feet toward the pit' :
-      'lands with the head toward the runway';
+      landBad === 'feet' ? 'lands with the feet toward the runway instead of the pit' :
+      'lands with the head toward the pit instead of the box';
     problems.push(`${name}: ${msg}`);
   }
   if (clean && !orderOk) {
