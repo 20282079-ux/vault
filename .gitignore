@@ -1,6 +1,7 @@
 node_modules/
 dist/
 shots/
+audit/
 .refs/
 *.log
 .DS_Store
