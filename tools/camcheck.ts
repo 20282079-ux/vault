@@ -25,7 +25,7 @@ interface Shot {
 /** The inspector panel's screen fraction: 246px wide, 26px from the edge, plus
  *  a 14px gap. Desktop-only, like the rest of the audit. */
 function panelInset(v: Viewport): number {
-  return clamp((26 + 246 + 14) / v.W, 0, 0.62);
+  return (26 + 246 + 14) / v.W;
 }
 
 /** Desktop is the only target (AGENTS.md): landscape windows 1024x768 and up. */
@@ -139,9 +139,7 @@ function run(shot: Shot, name: string, view: Viewport): void {
     if (sy(b.minY) > view.H - m) bad(`vaulter's feet are ${(view.H - sy(b.minY)).toFixed(0)} px from the bottom at ${sim.stage} t=${sim.stageTime.toFixed(2)}`);
     const size = Math.max(b.maxX - b.minX, b.maxY - b.minY) * cam.scale;
     const runT = sim.stage === 'run' ? (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed) : 99;
-    // the pre-plant shot (wide, the box in view) has its own lower size floor:
-    // the shot that holds the athlete and the box is ~10% of the height, and
-    // desktop screens get the plant shot with the box cue in frame
+    // the pre-plant shot (wide, the box in view) has its own lower size floor;
     // every desktop window is landscape, so the plant shot always applies
     const plantShot = runT <= 1.8;
     const plantWindow = runT <= C.PLANT_OPEN;

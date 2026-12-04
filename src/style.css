@@ -342,9 +342,9 @@ button.ghost .kbd-inline { margin-left: 8px; }
   color: var(--ink);
 }
 .inspect-keys { margin-top: 9px; font-size: 8.5px; line-height: 1.6; letter-spacing: 0.06em; color: rgba(244, 241, 232, 0.38); }
+/* narrow/portrait windows are out of scope (AGENTS.md): this block is a legacy
+   fallback, not tested — leave the athlete at least half the screen */
 @media (max-width: 640px) {
-  /* leave the athlete at least half the screen: a fixed 214px panel covers
-     three quarters of a 320px phone and the close-up has nowhere to sit */
   .inspect { top: 132px; left: 14px; width: min(214px, 46vw); }
 }
 

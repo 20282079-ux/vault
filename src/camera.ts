@@ -94,15 +94,14 @@ function takeoffIn(sim: VaultSim): number {
 }
 
 /** 0 far from the plant, 1 by the time the plant cue window opens: the shot
- *  widens progressively instead of snapping to the box. Only on a screen wide
- *  enough to hold the athlete and the box at a readable size — in a portrait
- *  phone a shot with both is a 12 m frame and a 6% speck, so it keeps the
- *  athlete and lets the box (and its ring) leave the frame instead. */
+ *  widens progressively instead of snapping to the box. A window too narrow to
+ *  hold the athlete and the box at a readable size keeps the athlete instead
+ *  (legacy fallback, out of scope — see AGENTS.md). */
 function plantBlend(sim: VaultSim, view: Viewport): number {
-  // The box comes into the plant shot on any screen wide enough to hold both
-  // the vaulter and the box at a readable size (0.9 and up); a portrait
-  // tablet or phone that framed both would shrink the athlete below the 8%
-  // plant floor, so there it keeps the athlete and the runway instead.
+  // The box comes into the plant shot on any supported desktop window, where
+  // the vaulter and the box both fit at a readable size; a portrait window
+  // would shrink the athlete below the 8% plant floor, so it keeps the athlete
+  // and the runway instead (legacy fallback, not tested).
   // portrait/narrow windows are out of scope (AGENTS.md): this branch is kept
   // as a fallback for a squeezed desktop window, and is not tested
   if (sim.stage !== 'run' || view.W / view.H < 0.9) return 0;
@@ -167,11 +166,11 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
     for (const g of gear(sim)) {
       if (Math.hypot(g.x - cx, g.y - cy) <= INSPECT_NEAR) grow(b, g.x, g.y, 0.12);
     }
-    // A tight close-up: on a phone the readout leaves a narrow strip, so the
+    // A tight close-up: the readout can leave only a narrow strip, so the
     // padding stays small or the athlete would be tiny beside the panel. Scale
     // it with the drawn body: a fixed pad shrinks a compact pose (the landing's
     // curled figure) far more than a spread one, and the landing read as only
-    // ~10.5% of the screen height on a small phone.
+    // ~10.5% of the screen height in a narrow window.
     const span = Math.max(body.maxX - body.minX, body.maxY - body.minY);
     const pad = clamp(span * 0.06, 0.08, 0.26);
     const framing = fit(b, view, inset, pad, pad, 1.2, 1.7, view.H / INSPECT_CLOSE);
@@ -179,15 +178,15 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
   }
 
   const b: Bounds = { ...body };
-  // the framing is still led by the athlete (a phone must keep them readable);
-  // on wide screens the stage pulls back a little to hold the plant, the bar
-  // and the pit around them
+  // the framing is still led by the athlete (they must stay readable even in a
+  // narrow window); on wide screens the stage pulls back a little to hold the
+  // plant, the bar and the pit around them
   let padX = 0.55;
   let padY = 0.55;
   let minH = 4.4;
-  // A phone in portrait is much narrower than the vault is long, so the same
+  // A tall, narrow window is much narrower than the vault is long, so a
   // world-width floor would make the frame 16 m tall and the athlete a speck.
-  // Lead by screen share instead: less runway ahead on a narrow screen, more
+  // Lead by screen share instead: less runway ahead on a narrow window, more
   // on a wide one, so the athlete keeps the same size everywhere.
   const wide = clamp((view.W / view.H - 0.45) / 0.95, 0, 1); // 0 tall/narrow, 1 at 16:9+
   const lead = lerp(1.4, 3.0, wide);
