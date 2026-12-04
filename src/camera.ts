@@ -103,6 +103,8 @@ function plantBlend(sim: VaultSim, view: Viewport): number {
   // the vaulter and the box at a readable size (0.9 and up); a portrait
   // tablet or phone that framed both would shrink the athlete below the 8%
   // plant floor, so there it keeps the athlete and the runway instead.
+  // portrait/narrow windows are out of scope (AGENTS.md): this branch is kept
+  // as a fallback for a squeezed desktop window, and is not tested
   if (sim.stage !== 'run' || view.W / view.H < 0.9) return 0;
   return smooth(clamp((1.8 - takeoffIn(sim)) / 1.1, 0, 1));
 }
@@ -187,7 +189,7 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
   // world-width floor would make the frame 16 m tall and the athlete a speck.
   // Lead by screen share instead: less runway ahead on a narrow screen, more
   // on a wide one, so the athlete keeps the same size everywhere.
-  const wide = clamp((view.W / view.H - 0.45) / 0.95, 0, 1); // 0 phone portrait, 1 at 16:9+
+  const wide = clamp((view.W / view.H - 0.45) / 0.95, 0, 1); // 0 tall/narrow, 1 at 16:9+
   const lead = lerp(1.4, 3.0, wide);
   if (sim.stage === 'run') {
     // lead the athlete so the runway ahead stays in view; the athlete sits a

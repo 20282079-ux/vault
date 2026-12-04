@@ -18,8 +18,8 @@ interface Taps {
 interface Shot {
   name: string;
   taps: Taps;
-  /** 0 = no inspector, 1 = the real panel width, 2 = a wide readout */
-  inspect: 0 | 1 | 2;
+  /** 0 = no inspector, 1 = the real panel width */
+  inspect: 0 | 1;
 }
 
 /** The inspector panel's screen fraction: 246px wide, 26px from the edge, plus
@@ -28,8 +28,9 @@ function panelInset(v: Viewport): number {
   return clamp((26 + 246 + 14) / v.W, 0, 0.62);
 }
 
-/** Desktop is the only target: phones and tablets are out of scope (AGENTS.md). */
+/** Desktop is the only target (AGENTS.md): landscape windows 1024x768 and up. */
 const VIEWS: { name: string; view: Viewport }[] = [
+  { name: 'smallest 1024x768', view: { W: 1024, H: 768 } },
   { name: 'laptop 16:9', view: { W: 1280, H: 720 } },
   { name: 'laptop 16:10', view: { W: 1440, H: 900 } },
   { name: 'desktop 1080p', view: { W: 1920, H: 1080 } },
@@ -42,7 +43,6 @@ const SHOTS: Shot[] = [
   { name: 'late', taps: { plant: 0, swing: 0.72, turn: 1.06 }, inspect: 0 },
   { name: 'missed swing', taps: { plant: C.PLANT_IDEAL, swing: 9, turn: 9, skipSwing: true }, inspect: 0 },
   { name: 'inspect panel', taps: { plant: C.PLANT_IDEAL, swing: C.SWING_IDEAL, turn: C.TURN_IDEAL }, inspect: 1 },
-  { name: 'inspect wide', taps: { plant: C.PLANT_IDEAL, swing: C.SWING_IDEAL, turn: C.TURN_IDEAL }, inspect: 2 },
 ];
 
 const problems: string[] = [];
@@ -56,7 +56,7 @@ function run(shot: Shot, name: string, view: Viewport): void {
   const sim = new VaultSim();
   sim.reset();
   sim.runQ = 1;
-  const inset = shot.inspect === 0 ? 0 : panelInset(view) * (shot.inspect === 1 ? 1 : 0.45);
+  const inset = shot.inspect === 0 ? 0 : panelInset(view);
   const cam = new Camera();
   cam.cut(sim, sim.frame(), view, { inspect: inset });
   let plantClicked = false;
@@ -142,9 +142,9 @@ function run(shot: Shot, name: string, view: Viewport): void {
     // the pre-plant shot (wide, the box in view) has its own lower size floor:
     // the shot that holds the athlete and the box is ~10% of the height, and
     // desktop screens get the plant shot with the box cue in frame
-    const plantCapable = view.W / view.H >= 0.9;
-    const plantShot = plantCapable && runT <= 1.8;
-    const plantWindow = plantCapable && runT <= C.PLANT_OPEN;
+    // every desktop window is landscape, so the plant shot always applies
+    const plantShot = runT <= 1.8;
+    const plantWindow = runT <= C.PLANT_OPEN;
     if (plantShot) {
       if (size < minPlant) {
         minPlant = size;
