@@ -2190,19 +2190,26 @@ export class VaultSim {
     const extend = smooth(clamp((swingP - 0.58) / 0.26, 0, 1));
 
     // hip flexion measured from the torso: 0 = in line, + = knee toward chest.
-    // A real takeoff is tall: the takeoff (near) leg is extended down, then
-    // its own knee (the drive knee) comes up to parallel, while the trail
-    // (far) leg stays long behind and sweeps up. Both knees bent in the first
-    // frame read as a tuck from a mid-air start, not the leap the plant made.
-    // every joint is one curve through three keys: the takeoff's long legs,
-    // the tuck at the top, then the extend across the bar (the extend's hold
-    // keeps the far foot from swinging down into the bar's plane)
+    // The leg that was last on the ground is the trail leg: it hangs long and
+    // straight behind and sweeps up with the body's own swing. The other (free)
+    // leg is the drive: its knee comes up and forward at the plant, the tall
+    // Mondo plant. Giving the drive knee to the takeoff leg made the leg that
+    // had just left the track read as the leading leg for the whole swing.
+    // Every joint is one curve through three keys: the plant's legs, the tuck
+    // at the top, then the extend across the bar (the extend's hold keeps the
+    // drive foot from swinging down into the bar's plane).
     const keyed = (base: number, tuckTo: number, extendTo: number): number =>
       lerp(lerp(base, tuckTo, tuck), extendTo, extend);
-    let near = keyed(lerp(-0.1, 0.72, drive), 0.86, 0.18);
-    let far = keyed(lerp(-0.3, 0.52, smooth(clamp(t / 0.5, 0, 1))), 0.74, 0.14);
-    let nearKnee = keyed(lerp(0.16, 1.16, drive), 1.2, 0.2);
-    let farKnee = keyed(lerp(0.18, 0.3, smooth(clamp(t / 0.5, 0, 1))), 1.12, 0.22);
+    // the near foot is the one planted at the takeoff (see the run's gait):
+    // near = the takeoff/trail leg, far = the drive leg
+    const trailThigh = keyed(lerp(-0.32, 0.52, smooth(clamp(t / 0.5, 0, 1))), 0.78, 0.16);
+    const trailKnee = keyed(lerp(0.2, 0.3, smooth(clamp(t / 0.5, 0, 1))), 1.12, 0.22);
+    const driveThigh = keyed(lerp(0.55, 1.05, drive), 0.9, 0.2);
+    const driveKnee = keyed(lerp(0.2, 1.3, drive), 1.22, 0.2);
+    let near = trailThigh;
+    let far = driveThigh;
+    let nearKnee = trailKnee;
+    let farKnee = driveKnee;
     // The feet point through the swing: 90 deg to the shin at the plant, then
     // the toes line up with the shins as the legs come over the top, so the
     // pointed shoes lead up the pole through the vertical I (the reference

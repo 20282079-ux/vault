@@ -17,9 +17,9 @@
 //   4. a fully missed set of taps still holds every position and ends clearly
 //      lower than the perfect vault
 //   5. the pole-stage shape follows the coaching model: a tall takeoff with the
-//      drive knee up and the trail leg long, a long swing before the tuck, a
-//      tucked rockback, and the laid-out invert (legs extended in line with
-//      the body) before the turn
+//      drive knee (the free leg) up and the takeoff (hanging) leg long, a long
+//      swing before the tuck, a tucked rockback, and the laid-out invert (legs
+//      extended in line with the body) before the turn
 import { VaultSim, C } from '../src/sim';
 
 const dt = 1 / 240;
@@ -137,15 +137,20 @@ const perfect = run(C.SWING_IDEAL, C.TURN_IDEAL);
 
 // The phase shapes from the coaching model (TrackandFieldAI's pole-vault lab
 // and the standard six-phase technique):
-// a tall takeoff with the drive knee up and the trail leg long, a long swing
-// before the knees come to the chest, and the laid-out invert before the turn,
+// a tall takeoff with the free leg's drive knee up and the takeoff leg long, a
+// long swing before the knees come to the chest, and the laid-out invert before the turn,
 // with the legs extended in line with the body. The pole-stage frames are the same on every
 // tap quality, so this is a property of the one practiced form, not an attempt.
 const shape = (t: number): Pose | null => perfect.frames.get(t) ?? null;
+// The takeoff foot is the near foot at the plant (the run's gait), so the near
+// leg is the trail/hanging leg and the far leg is the drive: the takeoff leg
+// hangs long and straight and sweeps up with the swing, while the free knee
+// comes up and forward at the plant (the Mondo plant). Giving the drive knee to
+// the takeoff leg made the leg that had just left the track the leading leg.
 const legShape = [
-  { t: 0.1, ok: (p: Pose) => p.knF < 0.35 && Math.abs(p.thF - p.drawAng) < 0.4 && Math.abs(p.thN - p.drawAng) < 0.4, msg: 'the trail leg is already tucked at the plant (want it long)' },
-  { t: 0.2, ok: (p: Pose) => p.upY > 0.55 && p.knN > 0.9 && p.knF < 0.6 && p.thN - p.drawAng > 0.45 && p.thF - p.drawAng < 0.25, msg: 'the takeoff is not tall with a drive knee up and a long trail leg' },
-  { t: 0.5, ok: (p: Pose) => p.knF < 0.7 && p.knN > 1.1 && p.thF - p.drawAng > 0.3 && p.thN - p.drawAng > 0.6, msg: 'the swing tucks both legs too early (swing long first)' },
+  { t: 0.1, ok: (p: Pose) => p.knN < 0.4 && Math.abs(p.thN - p.drawAng) < 0.45 && p.thF - p.drawAng > 0.15, msg: 'the plant is not tall: the takeoff leg should hang long and the drive knee come up' },
+  { t: 0.2, ok: (p: Pose) => p.upY > 0.55 && p.knF > 0.9 && p.knN < 0.6 && p.thF - p.drawAng > 0.6 && p.thN - p.drawAng < 0.35, msg: 'the takeoff is not tall with the drive knee up and the trail leg long' },
+  { t: 0.5, ok: (p: Pose) => p.knN < 0.7 && p.knF > 1.0 && p.thF - p.drawAng > 0.6 && p.thN - p.drawAng > 0.3, msg: 'the swing tucks the hanging leg too early (swing it long first)' },
   { t: 0.7, ok: (p: Pose) => p.knF > 1.0 && p.knN > 1.0 && p.thF - p.drawAng > 0.6 && p.thN - p.drawAng > 0.6, msg: 'the rockback does not draw the legs in' },
   { t: 0.9, ok: (p: Pose) => p.knN < 0.6 && p.knF < 0.6 && Math.abs(p.thN - p.drawAng) < 0.6 && Math.abs(p.thF - p.drawAng) < 0.6, msg: 'the invert is still tucked instead of extended into the layout' },
 ];
