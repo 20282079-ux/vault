@@ -55,9 +55,9 @@ export const C = {
   POLE_ABOVE: 0.3, // pole sticking past the upper hand
   /** Measured peak chord shortening as a fraction of GRIP. A real vaulter's
    *  pole loses 26-29% of its tip-to-hand chord at peak load; that is the
-   *  depth this pole is authored and measured to. The flight, the grip and the
-   *  bar are tuned around it, and tools/polecheck.ts guards the measured peak
-   *  against it. The swing's opening kick rides on top of the target, so the
+   *  depth this pole is authored and measured to. The flight is tuned with it;
+   *  the grip and the bar are set so the release stays clean.
+   *  tools/polecheck.ts guards the measured peak against it. The swing's opening kick rides on top of the target, so the
    *  target is authored this much minus that kick. */
   BEND_PEAK_PCT: 0.272,
   /** the swing's opening kick to the load target (m); part of the peak */
@@ -66,6 +66,11 @@ export const C = {
    *  the recoil returns the pole to straight over RETURN seconds */
   BEND_HOLD_END: 0.62,
   BEND_RETURN: 0.3,
+  /** the load spring that turns the authored target into the drawn bend: its
+   *  natural frequency (rad/s) and damping ratio (~13% overshoot at the deep
+   *  target). Retune with BEND_PEAK_PCT/BEND_RETURN, not alone. */
+  BEND_SPRING_W: 12.5,
+  BEND_SPRING_ZETA: 0.52,
   // headroom over the authored peak for the spring's overshoot (measured
   // 1.46 m at the 27.7% peak, so the clamp never squashes the drawn C)
   MAX_BEND: 1.62,
@@ -996,8 +1001,8 @@ export class VaultSim {
 
     // ---- pole bend spring
     const target = this.bendTarget();
-    const w = 12.5;
-    const zeta = 0.52;
+    const w = C.BEND_SPRING_W;
+    const zeta = C.BEND_SPRING_ZETA;
     const ba = w * w * (target - this.bend) - 2 * zeta * w * this.bendDot;
     this.bendDot += ba * dt;
     this.bendKick *= Math.exp(-dt * 2.2);

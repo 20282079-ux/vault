@@ -19,7 +19,7 @@
 import { VaultSim, C } from '../src/sim';
 
 const dt = 1 / 240;
-const SAMPLES = [0.5, 0.6, 0.7, 0.9, 1.0, 1.05];
+const SAMPLES = [0.5, 0.57, 0.6, 0.7, 0.9, 1.0, 1.05];
 
 interface Pose {
   json: string;
