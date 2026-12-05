@@ -2063,7 +2063,7 @@ export class VaultSim {
     const drive = smooth(clamp(t / 0.22, 0, 1));
     // swing long, invert late: the knees only come to the chest once the pole
     // has taken the load and the trail leg has swept up, not in the first frame
-    const tuck = smooth(clamp((swingP - 0.3) / 0.38, 0, 1));
+    const tuck = smooth(clamp((swingP - 0.25) / 0.33, 0, 1));
     // the legs straighten into the inverted "I" before the turn (from 0.58,
     // straight by the turn beat), but not so early (0.5) that the far foot
     // swings through the bar's plane on its way over
@@ -2082,7 +2082,7 @@ export class VaultSim {
     let near = keyed(lerp(-0.1, 0.72, drive), 0.86, 0.18);
     let far = keyed(lerp(-0.3, 0.52, smooth(clamp(t / 0.5, 0, 1))), 0.74, 0.14);
     let nearKnee = keyed(lerp(0.16, 1.16, drive), 1.2, 0.2);
-    let farKnee = keyed(lerp(0.18, 0.95, smooth(clamp(t / 0.5, 0, 1))), 1.12, 0.22);
+    let farKnee = keyed(lerp(0.18, 0.3, smooth(clamp(t / 0.5, 0, 1))), 1.12, 0.22);
     const ankleN = lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1)));
     const ankleF = lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1)));
 
