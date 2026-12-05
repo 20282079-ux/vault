@@ -40,6 +40,8 @@ type Run = {
   gap: number;
   /** worst drawn shoulder-to-hand span over the pole frames */
   span: number;
+  /** worst drawn shoulder-to-hand span once the hands are off the pole */
+  freeSpan: number;
   /** how far the lower hand travels ALONG the shaft in the first 0.25 s of the
    *  plant, in metres. The carry already splits the hands, so the pole stage
    *  must not slide one down the pole (the old build moved 0.5 m there); the
@@ -59,14 +61,26 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
   const polePoses: ArmPose[] = [];
   let gap = 0;
   let span = 0;
+  let freeSpan = 0;
   let slide = 0;
   let gripMin = Infinity;
   let gripMax = -Infinity;
   const probe = (tag: string): void => {
     const f = sim.frame();
-    // only frames with a grip are audited: the free/land arm targets are not
-    // clamped to the grip and are not what this check is about
-    if (!f.handTop) return;
+    // only frames with a grip go through the grip checks. The free/land arms
+    // are still drawn on the same limb, though: a target solved against the
+    // pre-blend shoulder drew a 1.1 m arm on a 0.62 m arm through the crossing.
+    if (!f.handTop) {
+      if (f.armMode !== 'pole') {
+        const j = buildRig(f).j;
+        freeSpan = Math.max(
+          freeSpan,
+          Math.hypot(j.handN.x - j.shoulderN.x, j.handN.y - j.shoulderN.y),
+          Math.hypot(j.handF.x - j.shoulderF.x, j.handF.y - j.shoulderF.y),
+        );
+      }
+      return;
+    }
     const rig = buildRig(f);
     const j = rig.j;
     const spanN = Math.hypot(j.handN.x - j.shoulderN.x, j.handN.y - j.shoulderN.y);
@@ -146,7 +160,7 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
     probe(sim.stage);
     sim.step(1 / 240);
   }
-  return { label, rows, polePoses, gap, span, slide };
+  return { label, rows, polePoses, gap, span, freeSpan, slide };
 };
 
 const worstOf = (rows: Row[], label: string): Row | null => {
@@ -338,6 +352,9 @@ console.log(
 // chord change the pole's own bend makes as it loads, and is well under the old
 // half-metre slide down the shaft.
 const gripOk = runs.every((r) => r.gap <= 0.015 && r.span <= arms + 0.001 && r.slide <= 0.1);
+// the free arms are not grip solves, but they must still fit the limb: allow
+// the 2 cm the seam arc uses to clear the head, nothing more
+const freeOk = runs.every((r) => r.freeSpan <= arms + 0.02);
 // Every attempt draws the same two-hand, runway-side pose: a graded tap no
 // longer blends the body back onto the old centred hang (that pose put the
 // torso over the pole and left the athlete holding it behind the back). So
@@ -400,9 +417,9 @@ console.log(
       .join('; ') +
     ` (press targets ${idealTop.toFixed(1)}/${idealLow.toFixed(1)}, invert lower <= ${foldCeiling.toFixed(1)})`,
 );
-const ok = worstNear <= 0.03 && worstFar <= 0.05 && runOverAll <= 0.005 && poseOk && gripOk && invertOk && gradedOk;
+const ok = worstNear <= 0.03 && worstFar <= 0.05 && runOverAll <= 0.005 && poseOk && gripOk && freeOk && invertOk && gradedOk;
 console.log(
-  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)} worst ${runOverAll.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'}, press=${pressOk ? 'ok' : 'bad'}, grip=${gripOk ? 'ok' : 'bad'}, invert=${invertOk ? 'ok' : 'bad'}, graded=${gradedOk ? 'ok' : 'bad'})`,
+  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)} worst ${runOverAll.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'}, press=${pressOk ? 'ok' : 'bad'}, grip=${gripOk ? 'ok' : 'bad'}, free=${freeOk ? runs.map((r) => r.freeSpan.toFixed(3)).join('/') : 'BAD'}, invert=${invertOk ? 'ok' : 'bad'}, graded=${gradedOk ? 'ok' : 'bad'})`,
 );
 const exit = (code: number): void => {
   const proc = (globalThis as { process?: { exit?: (c: number) => void } }).process;

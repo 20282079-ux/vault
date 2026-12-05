@@ -1733,6 +1733,10 @@ export class VaultSim {
     let handLow: Vec | undefined = this.handLow;
     let handFreeNear: Vec | undefined;
     let handFreeFar: Vec | undefined;
+    // the free-arm arc is authored as angles about the shoulder; the targets are
+    // resolved AFTER the seam blend, against the root/up that are actually drawn
+    let armAngN = 0, armRadN = 0, armAngF = 0, armRadF = 0, armFree = false;
+    let seamKh = 1;
     let armBendNear: Vec | undefined;
     let armBendFar: Vec | undefined;
     let tip = this.tip;
@@ -2004,8 +2008,6 @@ export class VaultSim {
       bend = this.freeBend;
       handTop = undefined;
       handLow = undefined;
-      const shoulder = { x: root.x + up.x * 0.5, y: root.y + up.y * 0.5 };
-
       // The free hands ride one arc around the shoulder, authored in the body's
       // own frame: at the release they hang at the grip along the body's up,
       // and they fold over the chest to the landing guard as the body comes
@@ -2022,42 +2024,13 @@ export class VaultSim {
       // not folded at the chin: a hand at the jaw read as covering the face and
       // was the one pose the owner called out by name. Measured from the body's
       // up toward the chest normal, 2.1-2.4 rad is down the ribs/waist.
-      const guardN = { ang: 2.35, rad: 0.28 };
-      const guardF = { ang: 2.42, rad: 0.24 };
+      const guardN = { ang: 2.75, rad: 0.28 };
+      const guardF = { ang: 2.85, rad: 0.25 };
       const restN = { ang: 2.93, rad: 0.286 };
       // the far arm's shoulder sits ~0.08 m behind the near one, so the far
       // hand needs its own radius: at 0.16 the folded far elbow was still
       // ill-conditioned at rest and twitched as the draw settled
       const restF = { ang: 3.0, rad: 0.27 };
-      // The chest normal is front*fwd, and the chest roll takes front through
-      // zero (the chest edge-on); a polar angle measured from the chest normal
-      // would reflect the hand across the up axis as it crosses. Measure it
-      // from fwd instead and carry the side in the sign of the angle, which is
-      // the same placement but continuous through front = 0.
-      const polar = (ang: number, rad: number): Vec => {
-        const a = front * ang;
-        return {
-          x: shoulder.x + (up.x * Math.cos(a) + fwd.x * Math.sin(a)) * rad,
-          y: shoulder.y + (up.y * Math.cos(a) + fwd.y * Math.sin(a)) * rad,
-        };
-      };
-      // The elbow bends against the sweep, which is the side away from the
-      // foam at guard and rest (the opposite sign pushed an elbow under the
-      // mat, and the drawn-body lift then raised the whole athlete 15 cm).
-      const bendDir = (ang: number): Vec => {
-        const a = front * ang;
-        // the elbow rides on the chest side of the shoulder->hand chord. The
-        // old sign was the mat side with the supine guard, and the landing arm
-        // then settled 7 cm into the foam, which lifted the drawn body 0.2 m.
-        return {
-          x: up.x * Math.sin(a) - fwd.x * Math.cos(a),
-          y: up.y * Math.sin(a) - fwd.y * Math.cos(a),
-        };
-      };
-      // a head-first arrival leaves the shoulders below the pelvis, so an
-      // unclamped hand target would land inside the foam; the hands stay on top
-      const surf = this.landSurface;
-      const onFoam = (p: Vec): Vec => ({ x: p.x, y: Math.max(p.y, surf + 0.04) });
       if (st === 'air') {
         // The hands fly on one body-frame arc from where the grip left them to
         // the landing guard, so they never cut through the shoulder (a straight
@@ -2075,26 +2048,24 @@ export class VaultSim {
         const sN = this.releaseArms?.n ?? { ang: guardN.ang, rad: guardN.rad };
         const sF = this.releaseArms?.f ?? { ang: guardF.ang, rad: guardF.rad };
         const reach = L.upperArm + L.foreArm - 0.02;
-        const angN = lerp(sN.ang, guardN.ang, relax);
-        const angF = lerp(sF.ang, guardF.ang, relaxF);
         // a miss can release with the body already well past the grip; cap the
         // start at the arm's reach so the flight never draws a two-metre arm
-        handFreeNear = onFoam(polar(angN, lerp(Math.min(sN.rad, reach), guardN.rad, relax)));
-        handFreeFar = onFoam(polar(angF, lerp(Math.min(sF.rad, reach), guardF.rad, relaxF)));
-        armBendNear = bendDir(angN);
-        armBendFar = bendDir(angF);
+        armAngN = lerp(sN.ang, guardN.ang, relax);
+        armAngF = lerp(sF.ang, guardF.ang, relaxF);
+        armRadN = lerp(Math.min(sN.rad, reach), guardN.rad, relax);
+        armRadF = lerp(Math.min(sF.rad, reach), guardF.rad, relaxF);
+        armFree = true;
       } else {
         // on the mat the hands come down onto the foam, then settle beside the
         // waist. Authored in the body's own frame, so a crash that only pivots
         // flat after contact carries the arms with the chest instead of
         // pinning them to the world.
         const settle = smooth(clamp((this.landT - 0.3) / 0.45, 0, 1));
-        const angN = lerp(guardN.ang, restN.ang, settle);
-        const angF = lerp(guardF.ang, restF.ang, settle);
-        handFreeNear = onFoam(polar(angN, lerp(guardN.rad, restN.rad, settle)));
-        handFreeFar = onFoam(polar(angF, lerp(guardF.rad, restF.rad, settle)));
-        armBendNear = bendDir(angN);
-        armBendFar = bendDir(angF);
+        armAngN = lerp(guardN.ang, restN.ang, settle);
+        armAngF = lerp(guardF.ang, restF.ang, settle);
+        armRadN = lerp(guardN.rad, restN.rad, settle);
+        armRadF = lerp(guardF.rad, restF.rad, settle);
+        armFree = true;
       }
     }
 
@@ -2111,6 +2082,7 @@ export class VaultSim {
       const gapF = b.hF && handFreeFar ? Math.hypot(b.hF.x - handFreeFar.x, b.hF.y - handFreeFar.y) : 0;
       const hDur = 0.22 + Math.min(0.24, Math.max(0, Math.max(gapN, gapF) - 0.45) * 0.25);
       const kh = smooth(clamp(this.stageTime / hDur, 0, 1));
+      seamKh = kh;
       thighNear = lerpAng(b.thN, thighNear, k);
       thighFar = lerpAng(b.thF, thighFar, k);
       kneeNear = lerp(b.knN, kneeNear, k);
@@ -2127,25 +2099,63 @@ export class VaultSim {
           up = { x: lerp(b.up.x, up.x, k) / ul, y: lerp(b.up.y, up.y, k) / ul };
         }
       }
-      // leave the grip on an arc around the shoulder, not a straight chord: the
-      // guard now sits at the ribs, and the chord from the grip passed through
-      // the head (a hand 4 cm from the crown). Bowing the path outward keeps the
-      // hand clear of the face while it comes down to the body.
-      const shNow = { x: root.x + up.x * 0.5, y: root.y + up.y * 0.5 };
+      if (k >= 1 && kh >= 1) this.blendFrom = null;
+    }
+
+    // ---- free arms: one owner, the FINAL drawn shoulder --------------------
+    // These used to be resolved inside the air/land branch, from that branch's
+    // pre-blend root/up, and the seam blend then moved the body underneath the
+    // hands. A target owned by a different shoulder than the one drawn is how
+    // the crossing drew a 1.1 m arm on a 0.62 m limb. Resolve the angles here,
+    // after root/up are final, and let the release seam arc around that same
+    // shoulder.
+    if (armFree) {
+      const shoulder = { x: root.x + up.x * 0.5, y: root.y + up.y * 0.5 };
+      // The chest normal is front*fwd, and the chest roll takes front through
+      // zero (the chest edge-on); a polar angle measured from the chest normal
+      // would reflect the hand across the up axis as it crosses. Measure it
+      // from fwd instead and carry the side in the sign of the angle, which is
+      // the same placement but continuous through front = 0.
+      const polar = (ang: number, rad: number): Vec => {
+        const a = front * ang;
+        return {
+          x: shoulder.x + (up.x * Math.cos(a) + fwd.x * Math.sin(a)) * rad,
+          y: shoulder.y + (up.y * Math.cos(a) + fwd.y * Math.sin(a)) * rad,
+        };
+      };
+      // The elbow rides on the chest side of the shoulder->hand chord, away
+      // from the foam when the body is on its back.
+      const bendDir = (ang: number): Vec => {
+        const a = front * ang;
+        return {
+          x: up.x * Math.sin(a) - fwd.x * Math.cos(a),
+          y: up.y * Math.sin(a) - fwd.y * Math.cos(a),
+        };
+      };
+      // a head-first arrival leaves the shoulders below the pelvis, so an
+      // unclamped hand target would land inside the foam; the hands stay on top
+      const surf = this.landSurface;
+      const onFoam = (p: Vec): Vec => ({ x: p.x, y: Math.max(p.y, surf + 0.04) });
+      const shoulderReach = L.upperArm + L.foreArm - 0.02;
       const arcHand = (from: Vec, to: Vec): Vec => {
-        const rf = Math.hypot(from.x - shNow.x, from.y - shNow.y);
-        const rt = Math.hypot(to.x - shNow.x, to.y - shNow.y);
-        const af = Math.atan2(from.y - shNow.y, from.x - shNow.x);
-        let at = Math.atan2(to.y - shNow.y, to.x - shNow.x);
+        const rf = Math.hypot(from.x - shoulder.x, from.y - shoulder.y);
+        const rt = Math.hypot(to.x - shoulder.x, to.y - shoulder.y);
+        const af = Math.atan2(from.y - shoulder.y, from.x - shoulder.x);
+        let at = Math.atan2(to.y - shoulder.y, to.x - shoulder.x);
         while (at - af > Math.PI) at -= 2 * Math.PI;
         while (at - af < -Math.PI) at += 2 * Math.PI;
-        const a = af + (at - af) * kh;
-        const r = lerp(rf, rt, kh) * (1 + 0.5 * Math.sin(Math.PI * kh));
-        return { x: shNow.x + Math.cos(a) * r, y: shNow.y + Math.sin(a) * r };
+        const a = af + (at - af) * seamKh;
+        // never draw past the limb: the bow that clears the head is capped at
+        // the arm's reach, so a moving body cannot stretch the seam hand
+        const r = Math.min(shoulderReach, lerp(rf, rt, seamKh) * (1 + 0.5 * Math.sin(Math.PI * seamKh)));
+        return { x: shoulder.x + Math.cos(a) * r, y: shoulder.y + Math.sin(a) * r };
       };
-      if (handFreeNear && b.hN) handFreeNear = arcHand(b.hN, handFreeNear);
-      if (handFreeFar && b.hF) handFreeFar = arcHand(b.hF, handFreeFar);
-      if (k >= 1 && kh >= 1) this.blendFrom = null;
+      const targetN = onFoam(polar(armAngN, armRadN));
+      const targetF = onFoam(polar(armAngF, armRadF));
+      handFreeNear = b && b.hN ? onFoam(arcHand(b.hN, targetN)) : targetN;
+      handFreeFar = b && b.hF ? onFoam(arcHand(b.hF, targetF)) : targetF;
+      armBendNear = bendDir(armAngN);
+      armBendFar = bendDir(armAngF);
     }
     this.lastPose = {
       thN: thighNear, thF: thighFar, knN: kneeNear, knF: kneeFar,
