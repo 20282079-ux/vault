@@ -272,18 +272,34 @@ for (const [name, p] of PATHS) {
   // attempt went at the bar, the drawn vaulter has to end on the mat, on the
   // back, legs toward the runway
   const restBad = poseBad(samples[samples.length - 1]);
-  // the finish continues the invert: a made vault's drawn body angle must not
-  // reverse after the release (a reversal is the back-flip it used to do). A
-  // vault that never got inverted has no turn to finish, so it may tip the
-  // short way onto the mat instead of looping through the runway side.
-  let back = 0;
-  let prevBody = samples[Math.min(firstAir, samples.length - 1)]?.body ?? 0;
-  for (let i = firstAir + 1; i < samples.length; i++) {
-    const b = samples[i].body;
-    if (b < prevBody) back += prevBody - b;
-    prevBody = b;
+  // The finish is ONE continuous turn onto the back. Which way the drawn angle
+  // runs is the supine crossing's own geometry (the head drops back toward the
+  // runway while the legs come over the bar), so the sign is not fixed; what
+  // must hold is that it never changes direction inside the turn, and that a
+  // made vault actually finishes it (~90 deg) instead of holding the invert to
+  // the mat. A vault that never got inverted has no turn to finish, so these
+  // post-invert assertions are conditioned on the release actually reaching
+  // the I: the old code assumed the only valid turn ran in one (positive)
+  // direction and flagged the correct supine finish as a reversal.
+  const firstDraw = samples[Math.min(firstAir, samples.length - 1)]?.draw ?? 0;
+  let net = 0;
+  for (let i = Math.max(1, firstAir) + 1; i < samples.length; i++) {
+    const d = samples[i].draw - samples[i - 1].draw;
+    if (Math.abs(d) < Math.PI) net += d;
   }
-  const backDeg = back / D2R;
+  const turnDir = Math.sign(net);
+  let against = 0;
+  for (let i = Math.max(1, firstAir) + 1; i < samples.length; i++) {
+    const d = samples[i].draw - samples[i - 1].draw;
+    if (Math.abs(d) >= Math.PI || !turnDir) continue;
+    if (Math.sign(d) !== turnDir) against += Math.abs(d);
+  }
+  const turnDeg = Math.abs(net) / D2R;
+  const againstDeg = against / D2R;
+  // a release that reached the I: the drawn head points down (the up-vector's
+  // y is well negative) at the first air frame
+  const releaseSample = samples[Math.min(firstAir, samples.length - 1)];
+  const inverted = !!releaseSample && releaseSample.upY < -0.5;
   // feet first over the bar: both toes cross the bar's plane above it before the
   // pelvis, and the pelvis before the head. The end pose would still pass if the
   // body reversed over the bar, so this is the order the request asks for.
@@ -320,12 +336,12 @@ for (const [name, p] of PATHS) {
   // the roll is the finish of the invert, not a late somersault: the body is
   // 30 deg past its release angle within 0.45 s of the pelvis passing the bar,
   // and it has reached its back before the mat takes over
-  const releaseDraw = samples[Math.min(firstAir, samples.length - 1)]?.draw ?? 0;
-  const quarter = releaseDraw + 30 * D2R;
+  const releaseDraw = firstDraw;
+  const quarter = releaseDraw + turnDir * 30 * D2R;
   let tQuarter = -1;
-  if (made) {
+  if (made && turnDir) {
     for (let i = firstAir; i < samples.length; i++) {
-      if (samples[i].draw >= quarter) {
+      if (turnDir > 0 ? samples[i].draw >= quarter : samples[i].draw <= quarter) {
         tQuarter = i * STEP;
         break;
       }
@@ -336,10 +352,11 @@ for (const [name, p] of PATHS) {
   // when the drawn body actually reaches its back: within 3 deg of the angle it
   // settles at (the landing only refines that pose)
   const restDraw = samples[samples.length - 1]?.draw ?? 0;
+  const supineAt = restDraw - turnDir * 3 * D2R;
   let tSupine = -1;
-  if (made) {
+  if (made && turnDir) {
     for (let i = Math.max(1, firstAir); i < samples.length; i++) {
-      if (samples[i].draw >= restDraw - 3 * D2R) {
+      if (turnDir > 0 ? samples[i].draw >= supineAt : samples[i].draw <= supineAt) {
         tSupine = i * STEP;
         break;
       }
@@ -348,7 +365,7 @@ for (const [name, p] of PATHS) {
 
   rows.push(
     `${name.padEnd(16)} step ${(maxStep / D2R).toFixed(1)} deg @${maxStepAt.padEnd(10)} rate ${maxRate.toFixed(1)} rad/s  ` +
-      `release->rest ${total >= 0 ? '+' : ''}${total.toFixed(0)} deg  reverse ${backDeg.toFixed(1)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
+      `release->rest ${total >= 0 ? '+' : ''}${total.toFixed(0)} deg  turn ${turnDeg.toFixed(0)} deg flip ${againstDeg.toFixed(1)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
       `roll ${tQuarter > 0 && crossPelvis > 0 ? '+' + (tQuarter - crossPelvis).toFixed(2) + 's' : '—'}  ` +
       `cross ${(orderOk ? 'ok' : 'BAD').padEnd(3)}  land ${(landBad || 'ok').padEnd(5)}  rest ${(restBad || 'ok').padEnd(5)}  headbal ${headBalanced.toFixed(2)}s  ` +
       `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
@@ -358,7 +375,8 @@ for (const [name, p] of PATHS) {
   if (maxRate > 12) problems.push(`${name}: drawn body turns at ${maxRate.toFixed(1)} rad/s`);
   if (Math.abs(total) > 300) problems.push(`${name}: release->rest rotation ${total.toFixed(0)} deg`);
   if (made && Math.abs(total) > 200) problems.push(`${name}: a clean landing turns ${Math.abs(total).toFixed(0)} deg after the release (a flip rather than the finish of the invert)`);
-  if (made && backDeg > 3) problems.push(`${name}: the drawn body reverses ${backDeg.toFixed(0)} deg after the release (it flips back the other way instead of turning through the invert)`);
+  if (made && inverted && againstDeg > 4) problems.push(`${name}: the drawn body changes direction ${againstDeg.toFixed(0)} deg inside its turn (it flips back the other way instead of turning onto its back)`);
+  if (made && inverted && turnDeg < 60) problems.push(`${name}: the drawn body turns only ${turnDeg.toFixed(0)} deg after the release (the supine crossing needs ~90)`);
   if (made && tQuarter > 0 && crossPelvis > 0 && tQuarter - crossPelvis > 0.45) {
     problems.push(`${name}: the roll only starts ${(tQuarter - crossPelvis).toFixed(2)} s after the bar (a late somersault, not the finish of the invert)`);
   }

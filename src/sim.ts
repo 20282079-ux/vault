@@ -1752,8 +1752,14 @@ export class VaultSim {
     // front = -1 on the laid-out body (the bib and face drawn at the mat) and,
     // with the free-arm frame keyed to front, spun the hands a radian a frame
     // during the turn. Hand it over to +1 over the seam instead.
-    if (st === 'air' || st === 'land' || st === 'done') {
+    // One hand-over, at the release only: the air starts from the pole's rolled
+    // front and reaches +1 within 0.12 s. The landing must NOT re-run that blend
+    // from cos(roll) = -1: it would sweep every chest-relative arm angle through
+    // zero again on the mat, snapping the free hands ~19 cm in a frame.
+    if (st === 'air') {
       front = lerp(front, 1, smooth(clamp(this.stageTime / 0.12, 0, 1)));
+    } else if (st === 'land' || st === 'done') {
+      front = 1;
     }
 
     if (st === 'run') {
@@ -2018,11 +2024,11 @@ export class VaultSim {
       // up toward the chest normal, 2.1-2.4 rad is down the ribs/waist.
       const guardN = { ang: 2.35, rad: 0.28 };
       const guardF = { ang: 2.42, rad: 0.24 };
-      const restN = { ang: -2.93, rad: 0.286 };
+      const restN = { ang: 2.93, rad: 0.286 };
       // the far arm's shoulder sits ~0.08 m behind the near one, so the far
       // hand needs its own radius: at 0.16 the folded far elbow was still
       // ill-conditioned at rest and twitched as the draw settled
-      const restF = { ang: -3.0, rad: 0.27 };
+      const restF = { ang: 3.0, rad: 0.27 };
       // The chest normal is front*fwd, and the chest roll takes front through
       // zero (the chest edge-on); a polar angle measured from the chest normal
       // would reflect the hand across the up axis as it crosses. Measure it
@@ -2040,9 +2046,12 @@ export class VaultSim {
       // mat, and the drawn-body lift then raised the whole athlete 15 cm).
       const bendDir = (ang: number): Vec => {
         const a = front * ang;
+        // the elbow rides on the chest side of the shoulder->hand chord. The
+        // old sign was the mat side with the supine guard, and the landing arm
+        // then settled 7 cm into the foam, which lifted the drawn body 0.2 m.
         return {
-          x: -up.x * Math.sin(a) + fwd.x * Math.cos(a),
-          y: -up.y * Math.sin(a) + fwd.y * Math.cos(a),
+          x: up.x * Math.sin(a) - fwd.x * Math.cos(a),
+          y: up.y * Math.sin(a) - fwd.y * Math.cos(a),
         };
       };
       // a head-first arrival leaves the shoulders below the pelvis, so an
