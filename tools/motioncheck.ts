@@ -14,6 +14,11 @@
 //           flipping back the other way in the air. A vault that never got
 //           inverted has no turn to finish and may tip the short way down, so
 //           the reverse column is expected to be large on a miss.
+//   roll    that turn is the finish of the invert, not a late somersault: the
+//           body must be 30 deg past its release angle within 0.45 s of the
+//           pelvis passing the bar, and have reached its back before contact.
+//           The old flight held 160 deg until the bar was 2 m behind and then
+//           rolled over the last half second; that late turn read as a flip.
 //   settle  body after contact stays within 120 deg of horizontal at all times
 //   land    on the mat the feet stay on the runway side of the pelvis, the head
 //           on the pit side, the chest up and the toes pointing on down the
@@ -308,9 +313,27 @@ for (const [name, p] of PATHS) {
   // reached.
   const made = !sim.barHit && sim.crossedBar;
 
+  // the roll is the finish of the invert, not a late somersault: the body is
+  // 30 deg past its release angle within 0.45 s of the pelvis passing the bar,
+  // and it has reached its back before the mat takes over
+  const releaseDraw = samples[Math.min(firstAir, samples.length - 1)]?.draw ?? 0;
+  const quarter = releaseDraw + 30 * D2R;
+  let tQuarter = -1;
+  if (made) {
+    for (let i = firstAir; i < samples.length; i++) {
+      if (samples[i].draw >= quarter) {
+        tQuarter = i * STEP;
+        break;
+      }
+    }
+  }
+  const contactIdx = samples.findIndex((s) => s.onMat);
+  const tContact = contactIdx < 0 ? -1 : contactIdx * STEP;
+
   rows.push(
     `${name.padEnd(16)} step ${(maxStep / D2R).toFixed(1)} deg @${maxStepAt.padEnd(10)} rate ${maxRate.toFixed(1)} rad/s  ` +
       `release->rest ${total >= 0 ? '+' : ''}${total.toFixed(0)} deg  reverse ${backDeg.toFixed(1)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
+      `roll ${tQuarter > 0 && crossPelvis > 0 ? '+' + (tQuarter - crossPelvis).toFixed(2) + 's' : '—'}  ` +
       `cross ${(orderOk ? 'ok' : 'BAD').padEnd(3)}  land ${(landBad || 'ok').padEnd(5)}  rest ${(restBad || 'ok').padEnd(5)}  headbal ${headBalanced.toFixed(2)}s  ` +
       `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
   );
@@ -320,6 +343,12 @@ for (const [name, p] of PATHS) {
   if (Math.abs(total) > 300) problems.push(`${name}: release->rest rotation ${total.toFixed(0)} deg`);
   if (made && Math.abs(total) > 200) problems.push(`${name}: a clean landing turns ${Math.abs(total).toFixed(0)} deg after the release (a flip rather than the finish of the invert)`);
   if (made && backDeg > 3) problems.push(`${name}: the drawn body reverses ${backDeg.toFixed(0)} deg after the release (it flips back the other way instead of turning through the invert)`);
+  if (made && tQuarter > 0 && crossPelvis > 0 && tQuarter - crossPelvis > 0.45) {
+    problems.push(`${name}: the roll only starts ${(tQuarter - crossPelvis).toFixed(2)} s after the bar (a late somersault, not the finish of the invert)`);
+  }
+  if (made && tQuarter > 0 && tContact > 0 && tQuarter > tContact - 0.2) {
+    problems.push(`${name}: the roll is still turning ${(tContact - tQuarter).toFixed(2)} s before contact (it lands mid-flip)`);
+  }
   if (worstFlat > 120) problems.push(`${name}: rests ${worstFlat.toFixed(0)} deg off flat on the mat`);
   if (made && landBad) problems.push(`${name}: ${poseMsg(landBad)}`);
   if (restBad) problems.push(`${name}: comes to rest wrong — ${poseMsg(restBad)}`);
