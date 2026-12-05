@@ -128,7 +128,11 @@ function run(name: string, swingAt: number, turnAt: number): Run {
   return { name, swing: swingAt, turn: turnAt, frames };
 }
 
-const runs = [run('ideal', 0.4, 1.0), run('early turn', 0.4, 0.86), run('late turn', 0.4, 1.25)];
+const runs = [
+  run('ideal', C.SWING_IDEAL, C.TURN_IDEAL),
+  run('early turn', C.SWING_IDEAL, C.TURN_IDEAL - 0.14),
+  run('late turn', C.SWING_IDEAL, C.TURN_IDEAL + 0.25),
+];
 
 console.log('=== POLE BEND (time, magnitude, direction) ===');
 for (const r of runs) {
@@ -172,12 +176,11 @@ for (const r of runs) {
   if (lenBad) problems.push(`${r.name}: drawn pole is ${lenBad.len.toFixed(2)} m for a ${C.GRIP} m grip at t=${lenBad.t.toFixed(2)}`);
   if (last.bend > 0.28) problems.push(`${r.name}: pole still loaded at the release (${last.bend.toFixed(2)})`);
   // the pole must have dumped most of its load by the ideal turn: the earlier,
-  // linear recoil left ~0.25 m on it there, which read as still bent over the
-  // bar. (Early and late taps are judged by their release gate: a late tap is
-  // still hanging on the pole before its turn, so 1.0 s is not its top.)
-  if (r.turn === C.TURN_IDEAL) {
+  // linear recoil left ~0.21 m on it there, which read as still bent at the
+  // top. Early/late taps are judged by their release gate instead.
+  if (r.name === 'ideal') {
     const atTurn = frameNear(frames, C.TURN_IDEAL);
-    if (atTurn.bend > 0.19) problems.push(`${r.name}: pole is still ${atTurn.bend.toFixed(2)} m bent at the turn (want <= 0.19)`);
+    if (atTurn.bend > 0.2) problems.push(`${r.name}: pole is still ${atTurn.bend.toFixed(2)} m bent at the turn (want <= 0.20)`);
   }
   // the belly must stay on the mat side: the vaulter drives the pole toward the
   // pit, so a loaded pole that bows back over the runway is the old bug

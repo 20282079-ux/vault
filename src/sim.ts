@@ -961,19 +961,19 @@ export class VaultSim {
     const t = this.stageTime;
     const q = this.plantQ;
     // Timing: the pole loads over the plant/drive and peaks near its cap at
-    // ~0.61 s, with the athlete still ~2.8 m behind the box. The target then
-    // unloads with an accelerating drop, so the drawn pole is ~0.17 m bent at
-    // the turn and ~0.05 m at the release (a linear target left ~0.21 at the
-    // turn). Depth is stylized: a real 4.9 m grip shortens its chord 26-29%
-    // (~1.3 m at peak); this pole peaks near its 0.62 m cap because the flight
-    // and the 4.9 m bar are tuned around that chord. tools/polecheck.ts guards
-    // the peak, the turn and the release.
+    // ~0.61 s, with the athlete still ~2.8 m behind the box. The target drops
+    // fast off the peak and eases; the spring lags behind it, so the drawn pole
+    // is ~0.19 m at the turn and ~0.05 m at the release (a linear target left
+    // ~0.21 at the turn) and straightens fastest into the release. Depth is
+    // stylized: a real 4.9 m grip shortens its chord 26-29% (~1.3 m at peak);
+    // this pole peaks near its 0.62 m cap because the flight and the 4.9 m bar
+    // are tuned around that chord. tools/polecheck.ts guards peak/turn/release.
     let shape: number;
     if (t < 0.4) shape = smooth(t / 0.4);
     else if (t < 0.72) shape = 1;
     else shape = Math.max(0, 1 - Math.pow((t - 0.72) / 0.3, 0.85));
     const spin = clamp(Math.abs(this.phiDot) / 1.5, 0.35, 1.3);
-    const base = (0.30 + 0.17 * q) * shape * (0.8 + 0.3 * spin);
+    const base = (0.3 + 0.17 * q) * shape * (0.8 + 0.3 * spin);
     const kick = this.bendKick * Math.exp(-Math.max(0, t - (this.swingT > 0 ? this.swingT : 0.3)) * 3.2);
     return clamp(base * (0.9 + 0.1 * this.runQ) + kick, 0, C.MAX_BEND);
   }
