@@ -171,6 +171,14 @@ for (const r of runs) {
   const lenBad = frames.find((f) => f.bend > 0.02 && (f.len < C.GRIP * 0.85 || f.len > C.GRIP * 1.03));
   if (lenBad) problems.push(`${r.name}: drawn pole is ${lenBad.len.toFixed(2)} m for a ${C.GRIP} m grip at t=${lenBad.t.toFixed(2)}`);
   if (last.bend > 0.28) problems.push(`${r.name}: pole still loaded at the release (${last.bend.toFixed(2)})`);
+  // the pole must have dumped most of its load by the ideal turn: the earlier,
+  // linear recoil left ~0.25 m on it there, which read as still bent over the
+  // bar. (Early and late taps are judged by their release gate: a late tap is
+  // still hanging on the pole before its turn, so 1.0 s is not its top.)
+  if (r.turn === C.TURN_IDEAL) {
+    const atTurn = frameNear(frames, C.TURN_IDEAL);
+    if (atTurn.bend > 0.19) problems.push(`${r.name}: pole is still ${atTurn.bend.toFixed(2)} m bent at the turn (want <= 0.19)`);
+  }
   // the belly must stay on the mat side: the vaulter drives the pole toward the
   // pit, so a loaded pole that bows back over the runway is the old bug
   const wrongSide = frames.find((f) => f.bend > 0.2 && f.side < 0);

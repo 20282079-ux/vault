@@ -960,13 +960,14 @@ export class VaultSim {
   private bendTarget(): number {
     const t = this.stageTime;
     const q = this.plantQ;
-    // Timing: the pole loads over the plant/drive and peaks just past the box
-    // (~0.6 s), then dumps the load fast and settles straight, the way a real
-    // pole recoils (pow < 1: quick early straightening, soft at the end).
-    // Depth is stylized: a real 4.9 m grip shortens its chord 26-29% (~1.3 m at
-    // peak bend); this pole peaks near its 0.62 m cap because the flight and
-    // the 4.9 m bar are tuned around that chord. tools/polecheck.ts guards the
-    // peak, release and straightness gates.
+    // Timing: the pole loads over the plant/drive and peaks near its cap at
+    // ~0.61 s, with the athlete still ~2.8 m behind the box. The target then
+    // unloads with an accelerating drop, so the drawn pole is ~0.17 m bent at
+    // the turn and ~0.05 m at the release (a linear target left ~0.21 at the
+    // turn). Depth is stylized: a real 4.9 m grip shortens its chord 26-29%
+    // (~1.3 m at peak); this pole peaks near its 0.62 m cap because the flight
+    // and the 4.9 m bar are tuned around that chord. tools/polecheck.ts guards
+    // the peak, the turn and the release.
     let shape: number;
     if (t < 0.4) shape = smooth(t / 0.4);
     else if (t < 0.72) shape = 1;
