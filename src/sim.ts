@@ -203,12 +203,14 @@ export function matSurfaceAt(x: number): number {
  *  put the first 90 degrees in the release frame and then crawled. */
 const TURN_TIME = 0.26;
 /** The free-flight body angle's cap. The pole stage has its own lead
- *  (drawnPsi): it finishes the invert on the pole, in line with it. The air
- *  seam blends back to this 160 deg start, which keeps the flight's roll,
- *  bar crossing and landing on their existing tuning; the cap also stops the
- *  flight drawing as a straight, rigid line past upright. checkBar judges the
- *  drawn frame, so the cap is gameplay, not decoration. */
-const DRAWN_PSI = 2.8;
+ *  (drawnPsi): it lays the drawn body out over the bar, head down over the
+ *  runway and feet leading toward the pit, so the athlete crosses the bar foot
+ *  first instead of hanging vertically upside down from the pole. The air seam
+ *  blends back to this start, which keeps the flight's roll, bar crossing and
+ *  landing on their existing tuning; the cap also stops the flight drawing as
+ *  a straight, rigid line past upright. checkBar judges the drawn frame, so the
+ *  cap is gameplay, not decoration. */
+const DRAWN_PSI = 2.25;
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
  *  vaulter's back and holds through the flight. The press and the release
  *  read the same curve, so the chest never jumps at a stage seam. */
@@ -233,16 +235,21 @@ function runLeanAt(speedRatio: number): number {
  *  before the pole is vertical, with the body in line with the pole; the
  *  point-mass swing lags that beat, and a body drawn only at the raw `psi`
  *  hangs diagonally off the back of the pole with the hips past it. Leading the
- *  drawn angle (not the physics) keeps the athlete behind/in line with the pole
- *  until the turn, without moving the simulated mass or the vault. */
+ *  drawn angle (not the physics) lays the athlete out over the bar with the
+ *  feet leading toward the pit, without moving the simulated mass or the
+ *  vault. */
 const DRAWN_INVERT: readonly [number, number][] = [
   [L.gripSwingStart, 0],
   [0.86, 1],
   [1.2, 1],
 ];
-/** Where the drawn invert settles: just short of straight upside down, with
- *  the hips at the top hand and the pole along the chest. */
-const DRAWN_INVERT_ANGLE = 3.05;
+/** Where the drawn invert settles: laid out over the bar, ~129 deg from
+ *  upright. The head is down over the runway, the feet lead toward the pit and
+ *  the top hand carries the grip, so the shoes point at the mats and the bar is
+ *  crossed foot first. A near-vertical 175 deg settle read as the athlete
+ *  hanging upside down from the pole with the shoes pointing back up the
+ *  runway. */
+const DRAWN_INVERT_ANGLE = 2.25;
 /** The drawn body's angle from straight down: the physical swing, led toward
  *  upright through the rockback. The lead is gated by the swing itself (a
  *  no-swing or late attempt must not be drawn upside down for free) and holds

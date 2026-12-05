@@ -240,22 +240,23 @@ const pressing = pressWindow(ideal.polePoses);
 // The top-hand arm holds its bend through the press, the whole swing and the
 // invert, so this band covers everything from the press to the turn release.
 const invert = ideal.polePoses.filter((p) => p.stt >= pressEnd && p.stt <= 1.06);
-// The invert itself: once the turn is under way the body must be past
-// horizontal (up.y <= -0.75, i.e. >139 deg) with the hips on the grip (level
-// with the top hand, not a body length above it: the true line puts the hips
-// at the hand and the pole along the chest). Those two are body design floors;
-// the arm angles below derive from L.
+// The invert itself: the drawn body is the layout over the bar, not a
+// straight vertical I. It must be past horizontal with enough head-down tilt
+// to cross the bar feet first (up.y <= -0.55, i.e. >123 deg) and the hips just
+// under the top hand (not a body length above it; the hand carries the grip
+// while the feet lead toward the pit). Those two are body design floors; the
+// arm angles below derive from L.
 const deepWindow = (poses: ArmPose[]): ArmPose[] => poses.filter((p) => p.stt >= invertStart && p.stt <= 1.06);
 const deep = deepWindow(ideal.polePoses);
 const peakUpY = ideal.polePoses.length ? Math.min(...ideal.polePoses.map((p) => p.upY)) : 0;
 const deepBottom = deep.map((p) => p.bottom);
 const invertOk =
   deep.length > 0 &&
-  deep.every((p) => p.upY <= -0.75) &&
-  deep.every((p) => p.pel >= -0.12) &&
+  deep.every((p) => p.upY <= -0.55) &&
+  deep.every((p) => p.pel >= -0.22) &&
   Math.min(...deepBottom) >= idealFlex - flexTol &&
   Math.max(...deepBottom) <= foldCeiling &&
-  peakUpY <= -0.9;
+  peakUpY <= -0.55;
 // The press hangs from the grips: the whole torso must sit under the top hand,
 // not just the elbows. These are body design floors like the invert's up.y/pel
 // below; the solve itself is checked by the arm angles.
@@ -350,7 +351,7 @@ const preTurnEnd = C.TURN_IDEAL - 0.01;
 // to fold the top elbow on its way to the release.
 const gradedStart = invertStart - 0.04;
 const deepGraded = (r: Run): ArmPose[] =>
-  r.polePoses.filter((p) => p.stt >= gradedStart && p.stt <= preTurnEnd && p.upY <= -0.75);
+  r.polePoses.filter((p) => p.stt >= gradedStart && p.stt <= preTurnEnd && p.upY <= -0.55);
 const maxOf = (poses: ArmPose[], key: 'top' | 'bottom'): number =>
   poses.length ? Math.max(...poses.map((p) => p[key])) : Infinity;
 const minOf = (poses: ArmPose[], key: 'top' | 'bottom'): number =>
