@@ -571,7 +571,7 @@ export class VaultSim {
   private blendFrom: PoseSnapshot | null = null;
   /** last frame's two-hand body shift, so the circle-pair branch stays
    *  continuous through the end of the swing */
-  private gripHang: Vec | null = null;
+  private gripBranch: Vec | null = null;
   /** last drawn body root, so the drawn body cannot jump between frames */
   private drawnRootPos: Vec | null = null;
   /** whether the seam blend also carries the body's up-vector. On the air->land
@@ -661,7 +661,7 @@ export class VaultSim {
     this.blendFrom = null;
     this.blendUp = true;
     this.lastPose = null;
-    this.gripHang = null;
+    this.gripBranch = null;
     this.drawnRootPos = null;
     this.takeoffFeet = null;
     this.barWobble = 0;
@@ -721,7 +721,7 @@ export class VaultSim {
     // short stance, foot under the body: a longer stance or a bigger reach puts
     // the planted ankle past the leg's 0.90 m and the IK leaves it hovering
     const stance = 0.11;
-    const plantX = cycleStartHip + 0.06 * C.STEP_LEN;
+    const plantX = cycleStartHip + 0.1 * C.STEP_LEN;
     if (p < stance) {
       // ankle height, so the sole sits on the track instead of through it
       return { x: plantX, y: 0.045, planted: true, ang: 0 };
@@ -1790,10 +1790,10 @@ export class VaultSim {
       // Both hands stay on the pole through the whole invert: a real vaulter
       // grips with both hands until the push, then lets go at the release. The
       // two-hand solve places the body, and the air seam takes the hands off.
-      const twoHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, drawCurl, twist, this.gripHang ?? undefined);
+      const twoHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, drawCurl, twist, this.gripBranch ?? undefined);
       // carry the unblended runway-side branch to the next frame: the press
       // hangs under the hands, and the branch itself must stay continuous
-      this.gripHang = twoHang.preferred;
+      this.gripBranch = twoHang.preferred;
       // Every attempt draws the same two-hand, runway-side solve. A weak
       // approach or a late tap used to blend the drawn body back onto the old
       // centred hang; that pose sat the torso over the pole and left a graded

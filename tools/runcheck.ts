@@ -13,10 +13,11 @@
 //            (up and forward), left 1.0-1.9 m above the hand through the middle
 //            of the approach (~15 deg of lay-back, not level, which read as
 //            dragging), then dipped into the box in the last third: the drop
-//   takeoff  at the plant the drawn near ankle must still be at the track (the
-//            athlete leaves the track at the plant, not before it); the last
-//            stride used to be authored as a leap that hung the body from the
-//            grip, so the drawn shoe was 0.6 m up before the pole stage began
+//   takeoff  at the plant the drawn near ankle must sit within 4 cm of the
+//            planted 0.045 m height (the athlete leaves the track at the plant,
+//            not before it); the last stride used to be authored as a leap that
+//            hung the body from the grip, so the shoe was 0.6 m up before the
+//            pole stage began
 import { VaultSim, type FootTarget } from '../src/sim';
 import { buildRig, L } from '../src/rig';
 
@@ -119,7 +120,7 @@ for (const [i, r] of runs.entries()) {
   if (r.midCarry < 1.0 || r.midCarry > 1.9)
     problems.push(`plantQ ${q}: mid-run carry is ${r.midCarry.toFixed(2)} m above the hand (want ~15 deg of lay-back, 1.0-1.9 m; a level carry reads as dragging)`);
   if (r.plantDip > -0.6) problems.push(`plantQ ${q}: pole does not dip to the box at the plant (${r.plantDip.toFixed(2)} m)`);
-  if (r.takeoff > 0.1) problems.push(`plantQ ${q}: takeoff ankle ${(r.takeoff * 100).toFixed(1)} cm off the track at the plant (the athlete must leave the track at the plant, not hang from the grip)`);
+  if (r.takeoff > 0.085) problems.push(`plantQ ${q}: takeoff ankle ${(r.takeoff * 100).toFixed(1)} cm off the track at the plant (the athlete must leave the track at the plant, not hang from the grip)`);
 }
 
 console.log(`\n=== APPROACH PROBLEMS (${problems.length}) ===`);

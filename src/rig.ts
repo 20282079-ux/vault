@@ -314,6 +314,7 @@ export function legPose(
   };
 }
 
+/** The rig's exact near/far shoulder positions, before any grip body shift. */
 export function gripShoulders(root: Vec, up: Vec, fwd: Vec, curl: number, twist: number): { n: Vec; f: Vec } {
   const side = mul(fwd, 0.12 + 0.88 * Math.abs(up.y));
   const spread = 1 - 0.35 * Math.abs(twist);
