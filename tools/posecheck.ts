@@ -29,12 +29,18 @@ const shoes = {
   lastPoleUp: null as null | { x: number; y: number },
   firstAirUp: null as null | { x: number; y: number },
 };
+const pike = { peakFold: 0, peakHip: -9, peakN: 0, unwindFold: 180, unwindN: 0 };
 // the pole's top window, the crossing window, and the beat by which the turn
 // over the bar must be finished (before the bar plane at ~0.31 s)
 const TOP_FROM = 0.9;
 const CROSS_FROM = 0.18;
 const CROSS_TO = 0.4;
 const TURN_BY = 0.31;
+// the pike at the very top of the flight: the drawn hips are the high point
+// and the torso folds toward the legs (the reference's top-of-the-flight V);
+// it unwinds before the landing hand-over
+const PIKE_PEAK: [number, number] = [0.25, 0.4];
+const PIKE_UNWIND: [number, number] = [0.6, 0.75];
 
 while (sim.time < 14) {
   sim.step(dt);
@@ -102,6 +108,23 @@ while (sim.time < 14) {
       }
     }
   }
+  // the pike at the top: the drawn body folds at the hips (the near torso->
+  // thigh angle well under straight), the hips are the highest joint, and the
+  // fold is gone again by the landing hand-over
+  if (f.stage === 'air') {
+    const va = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    let fold = Math.abs(va(r.j.pelvis, r.j.head) - va(r.j.pelvis, r.j.kneeN));
+    if (fold > 180) fold = 360 - fold;
+    if (f.phaseTime >= PIKE_PEAK[0] && f.phaseTime <= PIKE_PEAK[1]) {
+      pike.peakN++;
+      pike.peakFold = Math.max(pike.peakFold, fold);
+      pike.peakHip = Math.max(pike.peakHip, r.j.toeN.y - r.j.pelvis.y);
+    }
+    if (f.phaseTime >= PIKE_UNWIND[0] && f.phaseTime <= PIKE_UNWIND[1]) {
+      pike.unwindN++;
+      pike.unwindFold = Math.min(pike.unwindFold, fold);
+    }
+  }
   // the turn over the bar, sampled from the release on: the seam must hand the
   // pole's vertical I over without a snap, the drawn body must pass through
   // the intermediate angles (a real turn, not a teleport), and it must be at
@@ -158,6 +181,10 @@ for (const [k, v] of Object.entries(worst)) {
 
 console.log('\n=== SWING SHAPES (vertical I, pointed shoes, feet-first crossing) ===');
 console.log(
+  `pike (air ${PIKE_PEAK[0]}..${PIKE_PEAK[1]}): ${pike.peakN} frames, worst fold ${pike.peakFold.toFixed(0)} deg, hips-vs-toe ${pike.peakHip.toFixed(2)}; ` +
+    `unwind (air ${PIKE_UNWIND[0]}..${PIKE_UNWIND[1]}): ${pike.unwindN} frames, worst fold ${pike.unwindFold.toFixed(0)} deg`,
+);
+console.log(
   `pole top (t>=0.9): ${shoes.poleN} frames, up.y ${shoes.poleUpY.toFixed(2)}, worst foot-vs-shin ${shoes.poleAng.toFixed(0)} deg, min toe.y ${shoes.poleToeY.toFixed(2)}; ` +
     `bar crossing (air ${CROSS_FROM}..${CROSS_TO}): ${shoes.airN} frames, worst ${shoes.airAng.toFixed(0)} deg, min toe.x ${shoes.airToeX.toFixed(2)}; ` +
     `turn over the bar: ${shoes.turnN} frames, seam off ${shoes.seamOff.toFixed(2)}, ${shoes.midN} intermediate, worst off the crossing by ${shoes.airUpOff.toFixed(2)}`,
@@ -182,6 +209,9 @@ if (shoes.airAng > 30 || shoes.airToeX <= 0.2) problems.push(`across the bar the
 if (shoes.turnN < 5 || shoes.airUpOff > 0.05) problems.push(`the turn over the bar is not finished before the bar (off by ${shoes.airUpOff.toFixed(2)} at t<=${TURN_BY})`);
 if (shoes.seamOff > 0.03) problems.push(`the pole-to-air seam snaps the drawn body (off by ${shoes.seamOff.toFixed(2)})`);
 if (shoes.midN < 3) problems.push(`the turn over the bar is not drawn (${shoes.midN} intermediate frames)`);
+if (pike.peakN < 5 || pike.peakFold > 140) problems.push(`the drawn body does not pike at the top of the flight (fold ${pike.peakFold.toFixed(0)} deg)`);
+if (pike.peakHip > 0.02) problems.push(`the drawn feet are above the hips at the top (by ${pike.peakHip.toFixed(2)} m)`);
+if (pike.unwindN < 5 || pike.unwindFold < 150) problems.push(`the pike is still folded at the landing hand-over (fold ${pike.unwindFold.toFixed(0)} deg)`);
 console.log(`\n=== POSE PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' - ' + p);
 if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;

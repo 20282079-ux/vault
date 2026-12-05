@@ -206,6 +206,22 @@ const TURN_TIME = 0.26;
  *  the bar to CROSS_ANGLE across this beat (the real turn over the top); the
  *  same blend moves every other stage's limbs so no joint teleports. */
 const STAGE_SEAM_TIME = 0.18;
+/** The pike over the bar: at the very top of the flight the drawn hips are the
+ *  high point, the torso hangs behind below them and the legs fold level with
+ *  the hips, the wide V of the reference's top-of-the-flight frame (rather
+ *  than the near-straight layout). It rises after the release seam, holds
+ *  through the apex, and is gone before the legs come in line for the landing.
+ *  Purely drawn: the physics, the bar plane and the crossing are untouched. */
+const PIKE_FROM = 0.12;
+const PIKE_RISE = 0.16;
+const PIKE_HOLD = 0.42;
+const PIKE_FALL = 0.2;
+const PIKE_DEPTH = 0.36;
+function drawnPike(t: number): number {
+  const rise = smooth(clamp((t - PIKE_FROM) / PIKE_RISE, 0, 1));
+  const fall = 1 - smooth(clamp((t - PIKE_HOLD) / PIKE_FALL, 0, 1));
+  return -PIKE_DEPTH * rise * fall;
+}
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
  *  vaulter's back and holds through the flight. The press and the release
  *  read the same curve, so the chest never jumps at a stage seam. */
@@ -1893,6 +1909,8 @@ export class VaultSim {
         // body) and the body's own rotation carries them down to the mat; a
         // fixed world-space leg angle makes the feet sweep over the head.
         // They drop with the same clock the roll starts on, not a second one.
+        // The pike above lays the folded legs off that line at the apex and
+        // hands them back in line for the landing.
         const fall = smooth(clamp((t - this.rollFrom) / this.airDur, 0, 1));
         // starts swept past the body (the row's follow-through over the bar),
         // then the legs come in line for the landing. Ending with a positive hip
@@ -1900,8 +1918,11 @@ export class VaultSim {
         // landing's bent-up knees, and the IK flipped it through the line on the
         // first mat frame; ending in line hands the legs over on the same side.
         const flex = lerp(-0.42, 0.0, fall);
-        thighNear = a + flex + 0.06;
-        thighFar = a + flex - 0.05;
+        // the pike: at the top the legs fold level with the hips (see
+        // drawnPike), so the drawn body reads as the reference's wide V
+        const pike = drawnPike(t);
+        thighNear = a + flex + 0.06 + pike;
+        thighFar = a + flex - 0.05 + pike;
         // the legs straighten as the body comes flat: the landing takes over
         // with the feet on the foam and the knees bending up, and handing over
         // from a straight FK leg keeps the knee on the same side of the chord
