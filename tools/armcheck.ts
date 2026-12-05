@@ -40,6 +40,10 @@ type Run = {
   gap: number;
   /** worst drawn shoulder-to-hand span over the pole frames */
   span: number;
+  /** how far the two drawn grips move apart over the first 0.25 s of the
+   *  plant. The carry already splits the hands, so the pole stage must not
+   *  slide one of them down the shaft (the old build moved 0.5 m there). */
+  slide: number;
 };
 
 /** Drive one vault at the given tap times and qualities, collecting frames. */
@@ -53,6 +57,9 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
   const polePoses: ArmPose[] = [];
   let gap = 0;
   let span = 0;
+  let slide = 0;
+  let gripMin = Infinity;
+  let gripMax = -Infinity;
   const probe = (tag: string): void => {
     const f = sim.frame();
     // only frames with a grip are audited: the free/land arm targets are not
@@ -63,6 +70,14 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
     const spanN = Math.hypot(j.handN.x - j.shoulderN.x, j.handN.y - j.shoulderN.y);
     const spanF = Math.hypot(j.handF.x - j.shoulderF.x, j.handF.y - j.shoulderF.y);
     const worst = Math.max(spanN, spanF);
+    // the two grips' own separation: watch it over the plant, where the lower
+    // hand used to slide half a metre down the shaft in the first 0.22 s
+    if (typeof f.handLow === 'object' && tag === 'pole' && sim.stageTime <= 0.25) {
+      const gripGap = Math.hypot(j.handN.x - j.handF.x, j.handN.y - j.handF.y);
+      gripMin = Math.min(gripMin, gripGap);
+      gripMax = Math.max(gripMax, gripGap);
+      slide = gripMax - gripMin;
+    }
     rows.push({
       st: tag,
       stt: +sim.stageTime.toFixed(3),
@@ -115,7 +130,7 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
     probe(sim.stage);
     sim.step(1 / 240);
   }
-  return { label, rows, polePoses, gap, span };
+  return { label, rows, polePoses, gap, span, slide };
 };
 
 const worstOf = (rows: Row[], label: string): Row | null => {
@@ -282,12 +297,14 @@ const runs = [ideal, late, weak];
 console.log(
   'grip: ' +
     runs
-      .map((r) => `${r.label} hand off the pole ${(r.gap * 100).toFixed(1)} cm, far span ${r.span.toFixed(3)} m`)
+      .map((r) => `${r.label} hand off the pole ${(r.gap * 100).toFixed(1)} cm, far span ${r.span.toFixed(3)} m, plant slide ${(r.slide * 100).toFixed(1)} cm`)
       .join('; '),
 );
 // the lower press target is full extension (L.gripLowReach), so allow a
-// floating-point hair at the arm limit
-const gripOk = runs.every((r) => r.gap <= 0.015 && r.span <= arms + 0.001);
+// floating-point hair at the arm limit. The plant slide gate allows the small
+// chord change the pole's own bend makes as it loads, and is well under the old
+// half-metre slide down the shaft.
+const gripOk = runs.every((r) => r.gap <= 0.015 && r.span <= arms + 0.001 && r.slide <= 0.1);
 // Every attempt draws the same two-hand, runway-side pose: a graded tap no
 // longer blends the body back onto the old centred hang (that pose put the
 // torso over the pole and left the athlete holding it behind the back). So

@@ -1,4 +1,4 @@
-import { buildRig, gripShift, hangShift, L, legPose, LIMB } from './rig';
+import { buildRig, gripShoulders, gripShift, hangShift, L, legPose, LIMB } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -1625,6 +1625,29 @@ export class VaultSim {
       root = { x: root.x + hang.x, y: root.y + hang.y };
       footNear = { ...this.footNear, x: this.footNear.x + hang.x, y: this.footNear.y + hang.y };
       footFar = { ...this.footFar, x: this.footFar.x + hang.x, y: this.footFar.y + hang.y };
+      // The lower hand rides the pole below the top hand at the real 0.5 m grip,
+      // capped by how far down the shaft the far arm can reach. The cap is
+      // solved against the reach so the IK never draws the hand short of the
+      // pole, and it widens as the drive lifts the grip: the hands are already
+      // split by the takeoff. The pole stage used to slide the lower hand down
+      // the shaft in its first 0.22 s, which read as a fumble at the plant.
+      const pd = vsub(p.tip, p.hand);
+      const pl = vlen(pd) || 1;
+      const dir = { x: pd.x / pl, y: pd.y / pl };
+      const shF = gripShoulders(root, up, fwd, 0, 0).f;
+      const dx = p.hand.x - shF.x;
+      const dy = p.hand.y - shF.y;
+      const span = L.upperArm + L.foreArm - L.ikClamp - 0.004;
+      const qb = 2 * (dx * dir.x + dy * dir.y);
+      const qc = dx * dx + dy * dy - span * span;
+      // the pole is a ray from the top hand: the far hand may sit anywhere on
+      // it inside the reach circle, and the grip is the ray's exit point when
+      // that comes first. (The hand itself can be inside the circle, so the
+      // first root is not always the useful one.)
+      const disc = qb * qb - 4 * qc;
+      const reachEnd = disc > 0 ? (-qb + Math.sqrt(disc)) / 2 : 0;
+      const gap = clamp(Math.min(C.GRIP_GAP, reachEnd), 0, C.GRIP_GAP);
+      handLow = { x: p.hand.x + dir.x * gap, y: p.hand.y + dir.y * gap };
       // arms carry the pole
       thighNear = 0;
       thighFar = 0;
@@ -1647,11 +1670,21 @@ export class VaultSim {
       // press
       const loadIn = this.stageTime < 0.09 ? smooth(clamp(this.stageTime / 0.09, 0, 1)) : 1;
       const drawBend = this.bend * loadIn;
-      let drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, drawBend, 1 - C.GRIP_GAP / C.GRIP);
+      const gripFrac = 1 - C.GRIP_GAP / C.GRIP;
+      // Start the lower hand where the carry actually left it on the shaft: a
+      // hand that already split to its grip on the drive is not slid down the
+      // pole again in the first frames of the plant.
+      let lowFrac = gripFrac;
       if (this.blendFrom) {
+        const chord = Math.hypot(this.handTop!.x - C.BOX_X, this.handTop!.y - C.BOX_Y) || 1;
+        const prevH = this.blendFrom.hF;
+        const prevFrac = prevH
+          ? clamp(1 - Math.hypot(prevH.x - this.handTop!.x, prevH.y - this.handTop!.y) / chord, 0, 1)
+          : 1;
         const k = smooth(clamp(this.stageTime / 0.22, 0, 1));
-        drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, drawBend, lerp(1, 1 - C.GRIP_GAP / C.GRIP, k));
+        lowFrac = lerp(prevFrac, gripFrac, k);
       }
+      const drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, drawBend, lowFrac);
       const drawCurl = curlAt(this.psi);
       // Both hands stay on the pole through the whole invert: a real vaulter
       // grips with both hands until the push, then lets go at the release. The
