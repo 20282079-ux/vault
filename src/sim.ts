@@ -233,14 +233,18 @@ const DRAWN_INVERT: readonly [number, number][] = [
   [0.86, 1],
   [1.2, 1],
 ];
-/** Where the drawn invert settles, and the free flight's starting angle: laid
- *  out over the bar, ~129 deg from upright. The head is down over the runway,
- *  the feet lead toward the pit and the top hand carries the grip, so the shoes
- *  point at the mats and the bar is crossed foot first. One owner for both the
- *  pole settle and the air start, so the stage seam cannot snap or mirror the
- *  body. A near-vertical 175 deg settle read as the athlete hanging upside down
- *  from the pole with the shoes pointing back up the runway. */
-export const DRAWN_INVERT_ANGLE = 2.25;
+/** Where the drawn swing finishes on the pole: the straight vertical I of a
+ *  real vault's top. The head is down, the legs are up in line with the body
+ *  and the toes are pointed up the pole, matching the reference swing. The
+ *  pole stage ends here; the air's seam turns the drawn body over the top to
+ *  CROSS_ANGLE across the release (the real turn over the bar), so the athlete
+ *  crosses the bar laid out instead of hanging here upside down. */
+export const DRAWN_INVERT_ANGLE = 3.02;
+/** The angle the bar is crossed at: laid out with the head over the runway and
+ *  the feet leading toward the pit, so the shoes point at the mats and the bar
+ *  is taken foot first, then torso. The free flight starts here and rolls on
+ *  to the supine landing with the legs back down the runway. */
+const CROSS_ANGLE = 2.25;
 /** The pointed-shoe ankles at the layout: the toes line up with the shins so
  *  the shoes lead toward the pit. Also the flight's starting point: the same
  *  ankles cross the bar with the feet and then flex as the legs sweep down
@@ -1252,7 +1256,7 @@ export class VaultSim {
     // runway side, and the back takes the mat. Deriving the roll from the
     // solved flight is what keeps a short (missed) flight from handing the
     // landing's settle a snap instead.
-    this.bodyAng = Math.min(this.psi, DRAWN_INVERT_ANGLE);
+    this.bodyAng = Math.min(this.psi, CROSS_ANGLE);
     this.airFromAng = this.bodyAng;
     this.airToAng = supineRest(this.bodyAng);
     this.releaseCurl = curlAt(this.psi);
@@ -2168,11 +2172,13 @@ export class VaultSim {
     let far = keyed(lerp(-0.3, 0.52, smooth(clamp(t / 0.5, 0, 1))), 0.74, 0.14);
     let nearKnee = keyed(lerp(0.16, 1.16, drive), 1.2, 0.2);
     let farKnee = keyed(lerp(0.18, 0.3, smooth(clamp(t / 0.5, 0, 1))), 1.12, 0.22);
-    // The feet point through the invert: 90 deg to the shin at the plant, then
-    // as the legs extend into the layout the toes line up with the shins, so
-    // the shoes lead toward the pit instead of flexing back over the runway.
-    const ankleN = lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT_NEAR, extend);
-    const ankleF = lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT_FAR, extend);
+    // The feet point through the swing: 90 deg to the shin at the plant, then
+    // the toes line up with the shins as the legs come over the top, so the
+    // pointed shoes lead up the pole through the vertical I (the reference
+    // swing) and toward the pit at the crossing.
+    const point = smooth(clamp((swingP - 0.45) / 0.3, 0, 1));
+    const ankleN = lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT_NEAR, point);
+    const ankleF = lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT_FAR, point);
 
     // turn: the vaulter turns over the top, legs straightening as they row
     // together across the bar toward the pit (the world-space row is added in
