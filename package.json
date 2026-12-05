@@ -16,6 +16,7 @@
     "polecheck": "tsx tools/polecheck.ts",
     "gradecheck": "tsx tools/gradecheck.ts",
     "motioncheck": "tsx tools/motioncheck.ts",
+    "bodycheck": "tsx tools/bodycheck.ts",
     "runcheck": "tsx tools/runcheck.ts",
     "camcheck": "tsx tools/camcheck.ts",
     "paintcheck": "tsx tools/paintcheck.ts"

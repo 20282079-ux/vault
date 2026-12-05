@@ -32,24 +32,23 @@ export const L = {
    *  roll, not its reach. The grip audit derives the drawn elbow angle from
    *  this same number (gripInterior), so changing it moves the check too. */
   ikClamp: 0.004,
-  /** The lower hand's grip target: full extension of the arm, so on a clean
-   *  attempt, once that hand is on its grip, this elbow is drawn almost
-   *  straight through the press. It is the arm that then folds through the
-   *  rockback (gripLowFlex). */
+  /** The lower hand's grip target: full extension of the arm, so once that hand
+   *  is on its grip this elbow is drawn almost straight through the press. It
+   *  is the arm that then folds through the rockback (gripLowFlex). */
   gripLowReach: 0.620,
-  /** Shoulder-to-hand span of the top-hand arm: a little inside the arm, so on
-   *  a clean attempt this elbow keeps a visible bend through the press and the
-   *  invert. It is the arm opposite the lower one: the top arm is the bent arm,
-   *  not the nearly straight one it used to be described as. */
+  /** Shoulder-to-hand span of the top-hand arm: a little inside the arm, so
+   *  this elbow keeps a visible bend through the press and the invert. It is the
+   *  arm opposite the lower one: the top arm is the bent arm, not the nearly
+   *  straight one it used to be described as. */
   gripTopReach: 0.604,
-  /** The lower (press) arm through the rockback/invert on a clean attempt: its
-   *  elbow folds to bring the body in against the pole. A real vaulter "flexes
-   *  in" here — the lower arm bends and the pole comes in against the chest —
-   *  while the top-hand arm holds its own slight bend, which is what lifts the
-   *  hips over the grip. */
-  gripLowFlex: 0.5,
+  /** The lower (press) arm through the rockback/invert: its elbow folds to
+   *  bring the body in against the pole. A real vaulter "flexes in" here — the
+   *  lower arm bends and the pole comes in against the chest — while the
+   *  top-hand arm holds its own slight bend, which is what brings the hips up
+   *  to the grip instead of a body length over it. */
+  gripLowFlex: 0.26,
   /** Stage time where the under-the-grips press pose starts swinging around the
-   *  top hand onto the over-the-grip invert, and how long that swing takes. The
+   *  top hand into the runway-side invert, and how long that swing takes. The
    *  arm audit's press/invert windows and the sim's drawn-root clamp key off
    *  this, so moving the swing moves every one of them with it. */
   gripSwingStart: 0.70,
@@ -61,9 +60,11 @@ export const L = {
   gripSwingPad: 0.01,
   /** Stage time where the lower (press) arm starts folding in, and how long the
    *  fold takes: it is straight through the press, then flexes onto
-   *  gripLowFlex through the swing. */
-  gripFlexStart: 0.8,
-  gripFlexLen: 0.12,
+   *  gripLowFlex through the rockback. The fold starts with the swing, not at
+   *  0.8: the flex-in is what brings the hips to the pole, so it has to be done
+   *  by the invert, not start there. */
+  gripFlexStart: 0.7,
+  gripFlexLen: 0.16,
 } as const;
 
 /**
@@ -344,16 +345,16 @@ export function gripShoulders(root: Vec, up: Vec, fwd: Vec, curl: number, twist:
  * press, then folds in through the rockback while the top-hand arm holds its
  * own slight bend — the reference "flex-in", which puts the hips up over the
  * grip and the head down, instead of holding the whole torso a body length
- * above the pole. A clean attempt's drawn body is placed on this solve; a
- * graded-down attempt blends back toward the old hang, so these targets claim
- * the clean pose, not every attempt.
+ * above the pole. Every attempt's drawn body is placed on this solve: a weak
+ * or late attempt keeps the same runway-side, two-hand pose, so the pole can
+ * never end up behind a graded athlete (the grade shows in the swing itself).
  *
  * Both two-hand poses are valid. Through the press the drawn body hangs from
  * the grips, under the hands; through the rockback it swings onto the
- * over-the-grip pose the invert and the bar crossing need. `shift` is the
- * blended drawn placement, `preferred` is the over-the-grip branch (the one
- * the turn and the landing are tuned on), which the caller carries to the next
- * frame so the branch stays continuous.
+ * runway-side invert the bar crossing needs, with the torso in front of the
+ * pole and the hips coming up to the grip. `shift` is the drawn placement,
+ * `preferred` is the chosen runway-side branch, which the caller carries to
+ * the next frame so the branch stays continuous.
  */
 export function gripShift(
   root: Vec,
@@ -396,47 +397,29 @@ export function gripShift(
     const base = add(p, { x: dx / d, y: dy / d }, a);
     const c1 = { x: base.x - (dy / d) * h, y: base.y + (dx / d) * h };
     const c2 = { x: base.x + (dy / d) * h, y: base.y - (dx / d) * h };
-    // Both intersections satisfy the two reaches. The preferred one is the
-    // over-the-grip pose (the upper branch on the first pole frame), kept near
-    // last frame's preferred so the body cannot teleport when the hand line
-    // crosses and the intersections swap sides.
-    preferred = prev
+    // Both intersections satisfy the two reaches. The vaulter must keep the
+    // torso on the runway side of the pole through the press, rockback and
+    // invert (the true-line cue): the pole is between the body and the bar,
+    // never behind the athlete while both hands still hold it. So pick the
+    // intersection whose top shoulder is on the runway side of the hand line.
+    // The other one puts the shoulder past the pole, and once the body tips
+    // over it the drawn athlete is left holding the pole behind the back.
+    const handDir = sub(handLow, handTop);
+    const pitN = norm({ x: -handDir.y, y: handDir.x });
+    const sideOf = (c: Vec): number => dot(sub(add(topShoulder, c), handTop), pitN);
+    const s1 = sideOf(c1);
+    const s2 = sideOf(c2);
+    // Near the crossing both intersections sit on the pole, so their side is
+    // noise; follow last frame's branch there so the body cannot flip sides.
+    const behind = Math.abs(s1 - s2) < 0.02 && prev
       ? len(sub(c1, prev)) <= len(sub(c2, prev))
         ? c1
         : c2
-      : c1.y > c2.y
+      : s1 <= s2
         ? c1
         : c2;
-    // Through the press the body hangs from the grips: the other intersection
-    // puts the torso below the hands. The arm targets are the same on both —
-    // both shoulders sit exactly on their reach circles — so the press keeps
-    // the straight lower arm and the slightly bent top arm. Through the
-    // rockback the body swings onto the over-the-grip branch the invert needs.
-    // Swinging around the top hand (on its reach circle, through the lens)
-    // keeps that arm at its own target the whole way: a straight blend through
-    // the middle of the two branches would fold the top elbow to ~50 deg under
-    // the bar. The lower shoulder stays inside its circle along that arc, so
-    // the lower press arm only folds in, never stretches for the grip.
-    const other = preferred === c1 ? c2 : c1;
-    // The swing is a long arc (the head travels several metres around the top
-    // hand), so it gets a long, slow window: a short one moved the drawn head
-    // more than a frame's joint limit.
-    const under = 1 - smoothstep((t - L.gripSwingStart) / L.gripSwingLen);
-    const a0 = Math.atan2(other.y - p.y, other.x - p.x);
-    const a1 = Math.atan2(preferred.y - p.y, preferred.x - p.x);
-    let sweep = a1 - a0;
-    while (sweep > Math.PI) sweep -= 2 * Math.PI;
-    while (sweep < -Math.PI) sweep += 2 * Math.PI;
-    // Swing through the lens (the arc whose midpoint is nearer the lower
-    // hand), not whichever arc is shorter on the page: the short arc flips
-    // sides when its angle crosses pi, which jumped the drawn head a frame.
-    const onArc = (ang: number): Vec => add(p, { x: Math.cos(ang) * topReach, y: Math.sin(ang) * topReach });
-    const near = len(sub(onArc(a0 + sweep / 2), q));
-    const far = len(sub(onArc(a0 + sweep / 2 + Math.PI), q));
-    const arc = near <= far ? sweep : sweep > 0 ? sweep - 2 * Math.PI : sweep + 2 * Math.PI;
-    // under lands the arc exactly on the other branch at 1 and the preferred
-    // at 0, so there are no endpoint special cases to keep in step
-    shift = onArc(a0 + arc * (1 - under));
+    shift = behind;
+    preferred = behind;
   } else {
     // No exact two-hand pose (a crash or an extreme reach). Put the body on
     // the lower hand's circle: the lower press arm keeps its reach and the top
@@ -537,9 +520,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
     // the grip" cost the top elbow ~22 deg of extension on its own
     const gripWristReach = L.upperArm + L.foreArm - 0.002;
     // The press: the lower arm is held at its full reach (drawn nearly
-    // straight) by the clean-attempt body placement (gripShift), while the
-    // top-hand arm keeps its slight bend. A graded-down attempt's body is
-    // placed nearer the pole, so both elbows fold there instead.
+    // straight) by the two-hand body placement (gripShift), while the top-hand
+    // arm keeps its slight bend. Every attempt gets that same placement, so a
+    // graded tap no longer folds the body onto the pole.
     // Solve both wrists at the grip: a short wrist hack folded the top elbow
     // even when the shoulder was at full reach, and the drawn forearm is long
     // enough to meet the palm there anyway.

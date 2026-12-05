@@ -300,24 +300,30 @@ for (const [name, p] of PATHS) {
   // time to pivot flat, and at rest
   const settled = samples.filter((s) => s.stage === 'done' || (s.stage === 'land' && s.st > 0.35));
   const maxLift = settled.length ? Math.max(...settled.map((s) => s.lift)) : 0;
-  const clean = !sim.barHit;
+  // A made vault is one that crossed the bar's plane above it without a hit.
+  // A short miss (no crossing, no hit) is not a made vault: its flight never
+  // inverted, so it may legitimately tip the short way down to the mat, and
+  // there is no bar order to judge. Using !barHit for those rules flagged a
+  // no-swing miss as a flip and demanded a bar order through a bar it never
+  // reached.
+  const made = !sim.barHit && sim.crossedBar;
 
   rows.push(
     `${name.padEnd(16)} step ${(maxStep / D2R).toFixed(1)} deg @${maxStepAt.padEnd(10)} rate ${maxRate.toFixed(1)} rad/s  ` +
       `release->rest ${total >= 0 ? '+' : ''}${total.toFixed(0)} deg  reverse ${backDeg.toFixed(1)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
       `cross ${(orderOk ? 'ok' : 'BAD').padEnd(3)}  land ${(landBad || 'ok').padEnd(5)}  rest ${(restBad || 'ok').padEnd(5)}  headbal ${headBalanced.toFixed(2)}s  ` +
-      `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  ${clean ? 'clean' : 'bar'}`,
+      `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
   );
 
   if (maxStep / D2R > 6) problems.push(`${name}: drawn body jumps ${(maxStep / D2R).toFixed(1)} deg in one frame at ${maxStepAt}`);
   if (maxRate > 12) problems.push(`${name}: drawn body turns at ${maxRate.toFixed(1)} rad/s`);
   if (Math.abs(total) > 300) problems.push(`${name}: release->rest rotation ${total.toFixed(0)} deg`);
-  if (clean && Math.abs(total) > 200) problems.push(`${name}: a clean landing turns ${Math.abs(total).toFixed(0)} deg after the release (a flip rather than the finish of the invert)`);
-  if (clean && backDeg > 3) problems.push(`${name}: the drawn body reverses ${backDeg.toFixed(0)} deg after the release (it flips back the other way instead of turning through the invert)`);
+  if (made && Math.abs(total) > 200) problems.push(`${name}: a clean landing turns ${Math.abs(total).toFixed(0)} deg after the release (a flip rather than the finish of the invert)`);
+  if (made && backDeg > 3) problems.push(`${name}: the drawn body reverses ${backDeg.toFixed(0)} deg after the release (it flips back the other way instead of turning through the invert)`);
   if (worstFlat > 120) problems.push(`${name}: rests ${worstFlat.toFixed(0)} deg off flat on the mat`);
-  if (clean && landBad) problems.push(`${name}: ${poseMsg(landBad)}`);
+  if (made && landBad) problems.push(`${name}: ${poseMsg(landBad)}`);
   if (restBad) problems.push(`${name}: comes to rest wrong — ${poseMsg(restBad)}`);
-  if (clean && !orderOk) {
+  if (made && !orderOk) {
     problems.push(
       `${name}: bar order toes/pelvis/head ${crossToe.toFixed(2)}/${crossPelvis.toFixed(2)}/${crossHead.toFixed(2)} s ` +
         '(the feet must cross the bar first, then the upper body)',
@@ -327,7 +333,7 @@ for (const [name, p] of PATHS) {
   if (maxKnee / D2R > 25) problems.push(`${name}: knee pops ${(maxKnee / D2R).toFixed(0)} deg in one frame at ${maxKneeAt}`);
   // a clean landing must sit in the foam; a head-first miss may ride on its head
   // for a moment (the body pivots on it before lying back), up to the pad's give
-  const liftLimit = clean ? 0.05 : 0.15;
+  const liftLimit = made ? 0.05 : 0.15;
   if (maxLift > liftLimit) problems.push(`${name}: drawn foam lift ${maxLift.toFixed(2)} m after the impact blend (limit ${liftLimit})`);
   if (maxJoint > 0.12) problems.push(`${name}: drawn joint jumps ${(maxJoint * 100).toFixed(0)} cm in one frame (${maxJointAt})`);
 }

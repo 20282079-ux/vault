@@ -138,19 +138,45 @@ export function matSurfaceAt(x: number): number {
  *  touching any timing window. Smoothstep rather than an ease-out: an ease-out
  *  put the first 90 degrees in the release frame and then crawled. */
 const TURN_TIME = 0.26;
-/** The drawn body follows the physics' swing all the way upside down: at the
- *  top the vaulter is head-down with the hips above the grip, which is the
- *  position the whole move is judged on. The physics rolls to psi ~3.0-3.3
- *  through the turn; the cap holds the drawn body at 160 deg so it never draws
- *  as a straight, rigid line past upright, and the head stays behind the pelvis
- *  as the hips cross the bar. checkBar judges this drawn frame, so the cap is
- *  gameplay, not decoration. */
+/** The free-flight body angle's cap. The pole stage has its own lead
+ *  (drawnPsi): it finishes the invert on the pole, in line with it. The air
+ *  seam blends back to this 160 deg start, which keeps the flight's roll,
+ *  bar crossing and landing on their existing tuning; the cap also stops the
+ *  flight drawing as a straight, rigid line past upright. checkBar judges the
+ *  drawn frame, so the cap is gameplay, not decoration. */
 const DRAWN_PSI = 2.8;
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
  *  vaulter's back and holds through the flight. The press and the release
  *  read the same curve, so the chest never jumps at a stage seam. */
 function curlAt(psi: number): number {
   return 0.32 * smooth(clamp((psi - 1.1) / 0.8, 0, 1));
+}
+
+/** How much the DRAWN body leads the physical swing toward upright through the
+ *  rockback. A real vaulter swings up ON the pole and finishes the invert
+ *  before the pole is vertical, with the body in line with the pole; the
+ *  point-mass swing lags that beat, and a body drawn only at the raw `psi`
+ *  hangs diagonally off the back of the pole with the hips past it. Leading the
+ *  drawn angle (not the physics) keeps the athlete behind/in line with the pole
+ *  until the turn, without moving the simulated mass or the vault. */
+const DRAWN_INVERT: readonly [number, number][] = [
+  [L.gripSwingStart, 0],
+  [0.9, 1],
+  [1.2, 1],
+];
+/** Where the drawn invert settles: just short of straight upside down, with
+ *  the hips at the top hand and the pole along the chest. */
+const DRAWN_INVERT_ANGLE = 3.05;
+/** The drawn body's angle from straight down: the physical swing, led toward
+ *  upright through the rockback. The lead is gated by the swing itself (a
+ *  no-swing or late attempt must not be drawn upside down for free) and holds
+ *  the in-line pose through the pole stage; the air seam then blends back to
+ *  the capped free-flight angle. */
+function drawnPsi(psi: number, t: number): number {
+  const timeK = piecewise(DRAWN_INVERT, t);
+  const swingK = smooth(clamp((psi - 1.15) / 0.8, 0, 1));
+  const k = timeK * swingK;
+  return lerp(psi, DRAWN_INVERT_ANGLE, k);
 }
 
 /** A smoothstep-interpolated key table: the value eases between adjacent
@@ -1102,11 +1128,11 @@ export class VaultSim {
     this.cmVel = v;
 
     // Body angle for free flight: 0 = upright, PI = inverted, 3PI/2 = flat on
-    // the back with the head toward the pit. The release hands the drawn pole
-    // stage's capped angle over unchanged, so the body never jumps or mirrors
-    // at the release (2PI - psi, the old value, snapped it back to the vertical
-    // line on the release frame), then carries that rotation on through the top
-    // onto its back. The reference vaulter turns *through* the invert: the head
+    // the back with the head toward the pit. Free flight starts from the capped
+    // 160 deg pose; the stage blend carries the last drawn pole frame into it,
+    // so the body never jumps or mirrors at the release (2PI - psi, the old
+    // value, snapped it back to the vertical line on the release frame), then
+    // carries that rotation on through the top onto its back. The reference vaulter turns *through* the invert: the head
     // goes down past the top and then toward the pit, the legs come down on the
     // runway side, and the back takes the mat. Deriving the roll from the
     // solved flight is what keeps a short (missed) flight from handing the
@@ -1587,7 +1613,7 @@ export class VaultSim {
       // grip, and the cap only stops it just short of the physics' roll past
       // vertical. The bar is judged on this drawn frame, so the cap is gameplay,
       // not decoration.
-      const drawPsi = Math.min(this.psi, DRAWN_PSI);
+      const drawPsi = drawnPsi(this.psi, this.stageTime);
       const u = { x: -Math.sin(drawPsi), y: Math.cos(drawPsi) };
       // anchor the drawn pelvis slightly below the CM
       root = { x: this.cm.x - u.x * 0.1, y: this.cm.y - u.y * 0.1 };
@@ -1609,50 +1635,24 @@ export class VaultSim {
       // grips with both hands until the push, then lets go at the release. The
       // two-hand solve places the body, and the air seam takes the hands off.
       const twoHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, drawCurl, twist, this.gripHang ?? undefined);
-      // carry the unblended over-the-grip branch to the next frame: the press
+      // carry the unblended runway-side branch to the next frame: the press
       // hangs under the hands, and the branch itself must stay continuous
       this.gripHang = twoHang.preferred;
-      // Technique quality decides how far the grip body actually leaves the
-      // old physics line. A clean plant and taps near ideal get the full
-      // straight-arm press; a weak or late attempt folds back toward the old
-      // hanging shape, which is also the shape the bar and landing were tuned
-      // for. The change eases in over a beat after each tap so the body cannot
-      // snap when a grade arrives.
-      const qBase = Math.max(0, Math.min(1, Math.min(this.runQ, this.plantQ)));
-      let q = qBase;
-      if (this.clickedSwing && this.swingT >= 0 && this.swingQ >= 0) {
-        const k = smooth(clamp((this.stageTime - this.swingT) / 0.12, 0, 1));
-        q = lerp(q, Math.min(q, Math.max(0, Math.min(1, this.swingQ))), k);
-      }
-      if (this.clickedTurn && this.turnT >= 0 && this.turnQ >= 0) {
-        const k = smooth(clamp((this.stageTime - this.turnT) / 0.12, 0, 1));
-        q = lerp(q, Math.min(q, Math.max(0, Math.min(1, this.turnQ))), k);
-      }
-      // A clean attempt keeps the full straight-arm pose; only a genuinely
-      // weak approach or a bad tap folds back toward the old hanging body.
-      const extend = q >= 0.9 ? 1 : Math.pow(Math.max(0, (q - 0.7) / 0.2), 2);
-      // The fallback solves both grips as well: it is blended in by a weak tap,
-      // and a top-hand-only hang there left the lower hand off the pole (the rig
-      // then drew a folded arm reaching nowhere).
-      const oldHang = hangShift(root, up, fwd, this.handTop!, drawLow);
-      const hangPole = {
-        x: oldHang.x + (twoHang.shift.x - oldHang.x) * extend,
-        y: oldHang.y + (twoHang.shift.y - oldHang.y) * extend,
-      };
-      hang = hangPole;
-      root = { x: root.x + hangPole.x, y: root.y + hangPole.y };
-      // Through the under-the-grips press to the over-the-grip invert the body
-      // swings around the top hand on a smooth arc (gripShift); the 2 cm/frame
-      // safety clamp would lag that arc and leave the top arm short of its
-      // target, so it yields while the full-quality swing is under way. A
-      // graded-down attempt still draws the old hang, which the clamp keeps
-      // from snapping.
-      // extend reaches 1 at a 0.9-quality tap; below that the drawn body
-      // blends back toward the old hang, which the clamp keeps from snapping.
-      const clean = extend > 0.99;
+      // Every attempt draws the same two-hand, runway-side solve. A weak
+      // approach or a late tap used to blend the drawn body back onto the old
+      // centred hang; that pose sat the torso over the pole and left a graded
+      // attempt literally holding the pole behind its back. The quality of the
+      // jump already shows in the physical swing (psi) and in the pole, so the
+      // drawn body now stays on the true line through every grade.
+      hang = twoHang.shift;
+      root = { x: root.x + hang.x, y: root.y + hang.y };
+      // Through the press to the invert the body swings around the top hand on
+      // a smooth arc (gripShift); the 2 cm/frame safety clamp would lag that arc
+      // and leave the top arm short of its target, so it yields while the swing
+      // is under way. It still guards the frames either side of the arc.
       const swingFrom = L.gripSwingStart - L.gripSwingPad;
       const swingTo = L.gripSwingStart + L.gripSwingLen + L.gripSwingPad;
-      const swing = this.stageTime > swingFrom && this.stageTime < swingTo && clean;
+      const swing = this.stageTime > swingFrom && this.stageTime < swingTo;
       if (this.stageTime > DRAWN_ROOT_BLEND && this.drawnRootPos && !swing) {
         const step = 0.02;
         const d = Math.hypot(root.x - this.drawnRootPos.x, root.y - this.drawnRootPos.y);
