@@ -474,6 +474,8 @@ export interface Result {
   barHit: boolean;
   peak: number;
   margin: number;
+  /** which drawn part set the margin (diagnostic for the ladder/form audits) */
+  marginPart: string;
   peakHand: number;
   airTime: number;
   landingSpeed: number;
@@ -568,6 +570,7 @@ export class VaultSim {
   peak = 0;
   peakHand = 0;
   margin = 99;
+  marginPart = '';
   /** the shoes' pitches at the moment of contact: the land stage rolls them
    *  flat, lifting the ankle while a toe points down so the pitched shoe
    *  cannot cut into the foam */
@@ -681,6 +684,7 @@ export class VaultSim {
     this.peak = 0;
     this.peakHand = 0;
     this.margin = 99;
+    this.marginPart = '';
     this.barHit = false;
     this.cleared = false;
     this.landImpact = 0;
@@ -1476,7 +1480,10 @@ export class VaultSim {
           this.barRotV = 1.4;
           // report the knock as a negative margin, so a graze that clips the
           // bar while the torso clears it still reads as a miss
-          this.margin = Math.min(this.margin, -overlap);
+          if (-overlap < this.margin) {
+            this.margin = -overlap;
+            this.marginPart = s.key;
+          }
           this.onBarHit?.();
           break;
         }
@@ -1501,7 +1508,10 @@ export class VaultSim {
         const u = (C.BAR_X - this.pelvisPrev.x) / (p.x - this.pelvisPrev.x);
         const y = this.pelvisPrev.y + (p.y - this.pelvisPrev.y) * u;
         const clearing = y - pel.ra - C.BAR_R - C.BAR_H;
-        this.margin = Math.min(this.margin, clearing);
+        if (clearing < this.margin) {
+          this.margin = clearing;
+          this.marginPart = 'pelvis';
+        }
         if (clearing > 0) this.crossedBar = true;
       }
       this.pelvisPrev = { x: p.x, y: p.y };
@@ -1515,6 +1525,7 @@ export class VaultSim {
       // a miss even if nothing touches it (the body went under, not over)
       if (this.barPass && clearing > -C.BAR_GRAZE && clearing < this.margin) {
         this.margin = clearing;
+        this.marginPart = s.key;
       }
     }
   }
@@ -1617,6 +1628,7 @@ export class VaultSim {
       // so keep that number for the card; only a vault with neither a crossing
       // nor a hit has no margin to report
       margin: this.crossedBar || this.barHit ? this.margin : -9,
+      marginPart: this.crossedBar || this.barHit ? this.marginPart : '',
       peakHand: this.peakHand,
       airTime: this.airTime,
       landingSpeed: this.landingSpeed,

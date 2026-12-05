@@ -51,6 +51,7 @@ interface Run {
   release: Pose | null;
   peak: number;
   margin: number;
+  marginPart: string;
   cleared: boolean;
 }
 
@@ -101,7 +102,7 @@ function run(swingAt: number | null, turnAt: number | null, runQ = 1, plantQ = 1
     }
   }
   const r = sim.result!;
-  return { frames, release, peak: r.peak, margin: r.margin, cleared: r.cleared };
+  return { frames, release, peak: r.peak, margin: r.margin, marginPart: r.marginPart, cleared: r.cleared };
 }
 
 function diff(a: Pose, b: Pose): string | null {
@@ -206,7 +207,7 @@ const ladder: Array<{ name: string; r: Run }> = [
 console.log('=== HEIGHT LADDER (same form, launch power only) ===');
 for (const a of ladder) {
   console.log(
-    `${a.name.padEnd(22)} peak ${a.r.peak.toFixed(3)} m  margin ${(a.r.margin >= 0 ? '+' : '') + a.r.margin.toFixed(2)} m  ${a.r.cleared ? 'clear' : 'BAR DOWN'}`,
+    `${a.name.padEnd(22)} peak ${a.r.peak.toFixed(3)} m  margin ${(a.r.margin >= 0 ? '+' : '') + a.r.margin.toFixed(2)} m (${a.r.marginPart || '—'})  ${a.r.cleared ? 'clear' : 'BAR DOWN'}`,
   );
 }
 for (let i = 1; i < ladder.length; i++) {
