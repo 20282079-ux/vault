@@ -8,7 +8,17 @@ import {
   type Frame,
   type Vec,
 } from './sim';
-import { CORE_OUT, ZONE_IN, ZONE_OUT, beatDriftR, ringR, tapWindowState, type TapWindowState } from './cues';
+import {
+  CORE_OUT,
+  ZONE_IN,
+  ZONE_OUT,
+  beatDriftR,
+  cueCall,
+  ringLiveAt,
+  ringR,
+  tapWindowState,
+  type TapWindowState,
+} from './cues';
 import { Renderer, type Cam, type Ring } from './render';
 import { Camera as CameraRig, type Viewport } from './camera';
 import { buildRig, L } from './rig';
@@ -384,19 +394,9 @@ export class Game {
   /** The live call for a swing/turn window, in one place so the prompt and the
    *  ring tell the same story (a late GOOD tap is still worth taking). */
   private tapPrompt(state: TapWindowState, kind: 'swing' | 'turn'): void {
-    switch (state.phase) {
-      case 'tap':
-        this.setPrompt(`TAP — ${kind === 'swing' ? 'SWING' : 'TURN'}`, 'the ring is in the gold zone');
-        break;
-      case 'late-ok':
-        this.setPrompt('TAP — LATE', 'still counts — it finishes lower');
-        break;
-      case 'too-late':
-        this.setPrompt('TOO LATE', kind === 'swing' ? 'the ring has left the zone' : 'the top has passed');
-        break;
-      default:
-        this.setPrompt('GET READY', 'tap when the ring is in the gold zone');
-    }
+    const title =
+      state.phase === 'tap' ? `TAP — ${kind === 'swing' ? 'SWING' : 'TURN'}` : state.phase === 'late-ok' ? 'TAP — LATE' : 'GET READY';
+    this.setPrompt(title, cueCall(state));
   }
 
   // -------------------------------------------------------------- input ---
@@ -589,12 +589,9 @@ export class Game {
     // the vault decisions only exist while the pole is still in the box
     if (this.mode === 'vault' && s.stage === 'pole') {
       const t = s.stageTime;
-      if (!this.swingClicked && t >= C.SWING_OPEN && t < C.SWING_CLOSE) return { cue: CUES.swing, slow: C.SLOW_VAULT };
+      if (ringLiveAt('swing', t, this.swingClicked, this.turnClicked)) return { cue: CUES.swing, slow: C.SLOW_VAULT };
       // after a missed swing the turn is still live — cue it once the swing window is gone
-      const turnLive = this.swingClicked || t >= C.SWING_CLOSE;
-      if (turnLive && !this.turnClicked && t >= C.TURN_OPEN - C.TURN_LEAD && t < C.TURN_CLOSE) {
-        return { cue: CUES.turn, slow: C.SLOW_VAULT };
-      }
+      if (ringLiveAt('turn', t, this.swingClicked, this.turnClicked)) return { cue: CUES.turn, slow: C.SLOW_VAULT };
     }
     return { cue: null, slow: 1 };
   }
@@ -646,15 +643,8 @@ export class Game {
 
   /** The cue card's sub line as the live call for a swing/turn window. */
   private updateCueSub(kind: 'swing' | 'turn'): void {
-    const st = tapWindowState(kind, this.sim.stageTime, false);
-    this.el.cueSub.textContent =
-      st.phase === 'tap'
-        ? 'ring in the gold zone — tap'
-        : st.phase === 'late-ok'
-          ? 'late — tap now, it still counts'
-          : st.phase === 'too-late'
-            ? 'too late — this one finishes lower'
-            : 'wait for the ring to reach the gold zone';
+    const text = cueCall(tapWindowState(kind, this.sim.stageTime, false));
+    if (this.el.cueSub.textContent !== text) this.el.cueSub.textContent = text;
   }
 
   private updateTimeScale(dt: number): void {
@@ -782,12 +772,12 @@ export class Game {
       const t = this.sim.stageTime;
       if (!this.swingClicked && t < C.SWING_OPEN) {
         this.setPrompt('LOAD THE POLE', 'the gold zone is coming');
-      } else if (!this.swingClicked && t < C.SWING_CLOSE) {
+      } else if (ringLiveAt('swing', t, this.swingClicked, this.turnClicked)) {
         this.tapPrompt(tapWindowState('swing', t, this.swingClicked), 'swing');
+      } else if (ringLiveAt('turn', t, this.swingClicked, this.turnClicked)) {
+        this.tapPrompt(tapWindowState('turn', t, this.turnClicked), 'turn');
       } else if (!this.turnClicked && t < C.TURN_OPEN - C.TURN_LEAD) {
         this.setPrompt('HOLD THE TURN', 'the gold zone opens at the top');
-      } else if (!this.turnClicked && t < C.TURN_CLOSE) {
-        this.tapPrompt(tapWindowState('turn', t, this.turnClicked), 'turn');
       } else {
         this.setPrompt('EXTEND', 'ride the recoil');
       }
@@ -861,6 +851,12 @@ export class Game {
   // ------------------------------------------------------------- render ---
 
   private updateRings(): void {
+    // the inspector is a viewer: its taps are controls, so an interactive-looking
+    // ring there would invite an input that never reaches the athlete
+    if (this.inspect) {
+      this.rings = [];
+      return;
+    }
     const s = this.sim;
     const rings: Ring[] = [];
     const push = (
@@ -919,10 +915,10 @@ export class Game {
       }
     } else if (s.stage === 'pole') {
       const t = s.stageTime;
-      if (!this.swingClicked && t < C.SWING_CLOSE) {
+      if (ringLiveAt('swing', t, this.swingClicked, this.turnClicked)) {
         push('swing', { x: s.cm.x, y: s.cm.y - 0.15 }, tapWindowState('swing', t, this.swingClicked), 'SWING');
       }
-      if (!this.turnClicked && t >= C.TURN_OPEN - C.TURN_LEAD && t < C.TURN_CLOSE) {
+      if (ringLiveAt('turn', t, this.swingClicked, this.turnClicked)) {
         push('turn', { x: s.cm.x, y: s.cm.y + 0.25 }, tapWindowState('turn', t, this.turnClicked), 'TURN');
       }
     }

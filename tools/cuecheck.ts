@@ -13,7 +13,7 @@
 //      the window edge and only ever closes inward
 //   5. grade() reads the same table the cues do
 import { C, GRADE_Q, grade } from '../src/sim';
-import { CORE_OUT, ZONE_IN, ZONE_OUT, beatDriftR, ringR, tapWindowState } from '../src/cues';
+import { CORE_OUT, ZONE_IN, ZONE_OUT, beatDriftR, cueCall, ringLiveAt, ringR, tapWindowState } from '../src/cues';
 
 const problems: string[] = [];
 const near = (a: number, b: number, eps = 1e-9): boolean => Math.abs(a - b) <= eps;
@@ -48,17 +48,38 @@ for (const kind of ['swing', 'turn'] as const) {
       prev = Math.min(prev, r);
     }
     if ((st.phase === 'tap') !== st.inZone) problems.push(`${kind} call disagrees with the ring at t=${t.toFixed(3)}`);
-    if (st.phase === 'late-ok' && !(st.late && st.q >= GRADE_Q.good && st.q < GRADE_Q.great)) {
-      problems.push(`${kind} late-ok outside the GOOD band at t=${t.toFixed(3)}`);
+    if (st.phase === 'late-ok' && !(st.late && st.q < GRADE_Q.great)) {
+      problems.push(`${kind} late-ok outside the late band at t=${t.toFixed(3)}`);
     }
-    if (st.phase === 'too-late' && !(st.late && st.q < GRADE_Q.good)) {
-      problems.push(`${kind} too-late inside the GOOD band at t=${t.toFixed(3)}`);
-    }
+    if (st.phase === 'ready' && (st.late || st.inZone)) problems.push(`${kind} ready inside the zone at t=${t.toFixed(3)}`);
   }
   const at = tapWindowState(kind, ideal, false);
   if (at.phase !== 'tap' || !near(ringR(at.q), ZONE_IN)) problems.push(`${kind} never reaches the zone center at the ideal`);
   if (!(ringR(tapWindowState(kind, ideal + 0.02, false).q) > ZONE_IN)) problems.push(`${kind} ring does not open after the ideal`);
   if (tapWindowState(kind, close, false).phase !== 'done') problems.push(`${kind} window never closes`);
+}
+
+// ---- 3b. a ring is live iff a tap there registers as that decision
+for (let t = 0; t < 1.2; t += 0.005) {
+  const swingTap = t >= C.SWING_OPEN && t < C.SWING_CLOSE;
+  if (ringLiveAt('swing', t, false, false) !== swingTap) problems.push(`swing ring visibility is wrong at t=${t.toFixed(3)}`);
+  if (ringLiveAt('swing', t, true, false)) problems.push(`swing ring is live after the swing at t=${t.toFixed(3)}`);
+  const turnTap = t >= C.TURN_OPEN - C.TURN_LEAD && t < C.TURN_CLOSE;
+  if (ringLiveAt('turn', t, true, false) !== turnTap) problems.push(`turn ring visibility is wrong at t=${t.toFixed(3)}`);
+  if (ringLiveAt('turn', t, false, false) !== (turnTap && t >= C.SWING_CLOSE)) {
+    problems.push(`turn ring invites a tap that would be a swing at t=${t.toFixed(3)}`);
+  }
+}
+
+// ---- 3c. one call line per state
+if (cueCall(tapWindowState('swing', C.SWING_IDEAL, false)) !== 'ring in the gold zone — tap') {
+  problems.push('the in-zone call line is wrong');
+}
+if (cueCall(tapWindowState('turn', C.TURN_IDEAL + 0.065, false)) !== 'late — tap now, it still counts') {
+  problems.push('the late call line is wrong');
+}
+if (cueCall(tapWindowState('swing', C.SWING_OPEN, false)) !== 'wait for the ring to reach the gold zone') {
+  problems.push('the approach call line is wrong');
 }
 
 // ---- 4. run drift joins the window continuously and closes inward
