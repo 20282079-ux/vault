@@ -435,6 +435,9 @@ export class VaultSim {
   private airDelay = 0.3;
   /** airTime at which the drawn hips first clear the bar; the roll starts here */
   private rollStart = -1;
+  /** the one clock the air pose reads: rollStart once the hips clear, else the
+   *  predicted airDelay. Set once per step so the body and legs cannot drift. */
+  private rollFrom = 0.3;
   private airFromAng = 0;
   private airToAng = 0;
   private releaseCurl = 0;
@@ -534,6 +537,7 @@ export class VaultSim {
     this.airDur = 0.3;
     this.airDelay = 0.3;
     this.rollStart = -1;
+    this.rollFrom = 0.3;
     this.releaseCurl = 0;
     this.bend = 0;
     this.bendDot = 0;
@@ -1157,6 +1161,7 @@ export class VaultSim {
     this.airDelay = clamp(toBar + 0.03, 0.18, 0.45);
     this.airDur = clamp(flight * 0.52, 0.5, 0.8);
     this.rollStart = -1;
+    this.rollFrom = this.airDelay;
     const lv = this.vaultLegAngles();
     const lrow = this.turnT > 0 ? smooth(clamp((this.stageTime - this.turnT) / 0.18, 0, 1)) : 0;
     this.releaseLegs = {
@@ -1218,17 +1223,18 @@ export class VaultSim {
     // physics' psi rolls through the vertical under the bar, which drew the
     // athlete upside down across the crossing, while holding the cap to the
     // foam whipped the drawn knees 70 cm when the landing's settle took over.
-    // a beat after the hips clear, so the trailing head/shoulders are past the
-    // bar before the turn swings them down onto it
-    if (this.rollStart < 0 && this.crossedBar) this.rollStart = this.airTime + 0.03;
-    const rollFrom = this.rollStart >= 0 ? this.rollStart : this.airDelay;
-    const rotK = smooth(clamp((this.airTime - rollFrom) / this.airDur, 0, 1));
+    this.rollFrom = this.rollStart >= 0 ? this.rollStart : this.airDelay;
+    const rotK = smooth(clamp((this.airTime - this.rollFrom) / this.airDur, 0, 1));
     this.bodyAng = lerp(this.airFromAng, this.airToAng, rotK);
 
     this.peak = Math.max(this.peak, this.cm.y);
 
     const frame = this.buildFrame();
     this.checkBar(frame);
+    // a beat after the drawn hips clear, so the trailing head/shoulders are
+    // past the bar before the turn swings them down onto it. The pelvis, not
+    // any clearance point: a foot crossing early is not the hips clearing.
+    if (this.rollStart < 0 && frame.root.x > C.BAR_X) this.rollStart = this.airTime + 0.03;
 
     // ---- mat contact, measured on the drawn capsules (the same silhouette the
     // foam clamp uses, so a limb between joints cannot slip through the check)
@@ -1731,8 +1737,7 @@ export class VaultSim {
         // body) and the body's own rotation carries them down to the mat; a
         // fixed world-space leg angle makes the feet sweep over the head.
         // They drop with the same clock the roll starts on, not a second one.
-        const rollFrom = this.rollStart >= 0 ? this.rollStart : this.airDelay;
-        const fall = smooth(clamp((t - rollFrom) / Math.max(0.45, this.airDur * 0.85), 0, 1));
+        const fall = smooth(clamp((t - this.rollFrom) / this.airDur, 0, 1));
         // starts swept past the body (the row's follow-through over the bar),
         // then the legs come in line for the landing. Ending with a positive hip
         // flex left the knee below the hip-ankle chord, the opposite side to the
