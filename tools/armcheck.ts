@@ -31,7 +31,7 @@ type Row = {
   hang: number;
   d: number;
 };
-type ArmPose = { stt: number; top: number; bottom: number; upY: number; pel: number; neck: number };
+type ArmPose = { stt: number; top: number; bottom: number; upY: number; pel: number; chest: number; neck: number };
 type Run = {
   label: string;
   rows: Row[];
@@ -81,6 +81,7 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
         bottom: interior(j.shoulderF, j.elbowF, j.handF),
         upY: +f.up.y.toFixed(3),
         pel: +(f.root.y - f.handTop.y).toFixed(3),
+        chest: +(j.chest.y - f.handTop.y).toFixed(3),
         neck: +(j.neck.y - f.handTop.y).toFixed(3),
       });
       // The drawn lower hand must sit on the pole, not float beside it: the
@@ -219,9 +220,10 @@ const invertOk =
 // The press hangs from the grips: the whole torso must sit under the top hand,
 // not just the elbows. These are body design floors like the invert's up.y/pel
 // below; the solve itself is checked by the arm angles.
-const pressPelMax = pressing.length ? Math.max(...pressing.map((p) => p.pel)) : 0;
-const pressNeckMax = pressing.length ? Math.max(...pressing.map((p) => p.neck)) : 0;
-const pressOk = pressing.length > 0 && pressPelMax <= -0.25 && pressNeckMax <= -0.2;
+const pressFloor = { pel: -0.25, chest: -0.15, neck: -0.2 };
+const pressesUnder = (poses: ArmPose[]): boolean =>
+  poses.every((p) => p.pel <= pressFloor.pel && p.chest <= pressFloor.chest && p.neck <= pressFloor.neck);
+const pressOk = pressing.length > 0 && pressesUnder(pressing);
 const topMin = pressing.length ? Math.min(...pressing.map((p) => p.top)) : 0;
 const topMax = pressing.length ? Math.max(...pressing.map((p) => p.top)) : 0;
 const bottomMin = pressing.length ? Math.min(...pressing.map((p) => p.bottom)) : 0;
@@ -253,13 +255,12 @@ console.log(
     `invert top ${invertTopMin.toFixed(1)}..${invertTopMax.toFixed(1)} deg (target ${idealTop.toFixed(1)})`,
 );
 if (pressing.length) {
-  const pelLo = Math.min(...pressing.map((p) => p.pel));
-  const pelHi = Math.max(...pressing.map((p) => p.pel));
-  const neckLo = Math.min(...pressing.map((p) => p.neck));
-  const neckHi = Math.max(...pressing.map((p) => p.neck));
+  const below = (key: 'pel' | 'chest' | 'neck'): string =>
+    `${(-Math.max(...pressing.map((p) => p[key]))).toFixed(2)}..${(-Math.min(...pressing.map((p) => p[key]))).toFixed(2)}`;
   console.log(
-    `press: hips ${(-pelHi).toFixed(2)}..${(-pelLo).toFixed(2)} m below the top hand (floor 0.25), ` +
-      `neck ${(-neckHi).toFixed(2)}..${(-neckLo).toFixed(2)} m below (floor 0.20)`,
+    `press: hips ${below('pel')} m below the top hand (floor ${(-pressFloor.pel).toFixed(2)}), ` +
+      `chest ${below('chest')} (floor ${(-pressFloor.chest).toFixed(2)}), ` +
+      `neck ${below('neck')} (floor ${(-pressFloor.neck).toFixed(2)})`,
   );
 }
 if (deep.length) {

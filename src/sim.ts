@@ -1596,7 +1596,7 @@ export class VaultSim {
       // the lower hand takes its real grip as the pole is planted; solve the
       // body placement against both grips so the lower (press) arm keeps its
       // full extension and the top-hand arm keeps its slight bend through the
-      // swing
+      // press
       const loadIn = this.stageTime < 0.09 ? smooth(clamp(this.stageTime / 0.09, 0, 1)) : 1;
       const drawBend = this.bend * loadIn;
       let drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, drawBend, 1 - C.GRIP_GAP / C.GRIP);

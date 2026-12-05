@@ -54,10 +54,16 @@ export const L = {
    *  this, so moving the swing moves every one of them with it. */
   gripSwingStart: 0.70,
   gripSwingLen: 0.28,
-  /** A frame either side of the swing where the press pose ends and the invert
-   *  pose has not started yet. The arm audit and the drawn-root clamp both use
-   *  it, so the two windows stay one decision. */
+  /** 0.01 s either side of the swing (about two frames at the 1/240 step) where
+   *  the press pose ends and the invert pose has not started yet. The arm audit
+   *  and the drawn-root clamp both use it, so the two windows stay one
+   *  decision. */
   gripSwingPad: 0.01,
+  /** Stage time where the lower (press) arm starts folding in, and how long the
+   *  fold takes: it is straight through the press, then flexes onto
+   *  gripLowFlex through the swing. */
+  gripFlexStart: 0.8,
+  gripFlexLen: 0.12,
 } as const;
 
 /**
@@ -335,7 +341,7 @@ export function gripShoulders(root: Vec, up: Vec, fwd: Vec, curl: number, twist:
  * press arm through the swing).
  *
  * `t` is pole-stage time. The lower (press) arm is the straight one through the
- * swing, then folds in through the rockback while the top-hand arm holds its
+ * press, then folds in through the rockback while the top-hand arm holds its
  * own slight bend — the reference "flex-in", which puts the hips up over the
  * grip and the head down, instead of holding the whole torso a body length
  * above the pole. A clean attempt's drawn body is placed on this solve; a
@@ -366,13 +372,13 @@ export function gripShift(
   const { n: topShoulder, f: lowShoulder } = gripShoulders(root, up, fwd, curl, twist);
   // The top-hand arm holds its slightly bent target all the way up.
   const topReach = L.gripTopReach;
-  // The lower (press) arm is the straight one from the plant into the swing.
+  // The lower (press) arm is the straight one from the plant through the press.
   // Through the rockback it folds in — the reference flex-in, elbow out, pole
   // close to the chest — while the top-hand arm keeps its own bend. Holding the
   // lower arm straight all the way up pinned the whole torso a body length off
   // the grip and drew the athlete as a rigid line above the pole instead of an
   // invert.
-  const flex = smoothstep((t - 0.8) / 0.12);
+  const flex = smoothstep((t - L.gripFlexStart) / L.gripFlexLen);
   const lowReach = L.gripLowReach + (L.gripLowFlex - L.gripLowReach) * flex;
   // In shift space the shoulders must land on circles centred at the hand
   // offsets: |s - p| = topReach, |s - q| = lowReach.
@@ -416,26 +422,21 @@ export function gripShift(
     // hand), so it gets a long, slow window: a short one moved the drawn head
     // more than a frame's joint limit.
     const under = 1 - smoothstep((t - L.gripSwingStart) / L.gripSwingLen);
-    if (under <= 1e-4) {
-      shift = preferred;
-    } else if (under >= 1 - 1e-4) {
-      shift = other;
-    } else {
-      const a0 = Math.atan2(other.y - p.y, other.x - p.x);
-      const a1 = Math.atan2(preferred.y - p.y, preferred.x - p.x);
-      let sweep = a1 - a0;
-      while (sweep > Math.PI) sweep -= 2 * Math.PI;
-      while (sweep < -Math.PI) sweep += 2 * Math.PI;
-      // Swing through the lens (the arc whose midpoint is nearer the lower
-      // hand), not whichever arc is shorter on the page: the short arc flips
-      // sides when its angle crosses pi, which jumped the drawn head a frame.
-      const onArc = (ang: number): Vec => add(p, { x: Math.cos(ang) * topReach, y: Math.sin(ang) * topReach });
-      const near = len(sub(onArc(a0 + sweep / 2), q));
-      const far = len(sub(onArc(a0 + sweep / 2 + Math.PI), q));
-      const arc = near <= far ? sweep : sweep > 0 ? sweep - 2 * Math.PI : sweep + 2 * Math.PI;
-      const ang = a0 + arc * (1 - under);
-      shift = onArc(ang);
-    }
+    const a0 = Math.atan2(other.y - p.y, other.x - p.x);
+    const a1 = Math.atan2(preferred.y - p.y, preferred.x - p.x);
+    let sweep = a1 - a0;
+    while (sweep > Math.PI) sweep -= 2 * Math.PI;
+    while (sweep < -Math.PI) sweep += 2 * Math.PI;
+    // Swing through the lens (the arc whose midpoint is nearer the lower
+    // hand), not whichever arc is shorter on the page: the short arc flips
+    // sides when its angle crosses pi, which jumped the drawn head a frame.
+    const onArc = (ang: number): Vec => add(p, { x: Math.cos(ang) * topReach, y: Math.sin(ang) * topReach });
+    const near = len(sub(onArc(a0 + sweep / 2), q));
+    const far = len(sub(onArc(a0 + sweep / 2 + Math.PI), q));
+    const arc = near <= far ? sweep : sweep > 0 ? sweep - 2 * Math.PI : sweep + 2 * Math.PI;
+    // under lands the arc exactly on the other branch at 1 and the preferred
+    // at 0, so there are no endpoint special cases to keep in step
+    shift = onArc(a0 + arc * (1 - under));
   } else {
     // No exact two-hand pose (a crash or an extreme reach). Put the body on
     // the lower hand's circle: the lower press arm keeps its reach and the top
