@@ -976,10 +976,11 @@ export class VaultSim {
     // bend by 0.4 s and hold it through the swing, then the recoil returns it
     // to straight before the release. The peak is a fraction of the grip
     // (BEND_PEAK_PCT), not a stylized cap: a real 4.9 m vault's pole loses
-    // 26-29% of its chord at peak, which is what the drawn arc shows. The
-    // flight and the bar are tuned around the same release, so depth changes
-    // here do not move the clean clearance. tools/polecheck.ts guards the
-    // measured peak band and polecheck/formcheck guard the release.
+    // 26-29% of its chord at peak, which is what the drawn arc shows. The pole
+    // torque, the push brake and the release push are tuned together with this
+    // depth: a deeper target needs a different torque and the same release
+    // speed, so retune those with BEND_PEAK_PCT. tools/polecheck.ts guards the
+    // measured peak band, the release and the clean vault.
     const peak = C.GRIP * C.BEND_PEAK_PCT - C.BEND_KICK;
     let shape: number;
     if (t < 0.4) shape = smooth(t / 0.4);

@@ -2,7 +2,8 @@
 // The pole must load as the athlete swings, peak during the load and recoil
 // into the release. The vaulter drives it toward the mat, so the loaded pole is
 // ONE smooth C whose belly bulges toward the pit (never back over the runway),
-// with the base steep in the box and the stub above the top hand level or up.
+// with the base steep in the box and the stub trailing back over the runway
+// at deep load.
 //
 // Design targets for this stylised 4.9 m vault (the numbers below encode them):
 //   plant   straight, |bend| <= 0.05
@@ -61,7 +62,9 @@ type Frame = {
 
 /** The sagitta an even circular arc of GRIP length with this chord shortening
  *  must draw. The renderer's polePath solves exactly this arc, so this is the
- *  expected drawn bulge for a given bend; tools/polecheck.ts compares them. */
+ *  expected drawn bulge for a given bend; tools/polecheck.ts compares them.
+ *  Deliberately independent of src/pole.ts: a sign or geometry bug in the
+ *  renderer must not be able to make this check agree with itself. */
 function arcSagitta(bend: number): number {
   const chord = Math.max(1e-6, C.GRIP - bend);
   const k = chord / C.GRIP;
@@ -154,11 +157,10 @@ function run(name: string, swingAt: number, turnAt: number): Run {
   return { name, swing: swingAt, turn: turnAt, frames };
 }
 
-const runs = [
-  run('ideal', C.SWING_IDEAL, C.TURN_IDEAL),
-  run('early turn', C.SWING_IDEAL, C.TURN_IDEAL - 0.14),
-  run('late turn', C.SWING_IDEAL, C.TURN_IDEAL + 0.25),
-];
+// The pole stage draws the practiced form at every tap time: tools/formcheck.ts
+// proves the frames are identical across early, late, missed and weak
+// attempts, so one ideal run is the whole pole contract.
+const runs = [run('ideal', C.SWING_IDEAL, C.TURN_IDEAL)];
 
 console.log('=== POLE BEND (time, magnitude, direction) ===');
 for (const r of runs) {
@@ -232,7 +234,7 @@ for (const r of runs) {
   if (sBend) problems.push(`${r.name}: pole bends as an S, not one C, at t=${sBend.t.toFixed(2)}`);
   // At deep load a real pole's tail above the top hand trails back over the
   // runway and can lie level or a little down; it must never hook forward into
-  // the pit (the old bug was a stub that turned back inside the arc).
+  // the pit.
   const stubBad = frames.find((f) => f.bend > 0.3 && f.stubFwd > 0.05);
   if (stubBad) {
     problems.push(`${r.name}: stub above the grip points ${stubBad.stubFwd.toFixed(2)} m into the pit at t=${stubBad.t.toFixed(2)} (want back over the runway)`);

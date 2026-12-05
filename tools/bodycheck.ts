@@ -29,21 +29,16 @@ const INV_END = C.TURN_IDEAL + 0.02;
 // 240 Hz frames: ~130 in the press/rockback window and ~34 in the invert.
 const MIN_PRE = 60;
 const MIN_INV = 15;
-// The hips lead the rising branch through the rockback. The old "behind the
-// back" bug measured +0.86 m and climbing; the deep-load pose's hip drive is
-// around 0.6 m, so a 0.85 m cap still catches the bug while allowing the C.
-const HIP_LEAD_MAX = 0.85;
+// The hips lead the rising branch through the rockback. The deep-load pose's
+// hip drive is ~0.68 m; this is a runaway cap, not a form line - the real guard
+// is that the pelvis never passes the pole's furthest bulge (below).
+const HIP_LEAD_MAX = 0.80;
 
 type Attempt = { name: string; swingAt: number; runQ: number; plantQ: number };
 
-const attempts: Attempt[] = [
-  { name: 'ideal', swingAt: 0.4, runQ: 1, plantQ: 1 },
-  { name: 'early swing', swingAt: 0.25, runQ: 1, plantQ: 1 },
-  { name: 'late swing', swingAt: 0.58, runQ: 1, plantQ: 1 },
-  { name: 'weak plant', swingAt: 0.4, runQ: 0.8, plantQ: 0.6 },
-  { name: 'poor plant', swingAt: 0.4, runQ: 0.7, plantQ: 0.45 },
-  { name: 'no swing', swingAt: 99, runQ: 1, plantQ: 1 },
-];
+// The pole stage draws the practiced form at every tap time (tools/formcheck.ts
+// proves the frames are identical), so one ideal attempt is the whole contract.
+const attempts: Attempt[] = [{ name: 'ideal', swingAt: C.SWING_IDEAL, runQ: 1, plantQ: 1 }];
 
 /** The drawn pole (loaded arc plus the stub above the grip), as points. */
 function polePoints(f: Frame): { x: number; y: number }[] {
