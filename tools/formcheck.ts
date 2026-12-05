@@ -19,7 +19,7 @@
 import { VaultSim, C } from '../src/sim';
 
 const dt = 1 / 240;
-const SAMPLES = [0.5, 0.57, 0.6, 0.7, 0.9, 1.0, 1.05];
+const SAMPLES = [0.1, 0.2, 0.35, 0.5, 0.57, 0.6, 0.7, 0.9, 1.0, 1.05];
 
 interface Pose {
   json: string;
@@ -28,6 +28,10 @@ interface Pose {
   bend: number;
   phi: number;
   psi: number;
+  /** drawn leg shape: knee flexion (rad) and the body's up angle */
+  knN: number;
+  knF: number;
+  upY: number;
 }
 
 type Vec2 = { x: number; y: number };
@@ -49,6 +53,9 @@ function pose(sim: VaultSim): Pose {
     bend: f.bend,
     phi: sim.phi,
     psi: sim.psi,
+    knN: f.kneeNear,
+    knF: f.kneeFar,
+    upY: f.up.y,
   };
 }
 
@@ -117,6 +124,20 @@ function diff(a: Pose, b: Pose): string | null {
 
 const perfect = run(C.SWING_IDEAL, C.TURN_IDEAL);
 
+// The phase shapes from the coaching model (Track & Field Lab / TrackandFieldAI):
+// a tall takeoff with the drive knee up and the trail leg long, a long swing
+// before the knees come to the chest, and the straight inverted "I" before the
+// turn. The pole-stage frames are the same on every tap quality, so this is a
+// property of the one practiced form rather than of any one attempt.
+const shape = (t: number): Pose | null => perfect.frames.get(t) ?? null;
+const legShape = [
+  { t: 0.1, ok: (p: Pose) => p.knF < 0.35, msg: 'the trail leg is already tucked at the plant (want it long)' },
+  { t: 0.2, ok: (p: Pose) => p.upY > 0.55 && p.knN > 0.9 && p.knF < 0.6, msg: 'the takeoff is not tall with a drive knee up and a long trail leg' },
+  { t: 0.5, ok: (p: Pose) => p.knF < 1.0 && p.knN > 1.1, msg: 'the swing tucks both legs too early (swing long first)' },
+  { t: 0.7, ok: (p: Pose) => p.knF > 1.0 && p.knN > 1.0, msg: 'the rockback does not draw the legs in' },
+  { t: 0.9, ok: (p: Pose) => p.knN < 0.6 && p.knF < 0.6, msg: 'the invert is still tucked instead of extended into the I' },
+];
+
 const attempts: Array<{ name: string; r: Run }> = [
   { name: 'early swing / early turn', r: run(0.2, 0.85) },
   { name: 'late swing / late turn', r: run(0.68, 1.05) },
@@ -127,6 +148,11 @@ const attempts: Array<{ name: string; r: Run }> = [
 ];
 
 const problems: string[] = [];
+for (const c of legShape) {
+  const p = shape(c.t);
+  if (!p) problems.push(`pole ${c.t.toFixed(2)} s: no frame for the form shape check`);
+  else if (!c.ok(p)) problems.push(`pole ${c.t.toFixed(2)} s: ${c.msg} (knees ${p.knN.toFixed(2)}/${p.knF.toFixed(2)}, up ${p.upY.toFixed(2)})`);
+}
 for (const a of attempts) {
   for (const s of SAMPLES) {
     const base = perfect.frames.get(s);

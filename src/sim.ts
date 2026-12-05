@@ -2059,29 +2059,30 @@ export class VaultSim {
     const t = this.stageTime;
     // how far the body has swung up (0 hanging .. 1 inverted)
     const swingP = clamp((this.psi - 0.1) / (Math.PI - 0.1), 0, 1);
-    const drive = smooth(clamp(t / 0.26, 0, 1));
-    const tuck = smooth(clamp((swingP - 0.12) / 0.4, 0, 1));
-    // the legs extend a touch before the bar (from 0.65), but not so early
-    // (0.55) that the far foot swings down into the bar's plane on the way
-    // over it, which knocked the bar even on a perfect swing
-    const extend = smooth(clamp((swingP - 0.65) / 0.3, 0, 1));
+    // the drive knee snaps up over the first beat, as a real takeoff does
+    const drive = smooth(clamp(t / 0.22, 0, 1));
+    // swing long, invert late: the knees only come to the chest once the pole
+    // has taken the load and the trail leg has swept up, not in the first frame
+    const tuck = smooth(clamp((swingP - 0.3) / 0.38, 0, 1));
+    // the legs straighten into the inverted "I" before the turn (from 0.58,
+    // straight by the turn beat), but not so early (0.5) that the far foot
+    // swings through the bar's plane on its way over
+    const extend = smooth(clamp((swingP - 0.58) / 0.26, 0, 1));
 
     // hip flexion measured from the torso: 0 = in line, + = knee toward chest.
-    // The takeoff is a leap, not more running: both knees stay bent with the
-    // toes pointed so the feet are already off the runway on the first frame,
-    // then both legs come together and swing as one unit (a knee tucked to the
-    // chest against a leg hanging down read as running in the air). Through the
-    // press and swing, the knees sweep up together; through the turn, both
-    // legs extend and row across the bar.
-    // every joint is one curve through three keys: the takeoff's leap, the
-    // tuck at the top, then the extend across the bar (the extend's hold
+    // A real takeoff is tall: the takeoff leg is extended down and the drive
+    // knee comes up to parallel, while the trail leg stays long behind and
+    // sweeps up. Both knees bent in the first frame read as a tuck from a
+    // mid-air start, not the leap the plant just made.
+    // every joint is one curve through three keys: the takeoff's long legs,
+    // the tuck at the top, then the extend across the bar (the extend's hold
     // keeps the far foot from swinging down into the bar's plane)
     const keyed = (base: number, tuckTo: number, extendTo: number): number =>
       lerp(lerp(base, tuckTo, tuck), extendTo, extend);
-    let near = keyed(lerp(-0.08, 0.7, drive), 0.84, 0.18);
-    let far = keyed(lerp(0.62, 0.5, smooth(clamp(t / 0.42, 0, 1))), 0.72, 0.14);
-    let nearKnee = keyed(lerp(0.52, 1.14, drive), 1.18, 0.2);
-    let farKnee = keyed(lerp(0.95, 1.0, smooth(clamp(t / 0.5, 0, 1))), 1.1, 0.22);
+    let near = keyed(lerp(-0.1, 0.72, drive), 0.86, 0.18);
+    let far = keyed(lerp(-0.3, 0.52, smooth(clamp(t / 0.5, 0, 1))), 0.74, 0.14);
+    let nearKnee = keyed(lerp(0.16, 1.16, drive), 1.2, 0.2);
+    let farKnee = keyed(lerp(0.18, 0.95, smooth(clamp(t / 0.5, 0, 1))), 1.12, 0.22);
     const ankleN = lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1)));
     const ankleF = lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1)));
 
