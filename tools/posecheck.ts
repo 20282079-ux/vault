@@ -17,6 +17,11 @@ const worst: Record<string, { d: number; stage: string; t: number }> = {};
 // behind means the gait base index is wrong, and the leg IK then clamps and
 // the shoe floats. This is the failure the joint-travel table cannot see.
 const stance = { ahead: -99, behind: 99, bad: 0, t: 0 };
+// The shoes must lead toward the mats: at the pole layout and through the bar
+// crossing the drawn foot's long axis must line up with the shin (within 30
+// deg) and point toward the pit (+x). Without this guard the ankles could flex
+// back on the runway side and no other tool would notice.
+const shoes = { poleAng: 0, poleToeX: 99, poleN: 0, airAng: 0, airToeX: 99, airN: 0 };
 
 while (sim.time < 14) {
   sim.step(dt);
@@ -45,6 +50,41 @@ while (sim.time < 14) {
   }
   const r = buildRig(f, prevArms);
   prevArms = { n: r.j.elbowN, f: r.j.elbowF };
+  {
+    // foot direction vs the shin (knee -> ankle): 0 deg = toes in line with
+    // the shin; the toe must be ahead of the ankle (+x, toward the pit)
+    const shoe = (knee: { x: number; y: number }, ankle: { x: number; y: number }, toe: { x: number; y: number }) => {
+      const sx = ankle.x - knee.x;
+      const sy = ankle.y - knee.y;
+      const fx = toe.x - ankle.x;
+      const fy = toe.y - ankle.y;
+      const sl = Math.hypot(sx, sy) || 1;
+      const fl = Math.hypot(fx, fy) || 1;
+      return {
+        ang: Math.acos(Math.max(-1, Math.min(1, (sx * fx + sy * fy) / (sl * fl)))) * 180 / Math.PI,
+        toeX: fx / fl,
+      };
+    };
+    const sides = [
+      shoe(r.j.kneeN, r.j.ankleN, r.j.toeN),
+      shoe(r.j.kneeF, r.j.ankleF, r.j.toeF),
+    ];
+    const inPoleLayout = f.stage === 'pole' && sim.stageTime >= 1.0;
+    const inAirCrossing = f.stage === 'air' && f.phaseTime <= 0.4;
+    if (inPoleLayout || inAirCrossing) {
+      const ang = Math.max(...sides.map((s) => s.ang));
+      const toeX = Math.min(...sides.map((s) => s.toeX));
+      if (inPoleLayout) {
+        shoes.poleN++;
+        shoes.poleAng = Math.max(shoes.poleAng, ang);
+        shoes.poleToeX = Math.min(shoes.poleToeX, toeX);
+      } else {
+        shoes.airN++;
+        shoes.airAng = Math.max(shoes.airAng, ang);
+        shoes.airToeX = Math.min(shoes.airToeX, toeX);
+      }
+    }
+  }
   const cur: Record<string, { x: number; y: number }> = {
     pelvis: r.j.pelvis,
     head: r.j.head,
@@ -78,6 +118,11 @@ for (const [k, v] of Object.entries(worst)) {
   console.log(`${k.padEnd(8)} ${v.d.toFixed(3).padStart(6)} m   at ${v.stage} t=${v.t.toFixed(2)}`);
 }
 
+console.log('\n=== SHOES LEAD TOWARD THE MATS ===');
+console.log(
+  `pole layout (t>=1.0): ${shoes.poleN} frames, worst foot-vs-shin ${shoes.poleAng.toFixed(0)} deg, min toe.x ${shoes.poleToeX.toFixed(2)}; ` +
+    `bar crossing (air t<=0.4): ${shoes.airN} frames, worst ${shoes.airAng.toFixed(0)} deg, min toe.x ${shoes.airToeX.toFixed(2)}`,
+);
 console.log('\n=== PLANTED FEET (run) ===');
 console.log(
   `plant x offset from hip: ${stance.behind.toFixed(2)} .. +${stance.ahead.toFixed(2)} m, out of range: ${stance.bad} frames`,
@@ -91,6 +136,9 @@ const worstEntry = Object.entries(worst).reduce((m, e) => (e[1].d > m[1].d ? e :
 // old run->pole hang shift moved joints 0.33 m in one frame)
 if (worstEntry[1].d > 0.2) problems.push(`a joint moves ${worstEntry[1].d.toFixed(2)} m in one frame (${worstEntry[0]})`);
 if (stance.bad > 0) problems.push(`${stance.bad} planted stance frames put a foot outside 0.6 m ahead / 0.75 m behind the hip`);
+if (shoes.poleN < 5 || shoes.airN < 5) problems.push(`the shoe orientation was not sampled through the layout/crossing (${shoes.poleN}/${shoes.airN} frames)`);
+if (shoes.poleAng > 30 || shoes.poleToeX <= 0) problems.push(`at the pole layout the shoes do not lead toward the mats (${shoes.poleAng.toFixed(0)} deg off the shin, toe.x ${shoes.poleToeX.toFixed(2)})`);
+if (shoes.airAng > 30 || shoes.airToeX <= 0) problems.push(`across the bar the shoes do not lead toward the mats (${shoes.airAng.toFixed(0)} deg off the shin, toe.x ${shoes.airToeX.toFixed(2)})`);
 console.log(`\n=== POSE PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' - ' + p);
 if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;

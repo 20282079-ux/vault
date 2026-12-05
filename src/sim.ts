@@ -226,9 +226,8 @@ function runLeanAt(speedRatio: number): number {
  *  before the pole is vertical, with the body in line with the pole; the
  *  point-mass swing lags that beat, and a body drawn only at the raw `psi`
  *  hangs diagonally off the back of the pole with the hips past it. Leading the
- *  drawn angle (not the physics) lays the athlete out over the bar with the
- *  feet leading toward the pit, without moving the simulated mass or the
- *  vault. */
+ *  drawn angle (not the physics) lays the athlete out over the bar, feet first,
+ *  without moving the simulated mass or the vault. */
 const DRAWN_INVERT: readonly [number, number][] = [
   [L.gripSwingStart, 0],
   [0.86, 1],
@@ -242,11 +241,21 @@ const DRAWN_INVERT: readonly [number, number][] = [
  *  body. A near-vertical 175 deg settle read as the athlete hanging upside down
  *  from the pole with the shoes pointing back up the runway. */
 export const DRAWN_INVERT_ANGLE = 2.25;
+/** The pointed-shoe ankles at the layout: the toes line up with the shins so
+ *  the shoes lead toward the pit. Also the flight's starting point: the same
+ *  ankles cross the bar with the feet and then flex as the legs sweep down
+ *  (SHOE_FLEX_START), because pointed toes on the descending foot clipped the
+ *  bar at the tail of the roll. */
+const SHOE_POINT_NEAR = -1.3;
+const SHOE_POINT_FAR = -1.25;
+/** flight time where the pointed shoes flex for the roll and the landing */
+const SHOE_FLEX_START = 0.55;
+const SHOE_FLEX_TIME = 0.25;
 /** The drawn body's angle from straight down: the physical swing, led toward
  *  upright through the rockback. The lead is gated by the swing itself (a
  *  no-swing or late attempt must not be drawn upside down for free) and holds
- *  the in-line pose through the pole stage; the air seam then blends back to
- *  the capped free-flight angle. */
+ *  the layout through the pole stage; the air starts from the same angle
+ *  (DRAWN_INVERT_ANGLE is the one owner of both) so the seam cannot snap. */
 function drawnPsi(psi: number, t: number): number {
   const timeK = piecewise(DRAWN_INVERT, t);
   const swingK = smooth(clamp((psi - 1.15) / 0.8, 0, 1));
@@ -1891,9 +1900,9 @@ export class VaultSim {
         // pointed toes on the descending foot clipped the bar at the tail of
         // the roll. Flexing keeps the crossing foot-first and gives the
         // landing's fold the flatter pitch it needs.
-        const point = smooth(clamp((t - 0.55) / 0.25, 0, 1));
-        ankleNear = lerp(-1.25, 0.06, point);
-        ankleFar = lerp(-1.2, 0.1, point);
+        const point = smooth(clamp((t - SHOE_FLEX_START) / SHOE_FLEX_TIME, 0, 1));
+        ankleNear = lerp(SHOE_POINT_NEAR, 0.06, point);
+        ankleFar = lerp(SHOE_POINT_FAR, 0.1, point);
         // blend out of the pole's last drawn legs: the IK->FK hand-over used to
         // tick the ankles ~11 cm in one frame at the release
         if (this.releaseLegs) {
@@ -2140,9 +2149,9 @@ export class VaultSim {
     // swing long, invert late: the knees only come to the chest once the pole
     // has taken the load and the trail leg has swept up, not in the first frame
     const tuck = smooth(clamp((swingP - 0.25) / 0.33, 0, 1));
-    // the legs straighten into the inverted "I" before the turn (from 0.58,
-    // straight by the turn beat), but not so early (0.5) that the far foot
-    // swings through the bar's plane on its way over
+    // the legs straighten into the layout before the turn (from 0.58, straight
+    // by the turn beat), but not so early (0.5) that the far foot swings
+    // through the bar's plane on its way over
     const extend = smooth(clamp((swingP - 0.58) / 0.26, 0, 1));
 
     // hip flexion measured from the torso: 0 = in line, + = knee toward chest.
@@ -2162,8 +2171,8 @@ export class VaultSim {
     // The feet point through the invert: 90 deg to the shin at the plant, then
     // as the legs extend into the layout the toes line up with the shins, so
     // the shoes lead toward the pit instead of flexing back over the runway.
-    const ankleN = lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), -1.3, extend);
-    const ankleF = lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), -1.25, extend);
+    const ankleN = lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT_NEAR, extend);
+    const ankleF = lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT_FAR, extend);
 
     // turn: the vaulter turns over the top, legs straightening as they row
     // together across the bar toward the pit (the world-space row is added in
