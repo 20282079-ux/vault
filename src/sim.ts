@@ -1,4 +1,4 @@
-import { buildRig, gripShoulders, gripShift, hangShift, L, legPose, LIMB } from './rig';
+import { buildRig, gripShoulders, gripShift, hangShift, L, legPose, LIMB, rayReach } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -1634,18 +1634,10 @@ export class VaultSim {
       const pl = vlen(pd) || 1;
       const dir = { x: pd.x / pl, y: pd.y / pl };
       const shF = gripShoulders(root, up, fwd, 0, 0).f;
-      const dx = p.hand.x - shF.x;
-      const dy = p.hand.y - shF.y;
-      const span = L.upperArm + L.foreArm - L.ikClamp - 0.004;
-      const qb = 2 * (dx * dir.x + dy * dir.y);
-      const qc = dx * dx + dy * dy - span * span;
       // the pole is a ray from the top hand: the far hand may sit anywhere on
       // it inside the reach circle, and the grip is the ray's exit point when
-      // that comes first. (The hand itself can be inside the circle, so the
-      // first root is not always the useful one.)
-      const disc = qb * qb - 4 * qc;
-      const reachEnd = disc > 0 ? (-qb + Math.sqrt(disc)) / 2 : 0;
-      const gap = clamp(Math.min(C.GRIP_GAP, reachEnd), 0, C.GRIP_GAP);
+      // that comes first (the hand itself can be inside the circle)
+      const gap = clamp(Math.min(C.GRIP_GAP, rayReach(shF, p.hand, dir)), 0, C.GRIP_GAP);
       handLow = { x: p.hand.x + dir.x * gap, y: p.hand.y + dir.y * gap };
       // arms carry the pole
       thighNear = 0;

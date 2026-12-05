@@ -132,6 +132,24 @@ export function bendBy(curl: number, dy: number): number {
   return -curl * 0.5 * Math.min(1, dy / L.chestUp);
 }
 
+/** The furthest a grip hand's target may sit from its shoulder: the limb less
+ *  the solver's reserved sliver and a small margin, so the drawn wrist lands on
+ *  the target instead of being clamped short of it. */
+export const GRIP_TARGET_REACH = L.upperArm + L.foreArm - L.ikClamp - 0.004;
+
+/** How far along `dir` from the top hand the pole leaves `shoulder`'s reach
+ *  circle (0 when the ray misses it). A lower grip may sit anywhere on that
+ *  ray up to this distance; taking the exit point keeps the drawn arm off its
+ *  stretch while the hand stays on the pole. */
+export function rayReach(shoulder: Vec, hand: Vec, dir: Vec, reach = GRIP_TARGET_REACH): number {
+  const dx = hand.x - shoulder.x;
+  const dy = hand.y - shoulder.y;
+  const b = 2 * (dx * dir.x + dy * dir.y);
+  const c = dx * dx + dy * dy - reach * reach;
+  const disc = b * b - 4 * c;
+  return disc > 0 ? (-b + Math.sqrt(disc)) / 2 : 0;
+}
+
 export interface Rig {
   j: Joints;
   up: Vec;
