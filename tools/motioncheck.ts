@@ -111,23 +111,26 @@ interface Sample {
  *  on the back, head toward the pit, legs and toes toward the runway. */
 function poseBad(s: Sample): string {
   if (!s.onMat) return 'mat';
-  // head toward the pit (to the right), feet toward the runway (to the left),
-  // chest up: a real vaulter finishes the rotation the invert started
-  if (s.pts.ankleN.x > s.pts.pelvis.x - 0.1 || s.pts.ankleF.x > s.pts.pelvis.x - 0.1) return 'feet';
-  if (s.pts.head.x < s.pts.pelvis.x + 0.1) return 'head';
+  // supine crossing, NOT a somersault: the head drops back toward the runway
+  // (to the left) and the legs swing on down the runway toward the far pit
+  // (to the right), chest up. The old expectation had the head past the bar
+  // and the feet back toward the runway, which needed the extra half turn the
+  // owner complained about.
+  if (s.pts.ankleN.x < s.pts.pelvis.x + 0.1 || s.pts.ankleF.x < s.pts.pelvis.x + 0.1) return 'feet';
+  if (s.pts.head.x > s.pts.pelvis.x - 0.1) return 'head';
   if (s.chestY < 0.6) return 'chest';
-  // the shoes point on down the runway, away from the body (a mirrored shoe),
-  // not back up the shin toward the pit-side head
-  if (s.pts.toeN.x > s.pts.ankleN.x - 0.03 || s.pts.toeF.x > s.pts.ankleF.x - 0.03) return 'toes';
+  // the toes point on down the runway, away from the body: the toe is past the
+  // ankle on the pit side (a mirrored shoe pointed them back up the shin)
+  if (s.pts.toeN.x < s.pts.ankleN.x + 0.03 || s.pts.toeF.x < s.pts.ankleF.x + 0.03) return 'toes';
   return '';
 }
 
 function poseMsg(why: string): string {
   return why === 'chest' ? 'lies chest-down instead of on the back' :
-    why === 'feet' ? 'lands with the feet toward the pit instead of the runway' :
+    why === 'feet' ? 'lands with the feet back toward the runway instead of on down it' :
       why === 'toes' ? 'lands with the toes pointing back up the body instead of down the runway' :
         why === 'mat' ? 'is not on the mat' :
-          'lands with the head toward the box instead of the pit';
+          'lands with the head toward the pit instead of back toward the runway';
 }
 
 /** Every drawn joint, so a one-frame pop at a stage seam cannot hide. */

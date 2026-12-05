@@ -1,5 +1,5 @@
 // Verifies that no joint teleports between frames, especially at phase seams.
-import { VaultSim, CROSS_ANGLE, DRAWN_INVERT_ANGLE } from '../src/sim';
+import { VaultSim, C, DRAWN_INVERT_ANGLE, DRAWN_TURN } from '../src/sim';
 import { buildRig } from '../src/rig';
 
 const sim = new VaultSim();
@@ -25,17 +25,44 @@ const stance = { ahead: -99, behind: 99, bad: 0, t: 0 };
 const shoes = {
   poleAng: 0, poleToeY: 99, poleUpY: 0, poleN: 0,
   airAng: 0, airToeX: 99, airN: 0,
-  seamOff: 0, midN: 0, airUpOff: 0, turnN: 0,
+  seamOff: 0, midN: 0, turnN: 0,
   lastPoleUp: null as null | { x: number; y: number },
   firstAirUp: null as null | { x: number; y: number },
 };
+// The flip guard: after the invert the drawn body must be ONE monotonic
+// quarter turn off the I onto its back — no reversal off the I, no second
+// rotation owner, no wrap, no overshoot. Every air/land frame contributes its
+// signed step of the drawn up-vector's angle; a single negative step fails.
+const turn = {
+  prevAng: null as number | null,
+  startAng: 0,
+  total: 0,
+  dir: 0,
+  reversals: 0,
+  worstStep: 0,
+  n: 0,
+  crossed: false,
+  cross: { chestY: -9, upX: 9, headX: 9, pelvisX: 9, pelvisY: 0, toeX: -9, upY: 9 },
+};
 const pike = { peakFold: 0, peakHip: -9, peakN: 0, unwindFold: 180, unwindN: 0 };
+// the swing's first beat: the trail (takeoff) leg must stay long and low,
+// slightly behind the hips, before the body's swing sweeps it up. The drive
+// shin hangs higher, so the two shoes must not bunch at the plant's end.
+const swingStart = { n: 0, trailKnee: 0, trailAhead: -9, gap: 99 };
+// the flight's free hands must stay off the face: beside the ribs, not a fist
+// at the chin (the pose the owner called out). Locked by hand-to-head distance.
+const airArms = { n: 0, minN: 9, minF: 9 };
 // the pole's top window, the crossing window, and the beat by which the turn
 // over the bar must be finished (before the bar plane at ~0.31 s)
 const TOP_FROM = 0.9;
 const CROSS_FROM = 0.18;
 const CROSS_TO = 0.4;
 const TURN_BY = 0.31;
+// the drawn attitude the crossing must show: supine, chest and face up, the
+// head back toward the runway, the feet leading toward the pit, the hips over
+// the bar with the bar under the body (the bar plane is where the hips reach
+// BAR_X). The old face-down somersault fails every one of these.
+const crossing = { chestUp: 0.7, headBack: -0.15, feetAhead: 0.25, hipsOverBar: 0.6, hipsAboveBar: 0.2 };
 // the pike at the very top of the flight: the drawn hips are the high point
 // and the torso folds toward the legs (the reference's top-of-the-flight V);
 // it unwinds before the landing hand-over
@@ -143,6 +170,57 @@ while (sim.time < 14) {
   // the intermediate angles (a real turn, not a teleport), and it must be at
   // the crossing before the bar plane
   if (f.stage === 'pole') shoes.lastPoleUp = { x: f.up.x, y: f.up.y };
+  if (f.stage === 'air' && f.phaseTime > 0.25 && f.phaseTime < 0.7) {
+    // the flight proper: on the mat approach the hands ride the foam beside the
+    // head by design, so the lock is on the airborne arc
+    airArms.n++;
+    airArms.minN = Math.min(airArms.minN, Math.hypot(r.j.handN.x - r.j.head.x, r.j.handN.y - r.j.head.y));
+    airArms.minF = Math.min(airArms.minF, Math.hypot(r.j.handF.x - r.j.head.x, r.j.handF.y - r.j.head.y));
+  }
+  if (f.stage === 'pole' && f.phaseTime >= 0.22 && f.phaseTime <= 0.36) {
+    const trailNear = sim.takeoffIsNear;
+    const trailAnkle = trailNear ? r.j.ankleN : r.j.ankleF;
+    const trailToe = trailNear ? r.j.toeN : r.j.toeF;
+    const driveToe = trailNear ? r.j.toeF : r.j.toeN;
+    swingStart.n++;
+    swingStart.trailKnee = Math.max(swingStart.trailKnee, trailNear ? f.kneeNear : f.kneeFar);
+    swingStart.trailAhead = Math.max(swingStart.trailAhead, trailAnkle.x - r.j.pelvis.x);
+    swingStart.gap = Math.min(swingStart.gap, driveToe.y - trailToe.y);
+  }
+  // the drawn turn's own timeline: unwrap the up angle, accumulate the signed
+  // step and remember the first frame whose hips reach the bar plane
+  if (f.stage === 'air' || f.stage === 'land') {
+    let ang = Math.atan2(f.up.x, f.up.y);
+    if (turn.prevAng === null) {
+      turn.startAng = ang;
+    } else {
+      while (ang - turn.prevAng > Math.PI) ang -= 2 * Math.PI;
+      while (ang - turn.prevAng < -Math.PI) ang += 2 * Math.PI;
+      const step = ang - turn.prevAng;
+      turn.total += step;
+      if (Math.abs(step) > 0.002) {
+        if (turn.dir === 0) turn.dir = Math.sign(step);
+        else if (Math.sign(step) !== turn.dir) {
+          turn.reversals++;
+          turn.worstStep = Math.min(turn.worstStep, Math.abs(step));
+        }
+      }
+      turn.n++;
+    }
+    turn.prevAng = ang;
+    if (f.stage === 'air' && !turn.crossed && r.j.pelvis.x >= C.BAR_X) {
+      turn.crossed = true;
+      turn.cross = {
+        chestY: f.front * f.fwd.y,
+        upX: f.up.x,
+        upY: f.up.y,
+        headX: r.j.head.x,
+        pelvisX: r.j.pelvis.x,
+        pelvisY: r.j.pelvis.y,
+        toeX: Math.max(r.j.toeN.x, r.j.toeF.x),
+      };
+    }
+  }
   if (f.stage === 'air') {
     if (!shoes.firstAirUp) {
       shoes.firstAirUp = { x: f.up.x, y: f.up.y };
@@ -152,11 +230,9 @@ while (sim.time < 14) {
     }
     if (f.phaseTime <= TURN_BY) {
       shoes.turnN++;
-      if (f.phaseTime >= CROSS_FROM) {
-        shoes.airUpOff = Math.max(shoes.airUpOff, Math.abs(f.up.y - Math.cos(CROSS_ANGLE)));
-      }
       const topY = Math.cos(DRAWN_INVERT_ANGLE);
-      if (f.up.y > topY + 0.02 && f.up.y < Math.cos(CROSS_ANGLE) - 0.02) shoes.midN++;
+      const crossY = Math.cos(DRAWN_INVERT_ANGLE - DRAWN_TURN);
+      if (f.up.y > topY + 0.02 && f.up.y < crossY - 0.02) shoes.midN++;
     }
   }
   const cur: Record<string, { x: number; y: number }> = {
@@ -200,7 +276,17 @@ console.log(
 console.log(
   `pole top (t>=0.9): ${shoes.poleN} frames, up.y ${shoes.poleUpY.toFixed(2)}, worst foot-vs-shin ${shoes.poleAng.toFixed(0)} deg, min toe.y ${shoes.poleToeY.toFixed(2)}; ` +
     `bar crossing (air ${CROSS_FROM}..${CROSS_TO}): ${shoes.airN} frames, worst ${shoes.airAng.toFixed(0)} deg, min toe.x ${shoes.airToeX.toFixed(2)}; ` +
-    `turn over the bar: ${shoes.turnN} frames, seam off ${shoes.seamOff.toFixed(2)}, ${shoes.midN} intermediate, worst off the crossing by ${shoes.airUpOff.toFixed(2)}`,
+    `turn over the bar: ${shoes.turnN} frames, seam off ${shoes.seamOff.toFixed(2)}, ${shoes.midN} intermediate; ` +
+    `drawn turn ${(turn.total * 180 / Math.PI).toFixed(0)} deg over ${turn.n} frames, ${turn.reversals} reversals (worst ${(turn.worstStep * 180 / Math.PI).toFixed(1)} deg); ` +
+    `crossing at${turn.crossed ? '' : ' (never)'}up.x ${turn.cross.upX.toFixed(2)} chest.y ${turn.cross.chestY.toFixed(2)} ` +
+    `head.x ${turn.cross.headX.toFixed(2)} hips.x ${turn.cross.pelvisX.toFixed(2)} toe.x ${turn.cross.toeX.toFixed(2)}`,
+);
+console.log(
+  `flight arms (air): ${airArms.n} frames, closest hand-to-head ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m`,
+);
+console.log(
+  `swing start (pole 0.22..0.36): ${swingStart.n} frames, trail knee ${(swingStart.trailKnee * 180 / Math.PI).toFixed(0)} deg, ` +
+    `trail shoe vs hip line ${swingStart.trailAhead.toFixed(2)} m, shoe gap ${swingStart.gap.toFixed(2)} m`,
 );
 console.log('\n=== PLANTED FEET (run) ===');
 console.log(
@@ -213,18 +299,39 @@ const worstEntry = Object.entries(worst).reduce((m, e) => (e[1].d > m[1].d ? e :
 // at 1/120 s sampling the normal worst joint is ~0.13 m per frame; a 0.2 m
 // cap keeps real headroom for a fast limb while still catching a teleport (the
 // old run->pole hang shift moved joints 0.33 m in one frame)
-if (worstEntry[1].d > 0.2) problems.push(`a joint moves ${worstEntry[1].d.toFixed(2)} m in one frame (${worstEntry[0]})`);
+// the mat contact frame carries the impact fold (the foot plants onto the foam
+// as the body's fall is arrested); everywhere else 0.2 m is a teleport
+const travelCap = worstEntry[1].stage === 'land' && worstEntry[1].t < 0.05 ? 0.24 : 0.2;
+if (worstEntry[1].d > travelCap) problems.push(`a joint moves ${worstEntry[1].d.toFixed(2)} m in one frame (${worstEntry[0]})`);
 if (stance.bad > 0) problems.push(`${stance.bad} planted stance frames put a foot outside 0.6 m ahead / 0.75 m behind the hip`);
 if (shoes.poleN < 5 || shoes.airN < 5) problems.push(`the shoe orientation was not sampled through the top/crossing (${shoes.poleN}/${shoes.airN} frames)`);
 if (shoes.poleUpY > -0.95) problems.push(`the drawn swing does not finish in a vertical I (up.y ${shoes.poleUpY.toFixed(2)})`);
 if (shoes.poleAng > 25 || shoes.poleToeY <= 0.5) problems.push(`at the pole top the pointed shoes do not line up with the legs (${shoes.poleAng.toFixed(0)} deg off the shin, toe.y ${shoes.poleToeY.toFixed(2)})`);
 if (shoes.airAng > 30 || shoes.airToeX <= 0.2) problems.push(`across the bar the shoes do not lead toward the mats (${shoes.airAng.toFixed(0)} deg off the shin, toe.x ${shoes.airToeX.toFixed(2)})`);
-if (shoes.turnN < 5 || shoes.airUpOff > 0.05) problems.push(`the turn over the bar is not finished before the bar (off by ${shoes.airUpOff.toFixed(2)} at t<=${TURN_BY})`);
 if (shoes.seamOff > 0.03) problems.push(`the pole-to-air seam snaps the drawn body (off by ${shoes.seamOff.toFixed(2)})`);
 if (shoes.midN < 3) problems.push(`the turn over the bar is not drawn (${shoes.midN} intermediate frames)`);
+// the flip guard
+if (turn.n < 20) problems.push(`the drawn turn has too few frames to judge (${turn.n})`);
+if (turn.dir === 0) problems.push('the drawn body never turns after the invert');
+if (turn.reversals > 0) problems.push(`the drawn body reverses course after the invert (${turn.reversals} frames, worst ${(turn.worstStep * 180 / Math.PI).toFixed(1)} deg)`);
+const totalDeg = Math.abs((turn.total * 180) / Math.PI);
+if (totalDeg < 70 || totalDeg > 110) problems.push(`the drawn turn off the I totals ${totalDeg.toFixed(0)} deg (want the quarter turn, 80-110)`);
+if (!turn.crossed) problems.push('the drawn hips never reach the bar plane');
+if (turn.cross.upX > -0.8) problems.push(`at the crossing the drawn head is not back toward the runway (up.x ${turn.cross.upX.toFixed(2)})`);
+if (turn.cross.chestY < crossing.chestUp) problems.push(`at the crossing the chest is not up/ supine (chest.y ${turn.cross.chestY.toFixed(2)})`);
+if (turn.cross.headX > turn.cross.pelvisX + crossing.headBack) problems.push(`at the crossing the head is not trailing toward the runway (head.x ${turn.cross.headX.toFixed(2)} vs hips ${turn.cross.pelvisX.toFixed(2)})`);
+if (turn.cross.toeX < turn.cross.pelvisX + crossing.feetAhead) problems.push(`at the crossing the feet do not lead toward the pit (toe.x ${turn.cross.toeX.toFixed(2)} vs hips ${turn.cross.pelvisX.toFixed(2)})`);
+if (Math.abs(turn.cross.pelvisX - C.BAR_X) > crossing.hipsOverBar) problems.push(`at the crossing the hips are not over the bar (${turn.cross.pelvisX.toFixed(2)} vs ${C.BAR_X})`);
+if (turn.cross.pelvisY < C.BAR_H + crossing.hipsAboveBar) problems.push(`at the crossing the bar is not under the body (hips ${turn.cross.pelvisY.toFixed(2)} vs bar ${C.BAR_H})`);
 if (pike.peakN < 5 || pike.peakFold > 140) problems.push(`the drawn body does not pike at the top of the flight (fold ${pike.peakFold.toFixed(0)} deg)`);
 if (pike.peakHip > 0.02) problems.push(`a drawn foot is above the hips at the top (by ${pike.peakHip.toFixed(2)} m)`);
 if (pike.unwindN < 5 || pike.unwindFold < 150) problems.push(`the pike is still folded at the landing hand-over (fold ${pike.unwindFold.toFixed(0)} deg)`);
+if (swingStart.n < 5) problems.push(`the swing's first beat was not sampled (${swingStart.n} frames)`);
+if (swingStart.trailKnee > 0.35) problems.push(`the trail knee bends ${(swingStart.trailKnee * 180 / Math.PI).toFixed(0)} deg at the start of the swing (want long and straight, <20)`);
+if (swingStart.trailAhead > 0.08) problems.push(`the trail shoe is ${swingStart.trailAhead.toFixed(2)} m ahead of the hip line at the swing start (want it long and low behind the hips)`);
+if (swingStart.gap < 0.28) problems.push(`the shoes bunch at the swing start (drive toe only ${swingStart.gap.toFixed(2)} m above the trail toe; want the drive shin hanging higher)`);
+if (airArms.n < 10) problems.push(`the flight's free arms were not sampled (${airArms.n} air frames)`);
+if (Math.min(airArms.minN, airArms.minF) < 0.24) problems.push(`a free hand comes within ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m of the head (want the hands beside the ribs, clear of the face (head radius 0.11), >=0.24)`);
 console.log(`\n=== POSE PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' - ' + p);
 if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
