@@ -639,7 +639,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
   // so the landing faces the way they came in instead of staring at the sky.
   const bodyAng = Math.atan2(up.x, up.y);
   const look = f.onMat ? -0.95 * smoothstep((f.phaseTime - 0.12) / 0.42) : 0;
-  const headAng = bodyAng + (f.stage === 'run' ? -bodyAng - 0.02 : 0) + look;
+  const headAng = (f.stage === 'run' ? -0.02 : bodyAng) + look;
 
   return {
     j: {
