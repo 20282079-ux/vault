@@ -50,7 +50,10 @@ export const L = {
    *  lower arm bends and the pole comes in against the chest — while the
    *  top-hand arm holds its own slight bend, which is what brings the hips up
    *  to the grip instead of a body length over it. */
-  gripLowFlex: 0.26,
+  // 0.36, not 0.26: the folded lower arm must still reach from its shoulder
+  // to the low grip at the same time as the top arm holds its own target; a
+  // shorter fold separated the two reach circles and folded the top arm.
+  gripLowFlex: 0.36,
   /** Stage time where the under-the-grips press pose starts swinging around the
    *  top hand into the runway-side invert, and how long that swing takes. The
    *  arm audit's press/invert windows and the sim's drawn-root clamp key off
@@ -64,11 +67,12 @@ export const L = {
   gripSwingPad: 0.01,
   /** Stage time where the lower (press) arm starts folding in, and how long the
    *  fold takes: it is straight through the press, then flexes onto
-   *  gripLowFlex through the rockback. The fold starts with the swing, not at
-   *  0.8: the flex-in is what brings the hips to the pole, so it has to be done
-   *  by the invert, not start there. */
-  gripFlexStart: 0.7,
-  gripFlexLen: 0.16,
+   *  gripLowFlex through the rockback. The fold starts late enough that the
+   *  two reach circles still intersect while the body swings up: folding at
+   *  0.7 pulled the lower reach inside the top one, the exact two-hand pose
+   *  vanished, and the top arm had to fold to bridge the gap. */
+  gripFlexStart: 0.88,
+  gripFlexLen: 0.08,
 } as const;
 
 /**
@@ -151,7 +155,11 @@ export function rayReach(shoulder: Vec, hand: Vec, dir: Vec, reach = GRIP_TARGET
   const b = 2 * (dx * dir.x + dy * dir.y);
   const c = dx * dx + dy * dy - reach * reach;
   const disc = b * b - 4 * c;
-  return disc > 0 ? (-b + Math.sqrt(disc)) / 2 : 0;
+  // The exit point while the ray crosses the reach circle. When it misses, the
+  // ray's closest approach is the same value at tangency (-b/2), so a shoulder
+  // that drifts off the pole slides the lower hand instead of snapping it to
+  // the top hand (a 0.28 m one-frame jump).
+  return disc > 0 ? (-b + Math.sqrt(disc)) / 2 : Math.max(0, -b / 2);
 }
 
 export interface Rig {
@@ -406,7 +414,9 @@ export function gripShift(
   // the grip and drew the athlete as a rigid line above the pole instead of an
   // invert.
   const flex = smoothstep((t - L.gripFlexStart) / L.gripFlexLen);
-  const lowReach = L.gripLowReach + (L.gripLowFlex - L.gripLowReach) * flex;
+  // 2 mm inside the full arm: the round-off at the IK's clamp otherwise reads
+  // as a 1 mm over-reach on the drawn span at the press.
+  const lowReach = L.gripLowReach - 0.002 + (L.gripLowFlex - L.gripLowReach) * flex;
   // In shift space the shoulders must land on circles centred at the hand
   // offsets: |s - p| = topReach, |s - q| = lowReach.
   const p = sub(handTop, topShoulder);
@@ -417,7 +427,6 @@ export function gripShift(
   const a = (topReach * topReach - lowReach * lowReach + d * d) / (2 * d);
   const h2 = topReach * topReach - a * a;
   let shift: Vec;
-  let preferred: Vec;
   if (h2 >= 0) {
     const h = Math.sqrt(h2);
     const base = add(p, { x: dx / d, y: dy / d }, a);
@@ -435,9 +444,14 @@ export function gripShift(
     const sideOf = (c: Vec): number => dot(sub(add(topShoulder, c), handTop), pitN);
     const s1 = sideOf(c1);
     const s2 = sideOf(c2);
-    // Near the crossing both intersections sit on the pole, so their side is
-    // noise; follow last frame's branch there so the body cannot flip sides.
-    const behind = Math.abs(s1 - s2) < 0.02 && prev
+    // Both intersections satisfy the two reaches. The torso must stay on the
+    // runway side of the pole, but "runway side" is read from the hand line,
+    // which rotates through the vertical as the vaulter inverts and flips the
+    // two labels; picking by side then teleported the drawn body across the
+    // pole. The solver's branch is a property of the continuous swing, so
+    // follow last frame's branch and use the side rule only to start (or after
+    // a rescue frame, when there is no previous branch to follow).
+    const behind = prev
       ? len(sub(c1, prev)) <= len(sub(c2, prev))
         ? c1
         : c2
@@ -445,14 +459,14 @@ export function gripShift(
         ? c1
         : c2;
     shift = behind;
-    preferred = behind;
   } else {
-    // No exact two-hand pose (a crash or an extreme reach). Put the body on
-    // the lower hand's circle: the lower press arm keeps its reach and the top
-    // shoulder ends up past its own target, straightening the top-hand arm; the
-    // reverse would fold the arm the player is pressing on.
-    shift = add(q, norm(sub(p, q)), lowReach);
-    preferred = shift;
+    // No exact two-hand pose: the reach circles do not quite meet (about a
+    // centimetre apart at the tangency). The body has to stretch between the
+    // hands, so keep the top arm on its own target and let the lower arm fold
+    // the last millimetres. Placing the top shoulder on its circle toward the
+    // low hand is the tangent solution the exact branch merges into as h2
+    // crosses zero, so the drawn body cannot teleport when the solve vanishes.
+    shift = add(p, norm(sub(q, p)), topReach);
   }
   // Late in the turn the vaulter's mass is over the bar while the top hand is
   // still below it. Rotating the body a little around the top arm, held at its
@@ -475,11 +489,13 @@ export function gripShift(
       shift = cand;
     }
   }
-  // one body length of shift is already a crash-pose rescue; never draw the
-  // athlete detached by more than that
-  const max = 1.2;
+  // Never draw the athlete detached from the simulated body by more than this.
+  // The two-hand solve can run to ~1.3 m late in the rockback because the
+  // physical CM swings out past the grip; the old 1.2 m cap clipped that pose
+  // and forced the top arm to fold. Beyond 1.35 m the clip is a crash rescue.
+  const max = 1.35;
   const capped = len(shift) > max ? mul(norm(shift), max) : shift;
-  return { shift: capped, preferred };
+  return { shift: capped, preferred: capped };
 }
 
 export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {

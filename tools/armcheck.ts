@@ -40,9 +40,11 @@ type Run = {
   gap: number;
   /** worst drawn shoulder-to-hand span over the pole frames */
   span: number;
-  /** how far the two drawn grips move apart over the first 0.25 s of the
-   *  plant. The carry already splits the hands, so the pole stage must not
-   *  slide one of them down the shaft (the old build moved 0.5 m there). */
+  /** how far the lower hand travels ALONG the shaft in the first 0.25 s of the
+   *  plant, in metres. The carry already splits the hands, so the pole stage
+   *  must not slide one down the pole (the old build moved 0.5 m there); the
+   *  straight chord between the hands shortens as the pole loads, so the slide
+   *  is measured on the shaft, not on that chord. */
   slide: number;
 };
 
@@ -73,10 +75,24 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
     // the two grips' own separation: watch it over the plant, where the lower
     // hand used to slide half a metre down the shaft in the first 0.22 s
     if (typeof f.handLow === 'object' && tag === 'pole' && sim.stageTime <= 0.25) {
-      const gripGap = Math.hypot(j.handN.x - j.handF.x, j.handN.y - j.handF.y);
-      gripMin = Math.min(gripMin, gripGap);
-      gripMax = Math.max(gripMax, gripGap);
-      slide = gripMax - gripMin;
+      // Measure the lower hand's place ALONG the shaft (arc-length fraction),
+      // not the straight chord between the hands: loading the pole bends it,
+      // which shortens that chord without moving either hand down the shaft.
+      // The shaft travel is what reads as a slide at the plant.
+      let u = 1;
+      let best = Infinity;
+      for (let i = 0; i <= 80; i++) {
+        const c = 0.8 + (0.2 * i) / 80;
+        const q = polePoint({ x: C.BOX_X, y: C.BOX_Y }, f.handTop, f.bend, c);
+        const d = Math.hypot(q.x - j.handF.x, q.y - j.handF.y);
+        if (d < best) {
+          best = d;
+          u = c;
+        }
+      }
+      gripMin = Math.min(gripMin, u);
+      gripMax = Math.max(gripMax, u);
+      slide = (gripMax - gripMin) * C.GRIP;
     }
     rows.push({
       st: tag,

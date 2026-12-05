@@ -1,4 +1,4 @@
-import { buildRig, gripShoulders, gripShift, hangShift, L, legPose, LIMB, rayReach } from './rig';
+import { buildRig, gripShoulders, gripShift, L, legPose, LIMB, rayReach } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -51,7 +51,7 @@ export const C = {
   BOX_Y: -0.2,
 
   GRIP: 5.27, // pole arc length tip -> upper hand
-  GRIP_GAP: 0.5, // upper -> lower hand along the pole (a real two-hand grip)
+  GRIP_GAP: 0.38, // upper -> lower hand along the pole (a real two-hand grip)
   POLE_ABOVE: 0.3, // pole sticking past the upper hand
   /** Measured peak chord shortening as a fraction of GRIP. A real vaulter's
    *  pole loses 26-29% of its tip-to-hand chord at peak load; that is the
@@ -80,7 +80,13 @@ export const C = {
   // ~0.7 m behind the box at 0.9 s). The drive reads the pole's load, so a
   // deeper authored bend needs a smaller torque to keep the same stand-up
   // beat and release angle; tools/polecheck.ts guards both.
-  POLE_TORQUE: 1500,
+  POLE_TORQUE: 1700,
+  /** The pole + vaulter's rotational inertia about the box, on top of the CM's
+   *  own m*R^2. The plant is behind the grip, so the CM's lever about the box is
+   *  longer than it was on the old, hunched plant and gravity alone would stand
+   *  the pole up early; the extra inertia is what keeps the practiced 0.9-1.0 s
+   *  stand-up beat. Retune with POLE_TORQUE, tools/polecheck guards the beat. */
+  POLE_INERTIA: 1400,
   // Push-off exchange: the vaulter's drive at the turn is a real reaction on
   // the pole, absorbing its forward rotation and storing that work as the rise
   // that follows. Without it the rod keeps whipping at the release and throws
@@ -95,13 +101,26 @@ export const C = {
   CARRY_MAX: 4.2,
 
   START_X: -43,
-  TAKEOFF_HIP_X: -3.66,
-  TAKEOFF_FOOT_X: -3.95,
+  /** The takeoff hip sits under the plant grip: the athlete plants *behind*
+   *  the grip and leaves the track, instead of the old geometry where the hip
+   *  had already run 0.4 m past the hand and only a hang could join them. */
+  TAKEOFF_HIP_X: -4.32,
+  TAKEOFF_FOOT_X: -4.55,
   PLANT_START_X: -8.7,
+  /** Stride length. With the takeoff at TAKEOFF_HIP_X this puts the takeoff at
+   *  the near leg's toe-off (gait phase ~0.09), so the last foot is still on
+   *  the track when the pole is planted and the athlete pushes off it. */
+  STEP_LEN: 1.918,
+  /** The planted pole's angle above the horizontal. Chosen so the top grip is
+   *  at the height a standing vaulter's fully extended top arm reaches: the
+   *  takeoff is a real takeoff off the track, not a body drawn hanging from
+   *  the grip. A steeper plant (the old 32 deg) put the grip 0.4 m above the
+   *  highest hand a 1.8 m athlete can hold, so the only way to draw the grip
+   *  was to lift the whole body off the runway at the plant. */
+  PLANT_ANGLE_DEG: 25.4,
 
   RUN_TOP: 9.2,
   RUN_ACCEL: 7.2,
-  STEP_LEN: 1.95,
 
   D0: 1.3,
   PSI0: 12 * D2R,
@@ -206,7 +225,7 @@ function curlAt(psi: number): number {
  *  until the turn, without moving the simulated mass or the vault. */
 const DRAWN_INVERT: readonly [number, number][] = [
   [L.gripSwingStart, 0],
-  [0.9, 1],
+  [0.86, 1],
   [1.2, 1],
 ];
 /** Where the drawn invert settles: just short of straight upside down, with
@@ -751,16 +770,30 @@ export class VaultSim {
     return clamp((this.hipX - C.PLANT_START_X) / (C.TAKEOFF_HIP_X - C.PLANT_START_X), 0, 1);
   }
 
-  /** final pole angle below horizontal. Fixed at the practiced 32 deg: the
+  /** The body's forward lean (from vertical, radians) at the plant: a small
+   *  angle, because the athlete stands under the grip. Derived from the same
+   *  plant geometry the takeoff's CM is built from, so the run's last strides
+   *  straighten to the pose the pole stage draws instead of snapping to it. */
+  private plantLean(): number {
+    const a = this.finalPlantAngle();
+    const hand = { x: C.BOX_X - C.GRIP * Math.cos(a), y: C.BOX_Y + C.GRIP * Math.sin(a) };
+    const cycle = (C.TAKEOFF_HIP_X - C.START_X) / (2 * C.STEP_LEN);
+    const p = ((cycle % 1) + 1) % 1;
+    const hipY = 0.968 - 0.045 * Math.cos(4 * Math.PI * p) + 0.012 * Math.sin(2 * Math.PI * p) + 0.05;
+    const lean = (9 + 4.5) * D2R;
+    const cm = { x: C.TAKEOFF_HIP_X + Math.sin(lean) * 0.09, y: hipY + 0.12 };
+    return -Math.atan2(cm.x - hand.x, hand.y - cm.y);
+  }
+
+  /** final pole angle below horizontal. Fixed at the practiced plant angle: the
    *  plant timing changes the launch power, never the plant position. */
   private finalPlantAngle(): number {
-    // A real plant takes the pole at 26-30 deg above the horizontal, but this
-    // vault's drive is timed to the turn at 1.0 s: at 27 deg the grip is still
-    // 2.5 m behind the box at 0.9 s and the athlete hangs back over the runway.
-    // 32 deg (the steep end of a real plant) stands the pole up under them.
-    // The angle is fixed: a mistimed plant changes the height, never the plant
-    // position the athlete has practiced.
-    return 32 * D2R;
+    // A real plant takes the pole at 24-30 deg above the horizontal. This one
+    // is at the shallow end so the top grip sits at the height a standing
+    // vaulter's extended arm reaches (see C.PLANT_ANGLE_DEG): the athlete can
+    // plant and leave the track instead of being hung from the grip. The angle
+    // is fixed: a mistimed plant changes the power, never the practiced plant.
+    return C.PLANT_ANGLE_DEG * D2R;
   }
 
   private runHand(): Vec {
@@ -831,7 +864,14 @@ export class VaultSim {
     const cycle = this.gaitCycle();
     const p = ((cycle % 1) + 1) % 1;
     this.hipY = 0.968 - 0.045 * Math.cos(4 * Math.PI * p) + 0.012 * Math.sin(2 * Math.PI * p);
-    this.lean = (9 + 4.5 * (this.speed / C.RUN_TOP)) * D2R;
+    // The runway lean is the drive of the run. Into the plant the vaulter
+    // straightens tall under the grip, so the lean eases to the plant's own
+    // small forward angle: at the takeoff the top arm is extended, the chest is
+    // up and the shoulder is over the takeoff foot, which is exactly the pose
+    // the pole stage's grip solve draws from its first frame.
+    const runLean = (9 + 4.5 * (this.speed / C.RUN_TOP)) * D2R;
+    const plantK = smooth(clamp((this.plantT() - 0.55) / 0.45, 0, 1));
+    this.lean = lerp(runLean, this.plantLean(), plantK);
 
     this.updateRunGeometry();
     this.emitFootstrike();
@@ -918,15 +958,13 @@ export class VaultSim {
     this.cmVel = v;
     this.peak = this.cm.y;
     this.peakHand = this.handTop.y;
-    // the drawn feet at the takeoff are the gait's feet hung from the hand;
-    // capture that same offset so the takeoff blend starts exactly there and
-    // no shoe pops back onto the track on the first pole frame
-    const runRoot = { x: this.hipX - up.x * 0.06, y: this.hipY - 0.04 };
-    const runFwd = { x: Math.cos(this.lean), y: -Math.sin(this.lean) };
-    const launched = hangShift(runRoot, up, runFwd, this.handTop);
+    // the drawn feet at the takeoff are the running feet: the plant is on the
+    // track. They are handed over to the authored plant pose by the takeoff
+    // blend in buildFrame, so the shoes leave the track with the leg drive
+    // instead of being lifted onto a hang before the jump starts.
     this.takeoffFeet = {
-      n: { ...this.footNear, x: this.footNear.x + launched.x, y: this.footNear.y + launched.y },
-      f: { ...this.footFar, x: this.footFar.x + launched.x, y: this.footFar.y + launched.y },
+      n: { ...this.footNear },
+      f: { ...this.footFar },
     };
     this.stage = 'pole';
     this.stageTime = 0;
@@ -1072,7 +1110,7 @@ export class VaultSim {
     const Rx = cm.x - C.BOX_X;
     const Ry = cm.y - C.BOX_Y;
     const R2 = Rx * Rx + Ry * Ry;
-    const inertiaPole = C.MASS * R2 + 260;
+    const inertiaPole = C.MASS * R2 + C.POLE_INERTIA;
     const tauGravity = -C.MASS * C.G * Rx;
     const tauPole = C.POLE_TORQUE * this.bend * Math.max(0, Math.cos(this.phi));
     const tauDamp = -this.phiDot * 38;
@@ -1407,7 +1445,9 @@ export class VaultSim {
       if (clearing > 0) this.barPass = true;
       // once the pass has started, a part crossing the plane below the bar is
       // a miss even if nothing touches it (the body went under, not over)
-      if (this.barPass && clearing > -C.BAR_GRAZE && clearing < this.margin) this.margin = clearing;
+      if (this.barPass && clearing > -C.BAR_GRAZE && clearing < this.margin) {
+        this.margin = clearing;
+      }
     }
   }
 
@@ -1648,6 +1688,12 @@ export class VaultSim {
       // reach the planted foot. It used to ride 0.13 lower, which also put the
       // shoulder 0.13 under the carried pole and drew a permanently long arm.
       root = { x: this.hipX - up.x * 0.06, y: this.hipY - 0.04 };
+      // Rise into the plant: the final stride's flight-phase hip dips a few
+      // centimetres low just before the takeoff, which would leave both grips
+      // a touch beyond the arms' reach and draw the hands short on the pole.
+      // The athlete extends into the plant instead.
+      const plantLift = 0.97 * smooth(clamp((this.plantT() - 0.4) / 0.3, 0, 1));
+      root.y = Math.max(root.y, plantLift);
       legIK = true;
       const p = this.runPole();
       tip = p.tip;
@@ -1657,23 +1703,12 @@ export class VaultSim {
       // far arm's reach: a full 0.5 m split dragged the torso to it on a low
       // carry, while a clasped pair had to slide apart at the plant.
       bend = 0;
-      // the hand is the pole's grip, so hang the body from it instead of
-      // stretching the arm. Through the carry the hand stays within the arm's
-      // reach; in the last stride it climbs and the athlete is drawn launching
-      // off the track, which is exactly what the takeoff is.
-      // gate the launch into the final stride: before it the hand is within
-      // the arm's reach anyway, and lifting the body any earlier would draw the
-      // athlete running in the air
-      // the hip rises for the plant's final stride: with the drawn hand's own
-      // rise capped until here, the rig's hang only lifts the body over these
-      // last frames, so the arm never has to reach for the pole
-      const leap = smooth(clamp((this.plantT() - 0.55) / 0.1, 0, 1));
-      // the hang solves the top hand; the lower grip is placed against it below
-      hang = hangShift(root, up, fwd, p.hand);
-      hang = { x: hang.x * leap, y: hang.y * leap };
-      root = { x: root.x + hang.x, y: root.y + hang.y };
-      footNear = { ...this.footNear, x: this.footNear.x + hang.x, y: this.footNear.y + hang.y };
-      footFar = { ...this.footFar, x: this.footFar.x + hang.x, y: this.footFar.y + hang.y };
+      // The plant is a real plant: the grip sits at the height a standing
+      // vaulter's extended arm reaches, so the athlete stays on the track to
+      // the takeoff frame instead of being lifted to an out-of-reach grip. The
+      // old last-stride "leap" hung the drawn body from the hand here, which
+      // put both shoes 0.6 m in the air before the pole stage even began.
+      hang = { x: 0, y: 0 };
       // The lower hand rides the pole below the top hand at the real 0.5 m grip,
       // capped by how far down the shaft the far arm can reach. The cap is
       // solved against the reach so the IK never draws the hand short of the
@@ -1701,10 +1736,23 @@ export class VaultSim {
       // not decoration.
       const drawPsi = drawnPsi(this.psi, this.stageTime);
       const u = { x: -Math.sin(drawPsi), y: Math.cos(drawPsi) };
-      // anchor the drawn pelvis slightly below the CM
-      root = { x: this.cm.x - u.x * 0.1, y: this.cm.y - u.y * 0.1 };
       up = u;
-      fwd = { x: u.y, y: -u.x };
+      // Hand over the body's tilt from the plant stride: on the runway the
+      // athlete leans into the run, at the plant they straighten and rise under
+      // the grip. The grip placement below must use this same `up`, or the
+      // hands would be solved for a body that is not the one drawn. The seam
+      // blend at the end of this function skips the pole stage's root/up for
+      // exactly that reason.
+      if (this.blendFrom) {
+        const k = smooth(clamp(this.stageTime / 0.18, 0, 1));
+        const bu = this.blendFrom.up;
+        up = { x: lerp(bu.x, u.x, k), y: lerp(bu.y, u.y, k) };
+        const ul = Math.hypot(up.x, up.y) || 1;
+        up = { x: up.x / ul, y: up.y / ul };
+      }
+      fwd = { x: up.y, y: -up.x };
+      // anchor the drawn pelvis slightly below the CM
+      root = { x: this.cm.x - up.x * 0.1, y: this.cm.y - up.y * 0.1 };
       // the lower hand takes its real grip as the pole is planted; solve the
       // body placement against both grips so the lower (press) arm keeps its
       // full extension and the top-hand arm keeps its slight bend through the
@@ -1874,8 +1922,11 @@ export class VaultSim {
       // and a near-parallel hint left the IK's elbow side undecided, which
       // flipped the drawn elbow half a metre in one frame. Angles run from the
       // body's up toward the chest normal.
-      const guardN = { ang: 1.081, rad: 0.34 };
-      const guardF = { ang: 1.418, rad: 0.29 };
+      // The guard is up beside the head, not out over the runway: a hand held
+      // at the old wide guard crossed the bar's plane behind the torso and its
+      // elbow was the lowest part of the whole vault.
+      const guardN = { ang: 0.95, rad: 0.27 };
+      const guardF = { ang: 1.25, rad: 0.24 };
       const restN = { ang: 2.93, rad: 0.286 };
       // the far arm's shoulder sits ~0.08 m behind the near one, so the far
       // hand needs its own radius: at 0.16 the folded far elbow was still
@@ -1914,7 +1965,10 @@ export class VaultSim {
         // The start angle is measured once at the release, in the chest frame:
         // interpolating a world angle against the rotating guard flipped the
         // hand across the shoulder when the guard crossed the antipode.
-        const relax = smooth(clamp((t - 0.3) / 0.5, 0, 1));
+        // The arms fold over the chest as the body rolls, not late in the
+        // fall: a hand left hanging at the grip through the bar crossing was
+        // the lowest part at the plane and set the whole vault's margin.
+        const relax = smooth(clamp((t - 0.14) / 0.32, 0, 1));
         const sN = this.releaseArms?.n ?? { ang: guardN.ang, rad: guardN.rad };
         const sF = this.releaseArms?.f ?? { ang: guardF.ang, rad: guardF.rad };
         const reach = L.upperArm + L.foreArm - 0.02;
@@ -1960,13 +2014,18 @@ export class VaultSim {
       kneeFar = lerp(b.knF, kneeFar, k);
       ankleNear = lerp(b.anN, ankleNear, k);
       ankleFar = lerp(b.anF, ankleFar, k);
-      root = { x: lerp(b.root.x, root.x, k), y: lerp(b.root.y, root.y, k) };
+      // The pole stage already blends its own `up` before the grip solve, so
+      // its root and up are the grip's own: blending them here would slide the
+      // body off the hands it is holding. Air and land still blend both.
+      if (st !== 'pole') {
+        root = { x: lerp(b.root.x, root.x, k), y: lerp(b.root.y, root.y, k) };
+        if (this.blendUp) {
+          const ul = Math.hypot(lerp(b.up.x, up.x, k), lerp(b.up.y, up.y, k)) || 1;
+          up = { x: lerp(b.up.x, up.x, k) / ul, y: lerp(b.up.y, up.y, k) / ul };
+        }
+      }
       if (handFreeNear && b.hN) handFreeNear = { x: lerp(b.hN.x, handFreeNear.x, kh), y: lerp(b.hN.y, handFreeNear.y, kh) };
       if (handFreeFar && b.hF) handFreeFar = { x: lerp(b.hF.x, handFreeFar.x, kh), y: lerp(b.hF.y, handFreeFar.y, kh) };
-      if (this.blendUp) {
-        const ul = Math.hypot(lerp(b.up.x, up.x, k), lerp(b.up.y, up.y, k)) || 1;
-        up = { x: lerp(b.up.x, up.x, k) / ul, y: lerp(b.up.y, up.y, k) / ul };
-      }
       if (k >= 1 && kh >= 1) this.blendFrom = null;
     }
     this.lastPose = {
