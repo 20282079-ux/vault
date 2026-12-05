@@ -170,9 +170,10 @@ while (sim.time < 14) {
   // the intermediate angles (a real turn, not a teleport), and it must be at
   // the crossing before the bar plane
   if (f.stage === 'pole') shoes.lastPoleUp = { x: f.up.x, y: f.up.y };
-  if (f.stage === 'air' && f.phaseTime > 0.25 && f.phaseTime < 0.7) {
-    // the flight proper: on the mat approach the hands ride the foam beside the
-    // head by design, so the lock is on the airborne arc
+  if (f.stage === 'air' && f.phaseTime > 0.05 && f.phaseTime < 0.85) {
+    // the whole airborne arc, release to mat approach: the lock exists so a
+    // hand can never settle at the chin again, so it is not narrowed to the
+    // frames that happen to pass today
     airArms.n++;
     airArms.minN = Math.min(airArms.minN, Math.hypot(r.j.handN.x - r.j.head.x, r.j.handN.y - r.j.head.y));
     airArms.minF = Math.min(airArms.minF, Math.hypot(r.j.handF.x - r.j.head.x, r.j.handF.y - r.j.head.y));
@@ -299,10 +300,7 @@ const worstEntry = Object.entries(worst).reduce((m, e) => (e[1].d > m[1].d ? e :
 // at 1/120 s sampling the normal worst joint is ~0.13 m per frame; a 0.2 m
 // cap keeps real headroom for a fast limb while still catching a teleport (the
 // old run->pole hang shift moved joints 0.33 m in one frame)
-// the mat contact frame carries the impact fold (the foot plants onto the foam
-// as the body's fall is arrested); everywhere else 0.2 m is a teleport
-const travelCap = worstEntry[1].stage === 'land' && worstEntry[1].t < 0.05 ? 0.24 : 0.2;
-if (worstEntry[1].d > travelCap) problems.push(`a joint moves ${worstEntry[1].d.toFixed(2)} m in one frame (${worstEntry[0]})`);
+if (worstEntry[1].d > 0.2) problems.push(`a joint moves ${worstEntry[1].d.toFixed(2)} m in one frame (${worstEntry[0]})`);
 if (stance.bad > 0) problems.push(`${stance.bad} planted stance frames put a foot outside 0.6 m ahead / 0.75 m behind the hip`);
 if (shoes.poleN < 5 || shoes.airN < 5) problems.push(`the shoe orientation was not sampled through the top/crossing (${shoes.poleN}/${shoes.airN} frames)`);
 if (shoes.poleUpY > -0.95) problems.push(`the drawn swing does not finish in a vertical I (up.y ${shoes.poleUpY.toFixed(2)})`);
@@ -331,7 +329,7 @@ if (swingStart.trailKnee > 0.35) problems.push(`the trail knee bends ${(swingSta
 if (swingStart.trailAhead > 0.08) problems.push(`the trail shoe is ${swingStart.trailAhead.toFixed(2)} m ahead of the hip line at the swing start (want it long and low behind the hips)`);
 if (swingStart.gap < 0.28) problems.push(`the shoes bunch at the swing start (drive toe only ${swingStart.gap.toFixed(2)} m above the trail toe; want the drive shin hanging higher)`);
 if (airArms.n < 10) problems.push(`the flight's free arms were not sampled (${airArms.n} air frames)`);
-if (Math.min(airArms.minN, airArms.minF) < 0.24) problems.push(`a free hand comes within ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m of the head (want the hands beside the ribs, clear of the face (head radius 0.11), >=0.24)`);
+if (Math.min(airArms.minN, airArms.minF) < 0.26) problems.push(`a free hand comes within ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m of the head (want the hands beside the ribs, clear of the face (head radius 0.11), >=0.24)`);
 console.log(`\n=== POSE PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' - ' + p);
 if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;

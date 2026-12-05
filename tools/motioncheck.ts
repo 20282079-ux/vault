@@ -31,7 +31,7 @@
 //   foam    drawn foam lift <= 0.15 m on a clean landing
 //   joint   no drawn joint may move more than 0.12 m in one frame (a pop at a
 //           stage seam: the run->pole seam once jumped every joint 0.33 m)
-import { VaultSim, C, type Frame } from '../src/sim';
+import { VaultSim, C, DRAWN_INVERT_ANGLE, type Frame } from '../src/sim';
 import { buildRig } from '../src/rig';
 
 const STEP = 1 / 240;
@@ -87,7 +87,6 @@ const PATHS: Array<[string, Path]> = [
 
 interface Sample {
   draw: number;
-  body: number;
   kNear: number;
   kFar: number;
   lift: number;
@@ -184,7 +183,6 @@ for (const [name, p] of PATHS) {
     prevArms = { n: pts.elbowN, f: pts.elbowF };
     samples.push({
       draw: drawnAng(f),
-      body: sim.bodyAng,
       kNear,
       kFar,
       lift: f.root.y - (sim.cm.y - f.up.y * 0.08),
@@ -283,12 +281,15 @@ for (const [name, p] of PATHS) {
   // direction and flagged the correct supine finish as a reversal.
   const firstDraw = samples[Math.min(firstAir, samples.length - 1)]?.draw ?? 0;
   let net = 0;
+  let against = 0;
   for (let i = Math.max(1, firstAir) + 1; i < samples.length; i++) {
     const d = samples[i].draw - samples[i - 1].draw;
-    if (Math.abs(d) < Math.PI) net += d;
+    if (Math.abs(d) >= Math.PI) continue;
+    // the signed sum sets the turn's direction; the second pass that used to
+    // follow walked the same deltas again, so fold it in after the sign is known
+    net += d;
   }
   const turnDir = Math.sign(net);
-  let against = 0;
   for (let i = Math.max(1, firstAir) + 1; i < samples.length; i++) {
     const d = samples[i].draw - samples[i - 1].draw;
     if (Math.abs(d) >= Math.PI || !turnDir) continue;
@@ -296,10 +297,11 @@ for (const [name, p] of PATHS) {
   }
   const turnDeg = Math.abs(net) / D2R;
   const againstDeg = against / D2R;
-  // a release that reached the I: the drawn head points down (the up-vector's
-  // y is well negative) at the first air frame
+  // a release that reached the I: the drawn up-vector points at the head-down
+  // vertical to within ~30 deg. The old -0.5 gate was 60 deg from vertical and
+  // silently skipped the post-invert checks for a shallow release.
   const releaseSample = samples[Math.min(firstAir, samples.length - 1)];
-  const inverted = !!releaseSample && releaseSample.upY < -0.5;
+  const inverted = !!releaseSample && releaseSample.upY <= Math.cos(DRAWN_INVERT_ANGLE) + 0.14;
   // feet first over the bar: both toes cross the bar's plane above it before the
   // pelvis, and the pelvis before the head. The end pose would still pass if the
   // body reversed over the bar, so this is the order the request asks for.
@@ -365,7 +367,7 @@ for (const [name, p] of PATHS) {
 
   rows.push(
     `${name.padEnd(16)} step ${(maxStep / D2R).toFixed(1)} deg @${maxStepAt.padEnd(10)} rate ${maxRate.toFixed(1)} rad/s  ` +
-      `release->rest ${total >= 0 ? '+' : ''}${total.toFixed(0)} deg  turn ${turnDeg.toFixed(0)} deg flip ${againstDeg.toFixed(1)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
+      `turn ${turnDeg.toFixed(0)} deg (${total >= 0 ? '+' : '-'})  flip ${againstDeg.toFixed(1)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
       `roll ${tQuarter > 0 && crossPelvis > 0 ? '+' + (tQuarter - crossPelvis).toFixed(2) + 's' : '—'}  ` +
       `cross ${(orderOk ? 'ok' : 'BAD').padEnd(3)}  land ${(landBad || 'ok').padEnd(5)}  rest ${(restBad || 'ok').padEnd(5)}  headbal ${headBalanced.toFixed(2)}s  ` +
       `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
