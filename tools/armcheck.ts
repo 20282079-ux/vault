@@ -186,17 +186,19 @@ const topTol = angleTol(L.gripTopReach);
 const lowTol = angleTol(L.gripLowReach);
 const flexTol = angleTol(L.gripLowFlex);
 // Through the invert the lower elbow must stay folded: at most 40% of the way
-// from the folded flex target toward the straight press target (131.3 deg, no
-// looser than the old hardcoded 132 cap), and never past the target itself.
+// from the folded flex target toward the straight press target, so it is still
+// clearly the bent arm at the top of the vault.
 const foldCeiling = idealFlex + (idealLow - idealFlex) * 0.4;
 
 // The plant blend in and the turn release are separate windows.
-const pressing = ideal.polePoses.filter((p) => p.stt >= 0.3 && p.stt <= 0.78);
+const pressWindow = (poses: ArmPose[]): ArmPose[] => poses.filter((p) => p.stt >= 0.3 && p.stt <= 0.78);
+const pressing = pressWindow(ideal.polePoses);
 const invert = ideal.polePoses.filter((p) => p.stt >= 0.84 && p.stt <= 1.06);
 // The invert itself: once the turn is under way the body must be past
 // horizontal (up.y <= -0.75, i.e. >139 deg) with the hips above the grip.
 // Those two are body design floors; the arm angles below derive from L.
-const deep = ideal.polePoses.filter((p) => p.stt >= 0.95 && p.stt <= 1.06);
+const deepWindow = (poses: ArmPose[]): ArmPose[] => poses.filter((p) => p.stt >= 0.95 && p.stt <= 1.06);
+const deep = deepWindow(ideal.polePoses);
 const peakUpY = ideal.polePoses.length ? Math.min(...ideal.polePoses.map((p) => p.upY)) : 0;
 const deepBottom = deep.map((p) => p.bottom);
 const invertOk =
@@ -257,18 +259,32 @@ console.log(
 // floating-point hair at the arm limit
 const gripOk = runs.every((r) => r.gap <= 0.015 && r.span <= arms + 0.001);
 // A graded-down attempt gives up the straight-arm pose: once the extension is
-// withheld the drawn press folds back toward the hang, so neither press elbow
-// may sit on the clean top target. This keeps the clean pose above from being
-// read as every attempt's pose.
-const pressWindow = (r: Run): ArmPose[] => r.polePoses.filter((p) => p.stt >= 0.3 && p.stt <= 0.78);
-const gradedFold = [late, weak].map((r) => {
-  const ps = pressWindow(r);
-  return ps.length ? Math.max(...ps.map((p) => Math.max(p.top, p.bottom))) : Infinity;
-});
-const gradedOk = gradedFold.every((d) => d < idealTop);
+// withheld the drawn body blends back toward the hang, so both press elbows
+// and both invert elbows must fold clearly past the clean targets. Checking
+// the invert too keeps the clean-vs-graded scope in the rig comments true on
+// both halves of the grip pose.
+const maxOf = (poses: ArmPose[], key: 'top' | 'bottom'): number =>
+  poses.length ? Math.max(...poses.map((p) => p[key])) : Infinity;
+const fmtFold = (v: number): string => (Number.isFinite(v) ? v.toFixed(1) : 'no frames');
+const gradedFold = [late, weak].map((r) => ({
+  label: r.label,
+  pressTop: maxOf(pressWindow(r.polePoses), 'top'),
+  pressBottom: maxOf(pressWindow(r.polePoses), 'bottom'),
+  invertTop: maxOf(deepWindow(r.polePoses), 'top'),
+  invertBottom: maxOf(deepWindow(r.polePoses), 'bottom'),
+}));
+const gradedOk = gradedFold.every((g) =>
+  g.pressTop < idealTop - topTol &&
+  g.pressBottom < idealTop - topTol &&
+  g.invertTop < idealTop - topTol &&
+  g.invertBottom < idealFlex - flexTol,
+);
 console.log(
-  `graded-down press folds to at most ${gradedFold[0].toFixed(1)} (late tap) / ${gradedFold[1].toFixed(1)} (weak) deg, ` +
-    `under the clean top target ${idealTop.toFixed(1)}`,
+  'graded-down folds: ' +
+    gradedFold
+      .map((g) => `${g.label} press ${fmtFold(g.pressTop)}/${fmtFold(g.pressBottom)} deg, invert ${fmtFold(g.invertTop)}/${fmtFold(g.invertBottom)} deg`)
+      .join('; ') +
+    ` (clean targets up to ${idealTop.toFixed(1)}, invert lower ${idealFlex.toFixed(1)})`,
 );
 const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk && gripOk && invertOk && gradedOk;
 console.log(
