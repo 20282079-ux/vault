@@ -230,8 +230,9 @@ function runLeanAt(speedRatio: number): number {
  *  before the pole is vertical, with the body in line with the pole; the
  *  point-mass swing lags that beat, and a body drawn only at the raw `psi`
  *  hangs diagonally off the back of the pole with the hips past it. Leading the
- *  drawn angle (not the physics) lays the athlete out over the bar, feet first,
- *  without moving the simulated mass or the vault. */
+ *  drawn angle (not the physics) draws the athlete up into the vertical I at
+ *  the top; the air's seam then turns the body over the bar to the crossing
+ *  angle. Neither moves the simulated mass or the vault. */
 const DRAWN_INVERT: readonly [number, number][] = [
   [L.gripSwingStart, 0],
   [0.86, 1],
@@ -255,11 +256,10 @@ export const DRAWN_INVERT_ANGLE = 3.02;
 export const CROSS_ANGLE = 2.25;
 /** The pointed-shoe ankles through the swing: from the rockback the toes line
  *  up with the shins so the shoes point up the pole through the vertical I,
- *  then lead toward the pit at the crossing. Also the flight's starting point:
- *  the same ankles cross the bar with the feet and then flex as the legs sweep
- *  down (SHOE_FLEX_START), because pointed toes on the descending foot clipped
- *  the
- *  bar at the tail of the roll. */
+ *  then lead toward the pit at the crossing. The flight starts from the same
+ *  ankles and flexes them as the legs sweep down (SHOE_FLEX_START), because
+ *  pointed toes on the descending foot clipped the bar at the tail of the
+ *  roll. */
 const SHOE_POINT_NEAR = -1.3;
 const SHOE_POINT_FAR = -1.25;
 /** flight time where the pointed shoes flex for the roll and the landing */

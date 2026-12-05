@@ -1,5 +1,5 @@
 // Verifies that no joint teleports between frames, especially at phase seams.
-import { VaultSim, CROSS_ANGLE } from '../src/sim';
+import { VaultSim, CROSS_ANGLE, DRAWN_INVERT_ANGLE } from '../src/sim';
 import { buildRig } from '../src/rig';
 
 const sim = new VaultSim();
@@ -22,7 +22,13 @@ const stance = { ahead: -99, behind: 99, bad: 0, t: 0 };
 // and through the bar crossing they lead toward the mats (+x). Without this
 // guard the ankles could flex back on the runway side and no other tool would
 // notice.
-const shoes = { poleAng: 0, poleToeY: 99, poleUpY: 0, poleN: 0, airAng: 0, airToeX: 99, airN: 0, airUpOff: 0, turnN: 0 };
+const shoes = {
+  poleAng: 0, poleToeY: 99, poleUpY: 0, poleN: 0,
+  airAng: 0, airToeX: 99, airN: 0,
+  seamOff: 0, midN: 0, airUpOff: 0, turnN: 0,
+  lastPoleUp: null as null | { x: number; y: number },
+  firstAirUp: null as null | { x: number; y: number },
+};
 // the pole's top window, the crossing window, and the beat by which the turn
 // over the bar must be finished (before the bar plane at ~0.31 s)
 const TOP_FROM = 0.9;
@@ -59,7 +65,8 @@ while (sim.time < 14) {
   prevArms = { n: r.j.elbowN, f: r.j.elbowF };
   {
     // foot direction vs the shin (knee -> ankle): 0 deg = toes in line with
-    // the shin; the toe must be ahead of the ankle (+x, toward the pit)
+    // the shin. The toe's direction is reported in the body frame: up the pole
+    // at the top, toward the pit (+x) at the crossing.
     const shoe = (knee: { x: number; y: number }, ankle: { x: number; y: number }, toe: { x: number; y: number }) => {
       const sx = ankle.x - knee.x;
       const sy = ankle.y - knee.y;
@@ -93,10 +100,27 @@ while (sim.time < 14) {
         shoes.airAng = Math.max(shoes.airAng, ang);
         shoes.airToeX = Math.min(shoes.airToeX, toeX);
       }
-      if (f.stage === 'air' && f.phaseTime <= TURN_BY) {
-        shoes.turnN++;
+    }
+  }
+  // the turn over the bar, sampled from the release on: the seam must hand the
+  // pole's vertical I over without a snap, the drawn body must pass through
+  // the intermediate angles (a real turn, not a teleport), and it must be at
+  // the crossing before the bar plane
+  if (f.stage === 'pole') shoes.lastPoleUp = { x: f.up.x, y: f.up.y };
+  if (f.stage === 'air') {
+    if (!shoes.firstAirUp) {
+      shoes.firstAirUp = { x: f.up.x, y: f.up.y };
+      if (shoes.lastPoleUp) {
+        shoes.seamOff = Math.hypot(f.up.x - shoes.lastPoleUp.x, f.up.y - shoes.lastPoleUp.y);
+      }
+    }
+    if (f.phaseTime <= TURN_BY) {
+      shoes.turnN++;
+      if (f.phaseTime >= CROSS_FROM) {
         shoes.airUpOff = Math.max(shoes.airUpOff, Math.abs(f.up.y - Math.cos(CROSS_ANGLE)));
       }
+      const topY = Math.cos(DRAWN_INVERT_ANGLE);
+      if (f.up.y > topY + 0.02 && f.up.y < Math.cos(CROSS_ANGLE) - 0.02) shoes.midN++;
     }
   }
   const cur: Record<string, { x: number; y: number }> = {
@@ -136,7 +160,7 @@ console.log('\n=== SWING SHAPES (vertical I, pointed shoes, feet-first crossing)
 console.log(
   `pole top (t>=0.9): ${shoes.poleN} frames, up.y ${shoes.poleUpY.toFixed(2)}, worst foot-vs-shin ${shoes.poleAng.toFixed(0)} deg, min toe.y ${shoes.poleToeY.toFixed(2)}; ` +
     `bar crossing (air ${CROSS_FROM}..${CROSS_TO}): ${shoes.airN} frames, worst ${shoes.airAng.toFixed(0)} deg, min toe.x ${shoes.airToeX.toFixed(2)}; ` +
-    `turn over the bar: ${shoes.turnN} frames, worst off the crossing by ${shoes.airUpOff.toFixed(2)}`,
+    `turn over the bar: ${shoes.turnN} frames, seam off ${shoes.seamOff.toFixed(2)}, ${shoes.midN} intermediate, worst off the crossing by ${shoes.airUpOff.toFixed(2)}`,
 );
 console.log('\n=== PLANTED FEET (run) ===');
 console.log(
@@ -156,6 +180,8 @@ if (shoes.poleUpY > -0.95) problems.push(`the drawn swing does not finish in a v
 if (shoes.poleAng > 25 || shoes.poleToeY <= 0.5) problems.push(`at the pole top the pointed shoes do not line up with the legs (${shoes.poleAng.toFixed(0)} deg off the shin, toe.y ${shoes.poleToeY.toFixed(2)})`);
 if (shoes.airAng > 30 || shoes.airToeX <= 0.2) problems.push(`across the bar the shoes do not lead toward the mats (${shoes.airAng.toFixed(0)} deg off the shin, toe.x ${shoes.airToeX.toFixed(2)})`);
 if (shoes.turnN < 5 || shoes.airUpOff > 0.05) problems.push(`the turn over the bar is not finished before the bar (off by ${shoes.airUpOff.toFixed(2)} at t<=${TURN_BY})`);
+if (shoes.seamOff > 0.03) problems.push(`the pole-to-air seam snaps the drawn body (off by ${shoes.seamOff.toFixed(2)})`);
+if (shoes.midN < 3) problems.push(`the turn over the bar is not drawn (${shoes.midN} intermediate frames)`);
 console.log(`\n=== POSE PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' - ' + p);
 if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
