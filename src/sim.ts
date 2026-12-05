@@ -1886,8 +1886,14 @@ export class VaultSim {
         // knee through the straight line on the first mat frame)
         kneeNear = lerp(0.22, 0.0, fall);
         kneeFar = lerp(0.3, 0.0, fall);
-        ankleNear = 0.06;
-        ankleFar = 0.1;
+        // The shoes point through the bar with the feet (the pole layout's
+        // pointed toes), then flex as the legs sweep down on the runway side:
+        // pointed toes on the descending foot clipped the bar at the tail of
+        // the roll. Flexing keeps the crossing foot-first and gives the
+        // landing's fold the flatter pitch it needs.
+        const point = smooth(clamp((t - 0.55) / 0.25, 0, 1));
+        ankleNear = lerp(-1.25, 0.06, point);
+        ankleFar = lerp(-1.2, 0.1, point);
         // blend out of the pole's last drawn legs: the IK->FK hand-over used to
         // tick the ankles ~11 cm in one frame at the release
         if (this.releaseLegs) {
@@ -2153,8 +2159,11 @@ export class VaultSim {
     let far = keyed(lerp(-0.3, 0.52, smooth(clamp(t / 0.5, 0, 1))), 0.74, 0.14);
     let nearKnee = keyed(lerp(0.16, 1.16, drive), 1.2, 0.2);
     let farKnee = keyed(lerp(0.18, 0.3, smooth(clamp(t / 0.5, 0, 1))), 1.12, 0.22);
-    const ankleN = lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1)));
-    const ankleF = lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1)));
+    // The feet point through the invert: 90 deg to the shin at the plant, then
+    // as the legs extend into the layout the toes line up with the shins, so
+    // the shoes lead toward the pit instead of flexing back over the runway.
+    const ankleN = lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), -1.3, extend);
+    const ankleF = lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), -1.25, extend);
 
     // turn: the vaulter turns over the top, legs straightening as they row
     // together across the bar toward the pit (the world-space row is added in
