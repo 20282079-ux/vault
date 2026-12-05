@@ -124,13 +124,14 @@ while (sim.time < 14) {
       return fold;
     };
     // both legs count: the far leg's depth-split angle must not hide a straight
-    // one, and the lower foot is the one a high-point check must clear
+    // one, and the *higher* foot is the one that must stay under the hips
+    // (the pair may split, so a one-foot-up pike fails)
     const fold = Math.max(foldAt(r.j.kneeN), foldAt(r.j.kneeF));
-    const lowToe = Math.min(r.j.toeN.y, r.j.toeF.y);
+    const highToe = Math.max(r.j.toeN.y, r.j.toeF.y);
     if (f.phaseTime >= PIKE_PEAK[0] && f.phaseTime <= PIKE_PEAK[1]) {
       pike.peakN++;
       pike.peakFold = Math.max(pike.peakFold, fold);
-      pike.peakHip = Math.max(pike.peakHip, lowToe - r.j.pelvis.y);
+      pike.peakHip = Math.max(pike.peakHip, highToe - r.j.pelvis.y);
     }
     if (f.phaseTime >= PIKE_UNWIND[0] && f.phaseTime <= PIKE_UNWIND[1]) {
       pike.unwindN++;
@@ -193,7 +194,7 @@ for (const [k, v] of Object.entries(worst)) {
 
 console.log('\n=== SWING SHAPES (vertical I, pointed shoes, feet-first crossing) ===');
 console.log(
-  `pike (air ${PIKE_PEAK[0]}..${PIKE_PEAK[1]}): ${pike.peakN} frames, worst fold ${pike.peakFold.toFixed(0)} deg, hips-vs-low-toe ${pike.peakHip.toFixed(2)}; ` +
+  `pike (air ${PIKE_PEAK[0]}..${PIKE_PEAK[1]}): ${pike.peakN} frames, worst fold ${pike.peakFold.toFixed(0)} deg, hips-vs-high-toe ${pike.peakHip.toFixed(2)}; ` +
     `unwind (air ${PIKE_UNWIND[0]}..${PIKE_UNWIND[1]}): ${pike.unwindN} frames, worst fold ${pike.unwindFold.toFixed(0)} deg`,
 );
 console.log(
@@ -222,7 +223,7 @@ if (shoes.turnN < 5 || shoes.airUpOff > 0.05) problems.push(`the turn over the b
 if (shoes.seamOff > 0.03) problems.push(`the pole-to-air seam snaps the drawn body (off by ${shoes.seamOff.toFixed(2)})`);
 if (shoes.midN < 3) problems.push(`the turn over the bar is not drawn (${shoes.midN} intermediate frames)`);
 if (pike.peakN < 5 || pike.peakFold > 140) problems.push(`the drawn body does not pike at the top of the flight (fold ${pike.peakFold.toFixed(0)} deg)`);
-if (pike.peakHip > 0.02) problems.push(`the drawn feet are above the hips at the top (by ${pike.peakHip.toFixed(2)} m)`);
+if (pike.peakHip > 0.02) problems.push(`a drawn foot is above the hips at the top (by ${pike.peakHip.toFixed(2)} m)`);
 if (pike.unwindN < 5 || pike.unwindFold < 150) problems.push(`the pike is still folded at the landing hand-over (fold ${pike.unwindFold.toFixed(0)} deg)`);
 console.log(`\n=== POSE PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' - ' + p);
