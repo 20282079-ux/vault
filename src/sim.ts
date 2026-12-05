@@ -1603,10 +1603,9 @@ export class VaultSim {
       tip = p.tip;
       poleHand = p.hand;
       handTop = p.hand;
-      // on the run the pole is carried in one high hand (the lower hand joins
-      // it at the plant). Two separate grips on the carry put the lower hand
-      // out of the far arm's reach, which used to drag the torso to it.
-      handLow = p.hand;
+      // both hands carry the pole. The lower grip is solved below against the
+      // far arm's reach: a full 0.5 m split dragged the torso to it on a low
+      // carry, while a clasped pair had to slide apart at the plant.
       bend = 0;
       // the hand is the pole's grip, so hang the body from it instead of
       // stretching the arm. Through the carry the hand stays within the arm's
@@ -1619,7 +1618,7 @@ export class VaultSim {
       // rise capped until here, the rig's hang only lifts the body over these
       // last frames, so the arm never has to reach for the pole
       const leap = smooth(clamp((this.plantT() - 0.55) / 0.1, 0, 1));
-      // the carry is one high hand, so the hang solves that single arm
+      // the hang solves the top hand; the lower grip is placed against it below
       hang = hangShift(root, up, fwd, p.hand);
       hang = { x: hang.x * leap, y: hang.y * leap };
       root = { x: root.x + hang.x, y: root.y + hang.y };
