@@ -159,6 +159,10 @@ const late = runOnce('late tap', C.SWING_IDEAL, C.TURN_IDEAL + 0.04, 1, 0.8);
 // A weak approach with both taps late: the physical swing is lower, while the
 // two-hand pose stays the same runway-side one.
 const weak = runOnce('weak', C.SWING_IDEAL + 0.1, C.TURN_IDEAL + 0.06, 0.8, 0.8);
+// the game's default/auto plant leaves the pole steep; the carry must still
+// reach both grips there (the far hand used to be glued to the top hand, then
+// slid down the shaft in the first frames of the pole stage)
+const def = runOnce('default plant', C.SWING_IDEAL, C.TURN_IDEAL, 1, 0.2);
 
 report(ideal.rows, 'run');
 report(ideal.rows, 'pole');
@@ -293,7 +297,15 @@ if (deep.length) {
   console.log(`invert: no frames in the ${invertStart.toFixed(2)}..1.06 window`);
 }
 
-const runs = [ideal, late, weak];
+const runs = [ideal, late, weak, def];
+// every plant quality, not only the clean one: the game's default/auto plant
+// leaves the pole steep, and a body that cannot hang from it used to draw a
+// metre-long arm there.
+const runOverAll = runs.reduce(
+  (m, r) => Math.max(m, ...r.rows.filter((x) => x.st === 'run').map((x) => x.over)),
+  -9,
+);
+
 console.log(
   'grip: ' +
     runs
@@ -367,9 +379,9 @@ console.log(
       .join('; ') +
     ` (press targets ${idealTop.toFixed(1)}/${idealLow.toFixed(1)}, invert lower <= ${foldCeiling.toFixed(1)})`,
 );
-const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk && gripOk && invertOk && gradedOk;
+const ok = worstNear <= 0.03 && worstFar <= 0.05 && runOverAll <= 0.005 && poseOk && gripOk && invertOk && gradedOk;
 console.log(
-  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'}, press=${pressOk ? 'ok' : 'bad'}, grip=${gripOk ? 'ok' : 'bad'}, invert=${invertOk ? 'ok' : 'bad'}, graded=${gradedOk ? 'ok' : 'bad'})`,
+  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)} worst ${runOverAll.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'}, press=${pressOk ? 'ok' : 'bad'}, grip=${gripOk ? 'ok' : 'bad'}, invert=${invertOk ? 'ok' : 'bad'}, graded=${gradedOk ? 'ok' : 'bad'})`,
 );
 const exit = (code: number): void => {
   const proc = (globalThis as { process?: { exit?: (c: number) => void } }).process;

@@ -319,8 +319,12 @@ export function hangShift(root: Vec, up: Vec, fwd: Vec, handTop: Vec, handLow?: 
     }
   }
   if (over > 0) shift = add(shift, dir, over + 0.006);
-  // the leftover (a few cm) is a slightly bent elbow, never a long arm
-  return len(shift) > 0.9 ? mul(norm(shift), 0.9) : shift;
+  // The leftover (a few cm) is a slightly bent elbow, never a long arm. The
+  // cap has to cover a late plant's steep pole: its grip sits ~3 m up, and a
+  // 0.9 m cap left the default plant's drawn arm 35 cm over the limb. Hanging
+  // the body from the grip is the honest pose; a longer cap never triggers on
+  // a clean plant.
+  return len(shift) > 2.0 ? mul(norm(shift), 2.0) : shift;
 }
 
 /** The rig's exact near/far shoulder positions, before any grip body shift. */
