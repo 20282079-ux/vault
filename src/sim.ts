@@ -100,7 +100,8 @@ export const C = {
   // the cue opens this early so the ring has a long, readable approach
   TURN_LEAD: 0.1,
   // delay from the ideal turn beat to the release: the athlete always turns on
-  // the beat, so this is a constant
+  // the beat, so this is a constant. The release is TURN_IDEAL + RELEASE_DELAY
+  // = TURN_CLOSE, which is why the turn tap window ends exactly at the launch.
   RELEASE_DELAY: 0.07,
 
   PLANT_OPEN: 0.42,
@@ -983,12 +984,16 @@ export class VaultSim {
     if (!this.swingApplied && t >= C.SWING_IDEAL) {
       this.swingApplied = true;
       this.swingT = C.SWING_IDEAL;
+      // the perfect vault's measured swing kick and work budget: the athlete
+      // spends the same swing every time, the tap only sets the launch power
       this.bendKick = Math.max(this.bendKick, 0.16);
-      this.swingBudget = 1420; // the perfect swing's measured work
+      this.swingBudget = 1420;
       this.swingUsed = 0;
     }
     if (!this.turnApplied && t >= C.TURN_IDEAL) {
       this.turnApplied = true;
+      // the perfect vault's measured turn: this impulse, the extension target
+      // and the push are the practiced values at every tap quality
       this.turnT = C.TURN_IDEAL;
       this.turnStart = this.time;
       this.bendKick = Math.min(this.bendKick, -0.22);
@@ -1122,7 +1127,7 @@ export class VaultSim {
     // practiced positions, but a mistimed tap launches that same vault lower
     const topQ = 0.5 * (Math.max(0, this.swingQ) + Math.max(0, this.turnQ));
     const approachQ = 0.6 * Math.max(0, this.plantQ) + 0.4 * Math.max(0, this.runQ);
-    const power = 0.4 + 0.6 * topQ * approachQ;
+    const power = 0.3 + 0.7 * topQ * approachQ;
     v.y = (v.y + dv) * power;
     // Carry the vaulter into the middle of the pit: solve the landing from the
     // release's own fall, not from a fixed time. A poor vault releases lower
@@ -2286,11 +2291,15 @@ export function segAtX(s: BodySeg, x: number): { y: number; r: number } | null {
 export { vsub, vlen };
 
 /** Human-readable quality grade for an input. */
+/** The one quality table: the physics grades, the cue zones and the result
+ *  labels all read these, so retuning a window cannot make the ring lie. */
+export const GRADE_Q = { perfect: 0.9, great: 0.68, good: 0.45, late: 0.22 } as const;
+
 export function grade(q: number): { label: string; tone: number } {
-  if (q >= 0.9) return { label: 'PERFECT', tone: 2 };
-  if (q >= 0.68) return { label: 'GREAT', tone: 2 };
-  if (q >= 0.45) return { label: 'GOOD', tone: 1 };
-  if (q >= 0.22) return { label: 'LATE', tone: 0 };
+  if (q >= GRADE_Q.perfect) return { label: 'PERFECT', tone: 2 };
+  if (q >= GRADE_Q.great) return { label: 'GREAT', tone: 2 };
+  if (q >= GRADE_Q.good) return { label: 'GOOD', tone: 1 };
+  if (q >= GRADE_Q.late) return { label: 'LATE', tone: 0 };
   return { label: 'MISSED', tone: 0 };
 }
 

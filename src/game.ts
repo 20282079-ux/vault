@@ -1,5 +1,6 @@
 import {
   C,
+  GRADE_Q,
   VaultSim,
   clamp,
   grade,
@@ -7,6 +8,7 @@ import {
   type Frame,
   type Vec,
 } from './sim';
+import { CORE_OUT, ZONE_IN, ZONE_OUT, beatDriftR, ringR, tapWindowState, type TapWindowState } from './cues';
 import { Renderer, type Cam, type Ring } from './render';
 import { Camera as CameraRig, type Viewport } from './camera';
 import { buildRig, L } from './rig';
@@ -34,13 +36,9 @@ const CUES: Record<CueKind, Cue> = {
 };
 
 // Every cue ring shrinks exactly with the timing quality, so "the ring is in
-// the gold zone" means "GREAT or better" (q >= 0.68) and the brighter core is a
-// perfect tap (q >= 0.9). The athlete's form never changes with any of this.
-const RING_MIN = 0.14;
-const RING_SPAN = 0.86;
-const ringR = (q: number): number => RING_MIN + (1 - clamp(q, 0, 1)) * RING_SPAN;
-const BAND_IN = ringR(1);
-const BAND_OUT = ringR(0.68);
+// the gold zone" means "GREAT or better" and the brighter core is a perfect
+// tap. src/cues.ts owns that geometry and the grade table; the athlete's form
+// never changes with any of this.
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel) as T;
 
@@ -374,13 +372,31 @@ export class Game {
 
   /** The grade word for one tap. Early and late are called out by direction. */
   private tapLabel(q: number, early: boolean): string {
-    if (q >= 0.68) return grade(q).label;
-    if (q >= 0.45) return 'GOOD';
+    if (q >= GRADE_Q.great) return grade(q).label;
+    if (q >= GRADE_Q.good) return 'GOOD';
     return q > 0 ? (early ? 'EARLY' : 'LATE') : 'MISSED';
   }
 
   private tapTone(q: number): 'perfect' | 'good' | 'bad' {
-    return q >= 0.68 ? 'perfect' : q >= 0.45 ? 'good' : 'bad';
+    return q >= GRADE_Q.great ? 'perfect' : q >= GRADE_Q.good ? 'good' : 'bad';
+  }
+
+  /** The live call for a swing/turn window, in one place so the prompt and the
+   *  ring tell the same story (a late GOOD tap is still worth taking). */
+  private tapPrompt(state: TapWindowState, kind: 'swing' | 'turn'): void {
+    switch (state.phase) {
+      case 'tap':
+        this.setPrompt(`TAP — ${kind === 'swing' ? 'SWING' : 'TURN'}`, 'the ring is in the gold zone');
+        break;
+      case 'late-ok':
+        this.setPrompt('TAP — LATE', 'still counts — it finishes lower');
+        break;
+      case 'too-late':
+        this.setPrompt('TOO LATE', kind === 'swing' ? 'the ring has left the zone' : 'the top has passed');
+        break;
+      default:
+        this.setPrompt('GET READY', 'tap when the ring is in the gold zone');
+    }
   }
 
   // -------------------------------------------------------------- input ---
@@ -616,6 +632,9 @@ export class Game {
         void this.el.cue.offsetWidth;
         this.el.cue.classList.add('swap');
       }
+      // the prompt is suppressed while the card is up, so the card's sub line
+      // is the live call: late but still in the GOOD band keeps offering the tap
+      if (cue.id === 'swing' || cue.id === 'turn') this.updateCueSub(cue.id);
       this.el.cue.classList.toggle('hot', hot);
     } else if (this.cueId) {
       this.cueId = '';
@@ -623,6 +642,19 @@ export class Game {
       this.el.cue.classList.remove('on', 'hot', 'swap');
     }
     this.el.prompt.classList.toggle('suppressed', !!cue);
+  }
+
+  /** The cue card's sub line as the live call for a swing/turn window. */
+  private updateCueSub(kind: 'swing' | 'turn'): void {
+    const st = tapWindowState(kind, this.sim.stageTime, false);
+    this.el.cueSub.textContent =
+      st.phase === 'tap'
+        ? 'ring in the gold zone — tap'
+        : st.phase === 'late-ok'
+          ? 'late — tap now, it still counts'
+          : st.phase === 'too-late'
+            ? 'too late — this one finishes lower'
+            : 'wait for the ring to reach the gold zone';
   }
 
   private updateTimeScale(dt: number): void {
@@ -679,6 +711,12 @@ export class Game {
       this.cam.shake = 0.25;
     }
     if (before === 'pole' && s.stage === 'air') {
+      // the tap window closes at the release, so the missed turn has to be
+      // called on the transition — the old stage-time check could never fire
+      if (!this.turnClicked && !this.turnMissed) {
+        this.turnMissed = true;
+        this.showToast('TURN MISSED', 'same form — a lower launch', 'bad', 1);
+      }
       this.sfx.whoosh();
       this.el.prompt.classList.remove('on');
     }
@@ -698,10 +736,6 @@ export class Game {
     if (s.stage === 'pole' && !this.swingClicked && !this.swingMissed && s.stageTime >= C.SWING_CLOSE) {
       this.swingMissed = true;
       this.showToast('SWING MISSED', 'same form — a lower vault', 'bad', 1);
-    }
-    if (s.stage === 'pole' && !this.turnClicked && !this.turnMissed && s.stageTime >= C.TURN_CLOSE) {
-      this.turnMissed = true;
-      this.showToast('TURN MISSED', 'same form — a lower launch', 'bad', 1);
     }
 
     if (s.barHit && !this.barHitSound) {
@@ -746,25 +780,14 @@ export class Game {
     }
     if (this.mode === 'vault' && this.sim.stage === 'pole') {
       const t = this.sim.stageTime;
-      const sq = timingQuality(t - C.SWING_IDEAL, C.SWING_W);
-      const turnErr = t - C.TURN_IDEAL;
-      const tq = timingQuality(turnErr, turnErr < 0 ? C.TURN_EARLY_W : C.TURN_LATE_W);
       if (!this.swingClicked && t < C.SWING_OPEN) {
         this.setPrompt('LOAD THE POLE', 'the gold zone is coming');
       } else if (!this.swingClicked && t < C.SWING_CLOSE) {
-        if (sq >= 0.68) this.setPrompt('TAP — SWING', 'the ring is in the gold zone');
-        else if (t > C.SWING_IDEAL && sq < 0.45) this.setPrompt('TOO LATE', 'the ring has left the zone');
-        else this.setPrompt('GET READY', 'tap when the ring is in the gold zone');
+        this.tapPrompt(tapWindowState('swing', t, this.swingClicked), 'swing');
       } else if (!this.turnClicked && t < C.TURN_OPEN - C.TURN_LEAD) {
         this.setPrompt('HOLD THE TURN', 'the gold zone opens at the top');
       } else if (!this.turnClicked && t < C.TURN_CLOSE) {
-        if (tq >= 0.68) this.setPrompt('TAP — TURN', 'the ring is in the gold zone');
-        else if (turnErr > 0 && tq < 0.45) this.setPrompt('TOO LATE', 'the top has passed');
-        else this.setPrompt('GET READY', 'tap when the ring is in the gold zone');
-      } else if (!this.swingClicked) {
-        this.setPrompt('SWING MISSED', 'same form — the vault goes lower');
-      } else if (!this.turnClicked) {
-        this.setPrompt('TURN MISSED', 'same form — the launch goes lower');
+        this.tapPrompt(tapWindowState('turn', t, this.turnClicked), 'turn');
       } else {
         this.setPrompt('EXTEND', 'ride the recoil');
       }
@@ -821,7 +844,9 @@ export class Game {
     this.el.grades.innerHTML = '';
     for (const g of grades) {
       const q = clamp(g.q, 0, 1);
-      const label = this.tapLabel(q, g.early);
+      // the approach is a rhythm average, not one timed tap: a poor one reads
+      // OFF instead of a direction that does not exist
+      const label = g.label === 'APPROACH' && q < GRADE_Q.good ? 'OFF' : this.tapLabel(q, g.early);
       const tone = q >= 0.68 ? '' : q >= 0.45 ? 'warn' : 'bad';
       const d = document.createElement('div');
       d.className = 'grade';
@@ -841,52 +866,64 @@ export class Game {
     const push = (
       kind: Ring['kind'],
       pos: { x: number; y: number },
-      q: number,
+      state: { q: number; inZone: boolean; late: boolean },
       label: string,
-      late: boolean,
     ): void => {
-      rings.push({ pos, r: ringR(q), kind, t: 1, label, q, bandIn: BAND_IN, bandOut: BAND_OUT, late });
+      rings.push({
+        pos,
+        r: ringR(state.q),
+        kind,
+        label,
+        inBand: state.inZone,
+        late: state.late,
+        bandIn: ZONE_IN,
+        bandOut: ZONE_OUT,
+        coreOut: CORE_OUT,
+      });
     };
     if (s.stage === 'run') {
       const T = this.timeToTakeoff();
-      // plant reticle: the ring rides the timing window, so gold is the plant
       if (T < C.PLANT_OPEN) {
-        push('plant', { x: C.BOX_X, y: 0.02 }, timingQuality(T - C.PLANT_IDEAL, C.PLANT_SD), 'PLANT', T < C.PLANT_IDEAL);
-      } else if (T > 0.78) {
-        // rhythm: the ring shrinks into the gold zone on the next foot plant
+        // plant reticle: the ring rides the plant timing window
+        const q = timingQuality(T - C.PLANT_IDEAL, C.PLANT_SD);
+        push('plant', { x: C.BOX_X, y: 0.02 }, { q, inZone: q >= GRADE_Q.great, late: T < C.PLANT_IDEAL }, 'PLANT');
+      } else {
+        // rhythm: the ring closes onto the next foot plant, and it stays
+        // visible right up to the plant window so the cue card never points
+        // at a ring that is not there
         const nb = this.nextBeat();
         if (nb.t < 0.52) {
           if (nb.index !== this.lastBeatIdx) {
             this.lastBeatIdx = nb.index;
             this.sfx.tick();
           }
-          // before the scoring window the ring keeps drifting in, so it never
-          // freezes at the outer radius and then snaps at the beat
           const q = timingQuality(-nb.t, C.BEAT_SD);
-          const r = q > 0 ? ringR(q) : Math.min(1.9, BAND_OUT + (nb.t - C.BEAT_SD) * 1.2);
-          rings.push({ pos: { x: nb.cycleX + 0.15, y: 0.03 }, r, kind: 'run', t: 1, label: 'BEAT', q, bandIn: BAND_IN, bandOut: BAND_OUT, late: false });
+          if (q > 0) {
+            push('run', { x: nb.cycleX + 0.15, y: 0.03 }, { q, inZone: q >= GRADE_Q.great, late: false }, 'BEAT');
+          } else {
+            // outside the scoring window the ring keeps drifting in toward the
+            // beat instead of freezing and then snapping inward at the edge
+            rings.push({
+              pos: { x: nb.cycleX + 0.15, y: 0.03 },
+              r: beatDriftR(nb.t),
+              kind: 'run',
+              label: 'BEAT',
+              inBand: false,
+              late: false,
+              bandIn: ZONE_IN,
+              bandOut: ZONE_OUT,
+              coreOut: CORE_OUT,
+            });
+          }
         }
       }
     } else if (s.stage === 'pole') {
       const t = s.stageTime;
       if (!this.swingClicked && t < C.SWING_CLOSE) {
-        push(
-          'swing',
-          { x: s.cm.x, y: s.cm.y - 0.15 },
-          timingQuality(t - C.SWING_IDEAL, C.SWING_W),
-          'SWING',
-          t > C.SWING_IDEAL,
-        );
+        push('swing', { x: s.cm.x, y: s.cm.y - 0.15 }, tapWindowState('swing', t, this.swingClicked), 'SWING');
       }
       if (!this.turnClicked && t >= C.TURN_OPEN - C.TURN_LEAD && t < C.TURN_CLOSE) {
-        const err = t - C.TURN_IDEAL;
-        push(
-          'turn',
-          { x: s.cm.x, y: s.cm.y + 0.25 },
-          timingQuality(err, err < 0 ? C.TURN_EARLY_W : C.TURN_LATE_W),
-          'TURN',
-          err > 0,
-        );
+        push('turn', { x: s.cm.x, y: s.cm.y + 0.25 }, tapWindowState('turn', t, this.turnClicked), 'TURN');
       }
     }
     this.rings = rings;

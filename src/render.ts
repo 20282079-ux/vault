@@ -17,15 +17,16 @@ export interface Ring {
   /** the closing ring's current radius, from the timing quality right now */
   r: number;
   kind: 'run' | 'plant' | 'swing' | 'turn';
-  t: number;
   label: string;
-  /** timing quality right now (1 = the ideal beat, 0 = the window edge) */
-  q: number;
+  /** the closing ring is inside the gold zone right now: this is the tap */
+  inBand: boolean;
+  /** the ideal beat has already gone by */
+  late: boolean;
   /** the gold zone: tap while the closing ring is between these radii */
   bandIn: number;
   bandOut: number;
-  /** the ideal beat has already gone by */
-  late: boolean;
+  /** the bright core of the zone (PERFECT+) */
+  coreOut: number;
 }
 
 export interface SceneExtras {
@@ -1282,8 +1283,8 @@ export class Renderer {
       const r = this.px(ring.r);
       const bIn = this.px(ring.bandIn);
       const bOut = this.px(ring.bandOut);
-      const bCore = bIn + (bOut - bIn) * 0.34;
-      const inBand = ring.q >= 0.68;
+      const bCore = this.px(ring.coreOut);
+      const inBand = ring.inBand;
       const late = ring.late && !inBand;
       ctx.save();
 

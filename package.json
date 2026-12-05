@@ -20,7 +20,8 @@
     "runcheck": "tsx tools/runcheck.ts",
     "camcheck": "tsx tools/camcheck.ts",
     "paintcheck": "tsx tools/paintcheck.ts",
-    "formcheck": "tsx tools/formcheck.ts"
+    "formcheck": "tsx tools/formcheck.ts",
+    "cuecheck": "tsx tools/cuecheck.ts"
   },
   "devDependencies": {
     "tsx": "^4.19.2",

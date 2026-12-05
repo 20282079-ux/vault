@@ -149,7 +149,7 @@ for (const a of attempts) {
 const ladder: Array<{ name: string; r: Run }> = [
   { name: 'perfect', r: perfect },
   { name: 'late turn GOOD', r: run(0.4, 1.06) },
-  { name: 'late swing MISSED', r: run(0.7, 1.0) },
+  { name: 'missed swing (no tap)', r: run(null, 1.0) },
   { name: 'no taps at all', r: run(null, null) },
 ];
 console.log('=== HEIGHT LADDER (same form, launch power only) ===');
@@ -170,6 +170,9 @@ for (let i = 1; i < ladder.length; i++) {
 }
 const miss = ladder[ladder.length - 1].r;
 if (miss.cleared) problems.push('a vault with no timing taps at all still clears the bar');
+if (!(miss.margin < -0.05)) {
+  problems.push(`a vault with no timing taps only grazes the bar (${miss.margin.toFixed(2)} m): the power floor is too high`);
+}
 
 console.log(`\n=== FORM PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' -', p);

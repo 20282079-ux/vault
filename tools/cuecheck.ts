@@ -1,0 +1,94 @@
+// Cue contract: the ring, the gold zone and the live call must be the same
+// truth as the grade table, with no phase where the cue tells the player to
+// wait for a moment that has already gone.
+//
+// Checks:
+//   1. the zone radii are exactly the GREAT+ band of GRADE_Q, and "in the
+//      zone" holds iff q >= GREAT
+//   2. the closing ring is monotone: it closes into the center up to the ideal
+//      beat and opens again after it, in both the swing and turn windows
+//   3. the live call agrees with the ring: TAP iff in the zone, a late GOOD
+//      call between GREAT and GOOD, TOO LATE below GOOD
+//   4. the run ring's pre-window drift joins the scoring ring continuously at
+//      the window edge and only ever closes inward
+//   5. grade() reads the same table the cues do
+import { C, GRADE_Q, grade } from '../src/sim';
+import { CORE_OUT, ZONE_IN, ZONE_OUT, beatDriftR, ringR, tapWindowState } from '../src/cues';
+
+const problems: string[] = [];
+const near = (a: number, b: number, eps = 1e-9): boolean => Math.abs(a - b) <= eps;
+
+// ---- 1. geometry is the grade table
+if (!(ZONE_IN < CORE_OUT && CORE_OUT < ZONE_OUT)) {
+  problems.push(`zone order is wrong: in ${ZONE_IN}, core ${CORE_OUT}, out ${ZONE_OUT}`);
+}
+if (!near(ZONE_IN, ringR(1))) problems.push('zone inner edge is not the ring center');
+if (!near(ZONE_OUT, ringR(GRADE_Q.great))) problems.push('zone outer edge is not ringR(GREAT)');
+if (!near(CORE_OUT, ringR(GRADE_Q.perfect))) problems.push('perfect core is not ringR(PERFECT)');
+if (!near(ringR(0), 1)) problems.push('ringR(0) is not the outer start radius');
+for (let q = 0; q <= 1.0001; q += 0.01) {
+  const inZone = ringR(q) <= ZONE_OUT + 1e-12 && ringR(q) >= ZONE_IN - 1e-12;
+  if (inZone !== q >= GRADE_Q.great) problems.push(`zone membership disagrees with q at q=${q.toFixed(2)}`);
+}
+
+// ---- 2/3. swing and turn rings and calls
+for (const kind of ['swing', 'turn'] as const) {
+  const ideal = kind === 'swing' ? C.SWING_IDEAL : C.TURN_IDEAL;
+  const open = kind === 'swing' ? C.SWING_OPEN : C.TURN_OPEN - C.TURN_LEAD;
+  const close = kind === 'swing' ? C.SWING_CLOSE : C.TURN_CLOSE;
+  let prev = Infinity;
+  for (let t = open; t < close; t += 0.002) {
+    const st = tapWindowState(kind, t, false);
+    const r = ringR(st.q);
+    if (t < ideal - 1e-6) {
+      if (r > prev + 1e-9) {
+        problems.push(`${kind} ring grows before the beat at t=${t.toFixed(3)} (${prev.toFixed(3)} -> ${r.toFixed(3)})`);
+        break;
+      }
+      prev = Math.min(prev, r);
+    }
+    if ((st.phase === 'tap') !== st.inZone) problems.push(`${kind} call disagrees with the ring at t=${t.toFixed(3)}`);
+    if (st.phase === 'late-ok' && !(st.late && st.q >= GRADE_Q.good && st.q < GRADE_Q.great)) {
+      problems.push(`${kind} late-ok outside the GOOD band at t=${t.toFixed(3)}`);
+    }
+    if (st.phase === 'too-late' && !(st.late && st.q < GRADE_Q.good)) {
+      problems.push(`${kind} too-late inside the GOOD band at t=${t.toFixed(3)}`);
+    }
+  }
+  const at = tapWindowState(kind, ideal, false);
+  if (at.phase !== 'tap' || !near(ringR(at.q), ZONE_IN)) problems.push(`${kind} never reaches the zone center at the ideal`);
+  if (!(ringR(tapWindowState(kind, ideal + 0.02, false).q) > ZONE_IN)) problems.push(`${kind} ring does not open after the ideal`);
+  if (tapWindowState(kind, close, false).phase !== 'done') problems.push(`${kind} window never closes`);
+}
+
+// ---- 4. run drift joins the window continuously and closes inward
+if (!near(beatDriftR(C.BEAT_SD), ringR(0))) {
+  problems.push(`run drift jumps at the window edge: ${beatDriftR(C.BEAT_SD)} vs ${ringR(0)}`);
+}
+for (let t = C.BEAT_SD; t < 0.52; t += 0.01) {
+  if (beatDriftR(t) < ringR(0) - 1e-9) problems.push(`run drift is inside the scoring start at ${t.toFixed(2)}`);
+  // a smaller t is closer to the beat, so its radius must be smaller
+  if (beatDriftR(t) > beatDriftR(t + 0.01) + 1e-9) problems.push(`run drift moves outward at ${t.toFixed(2)}`);
+}
+
+// ---- 5. one grade table
+const want: Array<[number, string]> = [
+  [1, 'PERFECT'],
+  [GRADE_Q.perfect, 'PERFECT'],
+  [GRADE_Q.great, 'GREAT'],
+  [GRADE_Q.good, 'GOOD'],
+  [GRADE_Q.late, 'LATE'],
+  [0.01, 'MISSED'],
+];
+for (const [q, label] of want) {
+  if (grade(q).label !== label) problems.push(`grade(${q}) is ${grade(q).label}, expected ${label}`);
+}
+
+console.log('=== CUE GEOMETRY ===');
+console.log(
+  `zone ${ZONE_IN.toFixed(3)}..${ZONE_OUT.toFixed(3)} m (GREAT+), core ${CORE_OUT.toFixed(3)} m (PERFECT+), ` +
+    `run drift ${beatDriftR(C.BEAT_SD).toFixed(3)}..${beatDriftR(0.52).toFixed(3)} m`,
+);
+console.log(`\n=== CUE PROBLEMS (${problems.length}) ===`);
+for (const p of problems) console.log(' -', p);
+if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
