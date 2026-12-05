@@ -427,10 +427,10 @@ export class VaultSim {
    *  the back with the head toward the pit and the legs toward the runway) */
   bodyAng = 0;
 
-  /** the flight's roll: its length and start are solved from the flight time
-   *  the release already needs to land on the foam, so the roll always covers
-   *  the last ~0.3 s of a real flight and a short (missed) flight does not
-   *  hand a half-turn to the landing's settle */
+  /** the flight's roll: it starts when the drawn body clears the bar and its
+   *  length is solved from the flight time the release already needs to land
+   *  on the foam, so the turn is finished before the mat takes over. airDelay
+   *  is only the fallback start for a flight that never crosses the bar. */
   private airDur = 0.3;
   private airDelay = 0.3;
   /** airTime at which the drawn hips first clear the bar; the roll starts here */
@@ -1730,8 +1730,9 @@ export class VaultSim {
         // the legs stay in line with the torso (hip flexion relative to the
         // body) and the body's own rotation carries them down to the mat; a
         // fixed world-space leg angle makes the feet sweep over the head.
-        // They drop with the roll the bar starts, not on a fixed late clock.
-        const fall = smooth(clamp((t - this.airDelay) / Math.max(0.45, this.airDur * 0.85), 0, 1));
+        // They drop with the same clock the roll starts on, not a second one.
+        const rollFrom = this.rollStart >= 0 ? this.rollStart : this.airDelay;
+        const fall = smooth(clamp((t - rollFrom) / Math.max(0.45, this.airDur * 0.85), 0, 1));
         // starts swept past the body (the row's follow-through over the bar),
         // then the legs come in line for the landing. Ending with a positive hip
         // flex left the knee below the hip-ankle chord, the opposite side to the

@@ -16,9 +16,10 @@
 //           the reverse column is expected to be large on a miss.
 //   roll    that turn is the finish of the invert, not a late somersault: the
 //           body must be 30 deg past its release angle within 0.45 s of the
-//           pelvis passing the bar, and have reached its back before contact.
-//           The old flight held 160 deg until the bar was 2 m behind and then
-//           rolled over the last half second; that late turn read as a flip.
+//           pelvis passing the bar, and must have reached its back at least
+//           0.1 s before contact. The old flight held 160 deg until the bar was
+//           2 m behind and then rolled over the last half second, reaching its
+//           back on the contact frame; that late turn read as a flip.
 //   settle  body after contact stays within 120 deg of horizontal at all times
 //   land    on the mat the feet stay on the runway side of the pelvis, the head
 //           on the pit side, the chest up and the toes pointing on down the
@@ -329,6 +330,18 @@ for (const [name, p] of PATHS) {
   }
   const contactIdx = samples.findIndex((s) => s.onMat);
   const tContact = contactIdx < 0 ? -1 : contactIdx * STEP;
+  // when the drawn body actually reaches its back: within 3 deg of the angle it
+  // settles at (the landing only refines that pose)
+  const restDraw = samples[samples.length - 1]?.draw ?? 0;
+  let tSupine = -1;
+  if (made) {
+    for (let i = Math.max(1, firstAir); i < samples.length; i++) {
+      if (samples[i].draw >= restDraw - 3 * D2R) {
+        tSupine = i * STEP;
+        break;
+      }
+    }
+  }
 
   rows.push(
     `${name.padEnd(16)} step ${(maxStep / D2R).toFixed(1)} deg @${maxStepAt.padEnd(10)} rate ${maxRate.toFixed(1)} rad/s  ` +
@@ -346,8 +359,8 @@ for (const [name, p] of PATHS) {
   if (made && tQuarter > 0 && crossPelvis > 0 && tQuarter - crossPelvis > 0.45) {
     problems.push(`${name}: the roll only starts ${(tQuarter - crossPelvis).toFixed(2)} s after the bar (a late somersault, not the finish of the invert)`);
   }
-  if (made && tQuarter > 0 && tContact > 0 && tQuarter > tContact - 0.2) {
-    problems.push(`${name}: the roll is still turning ${(tContact - tQuarter).toFixed(2)} s before contact (it lands mid-flip)`);
+  if (made && tSupine > 0 && tContact > 0 && tSupine > tContact - 0.1) {
+    problems.push(`${name}: still rolling onto its back ${(tContact - tSupine).toFixed(2)} s before contact (it lands mid-flip)`);
   }
   if (worstFlat > 120) problems.push(`${name}: rests ${worstFlat.toFixed(0)} deg off flat on the mat`);
   if (made && landBad) problems.push(`${name}: ${poseMsg(landBad)}`);
