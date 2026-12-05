@@ -85,28 +85,31 @@ export const C = {
   PSI0: 12 * D2R,
   PHI0: -58 * D2R,
 
-  SWING_OPEN: 0.17,
+  SWING_OPEN: 0.1,
   SWING_IDEAL: 0.4,
   SWING_CLOSE: 0.8,
-  TURN_OPEN: 0.86,
+  SWING_W: 0.45,
+  TURN_OPEN: 0.82,
   TURN_IDEAL: 1.0,
-  TURN_CLOSE: 1.1,
-  // the turn's quality falls off much faster late than early: after the ideal
-  // the pole is past vertical and the vaulter is thrown down into the bar, so
-  // the late side only has a few hundredths of a second of air
-  TURN_EARLY_W: 0.45,
-  TURN_LATE_W: 0.11,
-  // the cue opens this early; kept short so the slow-motion starts with the pole
-  // already standing up, which is the phase the turn is called at
-  TURN_LEAD: 0.08,
-  // delay from the turn tap to the release; 0.07 keeps the head clear through
-  // the turn window instead of dipping to a clip just before the ideal
+  TURN_CLOSE: 1.07,
+  // the turn is still a little less forgiving late (the pole is past vertical
+  // and the vaulter is thrown down into the bar), but the late window is now
+  // wide enough to read and hit, not a few hundredths of a second
+  TURN_EARLY_W: 0.5,
+  TURN_LATE_W: 0.14,
+  // the cue opens this early so the ring has a long, readable approach
+  TURN_LEAD: 0.1,
+  // delay from the ideal turn beat to the release: the athlete always turns on
+  // the beat, so this is a constant
   RELEASE_DELAY: 0.07,
 
   PLANT_OPEN: 0.42,
   PLANT_IDEAL: 0.14,
-  PLANT_SD: 0.185,
-  BEAT_SD: 0.16,
+  PLANT_SD: 0.25,
+  BEAT_SD: 0.22,
+  // every timing window falls off with this exponent: a round, human falloff
+  // (1 is a straight line, 2 is a cliff)
+  TIMING_EXP: 1.2,
   BEAT_ARM: 0.18,
 
   // The pit has to catch every landing the vault can produce: with the run at
@@ -407,12 +410,13 @@ export class VaultSim {
   cmVel: Vec = { x: 0, y: 0 };
 
   plantQ = 1;
-  private plantQShown = 1;
   runQ = 1;
   swingQ = -1;
   turnQ = -1;
   clickedSwing = false;
   clickedTurn = false;
+  private swingApplied = false;
+  private turnApplied = false;
   swingT = -1;
   turnT = -1;
   releaseTimer = -1;
@@ -549,6 +553,8 @@ export class VaultSim {
     this.turnQ = -1;
     this.clickedSwing = false;
     this.clickedTurn = false;
+    this.swingApplied = false;
+    this.turnApplied = false;
     this.swingT = -1;
     this.turnT = -1;
     this.releaseTimer = -1;
@@ -602,7 +608,6 @@ export class VaultSim {
     this.landSurface = C.MAT_TOP;
     this.landFootPitch = null;
     this.landFeetRel = null;
-    this.plantQShown = 1;
     // start in the running gait: stale feet from a previous attempt would
     // otherwise glide across the whole runway to catch up with the cycle
     this.footNear = this.gaitFoot(0, 0);
@@ -613,9 +618,9 @@ export class VaultSim {
   // ---------------------------------------------------------------- run ----
 
   private runTargetSpeed(): number {
-    const d = this.dist;
-    const base = C.RUN_TOP - (C.RUN_TOP - C.RUN_ACCEL) * Math.exp(-d / 8.2);
-    return base * (0.94 + 0.06 * this.runQ);
+    // the approach is the practiced approach at every rhythm; the run taps
+    // feed the launch power instead of changing the gait
+    return C.RUN_TOP - (C.RUN_TOP - C.RUN_ACCEL) * Math.exp(-this.dist / 8.2);
   }
 
   private gaitCycle(): number {
@@ -704,17 +709,16 @@ export class VaultSim {
     return clamp((this.hipX - C.PLANT_START_X) / (C.TAKEOFF_HIP_X - C.PLANT_START_X), 0, 1);
   }
 
-  /** final pole angle below horizontal. A late/under plant leaves the pole
-   *  too upright, so a poor plant starts steeper and whips less. This is a
-   *  drawing quantity, and it reads the *eased* plantQ: the tap lands mid-run,
-   *  so the raw value stepped the hand and the carry ~0.4 m in one frame. */
+  /** final pole angle below horizontal. Fixed at the practiced 32 deg: the
+   *  plant timing changes the launch power, never the plant position. */
   private finalPlantAngle(): number {
     // A real plant takes the pole at 26-30 deg above the horizontal, but this
     // vault's drive is timed to the turn at 1.0 s: at 27 deg the grip is still
     // 2.5 m behind the box at 0.9 s and the athlete hangs back over the runway.
-    // 32 deg (the steep end of a real plant) stands the pole up under them with
-    // the grip 0.75 m behind the box; a late or under plant leaves it steeper.
-    return (32 + (1 - this.plantQShown) * 11) * D2R;
+    // 32 deg (the steep end of a real plant) stands the pole up under them.
+    // The angle is fixed: a mistimed plant changes the height, never the plant
+    // position the athlete has practiced.
+    return 32 * D2R;
   }
 
   private runHand(): Vec {
@@ -781,9 +785,6 @@ export class VaultSim {
     this.speed += (this.runTargetSpeed() - this.speed) * Math.min(1, dt * 3.2);
     this.dist += this.speed * dt;
     this.hipX = C.START_X + this.dist;
-    // the plant tap lands mid-run; the drawn carry eases into its value instead
-    // of stepping the hand and the pole's angle in one frame
-    this.plantQShown += (this.plantQ - this.plantQShown) * Math.min(1, dt * 10);
 
     const cycle = this.gaitCycle();
     const p = ((cycle % 1) + 1) % 1;
@@ -837,10 +838,11 @@ export class VaultSim {
     this.psi = Math.atan2(cm.x - this.handTop.x, this.handTop.y - cm.y);
     this.d = clamp(vlen(vsub(cm, this.handTop)), 0.7, 1.6);
 
-    // takeoff velocity: run speed rotated by takeoff angle, modulated by plant
-    const q = this.plantQ;
-    const sp = this.speed * (0.82 + 0.18 * q);
-    const ang = (15.5 + 6.5 * q) * D2R;
+    // takeoff velocity: the practiced speed and angle every time; all four
+    // timing taps feed the launch power at the release instead of changing
+    // how the athlete moves
+    const sp = this.speed;
+    const ang = 22 * D2R;
     const v = { x: sp * Math.cos(ang), y: sp * Math.sin(ang) };
 
     // solve J [phiDot, psiDot] = v - cDot*e  for the exact CM velocity
@@ -909,46 +911,21 @@ export class VaultSim {
   swing(): void {
     if (this.stage !== 'pole' || this.clickedSwing) return;
     this.clickedSwing = true;
-    this.swingT = this.stageTime;
-    const ideal = C.SWING_IDEAL;
-    const err = this.stageTime - ideal;
-    const q = clamp(1 - Math.pow(Math.abs(err) / 0.29, 1.45), 0, 1);
-    this.swingQ = q;
-    // muscular work budget, scaled by how good the approach and plant were
-    this.swingBudget = (340 + 1080 * q) * (0.35 + 0.65 * this.plantQ) * (0.5 + 0.5 * this.runQ);
-    this.swingUsed = 0;
-    this.bendKick = Math.max(this.bendKick, 0.14 * q + 0.02);
+    // the tap records the power; the swing itself happens on the ideal beat in
+    // stepPole, so a mistimed tap never changes the positions, only the height
+    const err = this.stageTime - C.SWING_IDEAL;
+    this.swingQ = clamp(1 - Math.pow(Math.abs(err) / C.SWING_W, C.TIMING_EXP), 0, 1);
     this.onSwing?.();
   }
 
   turn(): void {
     if (this.stage !== 'pole' || this.clickedTurn) return;
     this.clickedTurn = true;
-    this.turnT = this.stageTime;
-    this.turnStart = this.time;
+    // the turn also happens on the ideal beat; the tap decides how much the
+    // athlete pushes off the pole, so a mistimed turn only vaults lower
     const err = this.stageTime - C.TURN_IDEAL;
-    // asymmetric window: the timed window is where the vault actually works
     const w = err < 0 ? C.TURN_EARLY_W : C.TURN_LATE_W;
-    const q = clamp(1 - Math.pow(Math.abs(err) / w, 1.5), 0, 1);
-    this.turnQ = q;
-    const early = err < 0;
-    // push off the pole: extend the body, straighten it, add upward energy
-    this.bendKick = Math.min(this.bendKick, -0.1 - 0.12 * q);
-    this.psiDot += (early ? 0.2 : -0.2) + 0.9 * q;
-    this.dTarget = 0.8 + 0.08 * q + 0.1 * (1 - this.plantQ);
-    // a push only helps if the pole has actually recoiled and the body is up
-    const ready = clamp((this.phi + 0.16) / 0.26, 0, 1) * clamp((this.psi - 1.55) / 0.7, 0, 1);
-    // the turn carries the body from inverted to horizontal over the bar
-    this.psiDot += (0.35 + 1.5 * q) * ready * (0.55 + 0.45 * this.plantQ);
-    // the push is the pole's reaction too: the vaulter's drive slows the rod's
-    // forward rotation instead of letting it keep whipping through the release
-    this.phiDot -= C.PUSH_BRAKE * ready * (0.5 + 0.5 * this.plantQ);
-    this.pushEnergy += (40 + 240 * q) * ready * (0.5 + 0.5 * this.plantQ) * (0.82 + 0.18 * this.runQ);
-
-    // the earlier the turn, the longer the vaulter hangs on; ramp that penalty
-    // instead of switching it at TURN_IDEAL, which made a 5 ms early tap a cliff
-    const earlyK = this.turnT > 0 ? clamp((C.TURN_IDEAL - this.turnT) / 0.06, 0, 1) : 0;
-    this.releaseTimer = C.RELEASE_DELAY * (1 + 0.7 * earlyK);
+    this.turnQ = clamp(1 - Math.pow(Math.abs(err) / w, C.TIMING_EXP), 0, 1);
     this.onSwing?.();
   }
 
@@ -959,7 +936,6 @@ export class VaultSim {
 
   private bendTarget(): number {
     const t = this.stageTime;
-    const q = this.plantQ;
     // Timing: the pole loads over the plant/drive and peaks near its cap at
     // ~0.61 s, with the athlete still ~2.8 m behind the box. The target drops
     // fast off the peak and eases; the spring lags behind it, so the drawn pole
@@ -973,9 +949,11 @@ export class VaultSim {
     else if (t < 0.72) shape = 1;
     else shape = Math.max(0, 1 - Math.pow((t - 0.72) / 0.3, 0.85));
     const spin = clamp(Math.abs(this.phiDot) / 1.5, 0.35, 1.3);
-    const base = (0.3 + 0.17 * q) * shape * (0.8 + 0.3 * spin);
+    // the practiced depth at every plant/rhythm quality: the timing taps only
+    // change how high that same vault launches
+    const base = 0.47 * shape * (0.8 + 0.3 * spin);
     const kick = this.bendKick * Math.exp(-Math.max(0, t - (this.swingT > 0 ? this.swingT : 0.3)) * 3.2);
-    return clamp(base * (0.9 + 0.1 * this.runQ) + kick, 0, C.MAX_BEND);
+    return clamp(base + kick, 0, C.MAX_BEND);
   }
 
   private stepPole(dt: number): void {
@@ -997,6 +975,30 @@ export class VaultSim {
     if (this.bend > C.MAX_BEND) {
       this.bend = C.MAX_BEND;
       this.bendDot = Math.min(0, this.bendDot);
+    }
+
+    // the athlete swings and turns on the ideal beats every time: the player's
+    // taps only decide the power (the height), so every attempt shows the
+    // perfect vault's positions
+    if (!this.swingApplied && t >= C.SWING_IDEAL) {
+      this.swingApplied = true;
+      this.swingT = C.SWING_IDEAL;
+      this.bendKick = Math.max(this.bendKick, 0.16);
+      this.swingBudget = 1420; // the perfect swing's measured work
+      this.swingUsed = 0;
+    }
+    if (!this.turnApplied && t >= C.TURN_IDEAL) {
+      this.turnApplied = true;
+      this.turnT = C.TURN_IDEAL;
+      this.turnStart = this.time;
+      this.bendKick = Math.min(this.bendKick, -0.22);
+      this.psiDot += 0.7;
+      this.dTarget = 0.88;
+      const ready = clamp((this.phi + 0.16) / 0.26, 0, 1) * clamp((this.psi - 1.55) / 0.7, 0, 1);
+      this.psiDot += 1.85 * ready;
+      this.phiDot -= C.PUSH_BRAKE * ready;
+      this.pushEnergy += 280 * ready;
+      this.releaseTimer = C.RELEASE_DELAY;
     }
 
     // ---- athlete extension / tuck: one keyed curve (the leap up, the tuck,
@@ -1028,10 +1030,7 @@ export class VaultSim {
     const R2 = Rx * Rx + Ry * Ry;
     const inertiaPole = C.MASS * R2 + 260;
     const tauGravity = -C.MASS * C.G * Rx;
-    const tauPole =
-      C.POLE_TORQUE * this.bend * Math.max(0, Math.cos(this.phi)) *
-      (0.4 + 0.6 * this.plantQ) *
-      (0.35 + 0.65 * this.runQ);
+    const tauPole = C.POLE_TORQUE * this.bend * Math.max(0, Math.cos(this.phi));
     const tauDamp = -this.phiDot * 38;
     const phiAcc = (tauGravity + tauPole + tauDamp) / inertiaPole;
     this.phiDot += phiAcc * dt;
@@ -1047,8 +1046,9 @@ export class VaultSim {
       const dtS = t - this.swingT;
       if (dtS >= 0 && dtS < 0.62) {
         const env = Math.sin(Math.min(1, dtS / 0.09) * Math.PI * 0.5) * Math.max(0, 1 - dtS / 0.62);
-        const q = this.swingQ < 0 ? 0.1 : this.swingQ;
-        tauSwing = (160 + 3900 * q) * env * (0.45 + 0.55 * this.plantQ) * (0.8 + 0.2 * this.runQ);
+        // the athlete puts the same swing in every time; the tap quality is
+        // spent on the release power instead of folding the shape
+        tauSwing = 4060 * env;
         // once the pole is past vertical the athlete is extending over the bar
         // and cannot load it any more
         if (this.phi > 0.06) tauSwing = 0;
@@ -1094,12 +1094,6 @@ export class VaultSim {
     if (this.releaseTimer > 0) {
       this.releaseTimer -= dt;
       if (this.releaseTimer <= 0) this.release();
-    } else if (t > C.TURN_CLOSE + 0.06 && !this.released) {
-      this.turnQ = 0;
-      // no tap: the vaulter still comes around, just late (the turn has to
-      // finish before they can land on their back)
-      this.turnStart = this.time;
-      this.release();
     }
 
     // test the pose this step ends on too, so the release frame is covered.
@@ -1123,8 +1117,13 @@ export class VaultSim {
     // the pole (E = 1/2 m v^2), not a weak step up
     const energy = this.pushEnergy;
     this.pushEnergy = 0;
-    const dv = Math.min(1.9, Math.sqrt(Math.max(0, (2 * energy) / C.MASS)) * 0.62) * (0.6 + 0.4 * this.runQ);
-    v.y += dv;
+    const dv = Math.min(1.9, Math.sqrt(Math.max(0, (2 * energy) / C.MASS)) * 0.62);
+    // all four taps feed one launch power: the athlete always performs the
+    // practiced positions, but a mistimed tap launches that same vault lower
+    const topQ = 0.5 * (Math.max(0, this.swingQ) + Math.max(0, this.turnQ));
+    const approachQ = 0.6 * Math.max(0, this.plantQ) + 0.4 * Math.max(0, this.runQ);
+    const power = 0.4 + 0.6 * topQ * approachQ;
+    v.y = (v.y + dv) * power;
     // Carry the vaulter into the middle of the pit: solve the landing from the
     // release's own fall, not from a fixed time. A poor vault releases lower
     // and flies longer, a good one releases higher but just as far, so every
@@ -1136,7 +1135,7 @@ export class VaultSim {
     // keep the horizontal speed the vault produced, bounded by what the plant
     // can physically hand over; the old version clamped the *landing position*,
     // which forced every vault onto one spot and hid a bad one
-    v.x = clamp(v.x, 0.4, C.CARRY_MAX * (0.75 + 0.25 * this.runQ));
+    v.x = clamp(v.x, 0.4, C.CARRY_MAX);
     this.cmVel = v;
 
     // Body angle for free flight: 0 = upright, PI = inverted, 3PI/2 = flat on
@@ -2288,13 +2287,13 @@ export { vsub, vlen };
 
 /** Human-readable quality grade for an input. */
 export function grade(q: number): { label: string; tone: number } {
-  if (q >= 0.93) return { label: 'PERFECT', tone: 2 };
-  if (q >= 0.74) return { label: 'GREAT', tone: 2 };
-  if (q >= 0.5) return { label: 'GOOD', tone: 1 };
-  if (q >= 0.28) return { label: 'LATE', tone: 0 };
+  if (q >= 0.9) return { label: 'PERFECT', tone: 2 };
+  if (q >= 0.68) return { label: 'GREAT', tone: 2 };
+  if (q >= 0.45) return { label: 'GOOD', tone: 1 };
+  if (q >= 0.22) return { label: 'LATE', tone: 0 };
   return { label: 'MISSED', tone: 0 };
 }
 
 export function timingQuality(err: number, window: number): number {
-  return clamp(1 - Math.pow(Math.abs(err) / window, 1.45), 0, 1);
+  return clamp(1 - Math.pow(Math.abs(err) / window, C.TIMING_EXP), 0, 1);
 }

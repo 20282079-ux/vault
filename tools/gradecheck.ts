@@ -2,15 +2,16 @@
 // at the step the game actually runs (game.ts integrates at a fixed 1/240 s).
 //
 // The turn quality is an asymmetric timing window (early fall-off C.TURN_EARLY_W,
-// late C.TURN_LATE_W) because the vault is far less forgiving after the ideal:
-// past it the pole is toppling and the vaulter is thrown down into the bar.
+// late C.TURN_LATE_W): early is generous because the pole keeps lifting, late is
+// shorter because the release ends the window. Timing now only sets the launch
+// height — the athlete's form is the perfect form at every tap time.
 //
 // Checks:
 //   - a bar-down graded GREAT/PERFECT on both taps is reported as a note when
 //     the TURN tap is within 0.045 s of ideal: the top grades must not silently
 //     lie about the outcome, and the note prints the turn, swing and margin
 //   - a late tap that still clears is never graded MISSED, and an ideal tap that
-//     clears is never graded below GOOD
+//     clears is never graded below GREAT
 //   - clears graded LATE early in the cue window are reported as notes: early
 //     taps are physically generous (the pole keeps lifting), the grade is the
 //     timing judgment, not a failed vault
@@ -20,7 +21,7 @@ const dt = 1 / 240; // the game's fixed step
 // +/-0.045 s on the turn: its late edge is steep, so a turn tap this close to
 // ideal is reported (with the swing timing and measured margin) instead of
 // being called a grading lie; with a weaker approach it can miss by a centimetre
-const NEAR = 0.045;
+const NEAR = 0.03;
 
 type Cell = { swing: number; turn: number; runQ: number; plantQ: number; cleared: boolean; margin: number; swingQ: number; turnQ: number };
 
@@ -49,7 +50,7 @@ function attempt(swingAt: number, turnAt: number, runQ: number, plantQ: number):
 }
 
 const turns: number[] = [];
-for (let t = 0.78; t <= 1.1201; t += 0.005) turns.push(+t.toFixed(3));
+for (let t = 0.78; t <= 1.0601; t += 0.005) turns.push(+t.toFixed(3));
 
 const cells: Cell[] = [];
 for (const swingAt of [0.3, 0.4, 0.5, 0.6]) {
@@ -57,7 +58,7 @@ for (const swingAt of [0.3, 0.4, 0.5, 0.6]) {
 }
 // one imperfect-qualities row: the same timing can win or lose with a weaker
 // approach, so the invariance has to hold there too
-for (let t = 0.9; t <= 1.0801; t += 0.01) cells.push(attempt(0.4, +t.toFixed(3), 0.8, 0.8));
+for (let t = 0.9; t <= 1.0601; t += 0.01) cells.push(attempt(0.4, +t.toFixed(3), 0.8, 0.8));
 
 console.log('=== GRADE vs OUTCOME (turn timing, swing 0.40, perfect approach) ===');
 for (const c of cells.filter((x) => x.swing === 0.4 && x.runQ === 1 && Math.abs((x.turn * 100) % 2) < 0.6)) {
@@ -76,7 +77,7 @@ for (const c of cells) {
   const swingErr = c.swing - C.SWING_IDEAL;
   const tg = grade(c.turnQ);
   const sg = grade(c.swingQ);
-  const bothGreat = c.turnQ >= 0.74 && c.swingQ >= 0.74;
+  const bothGreat = c.turnQ >= 0.68 && c.swingQ >= 0.68;
   const tag = `turn ${c.turn.toFixed(3)}, swing ${c.swing.toFixed(2)}, run ${c.runQ}/${c.plantQ}`;
   if (!c.cleared) {
     if (bothGreat && Math.abs(turnErr) <= NEAR) {

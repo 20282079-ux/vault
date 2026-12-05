@@ -14,11 +14,18 @@ export interface Cam {
 
 export interface Ring {
   pos: Vec;
+  /** the closing ring's current radius, from the timing quality right now */
   r: number;
-  target: number;
   kind: 'run' | 'plant' | 'swing' | 'turn';
   t: number;
   label: string;
+  /** timing quality right now (1 = the ideal beat, 0 = the window edge) */
+  q: number;
+  /** the gold zone: tap while the closing ring is between these radii */
+  bandIn: number;
+  bandOut: number;
+  /** the ideal beat has already gone by */
+  late: boolean;
 }
 
 export interface SceneExtras {
@@ -1273,55 +1280,85 @@ export class Renderer {
       const x = this.sx(ring.pos.x);
       const y = this.sy(ring.pos.y);
       const r = this.px(ring.r);
-      const target = this.px(ring.target);
-      const active = ring.t > 0;
+      const bIn = this.px(ring.bandIn);
+      const bOut = this.px(ring.bandOut);
+      const bCore = bIn + (bOut - bIn) * 0.34;
+      const inBand = ring.q >= 0.68;
+      const late = ring.late && !inBand;
       ctx.save();
-      ctx.globalAlpha = active ? 1 : 0.3;
-      // halo: this decision is live
-      if (active) {
-        const pulse = 0.5 + 0.5 * Math.sin(this.time * 12);
-        ctx.strokeStyle = `rgba(232,201,106,${0.16 + 0.2 * pulse})`;
-        ctx.lineWidth = Math.max(2, this.px(0.028));
-        ctx.beginPath();
-        ctx.arc(x, y, target * 1.4 + this.px(0.05) * pulse, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      // target reticle
-      ctx.strokeStyle = 'rgba(244,241,232,0.55)';
+
+      // the gold zone: tap while the closing ring is inside it. The zone is the
+      // real scoring window (q >= 0.68); the bright core is a perfect tap.
+      ctx.beginPath();
+      ctx.arc(x, y, bOut, 0, Math.PI * 2);
+      ctx.arc(x, y, bIn, 0, Math.PI * 2, true);
+      ctx.fillStyle = inBand ? 'rgba(159,224,176,0.30)' : 'rgba(255,226,150,0.26)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, y, bCore, 0, Math.PI * 2);
+      ctx.arc(x, y, bIn, 0, Math.PI * 2, true);
+      ctx.fillStyle = inBand ? 'rgba(190,255,205,0.38)' : 'rgba(255,240,190,0.34)';
+      ctx.fill();
+      ctx.strokeStyle = inBand ? 'rgba(190,255,205,0.98)' : 'rgba(255,226,150,0.92)';
       ctx.lineWidth = Math.max(1.5, this.px(0.012));
       ctx.beginPath();
-      ctx.arc(x, y, target, 0, Math.PI * 2);
+      ctx.arc(x, y, bOut, 0, Math.PI * 2);
       ctx.stroke();
-      // perfect band
-      ctx.strokeStyle = 'rgba(159,224,176,0.45)';
-      ctx.lineWidth = Math.max(1, this.px(0.008));
       ctx.beginPath();
-      ctx.arc(x, y, target * 1.12, 0, Math.PI * 2);
+      ctx.arc(x, y, bIn, 0, Math.PI * 2);
       ctx.stroke();
-      // closing ring
-      if (r > target * 0.2) {
-        ctx.strokeStyle = active ? 'rgba(255,226,150,0.95)' : 'rgba(255,255,255,0.9)';
-        ctx.lineWidth = Math.max(2, this.px(active ? 0.022 : 0.016));
+
+      // the closing ring: gold, green inside the zone, ember once the beat is gone
+      if (r > this.px(0.05)) {
+        if (inBand) {
+          const pulse = 0.5 + 0.5 * Math.sin(this.time * 18);
+          ctx.strokeStyle = `rgba(159,224,176,${0.16 + 0.16 * pulse})`;
+          ctx.lineWidth = Math.max(5, this.px(0.07));
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = inBand
+          ? 'rgba(200,255,214,0.98)'
+          : late
+            ? 'rgba(240,150,120,0.95)'
+            : 'rgba(255,226,150,0.95)';
+        ctx.lineWidth = Math.max(2, this.px(inBand ? 0.03 : 0.022));
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.stroke();
       }
-      // tick marks
+
+      // four ticks on the zone so the eye finds it at speed
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-        ctx.strokeStyle = 'rgba(244,241,232,0.35)';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = inBand ? 'rgba(200,255,214,0.7)' : 'rgba(240,214,130,0.5)';
+        ctx.lineWidth = Math.max(1, this.px(0.01));
         ctx.beginPath();
-        ctx.moveTo(x + Math.cos(a) * target * 1.25, y + Math.sin(a) * target * 1.25);
-        ctx.lineTo(x + Math.cos(a) * target * 1.42, y + Math.sin(a) * target * 1.42);
+        ctx.moveTo(x + Math.cos(a) * bOut * 1.03, y + Math.sin(a) * bOut * 1.03);
+        ctx.lineTo(x + Math.cos(a) * bOut * 1.16, y + Math.sin(a) * bOut * 1.16);
         ctx.stroke();
       }
-      // label — the live decision simply says TAP
-      ctx.fillStyle = active ? 'rgba(255,233,163,0.95)' : 'rgba(244,241,232,0.75)';
-      ctx.font = `700 ${Math.max(9, this.px(active ? 0.22 : 0.14))}px "Barlow Condensed", sans-serif`;
+
+      // the live call is the only word on screen; the turn ring sits high, so
+      // its label goes below the zone to stay clear of the cue card
+      const labelY =
+        ring.kind === 'turn' ? y + bOut + this.px(0.18) : y - bOut - this.px(0.14);
+      const label = inBand ? 'TAP' : late ? 'LATE' : ring.label;
+      const size = Math.max(10, this.px(inBand || late ? 0.24 : 0.16));
+      ctx.font = `700 ${size}px "Barlow Condensed", sans-serif`;
       ctx.textAlign = 'center';
       ctx.letterSpacing = '0.14em';
-      ctx.fillText(active ? 'TAP' : ring.label, x, y - target - this.px(0.16));
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(6,12,20,0.85)';
+      ctx.lineWidth = Math.max(2, size * 0.22);
+      ctx.strokeText(label, x, labelY);
+      ctx.fillStyle = inBand
+        ? 'rgba(200,255,214,0.98)'
+        : late
+          ? 'rgba(245,170,140,0.95)'
+          : 'rgba(255,233,163,0.92)';
+      ctx.fillText(label, x, labelY);
       ctx.restore();
     }
   }
