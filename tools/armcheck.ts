@@ -191,14 +191,18 @@ const flexTol = angleTol(L.gripLowFlex);
 // clearly the bent arm at the top of the vault.
 const foldCeiling = idealFlex + (idealLow - idealFlex) * 0.4;
 
-// The plant blend in and the turn release are separate windows.
-const pressWindow = (poses: ArmPose[]): ArmPose[] => poses.filter((p) => p.stt >= 0.3 && p.stt <= 0.78);
+// The plant blend in, the under-the-grips swing (0.70..0.98) and the turn
+// release are separate windows; the press and the invert are the settled
+// poses on either side of that swing.
+const pressEnd = L.gripSwingStart - 0.01;
+const invertStart = L.gripSwingStart + L.gripSwingLen;
+const pressWindow = (poses: ArmPose[]): ArmPose[] => poses.filter((p) => p.stt >= 0.3 && p.stt <= pressEnd);
 const pressing = pressWindow(ideal.polePoses);
 const invert = ideal.polePoses.filter((p) => p.stt >= 0.84 && p.stt <= 1.06);
 // The invert itself: once the turn is under way the body must be past
 // horizontal (up.y <= -0.75, i.e. >139 deg) with the hips above the grip.
 // Those two are body design floors; the arm angles below derive from L.
-const deepWindow = (poses: ArmPose[]): ArmPose[] => poses.filter((p) => p.stt >= 0.95 && p.stt <= 1.06);
+const deepWindow = (poses: ArmPose[]): ArmPose[] => poses.filter((p) => p.stt >= invertStart && p.stt <= 1.06);
 const deep = deepWindow(ideal.polePoses);
 const peakUpY = ideal.polePoses.length ? Math.min(...ideal.polePoses.map((p) => p.upY)) : 0;
 const deepBottom = deep.map((p) => p.bottom);
@@ -263,7 +267,7 @@ const gripOk = runs.every((r) => r.gap <= 0.015 && r.span <= arms + 0.001);
 // withheld the drawn body blends back toward the hang, so both press elbows
 // and both invert elbows must fold clearly past the clean targets. Checking
 // the invert too keeps the clean-vs-graded scope in the rig comments true on
-// both halves of the grip pose.
+// both halves of the grip pose. The swing's own frames are not a pose claim.
 const maxOf = (poses: ArmPose[], key: 'top' | 'bottom'): number =>
   poses.length ? Math.max(...poses.map((p) => p[key])) : Infinity;
 const fmtFold = (v: number): string => (Number.isFinite(v) ? v.toFixed(1) : 'no frames');

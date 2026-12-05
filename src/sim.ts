@@ -1609,7 +1609,9 @@ export class VaultSim {
       // grips with both hands until the push, then lets go at the release. The
       // two-hand solve places the body, and the air seam takes the hands off.
       const twoHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, drawCurl, twist, this.gripHang ?? undefined);
-      this.gripHang = twoHang;
+      // carry the unblended over-the-grip branch to the next frame: the press
+      // hangs under the hands, and the branch itself must stay continuous
+      this.gripHang = twoHang.preferred;
       // Technique quality decides how far the grip body actually leaves the
       // old physics line. A clean plant and taps near ideal get the full
       // straight-arm press; a weak or late attempt folds back toward the old
@@ -1634,12 +1636,21 @@ export class VaultSim {
       // then drew a folded arm reaching nowhere).
       const oldHang = hangShift(root, up, fwd, this.handTop!, drawLow);
       const hangPole = {
-        x: oldHang.x + (twoHang.x - oldHang.x) * extend,
-        y: oldHang.y + (twoHang.y - oldHang.y) * extend,
+        x: oldHang.x + (twoHang.shift.x - oldHang.x) * extend,
+        y: oldHang.y + (twoHang.shift.y - oldHang.y) * extend,
       };
       hang = hangPole;
       root = { x: root.x + hangPole.x, y: root.y + hangPole.y };
-      if (this.stageTime > DRAWN_ROOT_BLEND && this.drawnRootPos) {
+      // Through the under-the-grips press to the over-the-grip invert the body
+      // swings around the top hand on a smooth arc (gripShift); the 2 cm/frame
+      // safety clamp would lag that arc and leave the top arm short of its
+      // target, so it yields while the full-quality swing is under way. A
+      // graded-down attempt still draws the old hang, which the clamp keeps
+      // from snapping.
+      const swingFrom = L.gripSwingStart - 0.01;
+      const swingTo = L.gripSwingStart + L.gripSwingLen + 0.01;
+      const swing = this.stageTime > swingFrom && this.stageTime < swingTo && extend > 0.99;
+      if (this.stageTime > DRAWN_ROOT_BLEND && this.drawnRootPos && !swing) {
         const step = 0.02;
         const d = Math.hypot(root.x - this.drawnRootPos.x, root.y - this.drawnRootPos.y);
         if (d > step) {

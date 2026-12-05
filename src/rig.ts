@@ -48,6 +48,12 @@ export const L = {
    *  while the top-hand arm holds its own slight bend, which is what lifts the
    *  hips over the grip. */
   gripLowFlex: 0.5,
+  /** Stage time where the under-the-grips press pose starts swinging around the
+   *  top hand onto the over-the-grip invert, and how long that swing takes. The
+   *  arm audit's press/invert windows and the sim's drawn-root clamp key off
+   *  this, so moving the swing moves every one of them with it. */
+  gripSwingStart: 0.70,
+  gripSwingLen: 0.28,
 } as const;
 
 /**
@@ -331,6 +337,13 @@ export function gripShoulders(root: Vec, up: Vec, fwd: Vec, curl: number, twist:
  * above the pole. A clean attempt's drawn body is placed on this solve; a
  * graded-down attempt blends back toward the old hang, so these targets claim
  * the clean pose, not every attempt.
+ *
+ * Both two-hand poses are valid. Through the press the drawn body hangs from
+ * the grips, under the hands; through the rockback it swings onto the
+ * over-the-grip pose the invert and the bar crossing need. `shift` is the
+ * blended drawn placement, `preferred` is the over-the-grip branch (the one
+ * the turn and the landing are tuned on), which the caller carries to the next
+ * frame so the branch stays continuous.
  */
 export function gripShift(
   root: Vec,
@@ -342,7 +355,7 @@ export function gripShift(
   curl: number,
   twist: number,
   prev?: Vec,
-): Vec {
+): { shift: Vec; preferred: Vec } {
   // Use the same shoulder construction as buildRig below. The old hang
   // approximation omitted the spine's arch and the turn's shoulder scissor,
   // which left the actual shoulders up to 20 cm from the solved points.
@@ -367,28 +380,65 @@ export function gripShift(
   const a = (topReach * topReach - lowReach * lowReach + d * d) / (2 * d);
   const h2 = topReach * topReach - a * a;
   let shift: Vec;
+  let preferred: Vec;
   if (h2 >= 0) {
     const h = Math.sqrt(h2);
     const base = add(p, { x: dx / d, y: dy / d }, a);
     const c1 = { x: base.x - (dy / d) * h, y: base.y + (dx / d) * h };
     const c2 = { x: base.x + (dy / d) * h, y: base.y - (dx / d) * h };
-    // Both intersections satisfy the two reaches. Pick the one nearest last
-    // frame's shift so the body cannot teleport when the hand line crosses and
-    // the intersections swap sides; start on the upper (over-the-bar) branch
-    // on the first pole frame.
-    shift = prev
+    // Both intersections satisfy the two reaches. The preferred one is the
+    // over-the-grip pose (the upper branch on the first pole frame), kept near
+    // last frame's preferred so the body cannot teleport when the hand line
+    // crosses and the intersections swap sides.
+    preferred = prev
       ? len(sub(c1, prev)) <= len(sub(c2, prev))
         ? c1
         : c2
       : c1.y > c2.y
         ? c1
         : c2;
+    // Through the press the body hangs from the grips: the other intersection
+    // puts the torso below the hands. The arm targets are the same on both —
+    // both shoulders sit exactly on their reach circles — so the press keeps
+    // the straight lower arm and the slightly bent top arm. Through the
+    // rockback the body swings onto the over-the-grip branch the invert needs.
+    // Swinging around the top hand (the short arc of its reach circle) keeps
+    // that arm at its own target the whole way: a straight blend through the
+    // middle of the two branches would fold the top elbow to ~50 deg under the
+    // bar. The lower shoulder stays inside its circle along that arc, so the
+    // lower press arm only folds in, never stretches for the grip.
+    const other = preferred === c1 ? c2 : c1;
+    // The swing is a long arc (the head travels several metres around the top
+    // hand), so it gets a long, slow window: a short one moved the drawn head
+    // more than a frame's joint limit.
+    const under = 1 - smoothstep((t - L.gripSwingStart) / L.gripSwingLen);
+    if (under <= 1e-4) {
+      shift = preferred;
+    } else if (under >= 1 - 1e-4) {
+      shift = other;
+    } else {
+      const a0 = Math.atan2(other.y - p.y, other.x - p.x);
+      const a1 = Math.atan2(preferred.y - p.y, preferred.x - p.x);
+      let d = a1 - a0;
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      // Swing through the lens (the arc whose midpoint is nearer the lower
+      // hand), not whichever arc is shorter on the page: the short arc flips
+      // sides when its angle crosses pi, which jumped the drawn head a frame.
+      const onArc = (ang: number): Vec => add(p, { x: Math.cos(ang) * topReach, y: Math.sin(ang) * topReach });
+      const near = len(sub(onArc(a0 + d / 2), q));
+      const far = len(sub(onArc(a0 + d / 2 + Math.PI), q));
+      const swing = near <= far ? d : d > 0 ? d - 2 * Math.PI : d + 2 * Math.PI;
+      const a = a0 + swing * (1 - under);
+      shift = onArc(a);
+    }
   } else {
     // No exact two-hand pose (a crash or an extreme reach). Put the body on
     // the lower hand's circle: the lower press arm keeps its reach and the top
     // shoulder ends up past its own target, straightening the top-hand arm; the
     // reverse would fold the arm the player is pressing on.
     shift = add(q, norm(sub(p, q)), lowReach);
+    preferred = shift;
   }
   // Late in the turn the vaulter's mass is over the bar while the top hand is
   // still below it. Rotating the body a little around the top arm, held at its
@@ -414,7 +464,8 @@ export function gripShift(
   // one body length of shift is already a crash-pose rescue; never draw the
   // athlete detached by more than that
   const max = 1.2;
-  return len(shift) > max ? mul(norm(shift), max) : shift;
+  const capped = len(shift) > max ? mul(norm(shift), max) : shift;
+  return { shift: capped, preferred };
 }
 
 export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
