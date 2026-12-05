@@ -79,6 +79,11 @@ export class Renderer {
   /** the drawn chest's roll for the athlete being drawn (+1 near side as
    *  modelled, 0 edge-on, -1 the far side); drives the body's shading sweep */
   private side = 1;
+  // the last drawn elbows, so the arm IK keeps the elbow on its side from frame
+  // to frame instead of flipping when the shoulder->hand chord crosses an axis
+  private prevElbowN?: { x: number; y: number };
+  private prevElbowF?: { x: number; y: number };
+  private prevStage?: string;
 
   constructor(private canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d', { alpha: false });
@@ -769,7 +774,17 @@ export class Renderer {
   // ------------------------------------------------------------- athlete --
 
   private drawAthlete(f: Frame, ex: SceneExtras): void {
-    const rig = buildRig(f);
+    if (f.stage === 'run' && this.prevStage !== 'run') {
+      this.prevElbowN = undefined;
+      this.prevElbowF = undefined;
+    }
+    this.prevStage = f.stage;
+    const rig = buildRig(
+      f,
+      this.prevElbowN && this.prevElbowF ? { n: this.prevElbowN, f: this.prevElbowF } : undefined,
+    );
+    this.prevElbowN = rig.j.elbowN;
+    this.prevElbowF = rig.j.elbowF;
     this.side = rig.front;
     const ctx = this.ctx;
     ctx.save();

@@ -93,6 +93,10 @@ interface Sample {
   upY: number;
   /** drawn joint positions, for the cross-seam continuity check */
   pts: Record<string, { x: number; y: number }>;
+  /** drawn arm solve: the pole grip folds the shoulder onto the hand on a
+   *  folding swing, where no elbow side is meaningful, so elbow jumps are only
+   *  judged on the free (air/mat) arms */
+  arms: 'pole' | 'free' | 'land';
   /** the drawn chest normal's world-y: > 0.6 is on the back (chest to the sky) */
   chestY: number;
 }
@@ -121,13 +125,13 @@ function poseMsg(why: string): string {
 }
 
 /** Every drawn joint, so a one-frame pop at a stage seam cannot hide. */
-function jointPts(f: Frame): Record<string, { x: number; y: number }> {
-  const j = buildRig(f).j;
+function jointPts(f: Frame, prevArms?: { n: { x: number; y: number }; f: { x: number; y: number } }): Record<string, { x: number; y: number }> {
+  const j = buildRig(f, prevArms).j;
   return {
     pelvis: j.pelvis, chest: j.chest, head: j.head,
     hipN: j.hipN, hipF: j.hipF, kneeN: j.kneeN, kneeF: j.kneeF,
     ankleN: j.ankleN, ankleF: j.ankleF, toeN: j.toeN, toeF: j.toeF,
-    handN: j.handN, handF: j.handF,
+    handN: j.handN, handF: j.handF, elbowN: j.elbowN, elbowF: j.elbowF,
   };
 }
 
@@ -141,6 +145,9 @@ for (const [name, p] of PATHS) {
   let plantDone = false;
   let swingDone = p.swingAt === null;
   let turnDone = p.turnAt === null;
+  // thread the drawn elbows, as the renderer does, so this measures the arm
+  // the player actually sees rather than a fresh solve per frame
+  let prevArms: { n: { x: number; y: number }; f: { x: number; y: number } } | undefined;
   const samples: Sample[] = [];
   let releaseAt = -1;
 
@@ -164,6 +171,8 @@ for (const [name, p] of PATHS) {
     }
     const f = sim.frame();
     const [kNear, kFar] = kneeAngles(f);
+    const pts = jointPts(f, prevArms);
+    prevArms = { n: pts.elbowN, f: pts.elbowF };
     samples.push({
       draw: drawnAng(f),
       body: sim.bodyAng,
@@ -175,7 +184,8 @@ for (const [name, p] of PATHS) {
       onMat: f.onMat,
       upX: f.up.x,
       upY: f.up.y,
-      pts: jointPts(f),
+      pts,
+      arms: f.armMode,
       chestY: f.front * f.fwd.y,
     });
   }
@@ -199,6 +209,10 @@ for (const [name, p] of PATHS) {
   let maxJointAt = '';
   for (let i = 1; i < samples.length; i++) {
     for (const [k, p] of Object.entries(samples[i].pts)) {
+      // elbow continuity is judged on the mat, where the landing arm's authored
+      // arc owns the elbow side: through the grip the shoulder can fold onto
+      // the hand, and at the release the whole body changes its drawn anchor
+      if ((k === 'elbowN' || k === 'elbowF') && !(samples[i].onMat && samples[i - 1].onMat)) continue;
       const d = Math.hypot(p.x - samples[i - 1].pts[k].x, p.y - samples[i - 1].pts[k].y);
       if (d > maxJoint) {
         maxJoint = d;

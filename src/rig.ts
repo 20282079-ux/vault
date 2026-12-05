@@ -165,6 +165,35 @@ export function ik2(
   };
 }
 
+/** Perpendicular to the root->target chord on the side of `ref`. The solver
+ *  only reads the sign of its dot with the chosen normal, so a hint exactly on
+ *  the normal leaves the elbow side decided by a full-length dot instead of a
+ *  near-parallel one (a near-parallel hint let the drawn elbow flip sides). */
+export function chordBend(root: Vec, target: Vec, ref: Vec): Vec {
+  const dx = target.x - root.x;
+  const dy = target.y - root.y;
+  const l = Math.hypot(dx, dy) || 1;
+  let nx = -dy / l;
+  let ny = dx / l;
+  if (nx * ref.x + ny * ref.y < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  return { x: nx, y: ny };
+}
+
+/** Reference for a two-bone solve's elbow side: the previous drawn elbow wins,
+ *  so the side can only change by following the arm rather than flipping when
+ *  the shoulder->hand chord crosses a body axis. */
+const armRef = (shoulder: Vec, wrist: Vec, prev: Vec | undefined, fallback: Vec): Vec => {
+  if (prev) {
+    const dx = prev.x - (shoulder.x + wrist.x) / 2;
+    const dy = prev.y - (shoulder.y + wrist.y) / 2;
+    if (Math.hypot(dx, dy) > 1e-4) return { x: dx, y: dy };
+  }
+  return fallback;
+};
+
 /** Thigh direction for a world-space thigh angle (0 = straight down). */
 export function thighDir(thighAng: number): Vec {
   return rot({ x: 0, y: -1 }, thighAng);
@@ -354,7 +383,7 @@ export function gripShift(
   return len(shift) > max ? mul(norm(shift), max) : shift;
 }
 
-export function buildRig(f: Frame): Rig {
+export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
   const up = norm(f.up);
   // keep the body frame orthonormal: a sheared torso is what makes a rig look
   // broken when the body twists
@@ -422,15 +451,18 @@ export function buildRig(f: Frame): Rig {
     // Solve both wrists at the grip: a short wrist hack folded the top elbow
     // even when the shoulder was at full reach, and the drawn forearm is long
     // enough to meet the palm there anyway.
-    // the elbows stay below the hands and beside the chest, never behind it:
-    // a back-pointing hint pulled the drawn elbows behind the torso, which
-    // read as collapsed, bent arms through the press and the swing
-    const hintN = norm(add(mul(fwd, 0.3), mul(up, -0.6)));
-    const hintF = norm(add(mul(up, -1), mul(fwd, 0.15)));
     const wristN = along(shoulderN, handN, Math.min(gripWristReach, len(sub(handN, shoulderN))));
     const wristF = along(shoulderF, handF, Math.min(gripWristReach, len(sub(handF, shoulderF))));
-    elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, hintN).mid;
-    elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, hintF).mid;
+    // Through the carry, plant and swing the arm hangs along the pole and sweeps
+    // through every direction, so no fixed body-relative hint stays
+    // perpendicular to the shoulder->hand chord; a hint that went parallel let
+    // the drawn elbow flip half a metre in one frame at the plant. The elbow
+    // follows the previous drawn elbow instead, and only the first frame of an
+    // attempt uses a body-relative default.
+    const fallbackN = norm(add(mul(fwd, 0.3), mul(up, -0.6)));
+    const fallbackF = norm(add(mul(up, -1), mul(fwd, 0.15)));
+    elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, chordBend(shoulderN, wristN, armRef(shoulderN, wristN, prevArms?.n, fallbackN))).mid;
+    elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, chordBend(shoulderF, wristF, armRef(shoulderF, wristF, prevArms?.f, fallbackF))).mid;
   } else if (f.armMode !== 'pole' && f.handFreeNear && f.handFreeFar) {
     handN = f.handFreeNear;
     handF = f.handFreeFar;
@@ -438,12 +470,12 @@ export function buildRig(f: Frame): Rig {
     // parallel to the arm and can flip an elbow under it, into the foam, so
     // bend both elbows toward the sky there
     const lyingArm = f.onMat;
-    const hintN = lyingArm ? { x: 0, y: 1 } : norm(add(mul(up, -1), fwd, 0.5));
-    const hintF = lyingArm ? { x: 0, y: 1 } : norm(add(mul(up, -1), fwd, -0.5));
     const wristN = along(shoulderN, handN, Math.min(wristReach, len(sub(handN, shoulderN))));
     const wristF = along(shoulderF, handF, Math.min(wristReach, len(sub(handF, shoulderF))));
-    elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, hintN).mid;
-    elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, hintF).mid;
+    const refN = armRef(shoulderN, wristN, prevArms?.n, f.armBendNear ?? (lyingArm ? { x: 0, y: 1 } : norm(add(mul(up, -1), fwd, 0.5))));
+    const refF = armRef(shoulderF, wristF, prevArms?.f, f.armBendFar ?? (lyingArm ? { x: 0, y: 1 } : norm(add(mul(up, -1), fwd, -0.5))));
+    elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, chordBend(shoulderN, wristN, refN)).mid;
+    elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, chordBend(shoulderF, wristF, refF)).mid;
   } else {
     // relaxed, arms hanging with a slight bend
     handN = add(add(shoulderN, up, -0.5), fwd, 0.09);
@@ -462,9 +494,10 @@ export function buildRig(f: Frame): Rig {
 
   if (f.legIK && f.footNear && f.footFar) {
     // approach: knees point forward, toes reach the ground. On the mat the knees
-    // must bend toward the chest (a supine body's `fwd` is the sky, so this is
-    // also straight up) -- with only a fixed "up" hint, an athlete who arrives
-    // head-first folds the knee backwards through the hip-ankle line.
+    // must bend toward the chest (with the head toward the pit, the supine
+    // chest normal, front * fwd, is the sky, so this is also straight up) --
+    // with only a fixed "up" hint, an athlete who arrives head-first folds the
+    // knee backwards through the hip-ankle line.
     const onMat = f.onMat;
     // On the mat the knees bend toward the side the drawn chest faces (the sky
     // for the supine landing). A fixed "up" hint was ill-conditioned while a

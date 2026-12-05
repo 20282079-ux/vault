@@ -10,6 +10,8 @@ const dt = 1 / 120;
 let swingDone = false;
 let turnDone = false;
 let prev: Record<string, { x: number; y: number }> | null = null;
+// same elbow continuity the renderer keeps, so the table measures the drawn arm
+let prevArms: { n: { x: number; y: number }; f: { x: number; y: number } } | undefined;
 const worst: Record<string, { d: number; stage: string; t: number }> = {};
 // planted feet must stay under the athlete: a foot planted a stride ahead or
 // behind means the gait base index is wrong, and the leg IK then clamps and
@@ -41,7 +43,8 @@ while (sim.time < 14) {
       if (ahead > 0.6 || ahead < -0.75) stance.bad++;
     }
   }
-  const r = buildRig(f);
+  const r = buildRig(f, prevArms);
+  prevArms = { n: r.j.elbowN, f: r.j.elbowF };
   const cur: Record<string, { x: number; y: number }> = {
     pelvis: r.j.pelvis,
     head: r.j.head,
@@ -52,8 +55,16 @@ while (sim.time < 14) {
     toeN: r.j.toeN,
     toeF: r.j.toeF,
   };
+  // elbows are judged on the mat, where the landing arm's authored arc owns the
+  // elbow side; through the grip the shoulder can fold onto the hand and at the
+  // release the drawn anchor changes, where no elbow side is meaningful.
+  if (f.onMat) {
+    cur.elbowN = r.j.elbowN;
+    cur.elbowF = r.j.elbowF;
+  }
   if (prev) {
     for (const k of Object.keys(cur)) {
+      if (!prev[k]) continue;
       const d = Math.hypot(cur[k].x - prev[k].x, cur[k].y - prev[k].y);
       if (!worst[k] || d > worst[k].d) worst[k] = { d, stage: sim.stage, t: sim.stageTime };
     }
