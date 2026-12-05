@@ -140,8 +140,8 @@ for (const [i, r] of runs.entries()) {
   if (r.plantDip > -0.6) problems.push(`plantQ ${q}: pole does not dip to the box at the plant (${r.plantDip.toFixed(2)} m)`);
   if (r.takeoff > 0.085) problems.push(`plantQ ${q}: takeoff ankle ${(r.takeoff * 100).toFixed(1)} cm off the track at the plant (the athlete must leave the track at the plant, not hang from the grip)`);
   if (r.carryFwd > 0.06) problems.push(`plantQ ${q}: carry hand rides ${(r.carryFwd * 100).toFixed(0)} cm ahead of the hip (want it at the hip, elbow folded — a hand out front reads as lugging the pole)`);
-  if (r.carryYMin < 0.93 || r.carryYMax > 1.11) problems.push(`plantQ ${q}: carry hand height ${r.carryYMin.toFixed(2)}-${r.carryYMax.toFixed(2)} m (want the hip, 0.95-1.09 m)`);
-  if (r.headTilt > 0.1) problems.push(`plantQ ${q}: the run's head is ${(r.headTilt * 180 / Math.PI).toFixed(0)} deg off level (want the eyes up and level, <= 6 deg)`);
+  if (r.carryYMin < 0.93 || r.carryYMax > 1.11) problems.push(`plantQ ${q}: carry hand height ${r.carryYMin.toFixed(2)}-${r.carryYMax.toFixed(2)} m (want the hip, 0.93-1.11 m)`);
+  if (r.headTilt > 0.1) problems.push(`plantQ ${q}: the run's head is ${(r.headTilt * 180 / Math.PI).toFixed(0)} deg off level (want the eyes up and level, <= 5.7 deg)`);
 }
 
 console.log(`\n=== APPROACH PROBLEMS (${problems.length}) ===`);

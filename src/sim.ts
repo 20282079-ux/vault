@@ -849,16 +849,16 @@ export class VaultSim {
   private runHand(): Vec {
     const e = smooth(this.plantT());
     const a = this.finalPlantAngle();
-    // the hand's carry: it starts a stride ahead of the hip and settles onto
-    // the grip at the plant; its height rises over the second half of the
-    // approach (not the final stride, which read as a plunge), with a small
-    // stride bob so the hands look loaded instead of glued
+    // The elite carry: the top hand rides at the hip (the elbow folds, the pole
+    // sits along the body), not a straight arm held out in front; the hand
+    // settles onto the grip over the last strides, and its height rises over
+    // the second half of the approach (not the final stride, which read as a
+    // plunge), with a small stride bob so the hands look loaded instead of
+    // glued. At the plant (e = 1) this is exactly the grip the pole stage
+    // reads its initial state from, so the carry only changes the drawn path.
     const rise = smooth(clamp((e - 0.3) / 0.7, 0, 1));
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
     const bob = Math.cos(4 * Math.PI * (phase - 0.12)) * 0.012 * (1 - e);
-    // the elite carry: the top hand rides at the hip (the elbow folds, the pole
-    // sits along the body), not a straight arm held out in front; the hand
-    // settles onto the grip over the last strides
     return {
       x: this.hipX + lerp(-0.02, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, e),
       y: lerp(1.02, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
@@ -1989,8 +1989,8 @@ export class VaultSim {
       // The guard is up beside the head, not out over the runway: a hand held
       // at the old wide guard crossed the bar's plane behind the torso and its
       // elbow was the lowest part of the whole vault.
-      const guardN = { ang: 0.95, rad: 0.27 };
-      const guardF = { ang: 1.25, rad: 0.24 };
+      const guardN = { ang: 1.1, rad: 0.27 };
+      const guardF = { ang: 1.35, rad: 0.24 };
       const restN = { ang: 2.93, rad: 0.286 };
       // the far arm's shoulder sits ~0.08 m behind the near one, so the far
       // hand needs its own radius: at 0.16 the folded far elbow was still

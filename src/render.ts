@@ -147,8 +147,11 @@ export class Renderer {
     if (!lying) this.drawPole(f, ex);
     this.drawTrail(f, ex);
     this.drawRings(ex);
-    this.drawAthlete(f, ex);
+    // dust puffs sit behind the athlete: the landing kicks a cloud up around
+    // the body, and drawing it after the athlete put beige discs over the bib
+    // and hips of the one frame the landing pose is read from
     this.drawParticles(f);
+    this.drawAthlete(f, ex);
     this.drawGrade(ex);
     this.drawVignette(f, ex);
     ctx.restore();
