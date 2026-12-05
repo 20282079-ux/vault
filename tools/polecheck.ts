@@ -165,7 +165,7 @@ for (const r of runs) {
   if (peak.bend > C.MAX_BEND + 1e-6) problems.push(`${r.name}: bend ${peak.bend.toFixed(2)} exceeds MAX_BEND`);
   if (maxBulge > 1.1) problems.push(`${r.name}: drawn bulge reaches ${maxBulge.toFixed(2)} m (want <= 1.10)`);
   // The lower hand grips through the swing; at the turn it lets go so the
-  // body can rise on the top arm. Check the gripping frames only.
+  // body can rise on the top-hand arm. Check the gripping frames only.
   const lowBad = frames.find((f) => f.t <= 0.8 && f.lowOff > 0.01);
   if (lowBad) problems.push(`${r.name}: lower hand is ${(lowBad.lowOff * 100).toFixed(1)} cm off the drawn pole at t=${lowBad.t.toFixed(2)}`);
   const lenBad = frames.find((f) => f.bend > 0.02 && (f.len < C.GRIP * 0.85 || f.len > C.GRIP * 1.03));

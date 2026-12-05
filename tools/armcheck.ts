@@ -1,11 +1,13 @@
-// Arm-reach audit: how far the drawn hand sits beyond the rig's arm, and
-// whether the lower hand stays on the pole whatever the tap quality.
+// Arm-reach audit: how far the drawn hand sits beyond the rig's arm, whether
+// the lower hand stays on the pole whatever the tap quality, and whether the
+// two grip arms are drawn on the rig's own targets (the lower press arm
+// straight, the top-hand arm slightly bent).
 //
 // Run with `npm run -s armcheck`. Prints the worst frames per stage and exits
 // non-zero if the gripping arm is ever drawn longer than the limb lengths, or a
-// drawn hand leaves the pole.
+// drawn hand leaves the pole, or the grip pose drifts off the rig constants.
 import { VaultSim, C } from '../src/sim';
-import { buildRig, L } from '../src/rig';
+import { buildRig, L, gripInterior } from '../src/rig';
 import { polePoint } from '../src/pole';
 
 const arms = L.upperArm + L.foreArm;
@@ -160,16 +162,39 @@ const worstPole = worstOf(ideal.rows, 'pole')?.over ?? 0;
 const worstNear = ideal.rows.reduce((a, r) => Math.max(a, r.near), -9);
 const worstFar = ideal.rows.reduce((a, r) => Math.max(a, r.far), -9);
 
-// The pole pose itself, not only its reach: the lower (press) arm stays
-// extended through the press, and the top arm carries the bit of tiny leniency.
+// The grip pose itself, not only its reach. It is checked against the rig's
+// own targets instead of a hardcoded angle: the lower (press) arm holds
+// L.gripLowReach (the full arm, drawn nearly straight) and the top-hand arm
+// holds L.gripTopReach (a few cm inside the arm, drawn with a visible bend) —
+// the top arm is the bent one, the opposite of the old top-straight pose — and
+// through the invert the lower arm folds to L.gripLowFlex while the top arm
+// stays on its target. gripInterior() applies the same solve buildRig draws,
+// including the sliver of arm the IK keeps in reserve, so changing a reach
+// moves the check with it.
+const idealTop = gripInterior(L.gripTopReach);
+const idealLow = gripInterior(L.gripLowReach);
+const idealFlex = gripInterior(L.gripLowFlex);
+// The two-circle body solve can sit a couple of mm off its circles; turn that
+// into the angle it can move, so the tolerance is derived with the targets.
+const solveSlack = 0.002;
+const angleTol = (reach: number): number =>
+  Math.max(
+    Math.abs(gripInterior(reach + solveSlack) - gripInterior(reach)),
+    Math.abs(gripInterior(reach - solveSlack) - gripInterior(reach)),
+  ) + 0.5;
+const topTol = angleTol(L.gripTopReach);
+const lowTol = angleTol(L.gripLowReach);
+const flexTol = angleTol(L.gripLowFlex);
+// Through the invert the lower elbow must be halfway from its straight press
+// target to the folded flex target; both ends come from the same constants.
+const foldCeiling = (idealLow + idealFlex) / 2;
+
 // The plant blend in and the turn release are separate windows.
 const pressing = ideal.polePoses.filter((p) => p.stt >= 0.3 && p.stt <= 0.78);
 const invert = ideal.polePoses.filter((p) => p.stt >= 0.84 && p.stt <= 1.06);
 // The invert itself: once the turn is under way the body must be past
-// horizontal (up.y <= -0.75, i.e. >139 deg) with the hips above the grip and
-// the bottom elbow folded in. These are the numbers the user actually sees;
-// without them a cap back to the old lying-back pose would still pass every
-// tool.
+// horizontal (up.y <= -0.75, i.e. >139 deg) with the hips above the grip.
+// Those two are body design floors; the arm angles below derive from L.
 const deep = ideal.polePoses.filter((p) => p.stt >= 0.95 && p.stt <= 1.06);
 const peakUpY = ideal.polePoses.length ? Math.min(...ideal.polePoses.map((p) => p.upY)) : 0;
 const deepBottom = deep.map((p) => p.bottom);
@@ -177,8 +202,8 @@ const invertOk =
   deep.length > 0 &&
   deep.every((p) => p.upY <= -0.75) &&
   deep.every((p) => p.pel >= 0.08) &&
-  Math.min(...deepBottom) >= 105 &&
-  Math.max(...deepBottom) <= 132 &&
+  Math.min(...deepBottom) >= idealFlex - flexTol &&
+  Math.max(...deepBottom) <= foldCeiling &&
   peakUpY <= -0.9;
 const topMin = pressing.length ? Math.min(...pressing.map((p) => p.top)) : 0;
 const topMax = pressing.length ? Math.max(...pressing.map((p) => p.top)) : 0;
@@ -189,20 +214,31 @@ const bottomSpread = bottomMax - bottomMin;
 const invertTopMin = invert.length ? Math.min(...invert.map((p) => p.top)) : 0;
 const invertTopMax = invert.length ? Math.max(...invert.map((p) => p.top)) : 0;
 const poseOk = pressing.length > 0 && invert.length > 0 &&
-  topMin >= 150 && topMax <= 170 && topSpread <= 12 &&
-  bottomMin >= 160 && bottomMax <= 175 && bottomSpread <= 6 &&
-  bottomMin > topMax + 4 &&
-  // the top arm keeps its leniency through the invert instead of locking
-  invertTopMin >= 150 && invertTopMax <= 168;
+  Math.abs(topMin - idealTop) <= topTol &&
+  Math.abs(topMax - idealTop) <= topTol &&
+  Math.abs(bottomMin - idealLow) <= lowTol &&
+  Math.abs(bottomMax - idealLow) <= lowTol &&
+  topSpread <= 2 * topTol &&
+  bottomSpread <= 2 * lowTol &&
+  // the targets are opposite arms: the lower press arm is straighter than the
+  // bent top-hand arm by at least half the targets' own gap
+  idealLow > idealTop &&
+  bottomMin > topMax + (idealLow - idealTop) / 2 &&
+  // the top-hand arm holds its own target through the invert instead of locking
+  Math.abs(invertTopMin - idealTop) <= topTol &&
+  Math.abs(invertTopMax - idealTop) <= topTol;
 console.log(
-  `arm pose: top press ${topMin.toFixed(1)}..${topMax.toFixed(1)} deg (spread ${topSpread.toFixed(1)}), ` +
-    `bottom press ${bottomMin.toFixed(1)}..${bottomMax.toFixed(1)} deg (spread ${bottomSpread.toFixed(1)}), ` +
-  `invert top ${invertTopMin.toFixed(1)}..${invertTopMax.toFixed(1)} deg`,
+  `arm pose: top-hand press ${topMin.toFixed(1)}..${topMax.toFixed(1)} deg ` +
+    `(target ${idealTop.toFixed(1)} from gripTopReach ${L.gripTopReach}, spread ${topSpread.toFixed(1)}), ` +
+    `lower press ${bottomMin.toFixed(1)}..${bottomMax.toFixed(1)} deg ` +
+    `(target ${idealLow.toFixed(1)} from gripLowReach ${L.gripLowReach}, spread ${bottomSpread.toFixed(1)}), ` +
+    `invert top ${invertTopMin.toFixed(1)}..${invertTopMax.toFixed(1)} deg (target ${idealTop.toFixed(1)})`,
 );
 if (deep.length) {
   console.log(
     `invert: up.y ${Math.max(...deep.map((p) => p.upY)).toFixed(2)}..${Math.min(...deep.map((p) => p.upY)).toFixed(2)} ` +
-      `(peak ${peakUpY.toFixed(2)}), bottom elbow ${Math.min(...deepBottom).toFixed(1)}..${Math.max(...deepBottom).toFixed(1)} deg, ` +
+      `(peak ${peakUpY.toFixed(2)}), bottom elbow ${Math.min(...deepBottom).toFixed(1)}..${Math.max(...deepBottom).toFixed(1)} deg ` +
+      `(fold target ${idealFlex.toFixed(1)} from gripLowFlex ${L.gripLowFlex}, ceiling ${foldCeiling.toFixed(1)}), ` +
       `hips above the grip ${Math.min(...deep.map((p) => p.pel)).toFixed(2)} m`,
   );
 } else {
