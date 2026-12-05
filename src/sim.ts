@@ -2171,6 +2171,14 @@ export class VaultSim {
     return f;
   }
 
+  /** Which drawn side was still planted at the takeoff: the leg that left the
+   *  ground last is the trail leg (the other one drives). Read from the run's
+   *  own feet at the plant, so a gait change cannot silently hand the drive
+   *  knee back to the takeoff leg. */
+  get takeoffIsNear(): boolean {
+    return this.takeoffFeet ? this.takeoffFeet.n.planted : true;
+  }
+
   /** Leg angles for the vault, derived from the physical swing state. */
   private vaultLegAngles(): {
     near: { thigh: number; knee: number; ankle: number };
@@ -2200,16 +2208,16 @@ export class VaultSim {
     // drive foot from swinging down into the bar's plane).
     const keyed = (base: number, tuckTo: number, extendTo: number): number =>
       lerp(lerp(base, tuckTo, tuck), extendTo, extend);
-    // the near foot is the one planted at the takeoff (see the run's gait):
-    // near = the takeoff/trail leg, far = the drive leg
+    // the side that was planted at the takeoff is the trail; the other drives
     const trailThigh = keyed(lerp(-0.32, 0.52, smooth(clamp(t / 0.5, 0, 1))), 0.78, 0.16);
     const trailKnee = keyed(lerp(0.2, 0.3, smooth(clamp(t / 0.5, 0, 1))), 1.12, 0.22);
     const driveThigh = keyed(lerp(0.55, 1.05, drive), 0.9, 0.2);
     const driveKnee = keyed(lerp(0.2, 1.3, drive), 1.22, 0.2);
-    let near = trailThigh;
-    let far = driveThigh;
-    let nearKnee = trailKnee;
-    let farKnee = driveKnee;
+    const takeoffNear = this.takeoffIsNear;
+    let near = takeoffNear ? trailThigh : driveThigh;
+    let far = takeoffNear ? driveThigh : trailThigh;
+    let nearKnee = takeoffNear ? trailKnee : driveKnee;
+    let farKnee = takeoffNear ? driveKnee : trailKnee;
     // The feet point through the swing: 90 deg to the shin at the plant, then
     // the toes line up with the shins as the legs come over the top, so the
     // pointed shoes lead up the pole through the vertical I (the reference

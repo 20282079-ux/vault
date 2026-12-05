@@ -39,6 +39,8 @@ interface Pose {
   thN: number;
   thF: number;
   drawAng: number;
+  /** which side was planted at the takeoff (that side is the trail leg) */
+  takeoffNear: boolean;
   upY: number;
 }
 
@@ -67,6 +69,7 @@ function pose(sim: VaultSim): Pose {
     thF: f.thighFar,
     drawAng: Math.atan2(-f.up.x, f.up.y),
     upY: f.up.y,
+    takeoffNear: sim.takeoffIsNear,
   };
 }
 
@@ -142,15 +145,20 @@ const perfect = run(C.SWING_IDEAL, C.TURN_IDEAL);
 // with the legs extended in line with the body. The pole-stage frames are the same on every
 // tap quality, so this is a property of the one practiced form, not an attempt.
 const shape = (t: number): Pose | null => perfect.frames.get(t) ?? null;
-// The takeoff foot is the near foot at the plant (the run's gait), so the near
-// leg is the trail/hanging leg and the far leg is the drive: the takeoff leg
-// hangs long and straight and sweeps up with the swing, while the free knee
-// comes up and forward at the plant (the Mondo plant). Giving the drive knee to
-// the takeoff leg made the leg that had just left the track the leading leg.
+// The takeoff foot is the side the run's gait leaves planted at the plant, and
+// that side is the trail/hanging leg: it hangs long and straight and sweeps up
+// with the swing, while the other (free) leg carries the drive knee up and
+// forward (the Mondo plant). The roles are read off the planted side, so they
+// cannot silently swap back. Giving the drive to the takeoff leg made the leg
+// that had just left the track read as the leading leg for the whole swing.
+const roles = (p: Pose) =>
+  p.takeoffNear
+    ? { trail: p.knN, drive: p.knF, trailHip: p.thN - p.drawAng, driveHip: p.thF - p.drawAng }
+    : { trail: p.knF, drive: p.knN, trailHip: p.thF - p.drawAng, driveHip: p.thN - p.drawAng };
 const legShape = [
-  { t: 0.1, ok: (p: Pose) => p.knN < 0.4 && Math.abs(p.thN - p.drawAng) < 0.45 && p.thF - p.drawAng > 0.15, msg: 'the plant is not tall: the takeoff leg should hang long and the drive knee come up' },
-  { t: 0.2, ok: (p: Pose) => p.upY > 0.55 && p.knF > 0.9 && p.knN < 0.6 && p.thF - p.drawAng > 0.6 && p.thN - p.drawAng < 0.35, msg: 'the takeoff is not tall with the drive knee up and the trail leg long' },
-  { t: 0.5, ok: (p: Pose) => p.knN < 0.7 && p.knF > 1.0 && p.thF - p.drawAng > 0.6 && p.thN - p.drawAng > 0.3, msg: 'the swing tucks the hanging leg too early (swing it long first)' },
+  { t: 0.1, ok: (p: Pose) => { const r = roles(p); return r.trail < 0.4 && Math.abs(r.trailHip) < 0.45 && r.driveHip > 0.15; }, msg: 'the plant is not tall: the takeoff leg should hang long and the drive knee come up' },
+  { t: 0.2, ok: (p: Pose) => { const r = roles(p); return p.upY > 0.55 && r.drive > 0.9 && r.trail < 0.6 && r.driveHip > 0.6 && r.trailHip < 0.35; }, msg: 'the takeoff is not tall with the drive knee up and the trail leg long' },
+  { t: 0.5, ok: (p: Pose) => { const r = roles(p); return r.trail < 0.7 && r.drive > 1.0 && r.driveHip > 0.6 && r.trailHip > 0.3; }, msg: 'the swing tucks the hanging leg too early (swing it long first)' },
   { t: 0.7, ok: (p: Pose) => p.knF > 1.0 && p.knN > 1.0 && p.thF - p.drawAng > 0.6 && p.thN - p.drawAng > 0.6, msg: 'the rockback does not draw the legs in' },
   { t: 0.9, ok: (p: Pose) => p.knN < 0.6 && p.knF < 0.6 && Math.abs(p.thN - p.drawAng) < 0.6 && Math.abs(p.thF - p.drawAng) < 0.6, msg: 'the invert is still tucked instead of extended into the layout' },
 ];
