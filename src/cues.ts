@@ -20,10 +20,12 @@ export const CORE_OUT = ringR(GRADE_Q.perfect);
 /** Before the scoring window opens, the run ring keeps drifting in toward the
  *  beat instead of freezing at its outer radius and snapping inward. At
  *  t = BEAT_SD this equals ringR(0), so the two branches join continuously. */
-export const beatDriftR = (t: number): number =>
-  Math.min(1.9, ringR(0) + (t - C.BEAT_SD) * 1.2);
+export const beatDriftR = (t: number): number => ringR(0) + (t - C.BEAT_SD) * 1.2;
 
 export type TapPhase = 'ready' | 'tap' | 'late-ok' | 'done';
+
+/** Whether a tap before takeoff would register as the plant right now. */
+export const plantLiveAt = (T: number, plantClicked: boolean): boolean => !plantClicked && T < C.PLANT_OPEN;
 
 /** Whether a tap at t would register as this decision right now. One owner for
  *  the drawn ring and the cue card, mirroring game.vaultTap's gates, so the
@@ -54,7 +56,7 @@ export interface TapWindowState {
 }
 
 /** The live call for the swing or turn window at time t. */
-export function tapWindowState(kind: 'swing' | 'turn', t: number, clicked: boolean): TapWindowState {
+export function tapWindowState(kind: 'swing' | 'turn', t: number): TapWindowState {
   const ideal = kind === 'swing' ? C.SWING_IDEAL : C.TURN_IDEAL;
   const close = kind === 'swing' ? C.SWING_CLOSE : C.TURN_CLOSE;
   const open = kind === 'swing' ? C.SWING_OPEN : C.TURN_OPEN - C.TURN_LEAD;
@@ -63,7 +65,7 @@ export function tapWindowState(kind: 'swing' | 'turn', t: number, clicked: boole
   const q = timingQuality(err, w);
   const inZone = q >= GRADE_Q.great;
   const late = err > 0;
-  if (clicked || t >= close) return { phase: 'done', q, inZone, late };
+  if (t >= close) return { phase: 'done', q, inZone, late };
   if (t < open) return { phase: 'ready', q, inZone, late };
   if (inZone) return { phase: 'tap', q, inZone, late };
   // a late tap still in the window always counts (GOOD or LATE); the window

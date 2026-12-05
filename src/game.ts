@@ -8,17 +8,7 @@ import {
   type Frame,
   type Vec,
 } from './sim';
-import {
-  CORE_OUT,
-  ZONE_IN,
-  ZONE_OUT,
-  beatDriftR,
-  cueCall,
-  ringLiveAt,
-  ringR,
-  tapWindowState,
-  type TapWindowState,
-} from './cues';
+import { CORE_OUT, ZONE_IN, ZONE_OUT, beatDriftR, cueCall, plantLiveAt, ringLiveAt, ringR, tapWindowState } from './cues';
 import { Renderer, type Cam, type Ring } from './render';
 import { Camera as CameraRig, type Viewport } from './camera';
 import { buildRig, L } from './rig';
@@ -33,7 +23,7 @@ interface Cue {
   kicker: string;
   action: string;
   phase: string;
-  sub: string;
+  sub?: string;
   tone: 'run' | 'plant' | 'swing' | 'turn';
   compact?: boolean;
 }
@@ -41,8 +31,9 @@ interface Cue {
 const CUES: Record<CueKind, Cue> = {
   rhythm: { id: 'rhythm', kicker: 'RHYTHM', action: 'TAP', phase: 'ON THE BEAT', sub: 'tap when the ring shrinks into the gold zone', tone: 'run', compact: true },
   plant: { id: 'plant', kicker: 'SLOW MOTION', action: 'TAP', phase: 'PLANT', sub: 'tap when the ring is in the gold zone', tone: 'plant' },
-  swing: { id: 'swing', kicker: 'SLOW MOTION', action: 'TAP', phase: 'SWING', sub: 'tap when the ring is in the gold zone', tone: 'swing' },
-  turn: { id: 'turn', kicker: 'SLOW MOTION', action: 'TAP', phase: 'TURN', sub: 'tap when the ring is in the gold zone', tone: 'turn' },
+  // swing/turn subs are the live call, filled by updateCueSub from cueCall()
+  swing: { id: 'swing', kicker: 'SLOW MOTION', action: 'TAP', phase: 'SWING', tone: 'swing' },
+  turn: { id: 'turn', kicker: 'SLOW MOTION', action: 'TAP', phase: 'TURN', tone: 'turn' },
 };
 
 // Every cue ring shrinks exactly with the timing quality, so "the ring is in
@@ -393,11 +384,6 @@ export class Game {
 
   /** The live call for a swing/turn window, in one place so the prompt and the
    *  ring tell the same story (a late GOOD tap is still worth taking). */
-  private tapPrompt(state: TapWindowState, kind: 'swing' | 'turn'): void {
-    const title =
-      state.phase === 'tap' ? `TAP — ${kind === 'swing' ? 'SWING' : 'TURN'}` : state.phase === 'late-ok' ? 'TAP — LATE' : 'GET READY';
-    this.setPrompt(title, cueCall(state));
-  }
 
   // -------------------------------------------------------------- input ---
 
@@ -602,7 +588,7 @@ export class Game {
     this.el.cueKicker.textContent = cue.kicker;
     this.el.cueAction.textContent = cue.action;
     this.el.cuePhase.textContent = cue.phase;
-    this.el.cueSub.textContent = cue.sub;
+    this.el.cueSub.textContent = cue.sub ?? '';
   }
 
   private updateCue(): void {
@@ -643,7 +629,7 @@ export class Game {
 
   /** The cue card's sub line as the live call for a swing/turn window. */
   private updateCueSub(kind: 'swing' | 'turn'): void {
-    const text = cueCall(tapWindowState(kind, this.sim.stageTime, false));
+    const text = cueCall(tapWindowState(kind, this.sim.stageTime));
     if (this.el.cueSub.textContent !== text) this.el.cueSub.textContent = text;
   }
 
@@ -768,19 +754,18 @@ export class Game {
       this.el.barState.textContent = 'BAR DOWN';
       this.el.barState.classList.add('down');
     }
-    if (this.mode === 'vault' && this.sim.stage === 'pole') {
+    if (this.mode === 'run') {
+      // the run cues suppress this prompt, so the visible case is after the
+      // plant: never leave RUN THE RHYTHM up once the plant is taken
+      const T = this.timeToTakeoff();
+      if (this.plantClicked) this.setPrompt('TAKEOFF', 'the pole takes the load');
+      else if (T < C.PLANT_OPEN) this.setPrompt('PLANT', 'tap when the ring is in the gold zone');
+      else this.setPrompt('RUN THE RHYTHM', 'tap when the ring shrinks into the gold zone');
+    } else if (this.mode === 'vault' && this.sim.stage === 'pole') {
+      // the swing/turn calls live on the cue card; the prompt is only visible
+      // in the sliver before the first cue, so it just sets the scene
       const t = this.sim.stageTime;
-      if (!this.swingClicked && t < C.SWING_OPEN) {
-        this.setPrompt('LOAD THE POLE', 'the gold zone is coming');
-      } else if (ringLiveAt('swing', t, this.swingClicked, this.turnClicked)) {
-        this.tapPrompt(tapWindowState('swing', t, this.swingClicked), 'swing');
-      } else if (ringLiveAt('turn', t, this.swingClicked, this.turnClicked)) {
-        this.tapPrompt(tapWindowState('turn', t, this.turnClicked), 'turn');
-      } else if (!this.turnClicked && t < C.TURN_OPEN - C.TURN_LEAD) {
-        this.setPrompt('HOLD THE TURN', 'the gold zone opens at the top');
-      } else {
-        this.setPrompt('EXTEND', 'ride the recoil');
-      }
+      this.setPrompt(t < C.SWING_OPEN && !this.swingClicked ? 'LOAD THE POLE' : 'EXTEND', t < C.SWING_OPEN && !this.swingClicked ? 'the gold zone is coming' : 'ride the recoil');
     }
     if (this.inspect) this.updateInspect();
   }
@@ -877,9 +862,9 @@ export class Game {
         coreOut: CORE_OUT,
       });
     };
-    if (s.stage === 'run') {
+    if (s.stage === 'run' && !this.plantClicked) {
       const T = this.timeToTakeoff();
-      if (T < C.PLANT_OPEN) {
+      if (plantLiveAt(T, this.plantClicked)) {
         // plant reticle: the ring rides the plant timing window
         const q = timingQuality(T - C.PLANT_IDEAL, C.PLANT_SD);
         push('plant', { x: C.BOX_X, y: 0.02 }, { q, inZone: q >= GRADE_Q.great, late: T < C.PLANT_IDEAL }, 'PLANT');
@@ -916,10 +901,10 @@ export class Game {
     } else if (s.stage === 'pole') {
       const t = s.stageTime;
       if (ringLiveAt('swing', t, this.swingClicked, this.turnClicked)) {
-        push('swing', { x: s.cm.x, y: s.cm.y - 0.15 }, tapWindowState('swing', t, this.swingClicked), 'SWING');
+        push('swing', { x: s.cm.x, y: s.cm.y - 0.15 }, tapWindowState('swing', t), 'SWING');
       }
       if (ringLiveAt('turn', t, this.swingClicked, this.turnClicked)) {
-        push('turn', { x: s.cm.x, y: s.cm.y + 0.25 }, tapWindowState('turn', t, this.turnClicked), 'TURN');
+        push('turn', { x: s.cm.x, y: s.cm.y + 0.25 }, tapWindowState('turn', t), 'TURN');
       }
     }
     this.rings = rings;
