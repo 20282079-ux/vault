@@ -1647,9 +1647,12 @@ export class VaultSim {
       // target, so it yields while the full-quality swing is under way. A
       // graded-down attempt still draws the old hang, which the clamp keeps
       // from snapping.
-      const swingFrom = L.gripSwingStart - 0.01;
-      const swingTo = L.gripSwingStart + L.gripSwingLen + 0.01;
-      const swing = this.stageTime > swingFrom && this.stageTime < swingTo && extend > 0.99;
+      // extend reaches 1 at a 0.9-quality tap; below that the drawn body
+      // blends back toward the old hang, which the clamp keeps from snapping.
+      const clean = extend > 0.99;
+      const swingFrom = L.gripSwingStart - L.gripSwingPad;
+      const swingTo = L.gripSwingStart + L.gripSwingLen + L.gripSwingPad;
+      const swing = this.stageTime > swingFrom && this.stageTime < swingTo && clean;
       if (this.stageTime > DRAWN_ROOT_BLEND && this.drawnRootPos && !swing) {
         const step = 0.02;
         const d = Math.hypot(root.x - this.drawnRootPos.x, root.y - this.drawnRootPos.y);

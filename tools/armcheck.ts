@@ -31,7 +31,7 @@ type Row = {
   hang: number;
   d: number;
 };
-type ArmPose = { stt: number; top: number; bottom: number; upY: number; pel: number };
+type ArmPose = { stt: number; top: number; bottom: number; upY: number; pel: number; neck: number };
 type Run = {
   label: string;
   rows: Row[];
@@ -81,6 +81,7 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
         bottom: interior(j.shoulderF, j.elbowF, j.handF),
         upY: +f.up.y.toFixed(3),
         pel: +(f.root.y - f.handTop.y).toFixed(3),
+        neck: +(j.neck.y - f.handTop.y).toFixed(3),
       });
       // The drawn lower hand must sit on the pole, not float beside it: the
       // rig clamps a hand to the arm's reach, so a body the lower grip cannot
@@ -194,11 +195,13 @@ const foldCeiling = idealFlex + (idealLow - idealFlex) * 0.4;
 // The plant blend in, the under-the-grips swing (0.70..0.98) and the turn
 // release are separate windows; the press and the invert are the settled
 // poses on either side of that swing.
-const pressEnd = L.gripSwingStart - 0.01;
+const pressEnd = L.gripSwingStart - L.gripSwingPad;
 const invertStart = L.gripSwingStart + L.gripSwingLen;
 const pressWindow = (poses: ArmPose[]): ArmPose[] => poses.filter((p) => p.stt >= 0.3 && p.stt <= pressEnd);
 const pressing = pressWindow(ideal.polePoses);
-const invert = ideal.polePoses.filter((p) => p.stt >= 0.84 && p.stt <= 1.06);
+// The top-hand arm holds its bend through the press, the whole swing and the
+// invert, so this band covers everything from the press to the turn release.
+const invert = ideal.polePoses.filter((p) => p.stt >= pressEnd && p.stt <= 1.06);
 // The invert itself: once the turn is under way the body must be past
 // horizontal (up.y <= -0.75, i.e. >139 deg) with the hips above the grip.
 // Those two are body design floors; the arm angles below derive from L.
@@ -213,6 +216,12 @@ const invertOk =
   Math.min(...deepBottom) >= idealFlex - flexTol &&
   Math.max(...deepBottom) <= foldCeiling &&
   peakUpY <= -0.9;
+// The press hangs from the grips: the whole torso must sit under the top hand,
+// not just the elbows. These are body design floors like the invert's up.y/pel
+// below; the solve itself is checked by the arm angles.
+const pressPelMax = pressing.length ? Math.max(...pressing.map((p) => p.pel)) : 0;
+const pressNeckMax = pressing.length ? Math.max(...pressing.map((p) => p.neck)) : 0;
+const pressOk = pressing.length > 0 && pressPelMax <= -0.25 && pressNeckMax <= -0.2;
 const topMin = pressing.length ? Math.min(...pressing.map((p) => p.top)) : 0;
 const topMax = pressing.length ? Math.max(...pressing.map((p) => p.top)) : 0;
 const bottomMin = pressing.length ? Math.min(...pressing.map((p) => p.bottom)) : 0;
@@ -234,7 +243,8 @@ const poseOk = pressing.length > 0 && invert.length > 0 &&
   bottomMin > topMax + (idealLow - idealTop) / 2 &&
   // the top-hand arm holds its own target through the invert instead of locking
   Math.abs(invertTopMin - idealTop) <= topTol &&
-  Math.abs(invertTopMax - idealTop) <= topTol;
+  Math.abs(invertTopMax - idealTop) <= topTol &&
+  pressOk;
 console.log(
   `arm pose: top-hand press ${topMin.toFixed(1)}..${topMax.toFixed(1)} deg ` +
     `(target ${idealTop.toFixed(1)} from gripTopReach ${L.gripTopReach}, spread ${topSpread.toFixed(1)}), ` +
@@ -242,6 +252,16 @@ console.log(
     `(target ${idealLow.toFixed(1)} from gripLowReach ${L.gripLowReach}, spread ${bottomSpread.toFixed(1)}), ` +
     `invert top ${invertTopMin.toFixed(1)}..${invertTopMax.toFixed(1)} deg (target ${idealTop.toFixed(1)})`,
 );
+if (pressing.length) {
+  const pelLo = Math.min(...pressing.map((p) => p.pel));
+  const pelHi = Math.max(...pressing.map((p) => p.pel));
+  const neckLo = Math.min(...pressing.map((p) => p.neck));
+  const neckHi = Math.max(...pressing.map((p) => p.neck));
+  console.log(
+    `press: hips ${(-pelHi).toFixed(2)}..${(-pelLo).toFixed(2)} m below the top hand (floor 0.25), ` +
+      `neck ${(-neckHi).toFixed(2)}..${(-neckLo).toFixed(2)} m below (floor 0.20)`,
+  );
+}
 if (deep.length) {
   console.log(
     `invert: up.y ${Math.max(...deep.map((p) => p.upY)).toFixed(2)}..${Math.min(...deep.map((p) => p.upY)).toFixed(2)} ` +
@@ -250,7 +270,7 @@ if (deep.length) {
       `hips above the grip ${Math.min(...deep.map((p) => p.pel)).toFixed(2)} m`,
   );
 } else {
-  console.log('invert: no frames in the 0.95..1.06 window');
+  console.log(`invert: no frames in the ${invertStart.toFixed(2)}..1.06 window`);
 }
 
 const runs = [ideal, late, weak];
@@ -297,7 +317,7 @@ console.log(
 );
 const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk && gripOk && invertOk && gradedOk;
 console.log(
-  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'}, grip=${gripOk ? 'ok' : 'bad'}, invert=${invertOk ? 'ok' : 'bad'}, graded=${gradedOk ? 'ok' : 'bad'})`,
+  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'}, press=${pressOk ? 'ok' : 'bad'}, grip=${gripOk ? 'ok' : 'bad'}, invert=${invertOk ? 'ok' : 'bad'}, graded=${gradedOk ? 'ok' : 'bad'})`,
 );
 const exit = (code: number): void => {
   const proc = (globalThis as { process?: { exit?: (c: number) => void } }).process;

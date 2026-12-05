@@ -34,7 +34,7 @@ export const L = {
   ikClamp: 0.004,
   /** The lower hand's grip target: full extension of the arm, so on a clean
    *  attempt, once that hand is on its grip, this elbow is drawn almost
-   *  straight through the swing. It is the arm that then folds through the
+   *  straight through the press. It is the arm that then folds through the
    *  rockback (gripLowFlex). */
   gripLowReach: 0.620,
   /** Shoulder-to-hand span of the top-hand arm: a little inside the arm, so on
@@ -54,6 +54,10 @@ export const L = {
    *  this, so moving the swing moves every one of them with it. */
   gripSwingStart: 0.70,
   gripSwingLen: 0.28,
+  /** A frame either side of the swing where the press pose ends and the invert
+   *  pose has not started yet. The arm audit and the drawn-root clamp both use
+   *  it, so the two windows stay one decision. */
+  gripSwingPad: 0.01,
 } as const;
 
 /**
@@ -402,11 +406,11 @@ export function gripShift(
     // both shoulders sit exactly on their reach circles — so the press keeps
     // the straight lower arm and the slightly bent top arm. Through the
     // rockback the body swings onto the over-the-grip branch the invert needs.
-    // Swinging around the top hand (the short arc of its reach circle) keeps
-    // that arm at its own target the whole way: a straight blend through the
-    // middle of the two branches would fold the top elbow to ~50 deg under the
-    // bar. The lower shoulder stays inside its circle along that arc, so the
-    // lower press arm only folds in, never stretches for the grip.
+    // Swinging around the top hand (on its reach circle, through the lens)
+    // keeps that arm at its own target the whole way: a straight blend through
+    // the middle of the two branches would fold the top elbow to ~50 deg under
+    // the bar. The lower shoulder stays inside its circle along that arc, so
+    // the lower press arm only folds in, never stretches for the grip.
     const other = preferred === c1 ? c2 : c1;
     // The swing is a long arc (the head travels several metres around the top
     // hand), so it gets a long, slow window: a short one moved the drawn head
@@ -419,18 +423,18 @@ export function gripShift(
     } else {
       const a0 = Math.atan2(other.y - p.y, other.x - p.x);
       const a1 = Math.atan2(preferred.y - p.y, preferred.x - p.x);
-      let d = a1 - a0;
-      while (d > Math.PI) d -= 2 * Math.PI;
-      while (d < -Math.PI) d += 2 * Math.PI;
+      let sweep = a1 - a0;
+      while (sweep > Math.PI) sweep -= 2 * Math.PI;
+      while (sweep < -Math.PI) sweep += 2 * Math.PI;
       // Swing through the lens (the arc whose midpoint is nearer the lower
       // hand), not whichever arc is shorter on the page: the short arc flips
       // sides when its angle crosses pi, which jumped the drawn head a frame.
       const onArc = (ang: number): Vec => add(p, { x: Math.cos(ang) * topReach, y: Math.sin(ang) * topReach });
-      const near = len(sub(onArc(a0 + d / 2), q));
-      const far = len(sub(onArc(a0 + d / 2 + Math.PI), q));
-      const swing = near <= far ? d : d > 0 ? d - 2 * Math.PI : d + 2 * Math.PI;
-      const a = a0 + swing * (1 - under);
-      shift = onArc(a);
+      const near = len(sub(onArc(a0 + sweep / 2), q));
+      const far = len(sub(onArc(a0 + sweep / 2 + Math.PI), q));
+      const arc = near <= far ? sweep : sweep > 0 ? sweep - 2 * Math.PI : sweep + 2 * Math.PI;
+      const ang = a0 + arc * (1 - under);
+      shift = onArc(ang);
     }
   } else {
     // No exact two-hand pose (a crash or an extreme reach). Put the body on
