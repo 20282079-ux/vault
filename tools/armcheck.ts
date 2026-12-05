@@ -231,7 +231,7 @@ const flexTol = angleTol(L.gripLowFlex);
 const foldCeiling = idealFlex + (idealLow - idealFlex) * 0.4;
 
 // The plant blend in, the under-the-grips swing (0.70..0.98) and the turn
-// release are separate windows; the press and the invert are the settled
+// release are separate windows; the press and the vertical I are the settled
 // poses on either side of that swing.
 const pressEnd = L.gripSwingStart - L.gripSwingPad;
 const invertStart = L.gripSwingStart + L.gripSwingLen;
@@ -240,26 +240,27 @@ const pressing = pressWindow(ideal.polePoses);
 // The top-hand arm holds its bend through the press, the whole swing and the
 // invert, so this band covers everything from the press to the turn release.
 const invert = ideal.polePoses.filter((p) => p.stt >= pressEnd && p.stt <= 1.06);
-// The invert itself: the drawn body is the layout over the bar, not a
-// straight vertical I. It must reach the authored layout tilt (up.y =
-// cos(DRAWN_INVERT_ANGLE), asserted below) with the hips just under the top
-// hand (not a body length above it; the hand carries the grip while the feet
-// lead toward the pit). Those two are body design floors; the arm angles below
-// derive from L.
+// The invert itself: the drawn body finishes the swing in the vertical I,
+// head down with the pointed toes up the pole. It must reach the authored top
+// tilt (up.y = cos(DRAWN_INVERT_ANGLE), asserted below) with the hips just
+// under the top hand (not a body length above it; the hand carries the grip
+// while the legs go up). Those two are body design floors; the arm angles
+// below derive from L.
 const deepWindow = (poses: ArmPose[]): ArmPose[] => poses.filter((p) => p.stt >= invertStart && p.stt <= 1.06);
 const deep = deepWindow(ideal.polePoses);
 const peakUpY = ideal.polePoses.length ? Math.min(...ideal.polePoses.map((p) => p.upY)) : 0;
 const deepBottom = deep.map((p) => p.bottom);
-// The authored layout's body tilt: up.y = cos(DRAWN_INVERT_ANGLE), asserted
-// within a couple of cm of the unit (the grip solve can nudge it a hair).
-const layoutUpY = Math.cos(DRAWN_INVERT_ANGLE);
+// The authored vertical I's body tilt: up.y = cos(DRAWN_INVERT_ANGLE),
+// asserted within a couple of cm of the unit (the grip solve can nudge it a
+// hair).
+const topUpY = Math.cos(DRAWN_INVERT_ANGLE);
 const invertOk =
   deep.length > 0 &&
-  deep.every((p) => p.upY <= layoutUpY + 0.02) &&
+  deep.every((p) => p.upY <= topUpY + 0.02) &&
   deep.every((p) => p.pel >= -0.22) &&
   Math.min(...deepBottom) >= idealFlex - flexTol &&
   Math.max(...deepBottom) <= foldCeiling &&
-  Math.abs(peakUpY - layoutUpY) <= 0.03;
+  Math.abs(peakUpY - topUpY) <= 0.03;
 // The press hangs from the grips: the whole torso must sit under the top hand,
 // not just the elbows. These are body design floors like the invert's up.y/pel
 // below; the solve itself is checked by the arm angles.

@@ -253,10 +253,12 @@ export const DRAWN_INVERT_ANGLE = 3.02;
  *  after the release; the bar is reached ~0.31 s in), and the free flight
  *  rolls on from here to the supine landing with the legs down the runway. */
 export const CROSS_ANGLE = 2.25;
-/** The pointed-shoe ankles at the layout: the toes line up with the shins so
- *  the shoes lead toward the pit. Also the flight's starting point: the same
- *  ankles cross the bar with the feet and then flex as the legs sweep down
- *  (SHOE_FLEX_START), because pointed toes on the descending foot clipped the
+/** The pointed-shoe ankles through the swing: from the rockback the toes line
+ *  up with the shins so the shoes point up the pole through the vertical I,
+ *  then lead toward the pit at the crossing. Also the flight's starting point:
+ *  the same ankles cross the bar with the feet and then flex as the legs sweep
+ *  down (SHOE_FLEX_START), because pointed toes on the descending foot clipped
+ *  the
  *  bar at the tail of the roll. */
 const SHOE_POINT_NEAR = -1.3;
 const SHOE_POINT_FAR = -1.25;
