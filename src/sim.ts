@@ -2070,10 +2070,10 @@ export class VaultSim {
     const extend = smooth(clamp((swingP - 0.58) / 0.26, 0, 1));
 
     // hip flexion measured from the torso: 0 = in line, + = knee toward chest.
-    // A real takeoff is tall: the takeoff leg is extended down and the drive
-    // knee comes up to parallel, while the trail leg stays long behind and
-    // sweeps up. Both knees bent in the first frame read as a tuck from a
-    // mid-air start, not the leap the plant just made.
+    // A real takeoff is tall: the takeoff (near) leg is extended down, then
+    // its own knee (the drive knee) comes up to parallel, while the trail
+    // (far) leg stays long behind and sweeps up. Both knees bent in the first
+    // frame read as a tuck from a mid-air start, not the leap the plant made.
     // every joint is one curve through three keys: the takeoff's long legs,
     // the tuck at the top, then the extend across the bar (the extend's hold
     // keeps the far foot from swinging down into the bar's plane)
