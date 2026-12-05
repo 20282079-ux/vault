@@ -32,9 +32,10 @@ export const L = {
    *  roll, not its reach. The grip audit derives the drawn elbow angle from
    *  this same number (gripInterior), so changing it moves the check too. */
   ikClamp: 0.004,
-  /** The lower hand's grip target: the full arm, so on a clean attempt, once
-   *  that hand is on its grip, this elbow is drawn almost straight through the
-   *  swing. It is the arm that then folds through the rockback (gripLowFlex). */
+  /** The lower hand's grip target: full extension of the arm, so on a clean
+   *  attempt, once that hand is on its grip, this elbow is drawn almost
+   *  straight through the swing. It is the arm that then folds through the
+   *  rockback (gripLowFlex). */
   gripLowReach: 0.620,
   /** Shoulder-to-hand span of the top-hand arm: a little inside the arm, so on
    *  a clean attempt this elbow keeps a visible bend through the press and the

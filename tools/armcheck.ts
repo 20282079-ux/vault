@@ -177,6 +177,7 @@ const idealFlex = gripInterior(L.gripLowFlex);
 // The two-circle body solve can sit a couple of mm off its circles; turn that
 // into the angle it can move, so the tolerance is derived with the targets.
 const solveSlack = 0.002;
+// + a half-degree float margin for the drawn solve's rounding.
 const angleTol = (reach: number): number =>
   Math.max(
     Math.abs(gripInterior(reach + solveSlack) - gripInterior(reach)),
@@ -255,7 +256,7 @@ console.log(
       .map((r) => `${r.label} hand off the pole ${(r.gap * 100).toFixed(1)} cm, far span ${r.span.toFixed(3)} m`)
       .join('; '),
 );
-// the lower press target is the full arm (L.gripLowReach), so allow a
+// the lower press target is full extension (L.gripLowReach), so allow a
 // floating-point hair at the arm limit
 const gripOk = runs.every((r) => r.gap <= 0.015 && r.span <= arms + 0.001);
 // A graded-down attempt gives up the straight-arm pose: once the extension is
@@ -266,13 +267,17 @@ const gripOk = runs.every((r) => r.gap <= 0.015 && r.span <= arms + 0.001);
 const maxOf = (poses: ArmPose[], key: 'top' | 'bottom'): number =>
   poses.length ? Math.max(...poses.map((p) => p[key])) : Infinity;
 const fmtFold = (v: number): string => (Number.isFinite(v) ? v.toFixed(1) : 'no frames');
-const gradedFold = [late, weak].map((r) => ({
-  label: r.label,
-  pressTop: maxOf(pressWindow(r.polePoses), 'top'),
-  pressBottom: maxOf(pressWindow(r.polePoses), 'bottom'),
-  invertTop: maxOf(deepWindow(r.polePoses), 'top'),
-  invertBottom: maxOf(deepWindow(r.polePoses), 'bottom'),
-}));
+const gradedFold = [late, weak].map((r) => {
+  const press = pressWindow(r.polePoses);
+  const inv = deepWindow(r.polePoses);
+  return {
+    label: r.label,
+    pressTop: maxOf(press, 'top'),
+    pressBottom: maxOf(press, 'bottom'),
+    invertTop: maxOf(inv, 'top'),
+    invertBottom: maxOf(inv, 'bottom'),
+  };
+});
 const gradedOk = gradedFold.every((g) =>
   g.pressTop < idealTop - topTol &&
   g.pressBottom < idealTop - topTol &&
