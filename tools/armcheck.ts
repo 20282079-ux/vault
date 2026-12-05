@@ -1,7 +1,7 @@
 // Arm-reach audit: how far the drawn hand sits beyond the rig's arm, whether
 // the lower hand stays on the pole whatever the tap quality, and whether the
-// two grip arms are drawn on the rig's own targets (the lower press arm
-// straight, the top-hand arm slightly bent).
+// two grip arms are drawn on the rig's own targets on a clean attempt (the
+// lower press arm straight, the top-hand arm slightly bent).
 //
 // Run with `npm run -s armcheck`. Prints the worst frames per stage and exits
 // non-zero if the gripping arm is ever drawn longer than the limb lengths, or a
@@ -185,9 +185,10 @@ const angleTol = (reach: number): number =>
 const topTol = angleTol(L.gripTopReach);
 const lowTol = angleTol(L.gripLowReach);
 const flexTol = angleTol(L.gripLowFlex);
-// Through the invert the lower elbow must be halfway from its straight press
-// target to the folded flex target; both ends come from the same constants.
-const foldCeiling = (idealLow + idealFlex) / 2;
+// Through the invert the lower elbow must stay folded: at most 40% of the way
+// from the folded flex target toward the straight press target (131.3 deg, no
+// looser than the old hardcoded 132 cap), and never past the target itself.
+const foldCeiling = idealFlex + (idealLow - idealFlex) * 0.4;
 
 // The plant blend in and the turn release are separate windows.
 const pressing = ideal.polePoses.filter((p) => p.stt >= 0.3 && p.stt <= 0.78);
@@ -252,12 +253,26 @@ console.log(
       .map((r) => `${r.label} hand off the pole ${(r.gap * 100).toFixed(1)} cm, far span ${r.span.toFixed(3)} m`)
       .join('; '),
 );
-// the press arm is authored straight (gripLowReach == the arm), so allow a
-// floating-point hair at the limit
+// the lower press target is the full arm (L.gripLowReach), so allow a
+// floating-point hair at the arm limit
 const gripOk = runs.every((r) => r.gap <= 0.015 && r.span <= arms + 0.001);
-const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk && gripOk && invertOk;
+// A graded-down attempt gives up the straight-arm pose: once the extension is
+// withheld the drawn press folds back toward the hang, so neither press elbow
+// may sit on the clean top target. This keeps the clean pose above from being
+// read as every attempt's pose.
+const pressWindow = (r: Run): ArmPose[] => r.polePoses.filter((p) => p.stt >= 0.3 && p.stt <= 0.78);
+const gradedFold = [late, weak].map((r) => {
+  const ps = pressWindow(r);
+  return ps.length ? Math.max(...ps.map((p) => Math.max(p.top, p.bottom))) : Infinity;
+});
+const gradedOk = gradedFold.every((d) => d < idealTop);
 console.log(
-  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'}, grip=${gripOk ? 'ok' : 'bad'}, invert=${invertOk ? 'ok' : 'bad'})`,
+  `graded-down press folds to at most ${gradedFold[0].toFixed(1)} (late tap) / ${gradedFold[1].toFixed(1)} (weak) deg, ` +
+    `under the clean top target ${idealTop.toFixed(1)}`,
+);
+const ok = worstNear <= 0.03 && worstFar <= 0.05 && poseOk && gripOk && invertOk && gradedOk;
+console.log(
+  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'}, grip=${gripOk ? 'ok' : 'bad'}, invert=${invertOk ? 'ok' : 'bad'}, graded=${gradedOk ? 'ok' : 'bad'})`,
 );
 const exit = (code: number): void => {
   const proc = (globalThis as { process?: { exit?: (c: number) => void } }).process;
