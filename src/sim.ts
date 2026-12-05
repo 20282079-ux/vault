@@ -856,9 +856,12 @@ export class VaultSim {
     const rise = smooth(clamp((e - 0.3) / 0.7, 0, 1));
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
     const bob = Math.cos(4 * Math.PI * (phase - 0.12)) * 0.012 * (1 - e);
+    // the elite carry: the top hand rides at the hip (the elbow folds, the pole
+    // sits along the body), not a straight arm held out in front; the hand
+    // settles onto the grip over the last strides
     return {
-      x: this.hipX + lerp(0.24, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, e),
-      y: lerp(1.06, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
+      x: this.hipX + lerp(-0.02, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, e),
+      y: lerp(1.02, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
 

@@ -36,6 +36,10 @@ type Run = {
   midCarry: number;
   plantDip: number;
   takeoff: number;
+  carryFwd: number;
+  carryYMin: number;
+  carryYMax: number;
+  headTilt: number;
 };
 
 function run(plantQ: number): Run {
@@ -53,6 +57,10 @@ function run(plantQ: number): Run {
     midCarry: -99,
     plantDip: -99,
     takeoff: -99,
+    carryFwd: -99,
+    carryYMin: 99,
+    carryYMax: -99,
+    headTilt: 0,
   };
   while (sim.stage === 'run' && sim.time < 8) {
     sim.step(1 / 240);
@@ -89,6 +97,15 @@ function run(plantQ: number): Run {
     const rp = sim.runProgress();
     if (rp > 0.42 && rp < 0.62) out.midCarry = Math.max(out.midCarry, tip.y - f.poleHand.y);
     if (p > 0.97) out.plantDip = Math.max(out.plantDip, tip.y - f.poleHand.y);
+    // the carry: the top hand must ride at the hip (not a straight arm held
+    // out in front — that was the "lugging a ladder" look), and the runner's
+    // head must stay level (eyes up) instead of nodding down with the lean
+    if (rp > 0.06 && rp < 0.5) {
+      out.carryFwd = Math.max(out.carryFwd, f.poleHand.x - sim.hipX);
+      out.carryYMin = Math.min(out.carryYMin, f.poleHand.y);
+      out.carryYMax = Math.max(out.carryYMax, f.poleHand.y);
+      out.headTilt = Math.max(out.headTilt, Math.abs(rig.headAng));
+    }
   }
   // the first pole frame is the plant: the drawn near foot must still be at
   // the track, not hanging from the grip
@@ -105,7 +122,8 @@ for (const [i, r] of runs.entries()) {
     `plantQ ${quals[i].toFixed(2)}  stance frames ${r.stance}  reach off ${(r.reachOff * 100).toFixed(1)} cm  ` +
       `ankle off ${(r.heightOff * 100).toFixed(1)} cm  swing toe min ${r.minSwing.toFixed(2)} m  ` +
       `carry +${r.carry.toFixed(2)} m  mid carry ${r.midCarry.toFixed(2)} m  plant dip ${r.plantDip.toFixed(2)} m  ` +
-      `takeoff ankle ${r.takeoff.toFixed(3)} m`,
+      `hand fwd ${(r.carryFwd * 100).toFixed(0)} cm y ${r.carryYMin.toFixed(2)}-${r.carryYMax.toFixed(2)}  ` +
+      `head ${(r.headTilt * 180 / Math.PI).toFixed(1)} deg  takeoff ankle ${r.takeoff.toFixed(3)} m`,
   );
 }
 
@@ -121,6 +139,9 @@ for (const [i, r] of runs.entries()) {
     problems.push(`plantQ ${q}: mid-run carry is ${r.midCarry.toFixed(2)} m above the hand (want ~15 deg of lay-back, 1.0-1.9 m; a level carry reads as dragging)`);
   if (r.plantDip > -0.6) problems.push(`plantQ ${q}: pole does not dip to the box at the plant (${r.plantDip.toFixed(2)} m)`);
   if (r.takeoff > 0.085) problems.push(`plantQ ${q}: takeoff ankle ${(r.takeoff * 100).toFixed(1)} cm off the track at the plant (the athlete must leave the track at the plant, not hang from the grip)`);
+  if (r.carryFwd > 0.06) problems.push(`plantQ ${q}: carry hand rides ${(r.carryFwd * 100).toFixed(0)} cm ahead of the hip (want it at the hip, elbow folded — a hand out front reads as lugging the pole)`);
+  if (r.carryYMin < 0.93 || r.carryYMax > 1.11) problems.push(`plantQ ${q}: carry hand height ${r.carryYMin.toFixed(2)}-${r.carryYMax.toFixed(2)} m (want the hip, 0.95-1.09 m)`);
+  if (r.headTilt > 0.1) problems.push(`plantQ ${q}: the run's head is ${(r.headTilt * 180 / Math.PI).toFixed(0)} deg off level (want the eyes up and level, <= 6 deg)`);
 }
 
 console.log(`\n=== APPROACH PROBLEMS (${problems.length}) ===`);

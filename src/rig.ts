@@ -632,13 +632,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
   // chest's normal. The old `atan2(-up.x, up.y)` silently flipped the face to
   // the wrong side whenever the body was past horizontal (upside down, on the
   // mat), so the vaulter's face pointed away from the way they were going.
-  // The run adds a small look-ahead tilt; the bib sits on the chest and must
-  // not inherit it, so it gets the plain body angle. On the mat the vaulter
-  // lifts their head to look back down the body toward the runway, so the
-  // landing faces the way they came in instead of staring at the sky.
+  // The run holds the head level (the eyes up and forward) against the forward
+  // lean instead of nodding it down with the chest; the bib sits on the chest
+  // and must not inherit the look, so it gets the plain body angle. On the mat
+  // the vaulter lifts their head to look back down the body toward the runway,
+  // so the landing faces the way they came in instead of staring at the sky.
   const bodyAng = Math.atan2(up.x, up.y);
   const look = f.onMat ? -0.95 * smoothstep((f.phaseTime - 0.12) / 0.42) : 0;
-  const headAng = bodyAng + (f.stage === 'run' ? 0.1 : 0) + look;
+  const headAng = bodyAng + (f.stage === 'run' ? -bodyAng - 0.02 : 0) + look;
 
   return {
     j: {
