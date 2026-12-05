@@ -41,6 +41,11 @@ const TURN_BY = 0.31;
 // it unwinds before the landing hand-over
 const PIKE_PEAK: [number, number] = [0.25, 0.4];
 const PIKE_UNWIND: [number, number] = [0.6, 0.75];
+// The apex fold before the pike was ~153 deg at the pelvis, and PIKE_DEPTH
+// (0.36 rad = 21 deg) takes it to ~132, so 140 leaves ~8 deg of headroom while
+// still failing a straight layout; the unwind's 150 matches the landing
+// hand-over's near-straight legs (the rig needs them on the right side of the
+// chord before the IK takes over).
 
 while (sim.time < 14) {
   sim.step(dt);
@@ -112,13 +117,20 @@ while (sim.time < 14) {
   // thigh angle well under straight), the hips are the highest joint, and the
   // fold is gone again by the landing hand-over
   if (f.stage === 'air') {
-    const va = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
-    let fold = Math.abs(va(r.j.pelvis, r.j.head) - va(r.j.pelvis, r.j.kneeN));
-    if (fold > 180) fold = 360 - fold;
+    const foldAt = (knee: { x: number; y: number }) => {
+      const dir = (b: { x: number; y: number }) => Math.atan2(b.y - r.j.pelvis.y, b.x - r.j.pelvis.x) * 180 / Math.PI;
+      let fold = Math.abs(dir(r.j.head) - dir(knee));
+      if (fold > 180) fold = 360 - fold;
+      return fold;
+    };
+    // both legs count: the far leg's depth-split angle must not hide a straight
+    // one, and the lower foot is the one a high-point check must clear
+    const fold = Math.max(foldAt(r.j.kneeN), foldAt(r.j.kneeF));
+    const lowToe = Math.min(r.j.toeN.y, r.j.toeF.y);
     if (f.phaseTime >= PIKE_PEAK[0] && f.phaseTime <= PIKE_PEAK[1]) {
       pike.peakN++;
       pike.peakFold = Math.max(pike.peakFold, fold);
-      pike.peakHip = Math.max(pike.peakHip, r.j.toeN.y - r.j.pelvis.y);
+      pike.peakHip = Math.max(pike.peakHip, lowToe - r.j.pelvis.y);
     }
     if (f.phaseTime >= PIKE_UNWIND[0] && f.phaseTime <= PIKE_UNWIND[1]) {
       pike.unwindN++;
@@ -181,7 +193,7 @@ for (const [k, v] of Object.entries(worst)) {
 
 console.log('\n=== SWING SHAPES (vertical I, pointed shoes, feet-first crossing) ===');
 console.log(
-  `pike (air ${PIKE_PEAK[0]}..${PIKE_PEAK[1]}): ${pike.peakN} frames, worst fold ${pike.peakFold.toFixed(0)} deg, hips-vs-toe ${pike.peakHip.toFixed(2)}; ` +
+  `pike (air ${PIKE_PEAK[0]}..${PIKE_PEAK[1]}): ${pike.peakN} frames, worst fold ${pike.peakFold.toFixed(0)} deg, hips-vs-low-toe ${pike.peakHip.toFixed(2)}; ` +
     `unwind (air ${PIKE_UNWIND[0]}..${PIKE_UNWIND[1]}): ${pike.unwindN} frames, worst fold ${pike.unwindFold.toFixed(0)} deg`,
 );
 console.log(
