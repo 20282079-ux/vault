@@ -314,50 +314,6 @@ export function legPose(
   };
 }
 
-/** Where the athlete has to hang so the planted hand (or both hands) is within
- *  the arms' reach: the body is shifted along the hand direction, not just up,
- *  because at the plant the hand is behind and above the shoulder and a purely
- *  vertical shift cannot close that gap (the arm was then drawn 20 cm long).
- *  With both hands it sits between the two grips, so neither arm stretches.
- *  Shared with the sim's takeoff foot blend, which must use the same shifted
- *  body or the feet pop when the IK hands over to the pose. */
-export function hangShift(root: Vec, up: Vec, fwd: Vec, handTop: Vec, handLow?: Vec): Vec {
-  const wristReach = L.upperArm + L.foreArm - 0.012;
-  const shBase = add(root, up, L.neckUp);
-  const low = handLow ?? handTop;
-  // both hands are on the pole, so both shoulders have to reach their own grip.
-  // The body sits where the two "hand exactly at the elbow" shoulder points
-  // meet: neither arm is asked to stretch past the limb lengths
-  const ideal = (sh: Vec, hand: Vec): Vec => along(sh, hand, wristReach - 0.01);
-  const near = ideal(add(shBase, fwd, L.shoulderHalf), handTop);
-  const far = ideal(add(shBase, fwd, -L.shoulderHalf), low);
-  let shift = sub({ x: (near.x + far.x) / 2, y: (near.y + far.y) / 2 }, shBase);
-  // with the body between both grips, put the worst shoulder exactly at its
-  // own reach as well; the other simply keeps a slightly deeper elbow bend
-  let over = 0;
-  let dir = { x: 0, y: 1 };
-  const pairs: [Vec, Vec][] = [
-    [add(add(shBase, shift), fwd, L.shoulderHalf), handTop],
-    [add(add(shBase, shift), fwd, -L.shoulderHalf), low],
-  ];
-  for (const [sh, hand] of pairs) {
-    const d = sub(hand, sh);
-    const o = len(d) - wristReach;
-    if (o > over) {
-      over = o;
-      dir = norm(d);
-    }
-  }
-  if (over > 0) shift = add(shift, dir, over + 0.006);
-  // The leftover (a few cm) is a slightly bent elbow, never a long arm. The
-  // cap has to cover a late plant's steep pole: its grip sits ~3 m up, and a
-  // 0.9 m cap left the default plant's drawn arm 35 cm over the limb. Hanging
-  // the body from the grip is the honest pose; a longer cap never triggers on
-  // a clean plant.
-  return len(shift) > 2.0 ? mul(norm(shift), 2.0) : shift;
-}
-
-/** The rig's exact near/far shoulder positions, before any grip body shift. */
 export function gripShoulders(root: Vec, up: Vec, fwd: Vec, curl: number, twist: number): { n: Vec; f: Vec } {
   const side = mul(fwd, 0.12 + 0.88 * Math.abs(up.y));
   const spread = 1 - 0.35 * Math.abs(twist);
@@ -427,6 +383,7 @@ export function gripShift(
   const a = (topReach * topReach - lowReach * lowReach + d * d) / (2 * d);
   const h2 = topReach * topReach - a * a;
   let shift: Vec;
+  let preferred: Vec;
   if (h2 >= 0) {
     const h = Math.sqrt(h2);
     const base = add(p, { x: dx / d, y: dy / d }, a);
@@ -459,6 +416,7 @@ export function gripShift(
         ? c1
         : c2;
     shift = behind;
+    preferred = behind;
   } else {
     // No exact two-hand pose: the reach circles do not quite meet (about a
     // centimetre apart at the tangency). The body has to stretch between the
@@ -467,6 +425,7 @@ export function gripShift(
     // low hand is the tangent solution the exact branch merges into as h2
     // crosses zero, so the drawn body cannot teleport when the solve vanishes.
     shift = add(p, norm(sub(q, p)), topReach);
+    preferred = shift;
   }
   // Late in the turn the vaulter's mass is over the bar while the top hand is
   // still below it. Rotating the body a little around the top arm, held at its
@@ -495,7 +454,7 @@ export function gripShift(
   // and forced the top arm to fold. Beyond 1.35 m the clip is a crash rescue.
   const max = 1.35;
   const capped = len(shift) > max ? mul(norm(shift), max) : shift;
-  return { shift: capped, preferred: capped };
+  return { shift: capped, preferred };
 }
 
 export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {

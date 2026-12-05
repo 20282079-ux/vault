@@ -216,6 +216,18 @@ function curlAt(psi: number): number {
   return 0.32 * smooth(clamp((psi - 1.1) / 0.8, 0, 1));
 }
 
+/** the run's hip bob at stride phase p in 0..1. updateRun and the plant lean's
+ *  own geometry share it, so the drawn lean cannot desync from the physical
+ *  hip the pole stage hands over. */
+function gaitHipY(p: number): number {
+  return 0.968 - 0.045 * Math.cos(4 * Math.PI * p) + 0.012 * Math.sin(2 * Math.PI * p);
+}
+
+/** the run's forward lean at a fraction of top speed (radians). */
+function runLeanAt(speedRatio: number): number {
+  return (9 + 4.5 * speedRatio) * D2R;
+}
+
 /** How much the DRAWN body leads the physical swing toward upright through the
  *  rockback. A real vaulter swings up ON the pole and finishes the invert
  *  before the pole is vertical, with the body in line with the pole; the
@@ -779,8 +791,8 @@ export class VaultSim {
     const hand = { x: C.BOX_X - C.GRIP * Math.cos(a), y: C.BOX_Y + C.GRIP * Math.sin(a) };
     const cycle = (C.TAKEOFF_HIP_X - C.START_X) / (2 * C.STEP_LEN);
     const p = ((cycle % 1) + 1) % 1;
-    const hipY = 0.968 - 0.045 * Math.cos(4 * Math.PI * p) + 0.012 * Math.sin(2 * Math.PI * p) + 0.05;
-    const lean = (9 + 4.5) * D2R;
+    const hipY = gaitHipY(p) + 0.05;
+    const lean = runLeanAt(1);
     const cm = { x: C.TAKEOFF_HIP_X + Math.sin(lean) * 0.09, y: hipY + 0.12 };
     return -Math.atan2(cm.x - hand.x, hand.y - cm.y);
   }
@@ -863,13 +875,13 @@ export class VaultSim {
 
     const cycle = this.gaitCycle();
     const p = ((cycle % 1) + 1) % 1;
-    this.hipY = 0.968 - 0.045 * Math.cos(4 * Math.PI * p) + 0.012 * Math.sin(2 * Math.PI * p);
+    this.hipY = gaitHipY(p);
     // The runway lean is the drive of the run. Into the plant the vaulter
     // straightens tall under the grip, so the lean eases to the plant's own
     // small forward angle: at the takeoff the top arm is extended, the chest is
     // up and the shoulder is over the takeoff foot, which is exactly the pose
     // the pole stage's grip solve draws from its first frame.
-    const runLean = (9 + 4.5 * (this.speed / C.RUN_TOP)) * D2R;
+    const runLean = runLeanAt(this.speed / C.RUN_TOP);
     const plantK = smooth(clamp((this.plantT() - 0.55) / 0.45, 0, 1));
     this.lean = lerp(runLean, this.plantLean(), plantK);
 

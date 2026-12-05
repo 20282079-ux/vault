@@ -13,8 +13,10 @@
 //            (up and forward), left 1.0-1.9 m above the hand through the middle
 //            of the approach (~15 deg of lay-back, not level, which read as
 //            dragging), then dipped into the box in the last third: the drop
-//   leap     the last 28% of the approach is the takeoff leap (the hip rises to
-//            the plant), so those frames are not required to touch the track
+//   takeoff  at the plant the drawn near ankle must still be at the track (the
+//            athlete leaves the track at the plant, not before it); the last
+//            stride used to be authored as a leap that hung the body from the
+//            grip, so the drawn shoe was 0.6 m up before the pole stage began
 import { VaultSim, type FootTarget } from '../src/sim';
 import { buildRig, L } from '../src/rig';
 
@@ -32,6 +34,7 @@ type Run = {
   carry: number;
   midCarry: number;
   plantDip: number;
+  takeoff: number;
 };
 
 function run(plantQ: number): Run {
@@ -48,6 +51,7 @@ function run(plantQ: number): Run {
     carry: -99,
     midCarry: -99,
     plantDip: -99,
+    takeoff: -99,
   };
   while (sim.stage === 'run' && sim.time < 8) {
     sim.step(1 / 240);
@@ -62,9 +66,10 @@ function run(plantQ: number): Run {
       ['far', f.footFar ?? sim.footFar, rig.j.hipF],
     ];
     for (const [name, ft, hipJoint] of feet) {
-      // the gate in sim.ts lifts the drawn body from plantT 0.55; after that
-      // the drawn feet leave the track on purpose (the leap), so only the
-      // grounded part of the approach is a contact check
+      // the gate in sim.ts lifts the drawn body from plantT 0.55 into the
+      // plant, so the drawn hip is above the leg's reach past that; the foot
+      // targets themselves stay on the track and are re-checked by the takeoff
+      // reading below
       if (ft.planted && sim.plantT() <= 0.55) {
         out.stance++;
         const d = Math.hypot(ft.x - hipJoint.x, ft.y - hipJoint.y);
@@ -84,6 +89,9 @@ function run(plantQ: number): Run {
     if (rp > 0.42 && rp < 0.62) out.midCarry = Math.max(out.midCarry, tip.y - f.poleHand.y);
     if (p > 0.97) out.plantDip = Math.max(out.plantDip, tip.y - f.poleHand.y);
   }
+  // the first pole frame is the plant: the drawn near foot must still be at
+  // the track, not hanging from the grip
+  if (sim.stage === 'pole') out.takeoff = buildRig(sim.frame()).j.ankleN.y;
   return out;
 }
 
@@ -95,7 +103,8 @@ for (const [i, r] of runs.entries()) {
   console.log(
     `plantQ ${quals[i].toFixed(2)}  stance frames ${r.stance}  reach off ${(r.reachOff * 100).toFixed(1)} cm  ` +
       `ankle off ${(r.heightOff * 100).toFixed(1)} cm  swing toe min ${r.minSwing.toFixed(2)} m  ` +
-      `carry +${r.carry.toFixed(2)} m  mid carry ${r.midCarry.toFixed(2)} m  plant dip ${r.plantDip.toFixed(2)} m`,
+      `carry +${r.carry.toFixed(2)} m  mid carry ${r.midCarry.toFixed(2)} m  plant dip ${r.plantDip.toFixed(2)} m  ` +
+      `takeoff ankle ${r.takeoff.toFixed(3)} m`,
   );
 }
 
@@ -110,6 +119,7 @@ for (const [i, r] of runs.entries()) {
   if (r.midCarry < 1.0 || r.midCarry > 1.9)
     problems.push(`plantQ ${q}: mid-run carry is ${r.midCarry.toFixed(2)} m above the hand (want ~15 deg of lay-back, 1.0-1.9 m; a level carry reads as dragging)`);
   if (r.plantDip > -0.6) problems.push(`plantQ ${q}: pole does not dip to the box at the plant (${r.plantDip.toFixed(2)} m)`);
+  if (r.takeoff > 0.1) problems.push(`plantQ ${q}: takeoff ankle ${(r.takeoff * 100).toFixed(1)} cm off the track at the plant (the athlete must leave the track at the plant, not hang from the grip)`);
 }
 
 console.log(`\n=== APPROACH PROBLEMS (${problems.length}) ===`);

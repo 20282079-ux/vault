@@ -30,7 +30,7 @@
 //   knees   no drawn knee-angle step above 25 deg/frame in the landing
 //   foam    drawn foam lift <= 0.15 m on a clean landing
 //   joint   no drawn joint may move more than 0.12 m in one frame (a pop at a
-//           stage seam: the run->pole hangShift once jumped every joint 0.33 m)
+//           stage seam: the run->pole seam once jumped every joint 0.33 m)
 import { VaultSim, C, type Frame } from '../src/sim';
 import { buildRig } from '../src/rig';
 
