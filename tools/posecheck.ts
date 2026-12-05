@@ -48,10 +48,11 @@ const pike = { peakFold: 0, peakHip: -9, peakN: 0, unwindFold: 180, unwindN: 0 }
 // the swing's first beat: the trail (takeoff) leg must stay long and low,
 // slightly behind the hips, before the body's swing sweeps it up. The drive
 // shin hangs higher, so the two shoes must not bunch at the plant's end.
-const swingStart = { n: 0, trailKnee: 0, trailAhead: -9, gap: 99 };
+const swingStart = { n: 0, nBehind: 0, trailKnee: 0, trailAhead: -9, gap: 99 };
 // the flight's free hands must stay off the face: beside the ribs, not a fist
 // at the chin (the pose the owner called out). Locked by hand-to-head distance.
 const airArms = { n: 0, minN: 9, minF: 9 };
+const ribs = { n: 0, maxSpan: 0, at: '' };
 // the pole's top window, the crossing window, and the beat by which the turn
 // over the bar must be finished (before the bar plane at ~0.31 s)
 const TOP_FROM = 0.9;
@@ -170,6 +171,18 @@ while (sim.time < 14) {
   // the intermediate angles (a real turn, not a teleport), and it must be at
   // the crossing before the bar plane
   if (f.stage === 'pole') shoes.lastPoleUp = { x: f.up.x, y: f.up.y };
+  // through the turn and the fall only: the landing rolls the arms out for the
+  // impact, which is a different pose (the landing stills cover it)
+  if (f.stage === 'air' && f.phaseTime > 0.55) {
+    // the guard itself: both free hands sit beside/behind the ribs, not out on
+    // a straight arm above the shoulders. Joints are read off the drawn rig.
+    ribs.n++;
+    const sp = Math.max(
+      Math.hypot(r.j.handN.x - r.j.shoulderN.x, r.j.handN.y - r.j.shoulderN.y),
+      Math.hypot(r.j.handF.x - r.j.shoulderF.x, r.j.handF.y - r.j.shoulderF.y),
+    );
+    if (sp > ribs.maxSpan) { ribs.maxSpan = sp; ribs.at = `${f.stage}@${f.phaseTime.toFixed(2)}`; }
+  }
   if (f.stage === 'air' && f.phaseTime > 0.05 && f.phaseTime < 0.85) {
     // the whole airborne arc, release to mat approach: the lock exists so a
     // hand can never settle at the chin again, so it is not narrowed to the
@@ -180,13 +193,20 @@ while (sim.time < 14) {
   }
   if (f.stage === 'pole' && f.phaseTime >= 0.22 && f.phaseTime <= 0.36) {
     const trailNear = sim.takeoffIsNear;
-    const trailAnkle = trailNear ? r.j.ankleN : r.j.ankleF;
     const trailToe = trailNear ? r.j.toeN : r.j.toeF;
     const driveToe = trailNear ? r.j.toeF : r.j.toeN;
     swingStart.n++;
     swingStart.trailKnee = Math.max(swingStart.trailKnee, trailNear ? f.kneeNear : f.kneeFar);
-    swingStart.trailAhead = Math.max(swingStart.trailAhead, trailAnkle.x - r.j.pelvis.x);
     swingStart.gap = Math.min(swingStart.gap, driveToe.y - trailToe.y);
+  }
+  // the first beat of the swing, before the drive knee has climbed: the trail
+  // leg is still long and its shoe behind the hip line. Separate window from the
+  // shoe-gap check above, which is about the pose at ~0.3 s.
+  if (f.stage === 'pole' && f.phaseTime >= 0.1 && f.phaseTime <= 0.3) {
+    const trailNear = sim.takeoffIsNear;
+    const trailAnkle = trailNear ? r.j.ankleN : r.j.ankleF;
+    swingStart.nBehind++;
+    swingStart.trailAhead = Math.max(swingStart.trailAhead, trailAnkle.x - r.j.pelvis.x);
   }
   // the drawn turn's own timeline: unwrap the up angle, accumulate the signed
   // step and remember the first frame whose hips reach the bar plane
@@ -283,7 +303,7 @@ console.log(
     `head.x ${turn.cross.headX.toFixed(2)} hips.x ${turn.cross.pelvisX.toFixed(2)} toe.x ${turn.cross.toeX.toFixed(2)}`,
 );
 console.log(
-  `flight arms (air): ${airArms.n} frames, closest hand-to-head ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m`,
+  `flight arms (air): ${airArms.n} frames, closest hand-to-head ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m; guard span ${ribs.maxSpan.toFixed(2)} m at ${ribs.at} over ${ribs.n} frames`,
 );
 console.log(
   `swing start (pole 0.22..0.36): ${swingStart.n} frames, trail knee ${(swingStart.trailKnee * 180 / Math.PI).toFixed(0)} deg, ` +
@@ -324,12 +344,16 @@ if (turn.cross.pelvisY < C.BAR_H + crossing.hipsAboveBar) problems.push(`at the 
 if (pike.peakN < 5 || pike.peakFold > 140) problems.push(`the drawn body does not pike at the top of the flight (fold ${pike.peakFold.toFixed(0)} deg)`);
 if (pike.peakHip > 0.02) problems.push(`a drawn foot is above the hips at the top (by ${pike.peakHip.toFixed(2)} m)`);
 if (pike.unwindN < 5 || pike.unwindFold < 150) problems.push(`the pike is still folded at the landing hand-over (fold ${pike.unwindFold.toFixed(0)} deg)`);
-if (swingStart.n < 5) problems.push(`the swing's first beat was not sampled (${swingStart.n} frames)`);
+if (swingStart.n < 5 || swingStart.nBehind < 5) problems.push(`the swing's first beat was not sampled (${swingStart.n}/${swingStart.nBehind} frames)`);
 if (swingStart.trailKnee > 0.35) problems.push(`the trail knee bends ${(swingStart.trailKnee * 180 / Math.PI).toFixed(0)} deg at the start of the swing (want long and straight, <20)`);
-if (swingStart.trailAhead > 0.08) problems.push(`the trail shoe is ${swingStart.trailAhead.toFixed(2)} m ahead of the hip line at the swing start (want it long and low behind the hips)`);
+if (swingStart.trailAhead > 0.02) problems.push(`the trail shoe is ${swingStart.trailAhead.toFixed(2)} m ahead of the hip line at the swing start (want it long and low behind the hips)`);
 if (swingStart.gap < 0.28) problems.push(`the shoes bunch at the swing start (drive toe only ${swingStart.gap.toFixed(2)} m above the trail toe; want the drive shin hanging higher)`);
 if (airArms.n < 10) problems.push(`the flight's free arms were not sampled (${airArms.n} air frames)`);
-if (Math.min(airArms.minN, airArms.minF) < 0.26) problems.push(`a free hand comes within ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m of the head (want the hands beside the ribs, clear of the face (head radius 0.11), >=0.24)`);
+if (ribs.n < 10) problems.push(`the free-arm guard position was not sampled (${ribs.n} frames)`);
+// a hand at the ribs sits ~0.25-0.35 m from its shoulder; the gate only has to
+// catch a hand that has left the torso (the old pose drew 1.1 m arms there)
+if (ribs.maxSpan > 0.40) problems.push(`a free hand is drawn ${ribs.maxSpan.toFixed(2)} m from its shoulder after the turn (want it beside the ribs, <=0.40)`);
+if (Math.min(airArms.minN, airArms.minF) < 0.26) problems.push(`a free hand comes within ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m of the head (want the hands beside the ribs, clear of the face (head radius 0.11), >=0.26)`);
 console.log(`\n=== POSE PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' - ' + p);
 if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;

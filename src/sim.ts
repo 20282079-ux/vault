@@ -2044,7 +2044,10 @@ export class VaultSim {
         const relax = smooth(clamp((t - 0.14) / 0.32, 0, 1));
         // the far arm has farther to travel from the grip to the ribs; a slower
         // fold keeps the hand's speed physical (it was peaking near 30 m/s)
-        const relaxF = smooth(clamp((t - 0.14) / 0.52, 0, 1));
+        // the trailing hand comes off the pole first and folds to the ribs a little
+// faster than the lead one: at 0.52 s it was still hanging at the crown while
+// the body was already crossing the bar
+        const relaxF = smooth(clamp((t - 0.14) / 0.26, 0, 1));
         const sN = this.releaseArms?.n ?? { ang: guardN.ang, rad: guardN.rad };
         const sF = this.releaseArms?.f ?? { ang: guardF.ang, rad: guardF.rad };
         const reach = L.upperArm + L.foreArm - 0.02;

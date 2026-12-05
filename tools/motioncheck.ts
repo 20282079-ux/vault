@@ -281,27 +281,25 @@ for (const [name, p] of PATHS) {
   // direction and flagged the correct supine finish as a reversal.
   const firstDraw = samples[Math.min(firstAir, samples.length - 1)]?.draw ?? 0;
   let net = 0;
-  let against = 0;
+  let absSum = 0;
   for (let i = Math.max(1, firstAir) + 1; i < samples.length; i++) {
     const d = samples[i].draw - samples[i - 1].draw;
     if (Math.abs(d) >= Math.PI) continue;
-    // the signed sum sets the turn's direction; the second pass that used to
-    // follow walked the same deltas again, so fold it in after the sign is known
     net += d;
+    absSum += Math.abs(d);
   }
+  // the motion that runs against the turn's own direction: with every step
+  // below PI, positive and negative steps cancel in net, so |net| = fwd - back
+  // and absSum = fwd + back
+  const against = (absSum - Math.abs(net)) / 2;
   const turnDir = Math.sign(net);
-  for (let i = Math.max(1, firstAir) + 1; i < samples.length; i++) {
-    const d = samples[i].draw - samples[i - 1].draw;
-    if (Math.abs(d) >= Math.PI || !turnDir) continue;
-    if (Math.sign(d) !== turnDir) against += Math.abs(d);
-  }
   const turnDeg = Math.abs(net) / D2R;
   const againstDeg = against / D2R;
   // a release that reached the I: the drawn up-vector points at the head-down
   // vertical to within ~30 deg. The old -0.5 gate was 60 deg from vertical and
   // silently skipped the post-invert checks for a shallow release.
   const releaseSample = samples[Math.min(firstAir, samples.length - 1)];
-  const inverted = !!releaseSample && releaseSample.upY <= Math.cos(DRAWN_INVERT_ANGLE) + 0.14;
+  const inverted = !!releaseSample && releaseSample.upY <= Math.cos(DRAWN_INVERT_ANGLE) + 0.04;
   // feet first over the bar: both toes cross the bar's plane above it before the
   // pelvis, and the pelvis before the head. The end pose would still pass if the
   // body reversed over the bar, so this is the order the request asks for.
