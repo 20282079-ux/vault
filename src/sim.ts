@@ -53,17 +53,33 @@ export const C = {
   GRIP: 5.27, // pole arc length tip -> upper hand
   GRIP_GAP: 0.5, // upper -> lower hand along the pole (a real two-hand grip)
   POLE_ABOVE: 0.3, // pole sticking past the upper hand
-  MAX_BEND: 0.62, // a load-driven soft pole needs the spring model; the timetable target never asks for more
+  /** Measured peak chord shortening as a fraction of GRIP. A real vaulter's
+   *  pole loses 26-29% of its tip-to-hand chord at peak load; that is the
+   *  depth this pole is authored and measured to. The flight, the grip and the
+   *  bar are tuned around it, and tools/polecheck.ts guards the measured peak
+   *  against it. The swing's opening kick rides on top of the target, so the
+   *  target is authored this much minus that kick. */
+  BEND_PEAK_PCT: 0.272,
+  /** the swing's opening kick to the load target (m); part of the peak */
+  BEND_KICK: 0.16,
+  /** load curve beats (s of pole stage): deepest bend holds to HOLD_END, then
+   *  the recoil returns the pole to straight over RETURN seconds */
+  BEND_HOLD_END: 0.62,
+  BEND_RETURN: 0.3,
+  // headroom over the authored peak for the spring's overshoot (measured
+  // 1.46 m at the 27.7% peak, so the clamp never squashes the drawn C)
+  MAX_BEND: 1.62,
   // Pole rotation drive as the bend loads. Tuned so the pole stands up under
   // the athlete by the turn instead of hanging back over the runway (grip
-  // ~0.75 m behind the box at 0.9 s). Trade: a perfect run clears the bar,
-  // and a turn later than ~1.03 s knocks it.
-  POLE_TORQUE: 5500,
+  // ~0.7 m behind the box at 0.9 s). The drive reads the pole's load, so a
+  // deeper authored bend needs a smaller torque to keep the same stand-up
+  // beat and release angle; tools/polecheck.ts guards both.
+  POLE_TORQUE: 1500,
   // Push-off exchange: the vaulter's drive at the turn is a real reaction on
   // the pole, absorbing its forward rotation and storing that work as the rise
   // that follows. Without it the rod keeps whipping at the release and throws
   // the vaulter metres past the pit.
-  PUSH_BRAKE: 1.0,
+  PUSH_BRAKE: 0.75,
   // Horizontal carry the plant can hand the vaulter: the run's speed is spent
   // driving the pole into the box and lifting the body, so the release cannot
   // keep more than about half of it. Without this bound a late swing's
@@ -112,6 +128,25 @@ export const C = {
   // (1 is a straight line, 2 is a cliff)
   TIMING_EXP: 1.2,
   BEAT_ARM: 0.18,
+
+  /** The practiced push at the top: the extension's work (J) as the pole
+   *  leaves. The pole's recoil has already carried the body up by the time the
+   *  pole is straight, so this push (not a residual flick of the loaded chord)
+   *  is the release's launch speed. Sized with the grip and the bar: a deeper
+   *  loaded bend changes the dip, not the launch. */
+  PUSH_WORK: 620,
+  /** share of that extension's work delivered into the CM's launch speed */
+  PUSH_EFF: 0.8,
+  /** safety cap on the release's vertical impulse (the release's own
+   *  practiced value is ~2.9 m/s); a cap keeps a future tuning error from
+   *  throwing the vaulter off the pit */
+  PUSH_MAX: 3.4,
+
+  /** The floor of the release's launch power: an attempt with no timing taps
+   *  keeps its practiced push, but the launch is scaled to the power of the
+   *  approach and the top, and the floor is below the bar (guarded by
+   *  tools/formcheck.ts). */
+  POWER_FLOOR: 0.20,
 
   // The pit has to catch every landing the vault can produce: with the run at
   // 9.2 m/s and the bar at 4.9 the athlete touches down as far as ~7.5 m past
@@ -937,24 +972,21 @@ export class VaultSim {
 
   private bendTarget(): number {
     const t = this.stageTime;
-    // Timing: the pole loads over the plant/drive and peaks near its cap at
-    // ~0.61 s, with the athlete still ~2.8 m behind the box. The target drops
-    // fast off the peak and eases; the spring lags behind it, so the drawn pole
-    // is ~0.19 m at the turn and ~0.05 m at the release (a linear target left
-    // ~0.21 at the turn) and straightens fastest into the release. Depth is
-    // stylized: a real 4.9 m grip shortens its chord 26-29% (~1.3 m at peak);
-    // this pole peaks near its 0.62 m cap because the flight and the 4.9 m bar
-    // are tuned around that chord. tools/polecheck.ts guards peak/turn/release.
+    // The authored load: the drive and the swing pull the pole to its deepest
+    // bend by 0.4 s and hold it through the swing, then the recoil returns it
+    // to straight before the release. The peak is a fraction of the grip
+    // (BEND_PEAK_PCT), not a stylized cap: a real 4.9 m vault's pole loses
+    // 26-29% of its chord at peak, which is what the drawn arc shows. The
+    // flight and the bar are tuned around the same release, so depth changes
+    // here do not move the clean clearance. tools/polecheck.ts guards the
+    // measured peak band and polecheck/formcheck guard the release.
+    const peak = C.GRIP * C.BEND_PEAK_PCT - C.BEND_KICK;
     let shape: number;
     if (t < 0.4) shape = smooth(t / 0.4);
-    else if (t < 0.72) shape = 1;
-    else shape = Math.max(0, 1 - Math.pow((t - 0.72) / 0.3, 0.85));
-    const spin = clamp(Math.abs(this.phiDot) / 1.5, 0.35, 1.3);
-    // the practiced depth at every plant/rhythm quality: the timing taps only
-    // change how high that same vault launches
-    const base = 0.47 * shape * (0.8 + 0.3 * spin);
+    else if (t < C.BEND_HOLD_END) shape = 1;
+    else shape = Math.max(0, 1 - Math.pow((t - C.BEND_HOLD_END) / C.BEND_RETURN, 0.85));
     const kick = this.bendKick * Math.exp(-Math.max(0, t - (this.swingT > 0 ? this.swingT : 0.3)) * 3.2);
-    return clamp(base + kick, 0, C.MAX_BEND);
+    return clamp(peak * shape + kick, 0, C.MAX_BEND);
   }
 
   private stepPole(dt: number): void {
@@ -986,7 +1018,7 @@ export class VaultSim {
       this.swingT = C.SWING_IDEAL;
       // the perfect vault's measured swing kick and work budget: the athlete
       // spends the same swing every time, the tap only sets the launch power
-      this.bendKick = Math.max(this.bendKick, 0.16);
+      this.bendKick = Math.max(this.bendKick, C.BEND_KICK);
       this.swingBudget = 1420;
       this.swingUsed = 0;
     }
@@ -1002,7 +1034,7 @@ export class VaultSim {
       const ready = clamp((this.phi + 0.16) / 0.26, 0, 1) * clamp((this.psi - 1.55) / 0.7, 0, 1);
       this.psiDot += 1.85 * ready;
       this.phiDot -= C.PUSH_BRAKE * ready;
-      this.pushEnergy += 280 * ready;
+      this.pushEnergy += C.PUSH_WORK * ready;
       this.releaseTimer = C.RELEASE_DELAY;
     }
 
@@ -1118,16 +1150,18 @@ export class VaultSim {
     this.airTime = 0;
 
     const v = { ...this.cmVel };
-    // the press: the stored work of the plant's give goes into a real lift off
-    // the pole (E = 1/2 m v^2), not a weak step up
+    // the press: the practiced extension's work goes into a real lift off the
+    // pole (E = 1/2 m v^2), not a weak step up
     const energy = this.pushEnergy;
     this.pushEnergy = 0;
-    const dv = Math.min(1.9, Math.sqrt(Math.max(0, (2 * energy) / C.MASS)) * 0.62);
+    const dv = Math.min(C.PUSH_MAX, Math.sqrt(Math.max(0, (2 * energy) / C.MASS)) * C.PUSH_EFF);
     // all four taps feed one launch power: the athlete always performs the
-    // practiced positions, but a mistimed tap launches that same vault lower
+    // practiced positions, but a mistimed tap launches that same vault lower.
+    // The floor sits below the bar, so a vault with no taps at all still
+    // misses even though it holds the perfect form.
     const topQ = 0.5 * (Math.max(0, this.swingQ) + Math.max(0, this.turnQ));
     const approachQ = 0.6 * Math.max(0, this.plantQ) + 0.4 * Math.max(0, this.runQ);
-    const power = 0.3 + 0.7 * topQ * approachQ;
+    const power = C.POWER_FLOOR + (1 - C.POWER_FLOOR) * topQ * approachQ;
     v.y = (v.y + dv) * power;
     // Carry the vaulter into the middle of the pit: solve the landing from the
     // release's own fall, not from a fixed time. A poor vault releases lower

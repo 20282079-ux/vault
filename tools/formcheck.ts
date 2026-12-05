@@ -170,7 +170,7 @@ for (let i = 1; i < ladder.length; i++) {
 }
 const miss = ladder[ladder.length - 1].r;
 if (miss.cleared) problems.push('a vault with no timing taps at all still clears the bar');
-if (!(miss.margin < -0.05)) {
+if (!(miss.margin < -0.10)) {
   problems.push(`a vault with no timing taps only grazes the bar (${miss.margin.toFixed(2)} m): the power floor is too high`);
 }
 

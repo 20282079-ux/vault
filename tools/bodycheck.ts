@@ -7,10 +7,15 @@
 // it has to: at the turn, over the bar. The old bug put the shoulders, hips and
 // chest a metre past the pole and drew the athlete holding it behind his back.
 //
-// This check reads the drawn frame (what the player sees), not the physics, and
-// takes the pole's x at each joint's own height, so a leaning pole is judged
-// against the part of it beside that joint. It fails closed: an attempt that
-// never reaches the press or the invert is a problem, not a vacuous pass.
+// This check reads the drawn frame (what the player sees), not the physics. A
+// pole loaded to 26-29% of its grip is one big C, so a height can meet the pole
+// twice: the rising branch near the box and the falling branch near the hands.
+// The torso is judged against the branch it is actually holding (the crossing
+// nearest the top hand), and the hips may ride out over the rising branch - a
+// real hip drive - but may not pass the pole's furthest bulge, which is the
+// point where the body would be on the far side of the pole. It fails closed:
+// an attempt that never reaches the press or the invert is a problem, not a
+// vacuous pass.
 import { VaultSim, C, type Frame } from '../src/sim';
 import { buildRig } from '../src/rig';
 import { polePath, poleTop } from '../src/pole';
@@ -24,6 +29,10 @@ const INV_END = C.TURN_IDEAL + 0.02;
 // 240 Hz frames: ~130 in the press/rockback window and ~34 in the invert.
 const MIN_PRE = 60;
 const MIN_INV = 15;
+// The hips lead the rising branch through the rockback. The old "behind the
+// back" bug measured +0.86 m and climbing; the deep-load pose's hip drive is
+// around 0.6 m, so a 0.85 m cap still catches the bug while allowing the C.
+const HIP_LEAD_MAX = 0.85;
 
 type Attempt = { name: string; swingAt: number; runQ: number; plantQ: number };
 
@@ -36,19 +45,37 @@ const attempts: Attempt[] = [
   { name: 'no swing', swingAt: 99, runQ: 1, plantQ: 1 },
 ];
 
-/** The drawn pole's x where it passes a given height, or null if it doesn't. */
-function poleXAt(f: Frame, y: number): number | null {
-  const pts = [...polePath(f.tip, f.poleHand, f.bend, 48).pts, ...poleTop(f.tip, f.poleHand, f.bend, C.POLE_ABOVE, 8)];
+/** The drawn pole (loaded arc plus the stub above the grip), as points. */
+function polePoints(f: Frame): { x: number; y: number }[] {
+  return [...polePath(f.tip, f.poleHand, f.bend, 48).pts, ...poleTop(f.tip, f.poleHand, f.bend, C.POLE_ABOVE, 8)];
+}
+
+/** Every x where the drawn pole crosses a given height. */
+function crossings(pts: { x: number; y: number }[], y: number): number[] {
+  const xs: number[] = [];
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1];
     const b = pts[i];
     if ((a.y - y) * (b.y - y) > 0 || Math.abs(b.y - a.y) < 1e-9) continue;
-    return a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y);
+    xs.push(a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y));
   }
-  return null;
+  return xs;
 }
 
-type Gap = { t: number; chest: number; neck: number; head: number; pelvis: number };
+/** The branch of the pole beside a joint: the crossing nearest the top hand,
+ *  i.e. the part of the pole the vaulter is holding. */
+function nearX(pts: { x: number; y: number }[], y: number, handX: number): number | null {
+  const xs = crossings(pts, y);
+  if (!xs.length) return null;
+  return xs.reduce((best, x) => (Math.abs(x - handX) < Math.abs(best - handX) ? x : best), xs[0]);
+}
+
+/** The drawn pole's furthest point toward the pit: the inside of the C. */
+function apexX(pts: { x: number; y: number }[]): number {
+  return pts.reduce((m, p) => Math.max(m, p.x), -Infinity);
+}
+
+type Gap = { t: number; chest: number; neck: number; head: number; lead: number; past: number };
 type Key = keyof Omit<Gap, 't'>;
 
 function run(a: Attempt): { gaps: Gap[]; frames: number } {
@@ -78,9 +105,11 @@ function run(a: Attempt): { gaps: Gap[]; frames: number } {
     if (t < PRE_START || t > INV_END) continue;
     const f = sim.frame();
     const j = buildRig(f).j;
+    const pts = polePoints(f);
+    const handX = f.poleHand.x;
     const gap = (p: { x: number; y: number } | undefined): number => {
       if (!p) return NaN;
-      const x = poleXAt(f, p.y);
+      const x = nearX(pts, p.y, handX);
       return x === null ? NaN : p.x - x;
     };
     gaps.push({
@@ -88,7 +117,11 @@ function run(a: Attempt): { gaps: Gap[]; frames: number } {
       chest: gap(j.chest),
       neck: gap(j.neck),
       head: gap(j.head),
-      pelvis: gap(j.pelvis),
+      // hip drive: how far the pelvis is over the pole's rising branch
+      lead: j.pelvis.x - (nearX(pts, j.pelvis.y, handX) ?? NaN),
+      // ... and how far it is past the pole's own bulge (positive = the body
+      // has come out the far side of the C)
+      past: j.pelvis.x - apexX(pts),
     });
   }
   // A stage that never produced enough pole frames makes the windows empty;
@@ -115,9 +148,10 @@ for (const a of attempts) {
   const preChest = atMax(pre, 'chest');
   const invChest = atMax(inv, 'chest');
   console.log(
-    `${a.name.padEnd(12)} press/rockback chest ${show(preChest, 'chest')} neck ${fmt(max(pre.map((g) => g.neck)))} head ${fmt(max(pre.map((g) => g.head)))} pelvis ${fmt(max(pre.map((g) => g.pelvis)))}` +
-      `  invert chest ${show(invChest, 'chest')} neck ${fmt(max(inv.map((g) => g.neck)))} head ${fmt(max(inv.map((g) => g.head)))} pelvis ${fmt(max(inv.map((g) => g.pelvis)))}` +
-      `  (${pre.length}/${inv.length} of ${frames} frames)`,
+    `${a.name.padEnd(12)} press/rockback chest ${show(preChest, 'chest')} neck ${fmt(max(pre.map((g) => g.neck)))} head ${fmt(max(pre.map((g) => g.head)))} ` +
+      `hip lead ${fmt(max(pre.map((g) => g.lead)))} past-bulge ${fmt(max(pre.map((g) => g.past)))}` +
+      `  invert chest ${show(invChest, 'chest')} neck ${fmt(max(inv.map((g) => g.neck)))} head ${fmt(max(inv.map((g) => g.head)))} ` +
+      `hip lead ${fmt(max(inv.map((g) => g.lead)))} past-bulge ${fmt(max(inv.map((g) => g.past)))}  (${pre.length}/${inv.length} of ${frames} frames)`,
   );
 
   if (pre.length < MIN_PRE) problems.push(`${a.name}: only ${pre.length} press/rockback frames (need ${MIN_PRE}); the attempt never reached the pole span`);
@@ -129,27 +163,31 @@ for (const a of attempts) {
 
   // Through the press and rockback the torso is in front of the pole. A 2 cm
   // tolerance on the chest lets the shirt brush the pole as the body comes in
-  // against it; the neck and head must stay clearly behind. The hips lead the
-  // swing, but not by more than 0.45 m (the old bug was +0.86 and climbing).
+  // against it; the neck and head must stay clearly behind.
   const chestBad = bad(pre, 'chest', 0.02);
   if (chestBad) problems.push(`${a.name}: chest is ${chestBad.chest.toFixed(2)} m past the pole at t=${chestBad.t.toFixed(2)} during the rockback`);
   const neckBad = bad(pre, 'neck', -0.02);
   if (neckBad) problems.push(`${a.name}: neck is at/past the pole (${neckBad.neck.toFixed(2)} m) at t=${neckBad.t.toFixed(2)}`);
   const headBad = bad(pre, 'head', -0.12);
   if (headBad) problems.push(`${a.name}: head is at/past the pole (${headBad.head.toFixed(2)} m) at t=${headBad.t.toFixed(2)}`);
-  const pelvisBad = bad(pre, 'pelvis', 0.45);
-  if (pelvisBad) problems.push(`${a.name}: pelvis leads the pole by ${pelvisBad.pelvis.toFixed(2)} m at t=${pelvisBad.t.toFixed(2)} (want <= 0.45)`);
+  const leadBad = bad(pre, 'lead', HIP_LEAD_MAX);
+  if (leadBad) problems.push(`${a.name}: pelvis leads the pole by ${leadBad.lead.toFixed(2)} m at t=${leadBad.t.toFixed(2)} (want <= ${HIP_LEAD_MAX})`);
+  const pastBad = bad(pre, 'past', 0.02);
+  if (pastBad) problems.push(`${a.name}: pelvis is ${pastBad.past.toFixed(2)} m past the pole's bulge at t=${pastBad.t.toFixed(2)} during the rockback`);
 
   // Once the swing is up, the pole is along the chest and the body is coming
-  // back over it. The hips must not stay ahead of the pole into the release.
+  // back over it. The hips must not stay ahead of the pole's bulge into the
+  // release (the deep-load hip drive itself is expected).
   const invChestBad = bad(inv, 'chest', 0.02);
   if (invChestBad) problems.push(`${a.name}: chest is ${invChestBad.chest.toFixed(2)} m past the pole at t=${invChestBad.t.toFixed(2)} in the invert`);
   const invNeckBad = bad(inv, 'neck', -0.02);
   if (invNeckBad) problems.push(`${a.name}: neck is at/past the pole (${invNeckBad.neck.toFixed(2)} m) at t=${invNeckBad.t.toFixed(2)} in the invert`);
   const invHeadBad = bad(inv, 'head', -0.12);
   if (invHeadBad) problems.push(`${a.name}: head is at/past the pole (${invHeadBad.head.toFixed(2)} m) at t=${invHeadBad.t.toFixed(2)} in the invert`);
-  const invPelvisBad = bad(inv, 'pelvis', 0.4);
-  if (invPelvisBad) problems.push(`${a.name}: pelvis is ${invPelvisBad.pelvis.toFixed(2)} m past the pole at t=${invPelvisBad.t.toFixed(2)} in the invert (want <= 0.40)`);
+  const invLeadBad = bad(inv, 'lead', HIP_LEAD_MAX);
+  if (invLeadBad) problems.push(`${a.name}: pelvis leads the pole by ${invLeadBad.lead.toFixed(2)} m at t=${invLeadBad.t.toFixed(2)} in the invert (want <= ${HIP_LEAD_MAX})`);
+  const invPastBad = bad(inv, 'past', 0.02);
+  if (invPastBad) problems.push(`${a.name}: pelvis is ${invPastBad.past.toFixed(2)} m past the pole's bulge at t=${invPastBad.t.toFixed(2)} in the invert`);
 }
 
 console.log(`\n=== BODY/POLE PROBLEMS (${problems.length}) ===`);

@@ -6,9 +6,12 @@
 //
 // Design targets for this stylised 4.9 m vault (the numbers below encode them):
 //   plant   straight, |bend| <= 0.05
-//   load    starts by 0.45 s, peaks in 0.35..0.78 s at 0.40..MAX_BEND (0.62)
-//   shape   one C on the mat side (no offset flips beyond 1 cm), max offset
-//           <= 1.10 m (the arc's sagitta), stub never more than 5 cm below the grip
+//   load    starts by 0.45 s, peaks in 0.35..0.78 s, and the peak chord
+//           shortening is 26-29% of the grip (a real 4.9 m vault's load)
+//   shape   one C on the mat side (no offset flips beyond 1 cm), and the
+//           drawn sagitta is the even arc's own sagitta for that chord
+//   stub    above the grip the loaded pole trails back over the runway, never
+//           forward into the pit (a real pole's tail lies back at deep load)
 //   base    steep in the box (never lying along the runway)
 //   top     by 0.9 s the pole stands up (<= 30 deg back) with the grip within
 //           1.3 m of the box, so the jump reads forward instead of back
@@ -46,12 +49,34 @@ type Frame = {
   mixed: number;
   /** height of the stub tip above the upper hand */
   stubUp: number;
+  /** how far the stub tip reaches past the hand toward the pit (negative =
+   *  back over the runway) */
+  stubFwd: number;
   len: number;
   lowOff: number;
   tipUp: number;
   lean: number;
   handX: number;
 };
+
+/** The sagitta an even circular arc of GRIP length with this chord shortening
+ *  must draw. The renderer's polePath solves exactly this arc, so this is the
+ *  expected drawn bulge for a given bend; tools/polecheck.ts compares them. */
+function arcSagitta(bend: number): number {
+  const chord = Math.max(1e-6, C.GRIP - bend);
+  const k = chord / C.GRIP;
+  if (k >= 1 - 1e-7) return 0;
+  let lo = 1e-7;
+  let hi = Math.PI;
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2;
+    if (Math.sin(m) / m > k) lo = m;
+    else hi = m;
+  }
+  const half = (lo + hi) / 2;
+  const r = chord / (2 * Math.sin(half));
+  return r * (1 - Math.cos(half));
+}
 
 type Run = { name: string; swing: number; turn: number; frames: Frame[] };
 
@@ -116,6 +141,7 @@ function run(name: string, swingAt: number, turnAt: number): Run {
         side,
         mixed,
         stubUp: topEnd.y - f.poleHand.y,
+        stubFwd: topEnd.x - f.poleHand.x,
         len: path.len,
         lowOff: distToPath(f.handLow ?? f.poleHand, path.pts),
         tipUp: (a.y - f.tip.y) / tipLen,
@@ -138,6 +164,7 @@ console.log('=== POLE BEND (time, magnitude, direction) ===');
 for (const r of runs) {
   const frames = r.frames;
   const peak = frames.reduce((m, f) => (f.bend > m.bend ? f : m), frames[0]);
+  const peakPct = peak.bend / C.GRIP;
   const maxBulge = frames.reduce((m, f) => Math.max(m, f.bulge), 0);
   const inflections = frames.filter((f) => f.bend > 0.15 && f.mixed > 0).length;
   const wrongSide = frames.filter((f) => f.bend > 0.25 && f.side < 0).length;
@@ -147,7 +174,7 @@ for (const r of runs) {
   const early = frames.filter((f) => f.t > 0.25 && f.t < 0.42 && f.bend > 0.1);
   const top = frameNear(frames, 0.9);
   console.log(
-    `${r.name.padEnd(10)} peak ${peak.bend.toFixed(2)} @ t=${peak.t.toFixed(2)}  bulge ${maxBulge.toFixed(2)} m  ` +
+    `${r.name.padEnd(10)} peak ${peak.bend.toFixed(2)} (${(peakPct * 100).toFixed(1)}%) @ t=${peak.t.toFixed(2)}  bulge ${maxBulge.toFixed(2)} m  ` +
       `release bend ${last.bend.toFixed(2)}  wrong-side ${wrongSide}  inflections ${inflections}  stub ${stubMin.toFixed(2)} m  ` +
       `flat-base ${low.length}  loaded by 0.42 ${early.length > 0 ? 'yes' : 'no'}  ` +
       `low-hand max ${(frames.filter((f) => f.t <= 0.8).reduce((m, f) => Math.max(m, f.lowOff), 0) * 100).toFixed(2)} cm  ` +
@@ -162,12 +189,25 @@ for (const r of runs) {
   const maxBulge = frames.reduce((m, f) => Math.max(m, f.bulge), 0);
   const last = frames[frames.length - 1];
   const start = frames.find((f) => f.t >= 0.05);
+  const peakPct = peak.bend / C.GRIP;
 
   if (start && start.bend > 0.05) problems.push(`${r.name}: pole already bent at the plant (${start.bend.toFixed(2)})`);
   if (peak.t < 0.35 || peak.t > 0.78) problems.push(`${r.name}: bend peaks at t=${peak.t.toFixed(2)} (want 0.35..0.78)`);
-  if (peak.bend < 0.4) problems.push(`${r.name}: bend only reaches ${peak.bend.toFixed(2)} (want >= 0.40)`);
+  if (peakPct < 0.26 || peakPct > 0.29) {
+    problems.push(`${r.name}: peak chord shortening ${(peakPct * 100).toFixed(1)}% (want 26-29% of the grip)`);
+  }
   if (peak.bend > C.MAX_BEND + 1e-6) problems.push(`${r.name}: bend ${peak.bend.toFixed(2)} exceeds MAX_BEND`);
-  if (maxBulge > 1.1) problems.push(`${r.name}: drawn bulge reaches ${maxBulge.toFixed(2)} m (want <= 1.10)`);
+  // the drawn bulge must be the even arc's own sagitta for the measured chord:
+  // this catches a pole drawn deeper or shallower than the physics' chord
+  const arcBad = frames.find((f) => f.bend > 0.05 && Math.abs(f.bulge - arcSagitta(f.bend)) > 0.06);
+  if (arcBad) {
+    problems.push(
+      `${r.name}: drawn bulge ${arcBad.bulge.toFixed(2)} m is not the arc's ${arcSagitta(arcBad.bend).toFixed(2)} m for a ${arcBad.bend.toFixed(2)} m load at t=${arcBad.t.toFixed(2)}`,
+    );
+  }
+  if (maxBulge > arcSagitta(C.MAX_BEND) + 0.07) {
+    problems.push(`${r.name}: drawn bulge reaches ${maxBulge.toFixed(2)} m, past MAX_BEND's arc`);
+  }
   // The lower hand grips through the swing; at the turn it lets go so the
   // body can rise on the top-hand arm. Check the gripping frames only.
   const lowBad = frames.find((f) => f.t <= 0.8 && f.lowOff > 0.01);
@@ -190,9 +230,13 @@ for (const r of runs) {
   // which reads as the pole's top hooking back under itself
   const sBend = frames.find((f) => f.bend > 0.15 && f.mixed > 0);
   if (sBend) problems.push(`${r.name}: pole bends as an S, not one C, at t=${sBend.t.toFixed(2)}`);
-  // the stub above the upper hand may lie level at peak load but must not hang
-  const stubBad = frames.find((f) => f.stubUp < -0.05);
-  if (stubBad) problems.push(`${r.name}: stub above the grip hangs ${(-stubBad.stubUp).toFixed(2)} m below it at t=${stubBad.t.toFixed(2)}`);
+  // At deep load a real pole's tail above the top hand trails back over the
+  // runway and can lie level or a little down; it must never hook forward into
+  // the pit (the old bug was a stub that turned back inside the arc).
+  const stubBad = frames.find((f) => f.bend > 0.3 && f.stubFwd > 0.05);
+  if (stubBad) {
+    problems.push(`${r.name}: stub above the grip points ${stubBad.stubFwd.toFixed(2)} m into the pit at t=${stubBad.t.toFixed(2)} (want back over the runway)`);
+  }
   const flatBase = frames.find((f) => f.bend > 0.2 && f.tipUp < 0.15);
   if (flatBase) problems.push(`${r.name}: base lies flat along the runway at t=${flatBase.t.toFixed(2)} (tip up ${flatBase.tipUp.toFixed(2)})`);
   if (!frames.some((f) => f.t > 0.25 && f.t < 0.45 && f.bend > 0.08)) problems.push(`${r.name}: pole has not started loading by t=0.45`);
