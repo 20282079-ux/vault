@@ -162,7 +162,7 @@ const problems: string[] = [];
 for (const c of legShape) {
   const p = shape(c.t);
   if (!p) problems.push(`pole ${c.t.toFixed(2)} s: no frame for the form shape check`);
-  else if (!c.ok(p)) problems.push(`pole ${c.t.toFixed(2)} s: ${c.msg} (knees ${p.knN.toFixed(2)}/${p.knF.toFixed(2)}, up ${p.upY.toFixed(2)})`);
+  else if (!c.ok(p)) problems.push(`pole ${c.t.toFixed(2)} s: ${c.msg} (knees ${p.knN.toFixed(2)}/${p.knF.toFixed(2)}, hips ${(p.thN - p.drawAng).toFixed(2)}/${(p.thF - p.drawAng).toFixed(2)}, up ${p.upY.toFixed(2)})`);
 }
 for (const a of attempts) {
   for (const s of SAMPLES) {

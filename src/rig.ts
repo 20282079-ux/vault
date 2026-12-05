@@ -32,6 +32,10 @@ export const L = {
    *  roll, not its reach. The grip audit derives the drawn elbow angle from
    *  this same number (gripInterior), so changing it moves the check too. */
   ikClamp: 0.004,
+  // The arm roles are chosen by the two-hand body placement, not by the
+  // coaching model's "tall top arm": flipping the reaches (top 0.618, bottom
+  // 0.604) put the chest past the pole through the invert, and the true line
+  // wins. The pair is the one the two-circle solve needs.
   /** The lower hand's grip target: full extension of the arm, so once that hand
    *  is on its grip this elbow is drawn almost straight through the press. It
    *  is the arm that then folds through the rockback (gripLowFlex). */
