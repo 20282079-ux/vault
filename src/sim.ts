@@ -202,6 +202,10 @@ export function matSurfaceAt(x: number): number {
  *  touching any timing window. Smoothstep rather than an ease-out: an ease-out
  *  put the first 90 degrees in the release frame and then crawled. */
 const TURN_TIME = 0.26;
+/** seconds the drawn stage hand-over blends. The pole's vertical I turns over
+ *  the bar to CROSS_ANGLE across this beat (the real turn over the top); the
+ *  same blend moves every other stage's limbs so no joint teleports. */
+const STAGE_SEAM_TIME = 0.18;
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
  *  vaulter's back and holds through the flight. The press and the release
  *  read the same curve, so the chest never jumps at a stage seam. */
@@ -234,17 +238,21 @@ const DRAWN_INVERT: readonly [number, number][] = [
   [1.2, 1],
 ];
 /** Where the drawn swing finishes on the pole: the straight vertical I of a
- *  real vault's top. The head is down, the legs are up in line with the body
+ *  real vault's top, 3.02 rad (~173 deg; the hat and the grip solve stop the
+ *  last few degrees). The head is down, the legs are up in line with the body
  *  and the toes are pointed up the pole, matching the reference swing. The
- *  pole stage ends here; the air's seam turns the drawn body over the top to
- *  CROSS_ANGLE across the release (the real turn over the bar), so the athlete
- *  crosses the bar laid out instead of hanging here upside down. */
+ *  pole stage ends here; the air's STAGE_SEAM_TIME blend turns the drawn body
+ *  over the top to CROSS_ANGLE across the release (the real turn over the
+ *  bar), so the athlete crosses the bar laid out instead of hanging here
+ *  upside down. */
 export const DRAWN_INVERT_ANGLE = 3.02;
 /** The angle the bar is crossed at: laid out with the head over the runway and
  *  the feet leading toward the pit, so the shoes point at the mats and the bar
- *  is taken foot first, then torso. The free flight starts here and rolls on
- *  to the supine landing with the legs back down the runway. */
-const CROSS_ANGLE = 2.25;
+ *  is taken foot first, then torso. The pole's vertical I turns to this angle
+ *  across the pole-to-air STAGE_SEAM_TIME blend, before the bar plane (0.18 s
+ *  after the release; the bar is reached ~0.31 s in), and the free flight
+ *  rolls on from here to the supine landing with the legs down the runway. */
+export const CROSS_ANGLE = 2.25;
 /** The pointed-shoe ankles at the layout: the toes line up with the shins so
  *  the shoes lead toward the pit. Also the flight's starting point: the same
  *  ankles cross the bar with the feet and then flex as the legs sweep down
@@ -256,10 +264,10 @@ const SHOE_POINT_FAR = -1.25;
 const SHOE_FLEX_START = 0.55;
 const SHOE_FLEX_TIME = 0.25;
 /** The drawn body's angle from straight down: the physical swing, led toward
- *  upright through the rockback. The lead is gated by the swing itself (a
- *  no-swing or late attempt must not be drawn upside down for free) and holds
- *  the layout through the pole stage; the air starts from the same angle
- *  (DRAWN_INVERT_ANGLE is the one owner of both) so the seam cannot snap. */
+ *  upright through the rockback and finished in the vertical I at the top. The
+ *  lead is gated by the swing itself (a no-swing or late attempt must not be
+ *  drawn upside down for free); the pole stage holds the I to its last frame,
+ *  and the air's STAGE_SEAM_TIME blend turns it over the top to CROSS_ANGLE. */
 function drawnPsi(psi: number, t: number): number {
   const timeK = piecewise(DRAWN_INVERT, t);
   const swingK = smooth(clamp((psi - 1.15) / 0.8, 0, 1));
@@ -1768,7 +1776,7 @@ export class VaultSim {
       // blend at the end of this function skips the pole stage's root/up for
       // exactly that reason.
       if (this.blendFrom) {
-        const k = smooth(clamp(this.stageTime / 0.18, 0, 1));
+        const k = smooth(clamp(this.stageTime / STAGE_SEAM_TIME, 0, 1));
         const bu = this.blendFrom.up;
         up = { x: lerp(bu.x, u.x, k), y: lerp(bu.y, u.y, k) };
         const ul = Math.hypot(up.x, up.y) || 1;
@@ -2028,7 +2036,7 @@ export class VaultSim {
     // ---- blend out of the previous phase so limbs never teleport at a seam
     const b = this.blendFrom;
     if (b) {
-      const k = smooth(clamp(this.stageTime / 0.18, 0, 1));
+      const k = smooth(clamp(this.stageTime / STAGE_SEAM_TIME, 0, 1));
       // The hands leave the grip and swing up fast: a long ease left the
       // inverted arm hanging at bar height through the crossing, where the
       // drawn forearm brushed the bar. A miss can leave the grip beyond the
