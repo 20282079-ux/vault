@@ -11,7 +11,7 @@
 // pole loaded to 26-29% of its grip is one big C, so a height can meet the pole
 // twice: the rising branch near the box and the falling branch near the hands.
 // The torso is judged against the branch it is actually holding (the crossing
-// nearest the top hand), and the hips may ride out over the rising branch - a
+// nearest the top hand), and the hips may ride out over the near branch - a
 // real hip drive - but may not pass the pole's furthest bulge, which is the
 // point where the body would be on the far side of the pole. It fails closed:
 // an attempt that never reaches the press or the invert is a problem, not a
@@ -29,16 +29,16 @@ const INV_END = C.TURN_IDEAL + 0.02;
 // 240 Hz frames: ~130 in the press/rockback window and ~34 in the invert.
 const MIN_PRE = 60;
 const MIN_INV = 15;
-// The hips lead the rising branch through the rockback. The deep-load pose's
-// hip drive is ~0.68 m; this is a runaway cap, not a form line - the real guard
-// is that the pelvis never passes the pole's furthest bulge (below).
+// The hips lead the near (hand-side) branch through the rockback. The
+// deep-load pose's hip drive is ~0.68 m; this is a runaway cap, not a form
+// line - the real guard is that the pelvis never passes the pole's bulge.
 const HIP_LEAD_MAX = 0.80;
 
 type Attempt = { name: string; swingAt: number; runQ: number; plantQ: number };
 
 // The pole stage draws the practiced form at every tap time (tools/formcheck.ts
 // proves the frames are identical), so one ideal attempt is the whole contract.
-const attempts: Attempt[] = [{ name: 'ideal', swingAt: C.SWING_IDEAL, runQ: 1, plantQ: 1 }];
+const a: Attempt = { name: 'ideal', swingAt: C.SWING_IDEAL, runQ: 1, plantQ: 1 };
 
 /** The drawn pole (loaded arc plus the stub above the grip), as points. */
 function polePoints(f: Frame): { x: number; y: number }[] {
@@ -112,7 +112,7 @@ function run(a: Attempt): { gaps: Gap[]; frames: number } {
       chest: gap(j.chest),
       neck: gap(j.neck),
       head: gap(j.head),
-      // hip drive: how far the pelvis is over the pole's rising branch
+      // hip drive: how far the pelvis is over the pole's near branch
       lead: j.pelvis.x - (nearX(pts, j.pelvis.y, handX) ?? NaN),
       // ... and how far it is past the pole's own bulge (positive = the body
       // has come out the far side of the C)
@@ -126,7 +126,7 @@ function run(a: Attempt): { gaps: Gap[]; frames: number } {
 
 const problems: string[] = [];
 console.log('=== BODY vs POLE (positive = the joint is on the pit side of the pole) ===');
-for (const a of attempts) {
+{
   const { gaps, frames } = run(a);
   const pre = gaps.filter((g) => g.t <= PRE_END);
   const inv = gaps.filter((g) => g.t >= INV_START);

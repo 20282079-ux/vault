@@ -786,7 +786,7 @@ export class Game {
     this.el.insTurn.textContent = started ? `${Math.round(Math.max(0, s.turnQ) * 100)}%` : '—';
     // the drawn bend as the depth that matters: the chord shortening as a
     // fraction of the grip (a real vault loads to 26-29% at peak)
-    this.el.insPole.textContent = `${ang.toFixed(0)}° · sag ${f.bend.toFixed(2)} m (${Math.round((f.bend / C.GRIP) * 100)}%)`;
+    this.el.insPole.textContent = `${ang.toFixed(0)}° · bend ${f.bend.toFixed(2)} m (${Math.round((f.bend / C.GRIP) * 100)}% of grip)`;
     this.el.insArm.textContent = `${(overN * 100).toFixed(1)} / ${(overF * 100).toFixed(1)} cm`;
     // the CM's peak is the headline number; the bar just reports whether the
     // athlete's mass ever came down onto it (the bar's own clearance)

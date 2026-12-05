@@ -57,8 +57,9 @@ export const C = {
    *  pole loses 26-29% of its tip-to-hand chord at peak load; that is the
    *  depth this pole is authored and measured to. The flight is tuned with it;
    *  the grip and the bar are set so the release stays clean.
-   *  tools/polecheck.ts guards the measured peak against it. The swing's opening kick rides on top of the target, so the
-   *  target is authored this much minus that kick. */
+   *  tools/polecheck.ts guards the measured peak. The swing's opening kick
+   *  rides on top of the target, so the target is authored this much minus
+   *  that kick. */
   BEND_PEAK_PCT: 0.272,
   /** the swing's opening kick to the load target (m); part of the peak */
   BEND_KICK: 0.16,

@@ -160,10 +160,10 @@ function run(name: string, swingAt: number, turnAt: number): Run {
 // The pole stage draws the practiced form at every tap time: tools/formcheck.ts
 // proves the frames are identical across early, late, missed and weak
 // attempts, so one ideal run is the whole pole contract.
-const runs = [run('ideal', C.SWING_IDEAL, C.TURN_IDEAL)];
+const r = run('ideal', C.SWING_IDEAL, C.TURN_IDEAL);
 
 console.log('=== POLE BEND (time, magnitude, direction) ===');
-for (const r of runs) {
+{
   const frames = r.frames;
   const peak = frames.reduce((m, f) => (f.bend > m.bend ? f : m), frames[0]);
   const peakPct = peak.bend / C.GRIP;
@@ -185,7 +185,7 @@ for (const r of runs) {
 }
 
 const problems: string[] = [];
-for (const r of runs) {
+{
   const frames = r.frames;
   const peak = frames.reduce((m, f) => (f.bend > m.bend ? f : m), frames[0]);
   const maxBulge = frames.reduce((m, f) => Math.max(m, f.bulge), 0);
