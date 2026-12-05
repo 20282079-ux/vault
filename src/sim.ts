@@ -202,15 +202,6 @@ export function matSurfaceAt(x: number): number {
  *  touching any timing window. Smoothstep rather than an ease-out: an ease-out
  *  put the first 90 degrees in the release frame and then crawled. */
 const TURN_TIME = 0.26;
-/** The free-flight body angle's cap. The pole stage has its own lead
- *  (drawnPsi): it lays the drawn body out over the bar, head down over the
- *  runway and feet leading toward the pit, so the athlete crosses the bar foot
- *  first instead of hanging vertically upside down from the pole. The air seam
- *  blends back to this start, which keeps the flight's roll, bar crossing and
- *  landing on their existing tuning; the cap also stops the flight drawing as
- *  a straight, rigid line past upright. checkBar judges the drawn frame, so the
- *  cap is gameplay, not decoration. */
-const DRAWN_PSI = 2.25;
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
  *  vaulter's back and holds through the flight. The press and the release
  *  read the same curve, so the chest never jumps at a stage seam. */
@@ -243,13 +234,14 @@ const DRAWN_INVERT: readonly [number, number][] = [
   [0.86, 1],
   [1.2, 1],
 ];
-/** Where the drawn invert settles: laid out over the bar, ~129 deg from
- *  upright. The head is down over the runway, the feet lead toward the pit and
- *  the top hand carries the grip, so the shoes point at the mats and the bar is
- *  crossed foot first. A near-vertical 175 deg settle read as the athlete
- *  hanging upside down from the pole with the shoes pointing back up the
- *  runway. */
-const DRAWN_INVERT_ANGLE = 2.25;
+/** Where the drawn invert settles, and the free flight's starting angle: laid
+ *  out over the bar, ~129 deg from upright. The head is down over the runway,
+ *  the feet lead toward the pit and the top hand carries the grip, so the shoes
+ *  point at the mats and the bar is crossed foot first. One owner for both the
+ *  pole settle and the air start, so the stage seam cannot snap or mirror the
+ *  body. A near-vertical 175 deg settle read as the athlete hanging upside down
+ *  from the pole with the shoes pointing back up the runway. */
+export const DRAWN_INVERT_ANGLE = 2.25;
 /** The drawn body's angle from straight down: the physical swing, led toward
  *  upright through the rockback. The lead is gated by the swing itself (a
  *  no-swing or late attempt must not be drawn upside down for free) and holds
@@ -1251,7 +1243,7 @@ export class VaultSim {
     // runway side, and the back takes the mat. Deriving the roll from the
     // solved flight is what keeps a short (missed) flight from handing the
     // landing's settle a snap instead.
-    this.bodyAng = Math.min(this.psi, DRAWN_PSI);
+    this.bodyAng = Math.min(this.psi, DRAWN_INVERT_ANGLE);
     this.airFromAng = this.bodyAng;
     this.airToAng = supineRest(this.bodyAng);
     this.releaseCurl = curlAt(this.psi);

@@ -6,7 +6,7 @@
 // Run with `npm run -s armcheck`. Prints the worst frames per stage and exits
 // non-zero if the gripping arm is ever drawn longer than the limb lengths, or a
 // drawn hand leaves the pole, or the grip pose drifts off the rig constants.
-import { VaultSim, C } from '../src/sim';
+import { VaultSim, C, DRAWN_INVERT_ANGLE } from '../src/sim';
 import { buildRig, L, gripInterior } from '../src/rig';
 import { polePoint } from '../src/pole';
 
@@ -241,22 +241,25 @@ const pressing = pressWindow(ideal.polePoses);
 // invert, so this band covers everything from the press to the turn release.
 const invert = ideal.polePoses.filter((p) => p.stt >= pressEnd && p.stt <= 1.06);
 // The invert itself: the drawn body is the layout over the bar, not a
-// straight vertical I. It must be past horizontal with enough head-down tilt
-// to cross the bar feet first (up.y <= -0.55, i.e. >123 deg) and the hips just
-// under the top hand (not a body length above it; the hand carries the grip
-// while the feet lead toward the pit). Those two are body design floors; the
-// arm angles below derive from L.
+// straight vertical I. It must reach the authored layout tilt (up.y =
+// cos(DRAWN_INVERT_ANGLE), asserted below) with the hips just under the top
+// hand (not a body length above it; the hand carries the grip while the feet
+// lead toward the pit). Those two are body design floors; the arm angles below
+// derive from L.
 const deepWindow = (poses: ArmPose[]): ArmPose[] => poses.filter((p) => p.stt >= invertStart && p.stt <= 1.06);
 const deep = deepWindow(ideal.polePoses);
 const peakUpY = ideal.polePoses.length ? Math.min(...ideal.polePoses.map((p) => p.upY)) : 0;
 const deepBottom = deep.map((p) => p.bottom);
+// The authored layout's body tilt: up.y = cos(DRAWN_INVERT_ANGLE), asserted
+// within a couple of cm of the unit (the grip solve can nudge it a hair).
+const layoutUpY = Math.cos(DRAWN_INVERT_ANGLE);
 const invertOk =
   deep.length > 0 &&
-  deep.every((p) => p.upY <= -0.55) &&
+  deep.every((p) => p.upY <= layoutUpY + 0.02) &&
   deep.every((p) => p.pel >= -0.22) &&
   Math.min(...deepBottom) >= idealFlex - flexTol &&
   Math.max(...deepBottom) <= foldCeiling &&
-  peakUpY <= -0.55;
+  Math.abs(peakUpY - layoutUpY) <= 0.03;
 // The press hangs from the grips: the whole torso must sit under the top hand,
 // not just the elbows. These are body design floors like the invert's up.y/pel
 // below; the solve itself is checked by the arm angles.
@@ -351,7 +354,7 @@ const preTurnEnd = C.TURN_IDEAL - 0.01;
 // to fold the top elbow on its way to the release.
 const gradedStart = invertStart - 0.04;
 const deepGraded = (r: Run): ArmPose[] =>
-  r.polePoses.filter((p) => p.stt >= gradedStart && p.stt <= preTurnEnd && p.upY <= -0.55);
+  r.polePoses.filter((p) => p.stt >= gradedStart && p.stt <= preTurnEnd && p.upY <= Math.cos(DRAWN_INVERT_ANGLE) + 0.02);
 const maxOf = (poses: ArmPose[], key: 'top' | 'bottom'): number =>
   poses.length ? Math.max(...poses.map((p) => p[key])) : Infinity;
 const minOf = (poses: ArmPose[], key: 'top' | 'bottom'): number =>

@@ -18,7 +18,8 @@
 //      lower than the perfect vault
 //   5. the pole-stage shape follows the coaching model: a tall takeoff with the
 //      drive knee up and the trail leg long, a long swing before the tuck, a
-//      tucked rockback, and the straight inverted "I" before the turn
+//      tucked rockback, and the laid-out invert (legs extended in line with
+//      the body) before the turn
 import { VaultSim, C } from '../src/sim';
 
 const dt = 1 / 240;
@@ -137,8 +138,8 @@ const perfect = run(C.SWING_IDEAL, C.TURN_IDEAL);
 // The phase shapes from the coaching model (TrackandFieldAI's pole-vault lab
 // and the standard six-phase technique):
 // a tall takeoff with the drive knee up and the trail leg long, a long swing
-// before the knees come to the chest, and the straight inverted "I" before the
-// turn, with the legs up the body. The pole-stage frames are the same on every
+// before the knees come to the chest, and the laid-out invert before the turn,
+// with the legs extended in line with the body. The pole-stage frames are the same on every
 // tap quality, so this is a property of the one practiced form, not an attempt.
 const shape = (t: number): Pose | null => perfect.frames.get(t) ?? null;
 const legShape = [
@@ -146,7 +147,7 @@ const legShape = [
   { t: 0.2, ok: (p: Pose) => p.upY > 0.55 && p.knN > 0.9 && p.knF < 0.6 && p.thN - p.drawAng > 0.45 && p.thF - p.drawAng < 0.25, msg: 'the takeoff is not tall with a drive knee up and a long trail leg' },
   { t: 0.5, ok: (p: Pose) => p.knF < 0.7 && p.knN > 1.1 && p.thF - p.drawAng > 0.3 && p.thN - p.drawAng > 0.6, msg: 'the swing tucks both legs too early (swing long first)' },
   { t: 0.7, ok: (p: Pose) => p.knF > 1.0 && p.knN > 1.0 && p.thF - p.drawAng > 0.6 && p.thN - p.drawAng > 0.6, msg: 'the rockback does not draw the legs in' },
-  { t: 0.9, ok: (p: Pose) => p.knN < 0.6 && p.knF < 0.6 && Math.abs(p.thN - p.drawAng) < 0.6 && Math.abs(p.thF - p.drawAng) < 0.6, msg: 'the invert is still tucked instead of extended into the I' },
+  { t: 0.9, ok: (p: Pose) => p.knN < 0.6 && p.knF < 0.6 && Math.abs(p.thN - p.drawAng) < 0.6 && Math.abs(p.thF - p.drawAng) < 0.6, msg: 'the invert is still tucked instead of extended into the layout' },
 ];
 
 const attempts: Array<{ name: string; r: Run }> = [
