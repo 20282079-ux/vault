@@ -45,6 +45,12 @@ const turn = {
   cross: { chestY: -9, upX: 9, headX: 9, pelvisX: 9, pelvisY: 0, toeX: -9, upY: 9 },
 };
 const pike = { peakFold: 0, peakHip: -9, peakN: 0, unwindFold: 180, unwindN: 0 };
+// The fall's own pike: after the bar the drawn legs fold up over the body (the
+// reference's V on the way down) and open again before contact. A rigid plank
+// through the descent would still pass every other joint gate, and a tuck that
+// never opens would hand the land IK a folded leg and pop the first mat frame,
+// so both halves are locked here.
+const fallPike = { n: 0, up: -9, openN: 0, open: 99 };
 // the swing's first beat: the trail (takeoff) leg must stay long and low,
 // slightly behind the hips, before the body's swing sweeps it up. The drive
 // shin hangs higher, so the two shoes must not bunch at the plant's end.
@@ -69,6 +75,9 @@ const crossing = { chestUp: 0.7, headBack: -0.15, feetAhead: 0.25, hipsOverBar: 
 // it unwinds before the landing hand-over
 const PIKE_PEAK: [number, number] = [0.25, 0.4];
 const PIKE_UNWIND: [number, number] = [0.6, 0.75];
+// the fall's pike peak and the beat by which the legs must be back in line
+const FALL_PIKE: [number, number] = [0.86, 1.02];
+const FALL_OPEN = 1.14;
 // The apex fold before the pike was ~153 deg at the pelvis, and PIKE_DEPTH
 // (0.36 rad = 21 deg) takes it to ~132, so 140 leaves ~8 deg of headroom while
 // still failing a straight layout; the unwind's 150 matches the landing
@@ -164,6 +173,15 @@ while (sim.time < 14) {
     if (f.phaseTime >= PIKE_UNWIND[0] && f.phaseTime <= PIKE_UNWIND[1]) {
       pike.unwindN++;
       pike.unwindFold = Math.min(pike.unwindFold, fold);
+    }
+    if (f.phaseTime >= FALL_PIKE[0] && f.phaseTime <= FALL_PIKE[1]) {
+      fallPike.n++;
+      fallPike.up = Math.max(fallPike.up, highToe - r.j.pelvis.y);
+    }
+    if (f.phaseTime >= FALL_OPEN) {
+      fallPike.openN++;
+      fallPike.open = Math.min(fallPike.open, Math.max(
+        Math.abs(r.j.ankleN.y - r.j.pelvis.y), Math.abs(r.j.ankleF.y - r.j.pelvis.y)));
     }
   }
   // the turn over the bar, sampled from the release on: the seam must hand the
@@ -292,7 +310,9 @@ for (const [k, v] of Object.entries(worst)) {
 console.log('\n=== SWING SHAPES (vertical I, pointed shoes, feet-first crossing) ===');
 console.log(
   `pike (air ${PIKE_PEAK[0]}..${PIKE_PEAK[1]}): ${pike.peakN} frames, worst fold ${pike.peakFold.toFixed(0)} deg, hips-vs-high-toe ${pike.peakHip.toFixed(2)}; ` +
-    `unwind (air ${PIKE_UNWIND[0]}..${PIKE_UNWIND[1]}): ${pike.unwindN} frames, worst fold ${pike.unwindFold.toFixed(0)} deg`,
+    `unwind (air ${PIKE_UNWIND[0]}..${PIKE_UNWIND[1]}): ${pike.unwindN} frames, worst fold ${pike.unwindFold.toFixed(0)} deg; ` +
+    `fall pike (air ${FALL_PIKE[0]}..${FALL_PIKE[1]}): ${fallPike.n} frames, high toe ${fallPike.up.toFixed(2)} above hips, ` +
+    `open by ${FALL_OPEN}: ${fallPike.openN} frames, worst ${fallPike.open.toFixed(2)} off the hip line`,
 );
 console.log(
   `pole top (t>=0.9): ${shoes.poleN} frames, up.y ${shoes.poleUpY.toFixed(2)}, worst foot-vs-shin ${shoes.poleAng.toFixed(0)} deg, min toe.y ${shoes.poleToeY.toFixed(2)}; ` +
@@ -344,6 +364,8 @@ if (turn.cross.pelvisY < C.BAR_H + crossing.hipsAboveBar) problems.push(`at the 
 if (pike.peakN < 5 || pike.peakFold > 140) problems.push(`the drawn body does not pike at the top of the flight (fold ${pike.peakFold.toFixed(0)} deg)`);
 if (pike.peakHip > 0.02) problems.push(`a drawn foot is above the hips at the top (by ${pike.peakHip.toFixed(2)} m)`);
 if (pike.unwindN < 5 || pike.unwindFold < 150) problems.push(`the pike is still folded at the landing hand-over (fold ${pike.unwindFold.toFixed(0)} deg)`);
+if (fallPike.n < 5 || fallPike.up < 0.2) problems.push(`the fall is a rigid plank (legs only ${fallPike.up.toFixed(2)} m above the hips at air ${FALL_PIKE[0]}..${FALL_PIKE[1]}; want the reference's pike, >=0.2)`);
+if (fallPike.openN < 3 || fallPike.open > 0.14) problems.push(`the fall's pike is still folded into the landing hand-over (${fallPike.open.toFixed(2)} m off the hip line at air >=${FALL_OPEN}; the land IK needs the legs in line, <=0.14)`);
 if (swingStart.n < 5 || swingStart.nBehind < 5) problems.push(`the swing's first beat was not sampled (${swingStart.n}/${swingStart.nBehind} frames)`);
 if (swingStart.trailKnee > 0.35) problems.push(`the trail knee bends ${(swingStart.trailKnee * 180 / Math.PI).toFixed(0)} deg at the start of the swing (want long and straight, <20)`);
 if (swingStart.trailAhead > 0.02) problems.push(`the trail shoe is ${swingStart.trailAhead.toFixed(2)} m ahead of the hip line at the swing start (want it long and low behind the hips)`);

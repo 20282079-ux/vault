@@ -1969,15 +1969,22 @@ export class VaultSim {
         // the pike: at the top the legs fold level with the hips (see
         // drawnPike), so the drawn body reads as the reference's wide V
         const pike = drawnPike(t);
-        thighNear = a + flex + 0.06 + pike;
-        thighFar = a + flex - 0.05 + pike;
+        // the fall's pike: once past the bar the legs fold up over the body (the
+        // reference's V on the way to the mat) and open again before contact, so
+        // the descent is not a rigid plank and the landing hand-over still gets
+        // the legs in line (the land IK starts from the layout, not from a tuck)
+        const openIn = smooth(clamp((t - 0.74) / 0.2, 0, 1));
+        const openOut = 1 - smooth(clamp((t - 1.0) / 0.18, 0, 1));
+        const open = 0.62 * openIn * openOut;
+        thighNear = a + flex + 0.06 + pike + open;
+        thighFar = a + flex - 0.05 + pike + open * 0.9;
         // the legs straighten as the body comes flat: the landing takes over
         // with the feet on the foam and the knees bending up, and handing over
         // from a straight FK leg keeps the knee on the same side of the chord
         // (a bent FK leg sat below the hip-ankle chord, so the IK flipped the
         // knee through the straight line on the first mat frame)
-        kneeNear = lerp(0.22, 0.0, fall);
-        kneeFar = lerp(0.3, 0.0, fall);
+        kneeNear = lerp(0.22, 0.0, fall) + 0.12 * openIn * openOut;
+        kneeFar = lerp(0.3, 0.0, fall) + 0.1 * openIn * openOut;
         // The shoes point through the bar with the feet (the pole layout's
         // pointed toes), then flex as the legs sweep down on the runway side:
         // pointed toes on the descending foot clipped the bar at the tail of
