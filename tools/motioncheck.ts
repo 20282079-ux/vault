@@ -419,7 +419,7 @@ for (const [name, p] of PATHS) {
   // roll on the foam).
   const settleDeg = settleBack / D2R;
   const settleWobble = settleFwd / D2R;
-  if (made && inverted && settleDeg > 45) problems.push(`${name}: the body rocks ${settleDeg.toFixed(0)} deg after the contact (want <= 45: the pad flattening the dive, not a roll)`);
+  if (made && inverted && settleDeg > 30) problems.push(`${name}: the body rocks ${settleDeg.toFixed(0)} deg after the contact (want <= 30: the pad flattening the dive, not a roll)`);
   if (made && inverted && settleWobble > 2) problems.push(`${name}: the mat settle wobbles ${settleWobble.toFixed(0)} deg back the other way`);
   if (made && inverted && turnDeg < 60) problems.push(`${name}: the drawn body turns only ${turnDeg.toFixed(0)} deg after the release (the supine crossing needs ~90)`);
   // The finish is deliberately late: the trunk holds within ~40 deg of

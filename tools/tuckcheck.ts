@@ -203,7 +203,7 @@ function contractFaults(rs: Row[], m: { chest: number; headX: number; upY: numbe
   // "while inverted" is the crossing, not the whole flight: Pass I's descent
   // arrives head-down too (up.y < 0 near the mat), and its hands are folding to
   // the landing guard there, so the window stops where the overhead sweep starts.
-  const inverted = rows.filter((r) => r.t >= 0.08 - 1e-9 && r.t <= 0.34 + 1e-9 && r.upY <= -0.25);
+  const inverted = rows.filter((r) => r.t >= 0.08 - 1e-9 && r.t <= 0.38 + 1e-9 && r.upY <= -0.25);
   const cross = inWin(0.0, 0.305);
   const legs = inWin(0.1, 0.355);
   // A. the inversion
@@ -308,6 +308,7 @@ function contractFaults(rs: Row[], m: { chest: number; headX: number; upY: numbe
 const problems = contractFaults(rows, mat);
 
 console.log('air s   up.y   body deg  head-hips  head-pit  hand-head  hand-axis  chest.y  ankle-hip  ankle-pit  knee  arm');
+console.log('  hand-axis = hand to the shoulder\'s vertical (the trunk\'s drawn axis; the chest itself sits ~0.1 m forward of it)');
 for (let k = 0; k <= 90; k += 5) {
   const r = table.get(k / 100);
   if (!r) continue;

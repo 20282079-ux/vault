@@ -328,25 +328,26 @@ export const SUPINE_ANGLE = FLYAWAY_ANGLE - LAND_SETTLE;
  *  The old flight started laid out (up.y +0.21, head level with the hips) and
  *  "stood up" over the pit, which is the swan dive the owner rejected: it
  *  never inverted, and the legs folded up over the back. */
-// The dive is eight equal 14.5 deg steps on equal 0.0325 s spacing, from 4 deg
-// at 0.54 to -112 at 0.80 (0.54 + k*0.0325, 4 - 14.5k): a constant-rate
-// head-down roll, so the drawn rate stays inside motioncheck's 12 rad/s and the
-// last stretch is a left-to-right diagonal (the lab's 2.2), not a hover.
+// The dive is DIVE_STEPS equal steps of DIVE_DEG on equal 0.0325 s spacing,
+// from 4 deg at 0.54 to -112 at 0.80: a constant-rate head-down roll, so the
+// drawn rate stays inside motioncheck's 12 rad/s and the last stretch is a
+// left-to-right diagonal (the lab's 2.2), not a hover.
+const DIVE_FROM = 0.54;
+const DIVE_TO = 0.8;
+const DIVE_TOP = 4;
+const DIVE_BOTTOM = -112;
+const DIVE_STEPS = 8;
 const AIR_PITCH: readonly [number, number][] = [
   [0.0, CROSS_ANGLE],
   [0.15, 110.5 * D2R],
   [0.3, 90 * D2R],
   [0.45, 22 * D2R],
-  [0.54, 4 * D2R],
-  [0.57250, -10.50 * D2R],
-  [0.60500, -25.00 * D2R],
-  [0.63750, -39.50 * D2R],
-  [0.67000, -54.00 * D2R],
-  [0.70250, -68.50 * D2R],
-  [0.73500, -83.00 * D2R],
-  [0.76750, -97.50 * D2R],
-  [0.80000, -112.00 * D2R],
-  [1.0, -112 * D2R],
+  [DIVE_FROM, DIVE_TOP * D2R],
+  ...Array.from({ length: DIVE_STEPS }, (_, k): [number, number] => [
+    DIVE_FROM + ((DIVE_TO - DIVE_FROM) * (k + 1)) / DIVE_STEPS,
+    (DIVE_TOP + ((DIVE_BOTTOM - DIVE_TOP) * (k + 1)) / DIVE_STEPS) * D2R,
+  ]),
+  [1.0, DIVE_BOTTOM * D2R],
 ];
 /** How long the flight takes to take the pole's drawn attitude over: on a
  *  clean swing the pole ends on the invert the table starts from, so this is
@@ -439,9 +440,9 @@ const ARM_FLY_ANG: readonly [number, number][] = [
   [0.1, -0.85],
   [0.2, -0.38],
   [0.28, -0.14],
-  [0.36, -0.14],
-  [0.42, -0.1],
-  [0.48, 0.0],
+  [0.4, -0.14],
+  [0.45, -0.02],
+  [0.5, 0.0],
   [0.62, 0.0],
   [0.7, 0.05],
   [0.95, -0.2],
