@@ -14,6 +14,7 @@
 //      live while a tap would actually plant
 //   5. grade() reads the same table the cues do
 import { C, GRADE_Q, grade } from '../src/sim';
+import { TUTORIAL_FORGIVE, formatOffset, judge, plantErr, tapQuality } from '../src/taps';
 import { CORE_OUT, ZONE_IN, ZONE_OUT, beatDriftR, cueCall, plantLiveAt, ringLiveAt, ringR, tapWindowState } from '../src/cues';
 
 const problems: string[] = [];
@@ -73,13 +74,13 @@ for (let t = 0; t < 1.2; t += 0.005) {
 }
 
 // ---- 3c. one call line per state
-if (cueCall(tapWindowState('swing', C.SWING_IDEAL)) !== 'ring in the gold zone — tap') {
+if (cueCall(tapWindowState('swing', C.SWING_IDEAL)) !== 'in the gold zone') {
   problems.push('the in-zone call line is wrong');
 }
-if (cueCall(tapWindowState('turn', C.TURN_IDEAL + 0.065)) !== 'late — tap now, it still counts') {
+if (cueCall(tapWindowState('turn', C.TURN_IDEAL + 0.065)) !== 'late — it still counts') {
   problems.push('the late call line is wrong');
 }
-if (cueCall(tapWindowState('swing', C.SWING_OPEN)) !== 'wait for the ring to reach the gold zone') {
+if (cueCall(tapWindowState('swing', C.SWING_OPEN)) !== 'wait for the gold zone') {
   problems.push('the approach call line is wrong');
 }
 
@@ -89,6 +90,16 @@ for (let T = -0.2; T < 0.42; T += 0.005) {
   if (plantLiveAt(T, true)) problems.push(`plant ring is live after the plant at T=${T.toFixed(3)}`);
 }
 
+// ---- 3e. the plant direction: T counts down, so early is T above the ideal
+if (!(plantErr(C.PLANT_IDEAL + 0.2) < 0)) problems.push('the early plant error is not negative');
+if (!(plantErr(C.PLANT_IDEAL - 0.05) > 0)) problems.push('the late plant error is not positive');
+const earlyPlant = judge('plant', plantErr(C.PLANT_IDEAL + 0.2), 1);
+const latePlant = judge('plant', plantErr(C.PLANT_IDEAL - 0.05), 1);
+if (!earlyPlant.early || earlyPlant.err >= 0) problems.push('an early plant is not judged early');
+if (latePlant.early || latePlant.err <= 0) problems.push('a late plant is not judged late');
+if (!formatOffset(earlyPlant.err).startsWith('−')) problems.push('an early plant prints a late offset');
+if (!formatOffset(latePlant.err).startsWith('+')) problems.push('a late plant prints an early offset');
+
 // ---- 4. run drift joins the window continuously and closes inward
 if (!near(beatDriftR(C.BEAT_SD), ringR(0))) {
   problems.push(`run drift jumps at the window edge: ${beatDriftR(C.BEAT_SD)} vs ${ringR(0)}`);
@@ -97,6 +108,28 @@ for (let t = C.BEAT_SD; t < 0.52; t += 0.01) {
   if (beatDriftR(t) < ringR(0) - 1e-9) problems.push(`run drift is inside the scoring start at ${t.toFixed(2)}`);
   // a smaller t is closer to the beat, so its radius must be smaller
   if (beatDriftR(t) > beatDriftR(t + 0.01) + 1e-9) problems.push(`run drift moves outward at ${t.toFixed(2)}`);
+}
+
+// ---- 4b. the first-attempt band: the ring, the call and the score share one
+// window, and the drift joins that wider edge too (no snap on attempt one)
+for (const s of [1, TUTORIAL_FORGIVE]) {
+  const edge = C.BEAT_SD * s;
+  if (!near(beatDriftR(edge, s), ringR(0))) {
+    problems.push(`run drift jumps at the ${s}x edge: ${beatDriftR(edge, s)} vs ${ringR(0)}`);
+  }
+  for (let t = edge; t < 0.52; t += 0.01) {
+    if (beatDriftR(t, s) < ringR(0) - 1e-9) problems.push(`run drift is inside the ${s}x start at ${t.toFixed(2)}`);
+    if (beatDriftR(t, s) > beatDriftR(t + 0.01, s) + 1e-9) problems.push(`run drift moves outward at ${s}x t=${t.toFixed(2)}`);
+  }
+  for (const kind of ['swing', 'turn'] as const) {
+    const ideal = kind === 'swing' ? C.SWING_IDEAL : C.TURN_IDEAL;
+    for (let t = 0; t < 1.2; t += 0.005) {
+      const st = tapWindowState(kind, t, s);
+      const q = tapQuality(kind, t - ideal, s);
+      if (!near(st.q, q)) problems.push(`${kind} ring q disagrees with the ${s}x score at t=${t.toFixed(3)}`);
+      if (st.inZone !== q >= GRADE_Q.great) problems.push(`${kind} in-zone disagrees with the ${s}x score at t=${t.toFixed(3)}`);
+    }
+  }
 }
 
 // ---- 5. one grade table

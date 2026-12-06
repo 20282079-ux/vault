@@ -72,6 +72,68 @@ canvas#stage {
   transform: translateY(-3px);
 }
 .bar-line i.down { color: var(--red); }
+.bar-line i.clear { color: var(--gold); text-shadow: 0 0 12px rgba(232, 201, 106, 0.55); }
+.bar-line.cleared #bar-height { color: #fff4c9; text-shadow: 0 0 20px rgba(232, 201, 106, 0.55); }
+.bar-line.missed #bar-height { color: #ffb3a6; }
+.bar-line.resetting #bar-height { animation: barCount 0.5s cubic-bezier(0.2, 0.9, 0.25, 1); }
+@keyframes barCount {
+  0% { color: #fff; transform: translateY(-3px) scale(1.07); }
+  100% { transform: none; }
+}
+#bar-height { display: inline-block; }
+
+/* the run line: three attempt dots, the attempt number, the best so far */
+.run-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: rgba(244, 241, 232, 0.6);
+}
+.attempt-dots { display: inline-flex; align-items: center; gap: 4px; }
+.attempt-dots i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: transparent;
+}
+.attempt-dots i.clear { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 7px rgba(232, 201, 106, 0.5); }
+.attempt-dots i.miss { background: var(--red); border-color: var(--red); box-shadow: 0 0 7px rgba(255, 91, 74, 0.4); }
+.attempt-dots i.current { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(232, 201, 106, 0.16); }
+.run-best { color: rgba(232, 201, 106, 0.78); }
+.run-best::before { content: '·'; margin-right: 8px; color: rgba(244, 241, 232, 0.28); }
+.run-next {
+  margin-top: 2px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: rgba(244, 241, 232, 0.44);
+}
+.tutorial-note {
+  margin-top: 7px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--gold);
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+.tutorial-note.on { opacity: 0.92; transform: none; }
+.help-btn {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  padding-bottom: 2px;
+}
 
 .hud-right { display: flex; gap: 8px; pointer-events: auto; }
 .icon-btn {
@@ -92,7 +154,7 @@ canvas#stage {
 .prompt {
   position: absolute;
   left: 26px;
-  top: 82px;
+  top: 142px;
   transform: translate(0, -8px);
   display: flex;
   align-items: center;
@@ -195,9 +257,21 @@ canvas#stage {
   border-color: rgba(255, 233, 163, 0.85);
   box-shadow: 0 0 0 5px rgba(232, 201, 106, 0.1);
 }
+/* the teaching line: one concrete sentence per beat, first attempt only */
+.cue-coach {
+  display: none;
+  max-width: 330px;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  color: rgba(232, 201, 106, 0.92);
+}
+.cue-coach.on { display: block; }
 .cue[data-tone='run'] .cue-phase { color: #9fe0b0; }
 .cue[data-tone='run'] .cue-kicker { color: rgba(159, 224, 176, 0.75); }
-.cue.compact .cue-sub { display: none; }
+/* the rhythm card keeps its sub line: it is the only place that says what
+   the closing ring means, and hiding it left only the ambiguous "on the beat" */
 @media (pointer: coarse) {
   .cue-key { display: none; }
 }
@@ -265,7 +339,14 @@ canvas#stage {
   color: rgba(244, 241, 232, 0.62);
   margin: 4px 0 22px;
 }
-.blurb { font-size: 14.5px; line-height: 1.65; color: rgba(244, 241, 232, 0.7); margin-bottom: 26px; }
+.blurb { font-size: 14.5px; line-height: 1.65; color: rgba(244, 241, 232, 0.7); margin-bottom: 18px; }
+.title-run {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: rgba(232, 201, 106, 0.8);
+  margin-bottom: 20px;
+}
 
 button.primary {
   font-family: 'Barlow Condensed', sans-serif;
@@ -306,7 +387,7 @@ button.ghost .kbd-inline { margin-left: 8px; }
 .inspect {
   position: absolute;
   left: 26px;
-  top: 96px;
+  top: 142px;
   width: 246px;
   padding: 13px 15px 11px;
   background: var(--panel);
@@ -354,6 +435,8 @@ button.ghost .kbd-inline { margin-left: 8px; }
 .result { align-items: center; }
 .result-card {
   width: min(430px, calc(100vw - 32px));
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
   padding: 26px 28px 22px;
   background: linear-gradient(180deg, rgba(18, 27, 43, 0.97), rgba(11, 17, 28, 0.98));
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -383,7 +466,71 @@ button.ghost .kbd-inline { margin-left: 8px; }
   letter-spacing: 0.01em;
 }
 .result-height em { font-style: normal; font-size: 24px; color: var(--dim); margin-left: 5px; }
+.result-height.no-height em { display: none; }
 .result-sub { font-size: 12.5px; color: rgba(244, 241, 232, 0.55); margin-top: 4px; }
+.result-runline {
+  margin-top: 10px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.13em;
+  color: rgba(232, 201, 106, 0.9);
+}
+#result-runline.hidden, #run-summary.hidden, #result-detail.hidden { display: none; }
+.run-summary {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  text-align: left;
+}
+.run-score {
+  text-align: center;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  margin-bottom: 11px;
+}
+.ladder { display: grid; gap: 4px; margin-bottom: 13px; }
+.ladder > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.035);
+}
+.ladder b {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  color: rgba(244, 241, 232, 0.82);
+}
+.ladder span { display: inline-flex; gap: 5px; }
+.ladder i { display: block; width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.22); }
+.ladder i.clear { background: var(--gold); border-color: var(--gold); }
+.ladder i.miss { background: var(--red); border-color: var(--red); }
+.ladder i.open { background: transparent; }
+.run-stats { display: flex; justify-content: space-between; gap: 10px; }
+.run-stats > div { display: flex; flex-direction: column; gap: 2px; }
+.run-stats label { font-size: 8.5px; letter-spacing: 0.13em; color: rgba(244, 241, 232, 0.38); }
+.run-stats b {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.pb-chip {
+  margin-left: 5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-style: normal;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  color: #101725;
+  background: var(--gold);
+}
 .grades {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -445,6 +592,93 @@ button.ghost .kbd-inline { margin-left: 8px; }
 .toast.good span { color: #e8c96a; }
 .toast.bad span { color: #ff7a68; }
 
+/* ------------------------------------------------------------- verdict -- */
+/* The per-tap call sits in the empty bottom-left corner: never on the athlete,
+   the bar or the box, and it never blocks a click. */
+.verdict-strip {
+  position: absolute;
+  left: 26px;
+  bottom: 26px;
+  z-index: 4;
+  max-width: 330px;
+  padding: 10px 14px 11px;
+  background: rgba(10, 16, 27, 0.8);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.22s ease;
+}
+.verdict-strip.on { opacity: 1; transform: none; }
+.verdict-head { display: flex; align-items: baseline; gap: 10px; }
+.verdict-head b {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+.verdict-head span {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: rgba(244, 241, 232, 0.6);
+}
+.verdict-strip small { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.35; color: rgba(244, 241, 232, 0.72); }
+.verdict-strip.perfect b { color: #9fe0b0; }
+.verdict-strip.good b { color: var(--gold); }
+.verdict-strip.bad b { color: #ff7a68; }
+
+/* ---------------------------------------------------------------- help -- */
+.help { z-index: 7; }
+.help-card {
+  width: min(560px, calc(100vw - 40px));
+  padding: 26px 30px 22px;
+  background: linear-gradient(180deg, rgba(18, 27, 43, 0.98), rgba(11, 17, 28, 0.99));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  text-align: left;
+  animation: cardIn 0.4s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.help-card h2 {
+  margin: 2px 0 8px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.help-kicker { margin-bottom: 0; }
+.help-lead { margin-bottom: 15px; font-size: 13px; line-height: 1.55; color: rgba(244, 241, 232, 0.74); }
+.help-rows { display: grid; gap: 7px; margin-bottom: 14px; }
+.help-rows > div {
+  display: grid;
+  grid-template-columns: 86px 1fr;
+  gap: 1px 12px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.045);
+}
+.help-rows b { font-family: 'Barlow Condensed', sans-serif; font-size: 15px; letter-spacing: 0.12em; font-weight: 600; color: var(--gold); }
+.help-rows span { font-size: 12.5px; color: rgba(244, 241, 232, 0.84); }
+.help-rows em { grid-column: 2; font-style: normal; font-size: 10.5px; letter-spacing: 0.04em; color: rgba(244, 241, 232, 0.45); }
+.help-note { margin-bottom: 14px; font-size: 11.5px; line-height: 1.5; color: rgba(244, 241, 232, 0.58); }
+.help-keys { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 18px; font-size: 11px; color: rgba(244, 241, 232, 0.55); }
+.help-keys b {
+  margin-right: 3px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.09);
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+}
+#help-close { width: 100%; }
+
 @media (min-width: 900px) {
   /* top-right: clear of both the rising athlete and the crossbar */
   .cue { left: 72%; top: 3%; }
@@ -456,6 +690,8 @@ button.ghost .kbd-inline { margin-left: 8px; }
   .cue-action { font-size: clamp(26px, 7vh, 40px); }
   .cue-phase { font-size: 11px; margin-top: 0; }
   .cue-sub { display: none; }
+  .cue-coach { font-size: 10.5px; }
+  .verdict-strip { bottom: 16px; }
 }
 
 @media (max-width: 640px) {

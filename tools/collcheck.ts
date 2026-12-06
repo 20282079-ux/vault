@@ -4,7 +4,7 @@
 // still caught. Checks: bar knocks are real contacts and never missed, the
 // athlete lands inside the pit without being slid into it, nothing sinks
 // through the foam, and no foot goes under the runway.
-import { VaultSim, C, bodySegments, segAtX, segClearance, matSurfaceAt, type Frame } from '../src/sim';
+import { VaultSim, C, bodySegments, barPlaneClearance, segClearance, matSurfaceAt, type Frame } from '../src/sim';
 
 /** Independent of the sim's checks; the shape itself is shared with the game. */
 function drawn(f: Frame) {
@@ -74,9 +74,8 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
           run.contact = hit;
           run.contactKey = s.key;
         }
-        const cross = segAtX(s, C.BAR_X);
-        if (cross) {
-          const clear = cross.y - cross.r - C.BAR_R - C.BAR_H;
+        const clear = barPlaneClearance(s);
+        if (clear !== null) {
           // a part above the bar starts the pass and counts its clearance; a
           // part crossing the plane inside the sim's graze window once the
           // pass has begun means the body grazed under it (deeper passes are
@@ -125,10 +124,10 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
   if (run.cleared && !run.crossedBar) run.bad.push('cleared but no drawn part ever crossed above the bar');
   if (run.cleared && !run.crossedPelvis) run.bad.push('cleared without the pelvis crossing above the bar');
   if (run.cleared && run.plane < -0.01) run.bad.push('cleared with the drawn body below the bar at the plane');
-  // the result card's margin must be the plane the audit just measured
-  // The result margin interpolates the pelvis crossing; the drawn-plane audit
-  // samples whole capsules. Keep a small tolerance for that one capsule sample.
-  if (run.cleared && Math.abs(run.margin - run.plane) > 0.025)
+  // The result card's margin must be the drawn-plane number this audit just
+  // measured: both now call barPlaneClearance() on the same capsules. The small
+  // tolerance covers this audit's once-per-frame sampling vs the sim's checks.
+  if (run.cleared && Math.abs(run.margin - run.plane) > 0.02)
     run.bad.push(`cleared with the HUD margin ${run.margin.toFixed(2)} m but the drawn plane measures ${run.plane.toFixed(2)} m`);
   if (run.barHit && run.contact < -0.01) run.bad.push('bar knocked without a drawn capsule touching it');
   if (!run.barHit && run.contact > 0.02) run.bad.push(`a drawn ${run.contactKey} goes ${run.contact.toFixed(2)} m through the standing bar`);

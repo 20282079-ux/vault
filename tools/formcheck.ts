@@ -220,11 +220,14 @@ for (let i = 1; i < ladder.length; i++) {
   const lo = ladder[i].r;
   // The ladder is in the CLEARANCE, not the CM peak: the retuned swing releases
   // the CM within 1.5 cm across the whole ladder (the release height is set by
-  // the swing's geometry), while the bar margin swings from +0.24 to -0.60.
+  // the swing's geometry), while the bar margin swings from +0.18 to -0.60.
   // Ordering by peak asked for a height spread the flight does not have and
   // should not: the same practiced pose launches lower, and the pole decides
-  // where it crosses the plane.
-  if (!(lo.margin < hi.margin - 0.05)) {
+  // where it crosses the plane. The step is 3 cm, not the old 5: the exact
+  // plane clearance (the head's skin, not its centreline) compressed the two
+  // dead attempts from 8 cm apart to 4.5 cm, and 3 cm still demands a real,
+  // monotone separation between every rung.
+  if (!(lo.margin < hi.margin - 0.03)) {
     problems.push(`${ladder[i].name} does not clear lower than ${ladder[i - 1].name} (margin ${lo.margin.toFixed(2)} vs ${hi.margin.toFixed(2)}, peak ${lo.peak.toFixed(3)} vs ${hi.peak.toFixed(3)})`);
   }
   if (!(lo.margin < hi.margin + 1e-9)) {

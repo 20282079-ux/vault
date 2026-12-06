@@ -193,11 +193,12 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
     // third from the left instead of dead centre, and still fills the screen
     // the plant cue is a ring drawn on the box: the shot has to hold the box
     // while that window is live, or the player is timing a tap at nothing
+    const blend = plantBlend(sim, view);
     grow(
       b,
-      lerp(sim.hipX + lead, C.BOX_X + 0.35, plantBlend(sim, view)),
-      lerp(0.5, 0.15, plantBlend(sim, view)),
-      lerp(0.45, 0.55, plantBlend(sim, view)),
+      lerp(sim.hipX + lead, C.BOX_X + 0.35, blend),
+      lerp(0.5, 0.15, blend),
+      lerp(0.45, 0.55, blend),
     );
   } else if (sim.stage === 'pole') {
     // the plant, then the crossbar: the gear point starts exactly on the run's
@@ -213,6 +214,15 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
     // box, then up to the crossbar as the vaulter climbs
     const plantX = lerp(C.BOX_X + 0.35, C.BOX_X, k);
     grow(b, lerp(plantX, C.BAR_X, barK), lerp(0.15, C.BAR_H, barK), lerp(0.55, 0.25, k));
+    // the plant pose is the first clear read of the bar: give it the same
+    // safe margin the run's plant window has, then let the climb favour the
+    // athlete as before
+    if (sim.stageTime < 0.15) grow(b, C.BAR_X, C.BAR_H + 0.45, 0.05);
+    // The plant box stays in the shot through the pole stage: it is the
+    // reference the athlete rose from, and at the crossing the player should
+    // still see the box and the bar in one frame. Grown as a point, so the
+    // shot widens only to the ground it already includes.
+    grow(b, C.BOX_X, C.BOX_Y, 0.22);
     // wide screens get the whole plant (bar to ground); narrow ones keep the
     // athlete readable (the box may leave the frame) instead of cropping the
     // vaulter beside the bar
@@ -228,13 +238,31 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
     // frame, which the eye reads as a jump just as the bar is passed.
     const fall = smooth(clamp((C.BAR_H - 0.9 - sim.cm.y) / 1.6, 0, 1));
     grow(b, lerp(C.BAR_X, C.MAT_X, fall), lerp(C.BAR_H, C.MAT_TOP, fall), 0.22);
+    // at the crossing the plant box is still the reference point the vault
+    // came from: hold it in the shot for the first beat of the flight
+    if (sim.stage === 'air' && sim.stageTime < 0.5) grow(b, C.BOX_X, C.BOX_Y, 0.22);
     // flight and landing pull back a little on wide screens: hold the bar and
     // the mat around the body, not a close-up of the foam
     padX = lerp(0.5, 1.2, wide);
     padY = lerp(0.5, 0.95, wide);
     minH = lerp(5.2, 6.4, wide);
   }
-  return fit(b, view, 0, padX, padY, 0, minH);
+  const framing = fit(b, view, 0, padX, padY, 0, minH);
+  // The plant's story is the box AND the bar it is setting up. If the fit is
+  // a little too short to hold both, widen it just enough and centre between
+  // them, eased in over the last second of the run: the bar enters by a drift
+  // and the athlete is never shrunk below the readable floor.
+  if (sim.stage === 'run') {
+    const k = smooth(clamp((1.15 - takeoffIn(sim)) / 0.5, 0, 1));
+    if (k > 0) {
+      const hi = C.BAR_H + 0.55;
+      const lo = C.BOX_Y - 0.5;
+      const scale = Math.min(framing.scale, view.H / (hi - lo));
+      framing.scale = lerp(framing.scale, scale, k);
+      framing.y = lerp(framing.y, (hi + lo) / 2, k);
+    }
+  }
+  return framing;
 }
 
 export class Camera {
