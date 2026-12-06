@@ -176,7 +176,8 @@ while (sim.time < 14) {
     }
     if (f.phaseTime >= FALL_PIKE[0] && f.phaseTime <= FALL_PIKE[1]) {
       fallPike.n++;
-      fallPike.up = Math.max(fallPike.up, highToe - r.j.pelvis.y);
+      // both legs: the *lower* toe is the one a one-legged pike would hide
+      fallPike.up = Math.max(fallPike.up, Math.min(r.j.toeN.y, r.j.toeF.y) - r.j.pelvis.y);
     }
     if (f.phaseTime >= FALL_OPEN) {
       fallPike.openN++;
@@ -364,7 +365,7 @@ if (turn.cross.pelvisY < C.BAR_H + crossing.hipsAboveBar) problems.push(`at the 
 if (pike.peakN < 5 || pike.peakFold > 140) problems.push(`the drawn body does not pike at the top of the flight (fold ${pike.peakFold.toFixed(0)} deg)`);
 if (pike.peakHip > 0.02) problems.push(`a drawn foot is above the hips at the top (by ${pike.peakHip.toFixed(2)} m)`);
 if (pike.unwindN < 5 || pike.unwindFold < 150) problems.push(`the pike is still folded at the landing hand-over (fold ${pike.unwindFold.toFixed(0)} deg)`);
-if (fallPike.n < 5 || fallPike.up < 0.2) problems.push(`the fall is a rigid plank (legs only ${fallPike.up.toFixed(2)} m above the hips at air ${FALL_PIKE[0]}..${FALL_PIKE[1]}; want the reference's pike, >=0.2)`);
+if (fallPike.n < 5 || fallPike.up < 0.15) problems.push(`the fall is a rigid plank (the lower toe is only ${fallPike.up.toFixed(2)} m above the hips at air ${FALL_PIKE[0]}..${FALL_PIKE[1]}; want both legs in the reference's pike, >=0.15)`);
 if (fallPike.openN < 3 || fallPike.open > 0.14) problems.push(`the fall's pike is still folded into the landing hand-over (${fallPike.open.toFixed(2)} m off the hip line at air >=${FALL_OPEN}; the land IK needs the legs in line, <=0.14)`);
 if (swingStart.n < 5 || swingStart.nBehind < 5) problems.push(`the swing's first beat was not sampled (${swingStart.n}/${swingStart.nBehind} frames)`);
 if (swingStart.trailKnee > 0.35) problems.push(`the trail knee bends ${(swingStart.trailKnee * 180 / Math.PI).toFixed(0)} deg at the start of the swing (want long and straight, <20)`);
