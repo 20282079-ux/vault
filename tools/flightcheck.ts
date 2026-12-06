@@ -23,7 +23,7 @@ const dt = 1 / 240;
 const samples: ArcSample[] = [];
 let released = false;
 let release: { upY: number; headDown: number; headBack: number; chest: number } | null = null;
-let last: { upY: number; headPel: number; toe: number; chest: number; t: number } | null = null;
+let last: { upY: number; headPel: number; toe: number; kneeUp: number; ankleX: number; chest: number; t: number } | null = null;
 let headDownAt = 0;
 let zeroCross = 0;
 let prevY: number | null = null;
@@ -52,6 +52,8 @@ while (sim.time < 14) {
       upY: f.up.y,
       headPel: (j.head.x + j.neck.x) / 2 - hip.x,
       toe: Math.max(j.toeN.x, j.toeF.x) - hip.x,
+      kneeUp: Math.min(j.kneeN.y, j.kneeF.y) - hip.y,
+      ankleX: Math.max(Math.abs(j.ankleN.x - hip.x), Math.abs(j.ankleF.x - hip.x)),
       chest: f.front * f.fwd.y,
       t: sim.airTime,
     };
@@ -71,12 +73,20 @@ if (!release || !last) {
   if (release.headBack > -0.25) problems.push(`the head is ${release.headBack.toFixed(2)} m off the hips toward the pit at the release (want <= -0.25, back toward the runway)`);
   if (release.chest > -0.5) problems.push(`the release is not chest-down (chest.y ${release.chest.toFixed(2)}; want <= -0.50)`);
   // B. and it lands on the back, chest to the sky
-  if (last.upY < -0.1 || last.upY > 0.3) problems.push(`the last air frame is not onto the back (up.y ${last.upY.toFixed(2)}; want the back, up.y ~0.07)`);
+  // Pass I: the air arrives INCLINED head-down toward the pit (the lab's 2.2),
+  // the shoulders leading and the hips still up; the pad's own settle turns the
+  // body flat onto the back (posecheck's mat-rest gate), so the dive -- not a
+  // flat back -- is what the last air frame must show.
+  if (last.upY < -0.58 || last.upY > -0.26) problems.push(`the last air frame is not inclined head-down toward the pit (up.y ${last.upY.toFixed(2)}; want -0.26..-0.58, the shoulders leading)`);
   if (last.headPel < 0.4) problems.push(`the last air frame has the head ${last.headPel.toFixed(2)} m east of the hips (want the head on the pit side, >= 0.40)`);
-  if (last.toe > -0.2) problems.push(`the last air frame has the toes ${last.toe.toFixed(2)} m from the hips, not folded back toward the runway (want <= -0.20)`);
+  // Pass I: the knees come up over the hips with the feet tucked back under
+  // them (the lab's 2.2), so the folded legs are a tuck, not the old
+  // feet-hanging-back-to-the-runway guard.
+  if (last.kneeUp < 0.2) problems.push(`the last air frame has the knees ${last.kneeUp.toFixed(2)} m above the hips (want the knees up, >= 0.20)`);
+  if (last.ankleX > 0.35) problems.push(`the last air frame has a foot ${last.ankleX.toFixed(2)} m from the hips' line (want the feet tucked under the hips, <= 0.35)`);
   if (last.chest < 0.6) problems.push(`the last air frame is not chest-up on the back (chest.y ${last.chest.toFixed(2)}; want >= 0.60)`);
 }
-if (zeroCross !== 1) problems.push(`up.y crosses zero ${zeroCross} times (want exactly one: the turn over the bar happens once)`);
+if (zeroCross !== 2) problems.push(`up.y crosses zero ${zeroCross} times (want exactly two: over the bar, then the dive into the pad)`);
 if (tuck && tuck.upY < 0.85) problems.push(`the upright tuck is not upright (up.y ${tuck.upY.toFixed(2)} at air ${tuck.t.toFixed(2)}; want >= 0.85)`);
 if (headDownAt) problems.push(`a frame deeper into the invert than the release is drawn at air ${headDownAt.toFixed(2)} (up.y below ${ARC_HEAD_DOWN})`);
 if (facts.upright > ARC_UPRIGHT_MAX) problems.push(`the upright pass is held for ${facts.upright.toFixed(2)} s (want <= ${ARC_UPRIGHT_MAX}); the trunk has to cross vertical once, but only as a tuck`);
@@ -88,7 +98,7 @@ for (const p of arcFaults(samples)) if (!problems.includes(p)) problems.push(p);
   const zeroed: [string, ArcSample[]][] = [
     ['a flat arc that never turns onto the back', good.map((s) => ({ ...s, y: 0.1, a: good[0].a }))],
     ['a frame past the release invert', good.map((s) => ({ ...s, y: -0.95 }))],
-    ['a held upright trunk', good.map((s, i) => (i > 20 && i < 44 ? { ...s, y: 1 } : s))],
+    ['a held upright trunk', good.map((s, i) => (i > 20 && i < 70 ? { ...s, y: 1 } : s))],
     ['a reversal', good.map((s, i) => ({ ...s, a: i < good.length / 2 ? s.a : good[good.length - 1 - i].a }))],
     ['a turn that never reaches the back', good.map((s) => ({ ...s, y: -0.6, a: good[0].a }))],
   ];

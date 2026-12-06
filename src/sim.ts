@@ -331,9 +331,17 @@ const AIR_PITCH: readonly [number, number][] = [
   [0.0, CROSS_ANGLE],
   [0.15, 110.5 * D2R],
   [0.3, 90 * D2R],
-  [0.55, 26 * D2R],
-  [0.8, -78.5 * D2R],
-  [1.0, SUPINE_ANGLE],
+  [0.45, 22 * D2R],
+  [0.54, 4 * D2R],
+  [0.57250, -10.50 * D2R],
+  [0.60500, -25.00 * D2R],
+  [0.63750, -39.50 * D2R],
+  [0.67000, -54.00 * D2R],
+  [0.70250, -68.50 * D2R],
+  [0.73500, -83.00 * D2R],
+  [0.76750, -97.50 * D2R],
+  [0.80000, -112.00 * D2R],
+  [1.0, -112 * D2R],
 ];
 /** How long the flight takes to take the pole's drawn attitude over: on a
  *  clean swing the pole ends on the invert the table starts from, so this is
@@ -353,19 +361,25 @@ const FLIGHT_LEG_NEAR: readonly [number, number, number][] = [
   [0.0, 140, 95],
   [0.15, 116, 128],
   [0.28, 102, 140],
-  [0.4, 62, 108],
-  [0.55, 58, 104],
-  [0.8, 44, 98],
-  [1.0, 32, 84],
+  [0.4, 72, 118],
+  [0.45, 64, 126],
+  [0.55, 64, 126],
+  [0.62, 72, 130],
+  [0.72, 168, 120],
+  [0.8, 200, 55],
+  [1.0, 200, 55],
 ];
 const FLIGHT_LEG_FAR: readonly [number, number, number][] = [
   [0.0, 138, 97],
   [0.15, 114, 130],
   [0.28, 100, 142],
-  [0.4, 56, 112],
-  [0.55, 50, 108],
-  [0.8, 36, 102],
-  [1.0, 24, 88],
+  [0.4, 66, 122],
+  [0.45, 58, 130],
+  [0.55, 58, 130],
+  [0.62, 66, 134],
+  [0.72, 162, 126],
+  [0.8, 196, 60],
+  [1.0, 196, 60],
 ];
 /** [thigh, knee] at air time t, from a three-column leg table. */
 function flightLeg(table: readonly [number, number, number][], t: number): [number, number] {
@@ -413,11 +427,14 @@ const LEG_HANDOVER_TIME = 0.13;
  *  The fold to the landing guard waits until the last tenth of a second. */
 const ARM_FLY_ANG: readonly [number, number][] = [
   [0.0, -0.9],
-  [0.08, -0.82],
-  [0.2, -0.15],
-  [0.32, 0.35],
-  [0.5, 0.25],
-  [0.62, 0.05],
+  [0.1, -0.85],
+  [0.2, -0.38],
+  [0.28, -0.22],
+  [0.36, -0.24],
+  [0.42, -0.1],
+  [0.48, 0.0],
+  [0.62, 0.0],
+  [0.7, 0.05],
   [0.95, -0.2],
 ];
 /** The far arm runs a touch higher than the near one while the hands leave the
@@ -425,8 +442,8 @@ const ARM_FLY_ANG: readonly [number, number][] = [
  *  read as a pair instead of one limb. From 0.35 s the table is the pair. */
 const ARM_FLY_ANG_FAR = 0.08;
 const ARM_FLY_RAD: readonly [number, number][] = [
-  [0.0, 0.6],
-  [0.95, 0.6],
+  [0.0, 0.55],
+  [0.95, 0.58],
 ];
 /** How long before the mat the raised arms start folding to the chest guard,
  *  and how long the fold takes: it starts 0.14 s out and is home 0.02 s before

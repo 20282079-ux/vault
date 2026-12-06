@@ -303,17 +303,32 @@ for (const [name, p] of PATHS) {
   const firstDraw = samples[Math.min(firstAir, samples.length - 1)]?.draw ?? 0;
   let net = 0;
   let absSum = 0;
+  // Pass I opens the pad's settle: the air arrives 26 deg past flat, head-down
+  // (the shoulders leading), and the foam turns the body flat onto its back.
+  // That settle IS a motion against the turn, so it is measured on its own
+  // after the contact instead of counting as a flip inside the flight.
+  let settlePos = 0;
+  let settleNeg = 0;
   for (let i = Math.max(1, firstAir) + 1; i < samples.length; i++) {
     const d = samples[i].draw - samples[i - 1].draw;
     if (Math.abs(d) >= Math.PI) continue;
-    net += d;
-    absSum += Math.abs(d);
+    if (samples[i].onMat) {
+      if (d < 0) settleNeg += Math.abs(d);
+      else settlePos += Math.abs(d);
+    } else {
+      net += d;
+      absSum += Math.abs(d);
+    }
   }
   // the motion that runs against the turn's own direction: with every step
   // below PI, positive and negative steps cancel in net, so |net| = fwd - back
   // and absSum = fwd + back
   const against = (absSum - Math.abs(net)) / 2;
   const turnDir = Math.sign(net);
+  // the pad's settle runs against the turn (it flattens the dive); whichever
+  // sign the turn has, the settle is the opposite one.
+  const settleBack = turnDir > 0 ? settleNeg : settlePos;
+  const settleFwd = turnDir > 0 ? settlePos : settleNeg;
   const turnDeg = Math.abs(net) / D2R;
   const againstDeg = against / D2R;
   // a release that reached the I: the drawn up-vector points at the head-down
@@ -389,7 +404,7 @@ for (const [name, p] of PATHS) {
       `turn ${turnDeg.toFixed(0)} deg (${total >= 0 ? '+' : '-'})  flip ${againstDeg.toFixed(1)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
       `roll ${tQuarter > 0 && crossPelvis > 0 ? '+' + (tQuarter - crossPelvis).toFixed(2) + 's' : '—'}  ` +
       `cross ${(orderOk ? 'ok' : 'BAD').padEnd(3)}  land ${(landBad || 'ok').padEnd(5)}  rest ${(restBad || 'ok').padEnd(5)}  headbal ${headBalanced.toFixed(2)}s  ` +
-      `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
+      `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  settle ${(settleBack / D2R).toFixed(0)} deg  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
   );
 
   if (maxStep / D2R > 6) problems.push(`${name}: drawn body jumps ${(maxStep / D2R).toFixed(1)} deg in one frame at ${maxStepAt}`);
@@ -399,6 +414,13 @@ for (const [name, p] of PATHS) {
   // 290 still fails a somersault (the old 200 cap failed the correct finish)
   if (made && Math.abs(total) > 290) problems.push(`${name}: a clean landing turns ${Math.abs(total).toFixed(0)} deg after the release (a flip rather than the finish of the invert and its flyaway)`);
   if (made && inverted && againstDeg > 4) problems.push(`${name}: the drawn body changes direction ${againstDeg.toFixed(0)} deg inside its turn (it flips back the other way instead of turning onto its back)`);
+  // the settle: after the contact the trunk rocks flat one way only, and by no
+  // more than the dive's own 26 deg plus a margin (a bigger rock is a second
+  // roll on the foam).
+  const settleDeg = settleBack / D2R;
+  const settleWobble = settleFwd / D2R;
+  if (made && inverted && settleDeg > 45) problems.push(`${name}: the body rocks ${settleDeg.toFixed(0)} deg after the contact (want <= 45: the pad flattening the dive, not a roll)`);
+  if (made && inverted && settleWobble > 2) problems.push(`${name}: the mat settle wobbles ${settleWobble.toFixed(0)} deg back the other way`);
   if (made && inverted && turnDeg < 60) problems.push(`${name}: the drawn body turns only ${turnDeg.toFixed(0)} deg after the release (the supine crossing needs ~90)`);
   // The finish is deliberately late: the trunk holds within ~40 deg of
   // horizontal over the bar and through the fall, and the whole pike->back
