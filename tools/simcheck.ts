@@ -1,4 +1,4 @@
-import { VaultSim, C, CROSS_ANGLE, SUPINE_ANGLE, bodySegments, barPlaneClearance } from '../src/sim';
+import { VaultSim, C, CROSS_ANGLE, bodySegments, barPlaneClearance } from '../src/sim';
 import { arcFacts, arcFaults, type ArcSample } from './arcguard';
 
 interface RunOpts {
@@ -224,16 +224,22 @@ for (const [label, ok] of zeroed) {
 // ...and zeroing each of the arc's four facts must fail too. These are
 // hand-made arcs, so the predicate's teeth are tested, not today's numbers.
 {
-  const span = CROSS_ANGLE - SUPINE_ANGLE;
-  const fromCross = Array.from({ length: 24 }, (_, i) => {
-    const a = -CROSS_ANGLE + (i * span) / 23;
-    return { y: Math.cos(a), a, t: i / 120 };
+  const DG = Math.PI / 180;
+  // Pass I's shape: the invert, a vertical pass held ~0.15 s, then the
+  // head-down dive to -112 deg (arcguard's own 'valid' reference arc).
+  const fromCross = Array.from({ length: 39 }, (_, i) => {
+    const t = i * 0.025;
+    const a = t <= 0.55 ? -CROSS_ANGLE + (CROSS_ANGLE - 4 * DG) * (t / 0.55)
+      : t <= 0.62 ? -4 * DG + (24 * DG) * ((t - 0.55) / 0.07)
+      : t <= 0.8 ? 20 * DG + (92 * DG) * ((t - 0.62) / 0.18)
+      : 112 * DG;
+    return { y: Math.cos(a), a, t };
   });
   const zeroedArcs: [string, typeof fromCross][] = [
     ['a flat arc that never turns onto the back', fromCross.map((s) => ({ ...s, y: 0.1, a: -CROSS_ANGLE }))],
     ['a fully head-down frame after the crossing', fromCross.map((s, i) => (i === 12 ? { ...s, y: -1 } : s))],
     ['a held upright trunk after the crossing', fromCross.map((s, i) => (s.y > 0.9 || (i > 8 && i < 20) ? { ...s, y: 1 } : s))],
-    ['a reversal after the crossing', fromCross.map((s, i) => ({ ...s, a: i < 12 ? s.a : fromCross[23 - i].a }))],
+    ['a reversal after the crossing', fromCross.map((s, i) => ({ ...s, a: i < 12 ? s.a : fromCross[fromCross.length - 1 - i].a }))],
   ];
   if (arcFaults(fromCross).length) arcProblems.push(`the arc guard rejects a valid backward roll (${arcFaults(fromCross)[0]})`);
   for (const [label, samples] of zeroedArcs) {

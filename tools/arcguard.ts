@@ -5,10 +5,13 @@
 // The vaulter leaves the pole INVERTED — the lab's bar frame: the hips the
 // highest point, the head ~0.55 m below them and back toward the runway, the
 // chest down toward the bar (up.y -0.60 at the release). From there the drawn
-// up-angle `a` (atan2(up.x, up.y)) rises through 0 (upright, the tuck) to
-// -SUPINE_ANGLE (~+86 deg, head pit-side, flat on the back): ONE clockwise
-// turn, never back, never a second somersault. It crosses upright exactly once
-// and quickly — the pass is a tuck, not a stand.
+// up-angle `a` (atan2(up.x, up.y)) rises through 0 (upright) to -SUPINE_ANGLE
+// (~+86 deg, head pit-side, flat on the back): ONE clockwise turn, never back,
+// never a second somersault. It crosses upright exactly TWICE: once over the
+// bar into Pass I's authored vertical pass (the lab's 1.9: a tall vertical
+// line, up.y >= 0.90 held for ~0.15 s), and once more as the trunk inclines
+// head-down toward the pit into the pad (the lab's 2.2, up.y -0.37 at the
+// contact, the head 0.2 m below the hips). No frame turns back in between.
 //
 // The old flight started laid out (up.y +0.21, head level with the hips, chest
 // up) and rolled "the short way" from there; that is the swan dive the owner
@@ -26,20 +29,24 @@
 export const ARC_HEAD_DOWN = -0.68;
 /** Within this of vertical counts as an upright trunk (up.y > 0.98, ~11 deg). */
 export const ARC_UPRIGHT = 0.98;
-/** Longest the trunk may hold that upright band: a pass, not a pose. The band
- *  is 0.39 rad wide; the roll eases through it at ~10 rad/s at its peak, so a
- *  clean pass is ~0.04 s (2-3 frames at 60 fps). A faster roll is not free:
- *  motioncheck caps the drawn body at ~8 rad/s and the turn must finish over
- *  the pit, not a metre before it. Anything held near 0.1 s is a stand. */
-export const ARC_UPRIGHT_MAX = 0.05;
-/** The flight's sweep: 127 -> 0 -> -86 deg = 213 deg, one clockwise turn.
+/** Longest the trunk may hold the STRICT vertical band (up.y > 0.98, within
+ *  ~11 deg): the authored pass holds 0.90+, and only a part of it is this
+ *  close to vertical. Pass I's own table sits inside 0.98 for 0.07 s; a stand
+ *  that parked the trunk at dead vertical would sit there far longer. */
+export const ARC_UPRIGHT_MAX = 0.12;
+/** Pass I's authored upright pass: up.y >= 0.90 (within ~26 deg of vertical)
+ *  held for this long — the lab's 1.9 is a tall vertical line, not a beat. The
+ *  flight's own table enters that band at air ~0.44 and leaves it at ~0.59. */
+export const ARC_VERTICAL = 0.9;
+export const ARC_VERTICAL_BAND = [0.1, 0.3] as const;
+/** The flight's sweep: 127 -> 0 -> -112 deg = 239 deg, one clockwise turn.
  *  The floor leaves room for the sampling clock: flightcheck samples the
- *  release itself and reads 211, posecheck's 120 Hz loop reads the first air
- *  frame and the last one before the contact and reads 199. Both are the same
- *  drawn turn; the old swan dive swept 164 and a plank 78, so 190 still fails
- *  either regression. */
-export const ARC_SWEEP_MIN = 190;
-export const ARC_SWEEP_MAX = 228;
+ *  release itself and reads 237, posecheck's 120 Hz loop reads the first air
+ *  frame and the last one before the contact. Pass I's dive adds the 26 deg
+ *  the trunk tilts past the flat before the shoulders touch; the old swan dive
+ *  swept 164 and a plank 78, so 232 still fails either regression. */
+export const ARC_SWEEP_MIN = 232;
+export const ARC_SWEEP_MAX = 252;
 
 export type ArcSample = { y: number; a: number; t: number };
 
@@ -51,6 +58,11 @@ export interface ArcFacts {
   /** longest continuous time spent within ARC_UPRIGHT of vertical */
   upright: number;
   uprightAt: string;
+  /** longest continuous time spent within ARC_VERTICAL of vertical (Pass I) */
+  vertical: number;
+  verticalAt: string;
+  /** drawn up.y over the last air frames (the head-down arrival) */
+  endY: number;
   reversals: number;
   revAt: string;
   sweepDeg: number;
@@ -65,12 +77,16 @@ export function arcFacts(samples: ArcSample[]): ArcFacts {
     maxAt: '',
     upright: 0,
     uprightAt: '',
+    vertical: 0,
+    verticalAt: '',
+    endY: 9,
     reversals: 0,
     revAt: '',
     sweepDeg: 0,
   };
   let prev: number | null = null;
   let run = 0;
+  let vrun = 0;
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i];
     if (s.y < facts.minY) {
@@ -80,6 +96,15 @@ export function arcFacts(samples: ArcSample[]): ArcFacts {
     if (s.y > facts.maxY) {
       facts.maxY = s.y;
       facts.maxAt = at(s.t);
+    }
+    if (s.y > ARC_VERTICAL) {
+      vrun = i > 0 ? vrun + Math.max(0, s.t - samples[i - 1].t) : 0;
+      if (vrun > facts.vertical) {
+        facts.vertical = vrun;
+        facts.verticalAt = at(s.t);
+      }
+    } else {
+      vrun = 0;
     }
     if (s.y > ARC_UPRIGHT) {
       run = i > 0 ? run + Math.max(0, s.t - samples[i - 1].t) : 0;
@@ -110,6 +135,7 @@ export function arcFacts(samples: ArcSample[]): ArcFacts {
     prev = s.a;
   }
   facts.sweepDeg = Math.abs(facts.sweepDeg);
+  facts.endY = samples[samples.length - 1].y;
   return facts;
 }
 
@@ -125,6 +151,12 @@ export function arcFaults(samples: ArcSample[]): string[] {
   }
   if (f.reversals > 0) {
     out.push(`the drawn somersault reverses (${f.reversals} frames turn back, first at ${f.revAt})`);
+  }
+  if (f.vertical < ARC_VERTICAL_BAND[0] || f.vertical > ARC_VERTICAL_BAND[1]) {
+    out.push(`the upright pass holds up.y >= ${ARC_VERTICAL} for ${f.vertical.toFixed(2)} s at ${f.verticalAt}; want ${ARC_VERTICAL_BAND[0]}-${ARC_VERTICAL_BAND[1]} s (the lab's 1.9 is a tall vertical line, and a stand must not linger)`);
+  }
+  if (f.endY > -0.26 || f.endY < -0.58) {
+    out.push(`the trunk arrives at the mat at up.y ${f.endY.toFixed(2)} (want -0.26..-0.58: inclined head-down toward the pit, the shoulders leading)`);
   }
   if (f.sweepDeg < ARC_SWEEP_MIN || f.sweepDeg > ARC_SWEEP_MAX) {
     out.push(`the drawn turn sweeps ${f.sweepDeg.toFixed(0)} deg (want the invert -> upright -> back, ${ARC_SWEEP_MIN}-${ARC_SWEEP_MAX})`);

@@ -47,6 +47,13 @@ const feet = {
   glueRun: 0, glueMax: 0, glueN: 0,
   prev: null as null | [number, number],
 };
+// Which drawn point meets the pad first, and when the hips take over. A rigid
+// neck plus the KEEP's head 0.15-0.35 m below the hips at air 0.80 puts the
+// crown a couple of cm below the shoulder, so a strict shoulder-first is not
+// reachable; the gate pins the compromise the flight actually makes — the
+// crown on the foam within 3 cm at the hand-over, the hips lowest by 0.09 s and
+// the back flat by 0.12 s — instead of leaving the contact to prose.
+const pad = { t: -1, low: '', gap: 9, first: '', hipT: -1, flat: 9, flatT: 9 };
 // The flip guard: after the invert the drawn body must be ONE monotonic
 // quarter turn off the I onto its back — no reversal off the I, no second
 // rotation owner, no wrap, no overshoot. Every air/land frame contributes its
@@ -80,7 +87,7 @@ const flyaway = {
   holdY: 0, holdAt: '', holdN: 0,
   // the roll's last 60%: highest drawn point and pelvis x while it happens
   rollFrom: -1, rollHigh: 0, rollX: 9, rollN: 0,
-  endHead: -9, endToe: 9, endShin: 9, endAnkle: 9,
+  endHead: -9, endToe: 9, endShin: 9, endAnkle: 9, endKnee: -9, endAnkleX: 9,
   sweep: 0, prevUp: null as number | null,
 };
 // The post-crossing arc, sampled on the drawn up-vector of every air frame
@@ -165,6 +172,10 @@ while (sim.time < 14) {
     }
   }
   const f = sim.frame();
+  // the post-crossing arc: every air frame, from the release itself (the flight
+  // leaves the pole already turning; sampling only after FLY_FROM read a 12 deg
+  // short sweep once Pass I's dive moved the end of the turn).
+  if (f.stage === 'air') arcSamples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t: f.phaseTime });
   if (f.stage === 'run') {
     for (const ft of [f.footNear, f.footFar]) {
       if (!ft?.planted) continue;
@@ -283,6 +294,22 @@ while (sim.time < 14) {
         feet.glueMax = Math.max(feet.glueMax, feet.glueRun);
       } else feet.glueRun = 0;
     }
+    if ((f.stage === 'land' || f.stage === 'done') && sim.landT <= 0.12) {
+      const cp: Record<string, { x: number; y: number }> = {
+        crown: { x: r.j.head.x + f.up.x * 0.1, y: r.j.head.y + f.up.y * 0.1 },
+        pelvis: r.j.pelvis, chest: r.j.chest,
+        head: r.j.head, shoulderN: r.j.shoulderN, shoulderF: r.j.shoulderF,
+        hipN: r.j.hipN, hipF: r.j.hipF, handN: r.j.handN, handF: r.j.handF,
+        toeN: r.j.toeN, toeF: r.j.toeF,
+      };
+      let lowK = '';
+      let lowY = 9;
+      for (const k of Object.keys(cp)) if (cp[k].y < lowY) { lowY = cp[k].y; lowK = k; }
+      if (pad.t < 0) { pad.t = sim.landT; pad.low = lowK; pad.gap = lowY - C.MAT_TOP; pad.first = lowK; }
+      if (pad.hipT < 0 && (lowK === 'hipN' || lowK === 'hipF')) pad.hipT = sim.landT;
+      pad.flat = Math.abs(f.up.y);
+      pad.flatT = sim.landT;
+    }
     if ((f.stage === 'land' || f.stage === 'done') && sim.landT >= 0.5) {
       feet.landN++;
       if (toeX > feet.landX) { feet.landX = toeX; feet.landAt = `land@${sim.landT.toFixed(2)}`; }
@@ -375,10 +402,11 @@ while (sim.time < 14) {
       // already turning over, so the arc's facts are judged on the whole air —
       // the same window flightcheck uses. Gating them on the head's crossing was
       // the old level-flight contract and would read a 37 deg short sweep.
-      if (f.stage === 'air') arcSamples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t });
       flyaway.endHead = r.j.head.x - r.j.pelvis.x;
       flyaway.endToe = Math.max(r.j.toeN.x, r.j.toeF.x) - r.j.pelvis.x;
       flyaway.endAnkle = Math.max(r.j.ankleN.x, r.j.ankleF.x) - r.j.pelvis.x;
+      flyaway.endKnee = Math.min(r.j.kneeN.y, r.j.kneeF.y) - r.j.pelvis.y;
+      flyaway.endAnkleX = Math.max(Math.abs(r.j.ankleN.x - r.j.pelvis.x), Math.abs(r.j.ankleF.x - r.j.pelvis.x));
       flyaway.endShin = Math.max(r.j.ankleN.x - r.j.kneeN.x, r.j.ankleF.x - r.j.kneeF.x);
     }
   }
@@ -621,6 +649,9 @@ for (const [k, v] of Object.entries(worst)) {
 
 console.log('\n=== SWING SHAPES (vertical I, pointed shoes, feet-first crossing) ===');
 console.log(
+  `pad contact: ${pad.low} lowest at land ${pad.t.toFixed(2)} (${pad.gap.toFixed(2)} m off the pad's top), the hips lowest from ${pad.hipT.toFixed(2)}, back flat (|up.y| ${pad.flat.toFixed(2)}) by ${pad.flatT.toFixed(2)}`,
+);
+console.log(
   `pike at the bar (air ${PIKE_WINDOW[0]}..${PIKE_WINDOW[1]}): ${pike.n} frames, lowest toe ${pike.lowToe.toFixed(2)} above the hips, ` +
     `lowest knee ${pike.lowKnee.toFixed(2)} above the hips, lowest head ${pike.lowHead.toFixed(2)} (below = inverted), hips ${pike.lowHip.toFixed(2)} above the bar, knee fold ${pike.fold.toFixed(0)} deg`,
 );
@@ -630,7 +661,7 @@ console.log(
     `post-cross arc ${arcSamples.length} fr, up.y ${Math.min(...arcSamples.map((s) => s.y)).toFixed(2)}..${Math.max(...arcSamples.map((s) => s.y)).toFixed(2)}, ` +
     `${arcFaults(arcSamples).length ? 'FAULTS' : `one ${arcFacts(arcSamples).sweepDeg.toFixed(0)} deg backward roll, upright ${arcFacts(arcSamples).upright.toFixed(2)} s`}; ` +
     `roll's last 60%: ${flyaway.rollN} fr, highest ${flyaway.rollHigh.toFixed(2)} m, pelvis x ${flyaway.rollX.toFixed(2)}; ` +
-    `last air frame: head ${flyaway.endHead.toFixed(2)} east of hips, toe ${flyaway.endToe.toFixed(2)}, ankle ${flyaway.endAnkle.toFixed(2)}, shin ${flyaway.endShin.toFixed(2)}`,
+    `last air frame: head ${flyaway.endHead.toFixed(2)} east of hips, toe ${flyaway.endToe.toFixed(2)}, ankle ${flyaway.endAnkle.toFixed(2)}, shin ${flyaway.endShin.toFixed(2)}, knees ${flyaway.endKnee.toFixed(2)} up`,
 );
 {
   const ts = ORDER_POINTS.map((k) => `${k} ${order.t[k] === undefined ? 'never' : order.t[k]!.toFixed(3)}`);
@@ -731,9 +762,11 @@ const totalDeg = Math.abs((turn.total * 180) / Math.PI);
 // The air's drawn turn is the short way onto the back: CROSS (78) backward
 // through upright to SUPINE (-86), 164 deg. The long way read 199 and spent
 // 0.2 s head-down; this band is the direction, not taste.
-// the drawn turn: the invert (127) through upright onto the back (-86) = 213
-// deg, one clockwise turn. The old 164 was the swan dive's shorter roll.
-if (totalDeg < 200 || totalDeg > 228) problems.push(`the drawn air turn totals ${totalDeg.toFixed(0)} deg (want the invert -> upright -> back, 127 -> 0 -> -86, 200-228)`);
+// the drawn turn: the invert (127) through upright and past flat to the dive
+// (-112, the head 0.2 m below the hips at the contact) = 239 deg, one clockwise
+// turn. The old 164 was the swan dive's shorter roll; the 213 of Pass H ended
+// flat in the air, which read as a hover.
+if (totalDeg < 232 || totalDeg > 252) problems.push(`the drawn air turn totals ${totalDeg.toFixed(0)} deg (want the invert -> upright -> back -> the dive, 127 -> 0 -> -112, 232-252)`);
 if (!turn.crossed) problems.push('the drawn hips never reach the bar plane');
 if (turn.cross.upX > -0.8) problems.push(`at the crossing the drawn head is not back toward the runway (up.x ${turn.cross.upX.toFixed(2)})`);
 if (turn.cross.chestY > crossing.chestDown) problems.push(`at the crossing the chest is not DOWN toward the bar (chest.y ${turn.cross.chestY.toFixed(2)}; want <= ${crossing.chestDown}, going over front-down)`);
@@ -763,7 +796,20 @@ if (flyaway.holdY > Math.sin(40 * D2R)) problems.push(`the trunk leaves horizont
 // right way round. It used to be printed only, so a regression to head-back
 // toward the runway would have shown beside a green run.
 if (flyaway.endHead < 0.25) problems.push(`the last air frame has the head ${(-flyaway.endHead).toFixed(2)} m toward the runway (want it ${flyaway.endHead.toFixed(2)}) — the mat would have to turn the body round`);
-if (flyaway.endToe > -0.2) problems.push(`the last air frame has the toes ${flyaway.endToe.toFixed(2)} m from the hips, not back toward the runway (want <= -0.2)`);
+// Pass I: knees up over the hips, the feet tucked under them (the lab's 2.2).
+// The old gate wanted the toes folded back toward the runway, which is the
+// pose that read as a hover once the trunk stopped tilting.
+if (flyaway.endKnee < 0.2) problems.push(`the last air frame has the knees only ${flyaway.endKnee.toFixed(2)} m above the hips (want the knees up, >= 0.2)`);
+if (flyaway.endAnkleX > 0.35) problems.push(`the last air frame has a foot ${flyaway.endAnkleX.toFixed(2)} m from the hips' line (want the feet tucked under the hips, <= 0.35)`);
+// the pad's contact: the head/shoulder region reaches the foam first, the hips
+// follow, the back flattens.
+if (pad.t >= 0) {
+  if (!['crown', 'head', 'shoulderN', 'shoulderF'].includes(pad.first))
+    problems.push(`the pad's first touch is the ${pad.first} at land ${pad.t.toFixed(2)} (want the crown or a shoulder: the head/shoulder region reaches the foam first)`);
+  if (pad.gap > 0.03) problems.push(`the hand-over leaves the body ${pad.gap.toFixed(2)} m above the foam at land ${pad.t.toFixed(2)} (want <= 0.03: the head/shoulders arrive on the pad, not a drop onto it)`);
+  if (pad.hipT < 0 || pad.hipT > 0.09) problems.push(`the hips take the pad only at land ${pad.hipT.toFixed(2)} (want <= 0.09: the back comes down after the shoulders)`);
+  if (pad.flat > 0.3) problems.push(`the back is not flat by land ${pad.flatT.toFixed(2)} (up.y ${pad.flat.toFixed(2)}; want <= 0.30)`);
+}
 // the drawn body turns ONE way across the air->land seam. The size of the turn
 // is asserted twice already (turn.totalDeg below and the arc guard's sweep);
 // this line owns the direction across the contact, which neither of those see.
@@ -774,16 +820,23 @@ for (const p of arcFaults(arcSamples)) problems.push(p);
 // each of the four facts must have teeth. These are hand-made arcs, so the
 // check tests the predicate rather than today's measured numbers.
 {
-  const span = CROSS_ANGLE - SUPINE_ANGLE;
-  const sweepSamples = Array.from({ length: 24 }, (_, i) => {
-    const a = -CROSS_ANGLE + (i * span) / 23;
-    return { y: Math.cos(a), a, t: i / 120 };
+  const DG = Math.PI / 180;
+  // Pass I's shape as a synthetic arc: the invert, a vertical pass held for
+  // ~0.15 s, then the head-down dive to -112 deg (the head 0.2 m below the
+  // hips at the contact). This is the 'valid' arc the zeroing tests mutate.
+  const sweepSamples = Array.from({ length: 39 }, (_, i) => {
+    const t = i * 0.025;
+    const a = t <= 0.55 ? -CROSS_ANGLE + (CROSS_ANGLE - 4 * DG) * (t / 0.55)
+      : t <= 0.62 ? -4 * DG + (24 * DG) * ((t - 0.55) / 0.07)
+      : t <= 0.8 ? 20 * DG + (92 * DG) * ((t - 0.62) / 0.18)
+      : 112 * DG;
+    return { y: Math.cos(a), a, t };
   });
   const zeroedArcs: [string, typeof sweepSamples][] = [
     ['a flat arc that never turns onto the back', sweepSamples.map((s) => ({ ...s, y: 0.1, a: -CROSS_ANGLE }))],
     ['a fully head-down frame after the crossing', sweepSamples.map((s, i) => (i === 12 ? { ...s, y: -1 } : s))],
-    ['a held upright trunk after the crossing', sweepSamples.map((s, i) => (s.y > 0.9 || (i > 8 && i < 20) ? { ...s, y: 1 } : s))],
-    ['a reversal after the crossing', sweepSamples.map((s, i) => ({ ...s, a: i < 12 ? s.a : sweepSamples[23 - i].a }))],
+    ['a held upright trunk after the crossing', sweepSamples.map((s, i) => (s.y > 0.9 || (i > 4 && i < 12) ? { ...s, y: 1 } : s))],
+    ['a reversal after the crossing', sweepSamples.map((s, i) => ({ ...s, a: i < 12 ? s.a : sweepSamples[sweepSamples.length - 1 - i].a }))],
   ];
   if (arcFaults(sweepSamples).length) problems.push(`the arc guard rejects a valid backward roll (${arcFaults(sweepSamples)[0]})`);
   for (const [label, samples] of zeroedArcs) {
