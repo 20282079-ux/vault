@@ -1,4 +1,4 @@
-import { buildRig, gripShoulders, gripShift, ik2, L, legPose, LIMB, rayReach, shinDir, thighDir } from './rig';
+import { buildRig, chordBend, gripShoulders, gripShift, ik2, L, legPose, LIMB, rayReach, shinDir, thighDir } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -344,10 +344,15 @@ const LAND_SETTLE = 3 * D2R;
  *  wrap, no nearest-copy and no second rotation owner. */
 export const SUPINE_ANGLE = FLYAWAY_ANGLE - LAND_SETTLE;
 /** Height of the drawn body's CM above the mat top at which the flyaway roll
- *  onto the back begins. The trunk holds the crossing attitude until it is
- *  this low, so the turn is tight and late instead of a slow drift through
- *  upright in mid-air. */
-const ROLL_START_H = 0.95;
+ *  onto the back begins. High enough that the 180 deg completes in the AIR,
+ *  ~0.1 s before the contact: a roll that waited for the last metre finished on
+ *  the mat, so the athlete touched down head toward the runway and the settle
+ *  had to turn 166 deg on the foam (the ball the owner read as a somersault). */
+const ROLL_START_H = 4.2;
+/** The flyaway roll's own duration. Fixed, not the whole air time: the roll has
+ *  a shape of its own, and a denominator that grew with a long flight would
+ *  stretch it back onto the mat. */
+const ROLL_TIME = 0.45;
 /** How far clear of the plane the whole drawn body must be before the roll may
  *  start: no capsule within this of x = BAR_X, so every clearance point's
  *  crossing is already done and the margin the ladder was tuned on is frozen. */
@@ -634,6 +639,10 @@ export class VaultSim {
   private turnStart = 0;
   /** air time at which the flyaway roll onto the back starts (-1 until then) */
   private rollAt = -1;
+  /** the drawn knees' tuck through the flyaway roll: a turn taken with the legs
+   *  folded reads as a tuck-turn, where the same turn with straight legs read
+   *  as the flip the owner rejected */
+  private rollTuck = 0;
 
   /** free-flight body angle (rad, 0 = upright, PI = inverted, 3PI/2 = flat on
    *  the back with the head toward the pit and the legs toward the runway) */
@@ -642,7 +651,6 @@ export class VaultSim {
   /** the flyaway roll's length: solved from the flight time the release
    *  already needs to land on the foam, so the roll onto the back is finished
    *  before the mat takes over. */
-  private airDur = 0.3;
   private airDelay = 0.3;
   /** airTime at which the last drawn clearance point has left the bar plane:
    *  no capsule of the drawn body is within HEAD_CLEAR west of x = BAR_X any
@@ -652,7 +660,6 @@ export class VaultSim {
   private headCrossAt = -1;
 
   private airFromAng = 0;
-  private airToAng = 0;
   private releaseCurl = 0;
   private releaseLegs: { tn: number; tf: number; kn: number; kf: number; an: number; af: number } | null = null;
   /** the hands as the pole left them, in the flight's own arc coordinates, so
@@ -758,7 +765,6 @@ export class VaultSim {
     this.phiDot = 1.2;
     this.psi = C.PSI0;
     this.psiDot = 0;
-    this.airDur = 0.3;
     this.airDelay = 0.3;
     this.headCrossAt = -1;
     this.releaseCurl = 0;
@@ -781,6 +787,7 @@ export class VaultSim {
     this.releaseAge = 0;
     this.turnStart = 0;
     this.rollAt = -1;
+    this.rollTuck = 0;
     this.bodyAng = 0;
     this.airTime = 0;
     this.peak = 0;
@@ -831,7 +838,6 @@ export class VaultSim {
     this.cm = { x: 0, y: 0 };
     this.cmVel = { x: 0, y: 0 };
     this.airFromAng = 0;
-    this.airToAng = 0;
     this.releaseLegs = null;
     this.pelvisPrev = null;
     this.barPass = false;
@@ -1403,9 +1409,6 @@ export class VaultSim {
     // and flies longer, a good one releases higher but just as far, so every
     // landing arrives on the foam instead of overshooting it and being
     // dragged back after contact.
-    const gravity = C.G;
-    const drop = Math.max(0.3, this.cm.y - (C.MAT_TOP + 0.35));
-    const flight = (v.y + Math.sqrt(v.y * v.y + 2 * gravity * drop)) / gravity;
     // keep the horizontal speed the vault produced, bounded by what the plant
     // can physically hand over; the old version clamped the *landing position*,
     // which forced every vault onto one spot and hid a bad one
@@ -1427,7 +1430,6 @@ export class VaultSim {
     // drawn body ever does after it.
     this.bodyAng = drawnPsi(this.psi, poleT);
     this.airFromAng = this.bodyAng;
-    this.airToAng = CROSS_ANGLE;
     this.headCrossAt = -1;
     this.rollAt = -1;
     this.releaseCurl = curlAt(this.psi);
@@ -1442,7 +1444,6 @@ export class VaultSim {
     this.airDelay = clamp(toBar + 0.03, 0.18, 0.45);
     // the flyaway roll's own duration: tight, so the 180 deg onto the back is
     // done over the pit instead of leaving the athlete floating upright
-    this.airDur = clamp(flight * 0.34, 0.3, 0.42);
     const lv = this.vaultLegAngles();
     const lrow = this.turnT > 0 ? smooth(clamp((this.stageTime - this.turnT) / 0.18, 0, 1)) : 0;
     this.releaseLegs = {
@@ -1514,7 +1515,7 @@ export class VaultSim {
     // down the runway. Both eases are smooth and clamped, so the drawn attitude
     // can never reverse or overshoot.
     const turnK = smooth(clamp(this.airTime / Math.max(0.16, this.airDelay), 0, 1));
-    this.bodyAng = lerp(this.airFromAng, this.airToAng, turnK);
+    this.bodyAng = lerp(this.airFromAng, CROSS_ANGLE, turnK);
     // The flyaway roll is late and tight. The trunk stays laid out over the
     // bar through the crossing and most of the fall; the 180 deg onto the back
     // happens in the last metre above the foam, hips leading down and knees
@@ -1525,8 +1526,11 @@ export class VaultSim {
       this.rollAt = this.airTime;
     }
     if (this.rollAt >= 0) {
-      const flyK = smooth(clamp((this.airTime - this.rollAt) / this.airDur, 0, 1));
+      const flyK = smooth(clamp((this.airTime - this.rollAt) / ROLL_TIME, 0, 1));
       this.bodyAng = lerp(CROSS_ANGLE, FLYAWAY_ANGLE, flyK);
+      this.rollTuck = 0.95 * Math.sin(Math.PI * flyK);
+    } else {
+      this.rollTuck = 0;
     }
 
     this.peak = Math.max(this.peak, this.cm.y);
@@ -1583,7 +1587,22 @@ export class VaultSim {
       // while the body rolls onto its back (a body-frame hold swung them 160
       // deg round the pelvis with the roll and flipped the leg IK's knee 0.9 m
       // in one frame)
-      this.legHints = { n: null, f: null };
+      // seed the mat's knee side from the thigh line the flight last drew, so
+      // the first mat frame folds the knees the way the air left them instead
+      // of flipping the far knee to its default side (a 0.33 m seam jump)
+      {
+        const aAng = this.bodyAng;
+        // the seed is the chord's perpendicular on the up side: the flight's
+        // last legs are long, and a thigh-parallel seed leaves the IK's knee
+        // side undecided on the very first mat frame
+        const upV = { x: -Math.sin(aAng), y: Math.cos(aAng) };
+        const an = this.landFeetWorld?.n;
+        const af = this.landFeetWorld?.f;
+        this.legHints = {
+          n: an ? chordBend(frame.root, an, upV) : null,
+          f: af ? chordBend(frame.root, af, upV) : null,
+        };
+      }
       this.hintAt = -1;
       this.landFeetWorld = {
         n: { x: an?.x ?? frame.root.x, y: an?.y ?? frame.root.y },
@@ -1926,8 +1945,12 @@ export class VaultSim {
       if (d >= r) return p;
       return { x: root.x + (dx / d) * r, y: root.y + (dy / d) * r };
     };
-    const fnOut = legOut(fn, 0.44);
-    const ffOut = legOut(ff, 0.38);
+    // the floor ramps in: at the seam the flight hands the feet over close to
+    // the body (the roll tucked them), and applying the full 0.44 m floor on
+    // the first mat frame yanked them out — the knee jumped 0.31 m in 1/120 s
+    const outK = smooth(clamp(this.landT / 0.18, 0, 1));
+    const fnOut = legOut(fn, lerp(0.06, 0.44, outK));
+    const ffOut = legOut(ff, lerp(0.06, 0.38, outK));
     fn.x = fnOut.x; fn.y = Math.max(fnOut.y, soleY(angN));
     ff.x = ffOut.x; ff.y = Math.max(ffOut.y, soleY(angF));
     const legW = lerp(94, 86, settle) * D2R;
@@ -2225,11 +2248,11 @@ export class VaultSim {
         // body itself rolls onto its back after the bar, so the legs travel
         // with it (down, then back toward the runway) and end laid out toward
         // the foam, where the landing's own knees-up fold takes them over.
-        const flex = drawnFlex(t);
+        const flex = drawnFlex(t) + this.rollTuck * 0.5;
         thighNear = a + flex + 0.06;
         thighFar = a + flex - 0.05;
-        kneeNear = drawnKnee(t);
-        kneeFar = drawnKnee(t) * 1.15 + 0.02;
+        kneeNear = drawnKnee(t) + this.rollTuck;
+        kneeFar = drawnKnee(t) * 1.15 + 0.02 + this.rollTuck;
         // blend out of the pole's last drawn legs: the IK->FK hand-over used to
         // tick the ankles ~11 cm in one frame at the release
         if (this.releaseLegs) {
@@ -2291,7 +2314,16 @@ export class VaultSim {
           const dx = ik.mid.x - hip.x;
           const dy = ik.mid.y - hip.y;
           const l = Math.hypot(dx, dy) || 1;
-          this.legHints[k] = { x: dx / l, y: dy / l };
+          // only a knee that is clearly off the chord decides the next frame's
+          // side. Near a straight leg the drawn knee lies along the chord and
+          // the direction says nothing; feeding that back flipped the knee a
+          // third of a metre in one frame at the air->mat hand-over
+          const cx = foot.x - hip.x;
+          const cy = foot.y - hip.y;
+          const cl = Math.hypot(cx, cy) || 1;
+          if (Math.abs((dx / l) * (cx / cl) + (dy / l) * (cy / cl)) < 0.9) {
+            this.legHints[k] = { x: dx / l, y: dy / l };
+          }
         };
         side('n', footNear);
         side('f', footFar);
