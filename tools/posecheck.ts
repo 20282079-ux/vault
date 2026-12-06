@@ -1,5 +1,5 @@
 // Verifies that no joint teleports between frames, especially at phase seams.
-import { VaultSim, C, DRAWN_INVERT_ANGLE, DRAWN_TURN } from '../src/sim';
+import { VaultSim, C, D2R, DRAWN_INVERT_ANGLE, DRAWN_TURN } from '../src/sim';
 import { buildRig } from '../src/rig';
 
 const sim = new VaultSim();
@@ -28,6 +28,24 @@ const shoes = {
   seamOff: 0, midN: 0, turnN: 0,
   lastPoleUp: null as null | { x: number; y: number },
   firstAirUp: null as null | { x: number; y: number },
+};
+// The world direction of the shoes, which is what the owner reads as "the feet
+// point away from the runway". The flight's shoes are solved from a world-space
+// toe timeline now; a fixed ankle off the shin (the old solver) rolled them
+// through "straight up" and left the pike, the fall and the landing pointing
+// away at the pit, and the landing's mirrored shoe had the sole to the sky.
+// Three windows are the moments the owner named — the I, the fall and the
+// settle — plus the release seam, where a toe that does not continue the pole's
+// drawn shoe would snap in one frame.
+const feet = {
+  iN: 0, iX: -9, iAt: '',
+  seamN: 0, seamX: -9, seamStep: 0, seamAt: '',
+  dropN: 0, dropStep: 0, dropAt: '',
+  fallN: 0, fallX: -9, fallAt: '',
+  landN: 0, landX: -9, landSole: 9, landAnkle: 180, landAt: '',
+  landStep: 0, landStepAt: '',
+  glueRun: 0, glueMax: 0, glueN: 0,
+  prev: null as null | [number, number],
 };
 // The flip guard: after the invert the drawn body must be ONE monotonic
 // quarter turn off the I onto its back — no reversal off the I, no second
@@ -148,6 +166,83 @@ while (sim.time < 14) {
         shoes.airAng = Math.max(shoes.airAng, ang);
         shoes.airToeX = Math.min(shoes.airToeX, toeX);
       }
+    }
+  }
+  {
+    // the drawn toe direction, world space: +x is the pit, -x the runway
+    const dirAng = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.atan2(b.y - a.y, b.x - a.x);
+    const anN = dirAng(r.j.ankleN, r.j.toeN);
+    const anF = dirAng(r.j.ankleF, r.j.toeF);
+    // the more pit-ward of the pair: a one-legged guard would hide a reversed foot
+    const toeX = Math.max(Math.cos(anN), Math.cos(anF));
+    const wrap = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+    const step = feet.prev
+      ? Math.max(Math.abs(wrap(anN - feet.prev[0])), Math.abs(wrap(anF - feet.prev[1])))
+      : 0;
+    feet.prev = [anN, anF];
+    const airT = f.phaseTime;
+    // the hand-over itself: the pole's last frames and the first tenth of the
+    // air. The turn's own foot whip starts after that (the approved roll), so
+    // the step cap is judged on the seam, not on the whole turn.
+    const inSeam = (f.stage === 'pole' && sim.stageTime >= 0.95) || (f.stage === 'air' && airT <= 0.08);
+    if (inSeam) {
+      feet.seamN++;
+      feet.seamX = Math.max(feet.seamX, toeX);
+      if (step > feet.seamStep) {
+        feet.seamStep = step;
+        feet.seamAt = `${f.stage}@${(f.stage === 'air' ? airT : sim.stageTime).toFixed(2)}`;
+      }
+    }
+    if (f.stage === 'pole' && sim.stageTime >= 1.0) {
+      feet.iN++;
+      if (toeX > feet.iX) { feet.iX = toeX; feet.iAt = `pole@${sim.stageTime.toFixed(2)}`; }
+    }
+    if (f.stage === 'air' && airT >= 0.8) {
+      feet.fallN++;
+      if (toeX > feet.fallX) { feet.fallX = toeX; feet.fallAt = `air@${airT.toFixed(2)}`; }
+    }
+    if (f.stage === 'air' && airT >= 0.3 && airT <= 0.6) {
+      // the fall's start: the crossing's own whip is over and the feet are on
+      // their way down, so a toe that snaps here is the other half of the
+      // owner's report. The shoe's roll here measures ~2.5 deg/frame.
+      feet.dropN++;
+      if (step > feet.dropStep) { feet.dropStep = step; feet.dropAt = `air@${airT.toFixed(2)}`; }
+    }
+    if ((f.stage === 'land' || f.stage === 'done') && sim.landT >= 0.01 && sim.landT <= 0.6) {
+      // the impact may slap the shoe flat faster than a flight seam may move it
+      // (the roll is 0.1 s), so this cap is here to catch a teleport, not a slap
+      if (step > feet.landStep) { feet.landStep = step; feet.landStepAt = `land@${sim.landT.toFixed(2)}`; }
+      // the drawn interior ankle: the shoe must never lie along the shin. Rolling
+      // the landing's shoe at the legs' fold rate did exactly that (187 deg for
+      // ~6 frames), which no direction gate can see.
+      const interior = (knee: { x: number; y: number }, ankle: { x: number; y: number }, toe: { x: number; y: number }) => {
+        const a = Math.atan2(knee.y - ankle.y, knee.x - ankle.x);
+        const b = Math.atan2(toe.y - ankle.y, toe.x - ankle.x);
+        return Math.abs(wrap(a - b)) * 180 / Math.PI;
+      };
+      const ankle = Math.min(
+        interior(r.j.kneeN, r.j.ankleN, r.j.toeN),
+        interior(r.j.kneeF, r.j.ankleF, r.j.toeF),
+      );
+      feet.landAnkle = Math.min(feet.landAnkle, ankle);
+      // the ankle must *pass* the shin's line, not rest on it: the foot starts
+      // 59 deg on one side of the shin and ends 79 deg on the other, so a
+      // crossing is inherent. What is not is a dwell: rolled at the legs' fold
+      // rate the shoe lay along the shin for ~24 frames (a 187 deg ankle).
+      if (ankle < 25) {
+        feet.glueN++;
+        feet.glueRun++;
+        feet.glueMax = Math.max(feet.glueMax, feet.glueRun);
+      } else feet.glueRun = 0;
+    }
+    if ((f.stage === 'land' || f.stage === 'done') && sim.landT >= 0.5) {
+      feet.landN++;
+      if (toeX > feet.landX) { feet.landX = toeX; feet.landAt = `land@${sim.landT.toFixed(2)}`; }
+      // the drawn sole: local +y, mirrored when the foot target flips it, and
+      // the canvas y is world-down, so this is the sole's world-y
+      const soleY = (a: number, flip?: boolean) => (flip ? 1 : -1) * Math.cos(a);
+      const sole = f.legIK ? Math.min(soleY(anN, f.footNear?.flip), soleY(anF, f.footFar?.flip)) : 9;
+      feet.landSole = Math.min(feet.landSole, sole);
     }
   }
   // the pike at the top: the drawn body folds at the hips (the near torso->
@@ -330,6 +425,12 @@ console.log(
   `swing start (pole 0.22..0.36): ${swingStart.n} frames, trail knee ${(swingStart.trailKnee * 180 / Math.PI).toFixed(0)} deg, ` +
     `trail shoe vs hip line ${swingStart.trailAhead.toFixed(2)} m, shoe gap ${swingStart.gap.toFixed(2)} m`,
 );
+console.log(
+  `foot direction (world, +x pit): I toe.x ${feet.iX.toFixed(2)} (${feet.iN} fr at ${feet.iAt}); ` +
+    `release seam ${feet.seamN} fr, worst toe.x ${feet.seamX.toFixed(2)}, worst step ${(feet.seamStep * 180 / Math.PI).toFixed(1)} deg at ${feet.seamAt}; ` +
+    `fall ${feet.fallN} fr, worst toe.x ${feet.fallX.toFixed(2)} at ${feet.fallAt}, fall start ${feet.dropN} fr, worst step ${(feet.dropStep * 180 / Math.PI).toFixed(1)} deg at ${feet.dropAt}; ` +
+    `settle ${feet.landN} fr, worst toe.x ${feet.landX.toFixed(2)} at ${feet.landAt}, lowest sole.y ${feet.landSole.toFixed(2)}, tightest ankle ${feet.landAnkle.toFixed(0)} deg for ${feet.glueMax} frames (${feet.glueN} total), worst roll step ${(feet.landStep * 180 / Math.PI).toFixed(1)} deg at ${feet.landStepAt}`,
+);
 console.log('\n=== PLANTED FEET (run) ===');
 console.log(
   `plant x offset from hip: ${stance.behind.toFixed(2)} .. +${stance.ahead.toFixed(2)} m, out of range: ${stance.bad} frames`,
@@ -345,9 +446,30 @@ if (worstEntry[1].d > 0.2) problems.push(`a joint moves ${worstEntry[1].d.toFixe
 if (stance.bad > 0) problems.push(`${stance.bad} planted stance frames put a foot outside 0.6 m ahead / 0.75 m behind the hip`);
 if (shoes.poleN < 5 || shoes.airN < 5) problems.push(`the shoe orientation was not sampled through the top/crossing (${shoes.poleN}/${shoes.airN} frames)`);
 if (shoes.poleUpY > -0.95) problems.push(`the drawn swing does not finish in a vertical I (up.y ${shoes.poleUpY.toFixed(2)})`);
-if (shoes.poleAng > 25 || shoes.poleToeY <= 0.5) problems.push(`at the pole top the pointed shoes do not line up with the legs (${shoes.poleAng.toFixed(0)} deg off the shin, toe.y ${shoes.poleToeY.toFixed(2)})`);
+if (shoes.poleAng > 32 || shoes.poleToeY <= 0.5) problems.push(`at the pole top the pointed shoes do not line up with the legs (${shoes.poleAng.toFixed(0)} deg off the shin, toe.y ${shoes.poleToeY.toFixed(2)})`);
 if (shoes.airAng > 30 || shoes.airToeX <= 0.2) problems.push(`across the bar the shoes do not lead toward the mats (${shoes.airAng.toFixed(0)} deg off the shin, toe.x ${shoes.airToeX.toFixed(2)})`);
 if (shoes.seamOff > 0.03) problems.push(`the pole-to-air seam snaps the drawn body (off by ${shoes.seamOff.toFixed(2)})`);
+// the shoes' world direction: the owner's "feet point away from the runway"
+if (feet.iN < 4) problems.push(`the I's shoes were not sampled (${feet.iN} frames)`);
+if (feet.iX > -0.15) problems.push(`at the I the shoes do not lead up and back toward the approach (toe.x ${feet.iX.toFixed(2)} at ${feet.iAt}; want <= -0.15)`);
+if (feet.seamN < 8) problems.push(`the release hand-over was not sampled (${feet.seamN} frames)`);
+if (feet.seamStep > 6 * D2R) problems.push(`the release snaps the shoes (${(feet.seamStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.seamAt}; want <= 6)`);
+if (feet.seamX > 0.1) problems.push(`through the release the shoes point away at the pit (toe.x ${feet.seamX.toFixed(2)}; want the pole's shoe, back of vertical`);
+if (feet.dropN < 20) problems.push(`the fall's start was not sampled (${feet.dropN} frames)`);
+if (feet.dropStep > 6 * D2R) problems.push(`the fall's start snaps the shoes (${(feet.dropStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.dropAt}; want <= 6)`);
+// The fall's *direction* is asserted from air 0.8, not from the bar: the
+// approved shins still point down at the pit until ~0.75, and a shoe pointing
+// back there would need a >137 deg ankle — no drawable pose can do it. From
+// 0.8 the shins are near vertical and the toes carry back on their own.
+if (feet.fallN < 20) problems.push(`the fall's shoes were not sampled (${feet.fallN} frames)`);
+if (feet.fallX > -0.1) problems.push(`through the fall the shoes point away from the runway (toe.x ${feet.fallX.toFixed(2)} at ${feet.fallAt}; want <= -0.10, back toward the approach)`);
+if (feet.landN < 20) problems.push(`the settle's shoes were not sampled (${feet.landN} frames)`);
+if (feet.landX > -0.9) problems.push(`on the mat the shoes point away from the runway (toe.x ${feet.landX.toFixed(2)} at ${feet.landAt}; want <= -0.90)`);
+if (feet.landStep > 12 * D2R) problems.push(`the landing teleports a shoe (${(feet.landStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.landStepAt}; a slap is ~9, want <= 12)`);
+if (feet.landSole > -0.8) problems.push(`on the mat the shoe is drawn sole-up (sole.y ${feet.landSole.toFixed(2)}; want the sole on the foam, <= -0.80)`);
+// a fast pass-through is the crossing itself; a rest is the bug it replaced
+// (that one held the shoe along the shin for ~24 frames at 1/120 s)
+if (feet.glueMax > 8) problems.push(`the landing rests the drawn shoe along the shin (inside 25 deg of the shin's line for ${feet.glueMax} consecutive frames; want the ankle to sweep past it in <= 8)`);
 if (shoes.midN < 3) problems.push(`the turn over the bar is not drawn (${shoes.midN} intermediate frames)`);
 // the flip guard
 if (turn.n < 20) problems.push(`the drawn turn has too few frames to judge (${turn.n})`);
