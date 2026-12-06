@@ -312,7 +312,7 @@ console.log('\n=== SWING SHAPES (vertical I, pointed shoes, feet-first crossing)
 console.log(
   `pike (air ${PIKE_PEAK[0]}..${PIKE_PEAK[1]}): ${pike.peakN} frames, worst fold ${pike.peakFold.toFixed(0)} deg, hips-vs-high-toe ${pike.peakHip.toFixed(2)}; ` +
     `unwind (air ${PIKE_UNWIND[0]}..${PIKE_UNWIND[1]}): ${pike.unwindN} frames, worst fold ${pike.unwindFold.toFixed(0)} deg; ` +
-    `fall pike (air ${FALL_PIKE[0]}..${FALL_PIKE[1]}): ${fallPike.n} frames, high toe ${fallPike.up.toFixed(2)} above hips, ` +
+    `fall pike (air ${FALL_PIKE[0]}..${FALL_PIKE[1]}): ${fallPike.n} frames, lower toe ${fallPike.up.toFixed(2)} above hips (both legs), ` +
     `open by ${FALL_OPEN}: ${fallPike.openN} frames, worst ${fallPike.open.toFixed(2)} off the hip line`,
 );
 console.log(
