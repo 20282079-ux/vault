@@ -110,28 +110,26 @@ interface Sample {
  *  on the back, head toward the pit, legs and toes toward the runway. */
 function poseBad(s: Sample): string {
   if (!s.onMat) return 'mat';
-  // supine crossing, NOT a somersault: the head drops back toward the runway
-  // (to the left) and the legs swing on down the runway toward the far pit
-  // (to the right), chest up. The old expectation had the head past the bar
-  // and the feet back toward the runway, which needed the extra half turn the
-  // owner complained about.
-  if (s.pts.ankleN.x < s.pts.pelvis.x + 0.1 || s.pts.ankleF.x < s.pts.pelvis.x + 0.1) return 'feet';
-  if (s.pts.head.x > s.pts.pelvis.x - 0.1) return 'head';
+  // The flyaway: the body keeps turning past the bar, so on the mat the head is
+  // on the PIT side of the hips and the legs/shins point back at the runway it
+  // came from, chest up. The old expectation (head toward the runway, ankles
+  // toward the pit) locked in the flat plank the owner rejected: the crossing's
+  // quarter turn was the whole of the drawn rotation.
+  if (s.pts.ankleN.x > s.pts.pelvis.x - 0.1 || s.pts.ankleF.x > s.pts.pelvis.x - 0.1) return 'feet';
+  if (s.pts.head.x < s.pts.pelvis.x + 0.1) return 'head';
   if (s.chestY < 0.6) return 'chest';
   // the toes point back toward the runway, the way the landing came from: the
-  // toe is behind the ankle on the approach side. The old check wanted them on
-  // the pit side, which is exactly the owner's "feet pointed away from the
-  // runway" — it locked the bug in instead of catching it.
+  // toe is behind the ankle on the approach side.
   if (s.pts.toeN.x > s.pts.ankleN.x - 0.03 || s.pts.toeF.x > s.pts.ankleF.x - 0.03) return 'toes';
   return '';
 }
 
 function poseMsg(why: string): string {
   return why === 'chest' ? 'lies chest-down instead of on the back' :
-    why === 'feet' ? 'lands with the feet back toward the runway instead of on down it' :
+    why === 'feet' ? 'lands with the feet still out toward the pit instead of back down the runway' :
       why === 'toes' ? 'lands with the toes pointing away at the mats instead of back toward the runway' :
         why === 'mat' ? 'is not on the mat' :
-          'lands with the head toward the pit instead of back toward the runway';
+          'lands with the head toward the runway instead of on the pit side of the hips';
 }
 
 /** Every drawn joint, so a one-frame pop at a stage seam cannot hide. */
@@ -376,7 +374,9 @@ for (const [name, p] of PATHS) {
   if (maxStep / D2R > 6) problems.push(`${name}: drawn body jumps ${(maxStep / D2R).toFixed(1)} deg in one frame at ${maxStepAt}`);
   if (maxRate > 12) problems.push(`${name}: drawn body turns at ${maxRate.toFixed(1)} rad/s`);
   if (Math.abs(total) > 300) problems.push(`${name}: release->rest rotation ${total.toFixed(0)} deg`);
-  if (made && Math.abs(total) > 200) problems.push(`${name}: a clean landing turns ${Math.abs(total).toFixed(0)} deg after the release (a flip rather than the finish of the invert)`);
+  // the crossing's quarter turn plus the flyaway onto the back is ~260 deg;
+  // 290 still fails a somersault (the old 200 cap failed the correct finish)
+  if (made && Math.abs(total) > 290) problems.push(`${name}: a clean landing turns ${Math.abs(total).toFixed(0)} deg after the release (a flip rather than the finish of the invert and its flyaway)`);
   if (made && inverted && againstDeg > 4) problems.push(`${name}: the drawn body changes direction ${againstDeg.toFixed(0)} deg inside its turn (it flips back the other way instead of turning onto its back)`);
   if (made && inverted && turnDeg < 60) problems.push(`${name}: the drawn body turns only ${turnDeg.toFixed(0)} deg after the release (the supine crossing needs ~90)`);
   if (made && tQuarter > 0 && crossPelvis > 0 && tQuarter - crossPelvis > 0.45) {

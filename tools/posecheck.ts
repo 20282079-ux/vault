@@ -62,13 +62,34 @@ const turn = {
   crossed: false,
   cross: { chestY: -9, upX: 9, headX: 9, pelvisX: 9, pelvisY: 0, toeX: -9, upY: 9 },
 };
-const pike = { peakFold: 0, peakHip: -9, peakN: 0, unwindFold: 180, unwindN: 0 };
-// The fall's own pike: after the bar the drawn legs fold up over the body (the
-// reference's V on the way down) and open again before contact. A rigid plank
-// through the descent would still pass every other joint gate, and a tuck that
-// never opens would hand the land IK a folded leg and pop the first mat frame,
-// so both halves are locked here.
-const fallPike = { n: 0, up: -9, openN: 0, open: 99 };
+// The pike at the bar: the drawn legs are folded UP over the body — the
+// reference's bar frame, the feet and the knees above the hips while the torso
+// trails level — not the old plank with the legs hanging down the pit side.
+// Measured on both legs, over the whole crossing hold, so a one-leg fold cannot
+// hide the other and a slowly opening tuck cannot pass on an average.
+const pike = { n: 0, lowToe: 9, lowKnee: 9, levelHead: -9, fold: 0, lowHip: 9, crossHip: 9 };
+// The flyaway: after the bar the drawn body keeps rolling — one direction, no
+// hold — through vertical and onto its back, so the head ends on the PIT side
+// of the hips and the legs/shins point back at the runway. Read off the drawn
+// rig, so a target that never reaches the body cannot pass.
+const flyaway = {
+  n: 0, verticalN: 0, lateHeadWest: 0, lateAt: '',
+  endHead: -9, endToe: 9, endShin: 9, endAnkle: 9,
+  sweep: 0, prevUp: null as number | null,
+};
+// the rest on the mat: head east of the hips, ankles west of the hips and the
+// shins pointing west too (the legs laid back at the runway), body flat.
+const matPose = { n: 0, head: 9, ankle: -9, shin: -9, upY: 9 };
+// the per-joint crossing of the bar plane, interpolated between air frames:
+// the feet first, the head (and its crown) last — the owner's order, and what
+// a legs-first flyaway looks like from the side.
+const order = {
+  t: {} as Record<string, number>,
+  prevX: {} as Record<string, number>,
+  prevT: 0,
+  n: 0,
+};
+const ORDER_POINTS = ['toeN', 'toeF', 'ankleN', 'ankleF', 'kneeN', 'kneeF', 'pelvis', 'handN', 'handF', 'shoulderN', 'shoulderF', 'head', 'crown'] as const;
 // the swing's first beat: the trail (takeoff) leg must stay long and low,
 // slightly behind the hips, before the body's swing sweeps it up. The drive
 // shin hangs higher, so the two shoes must not bunch at the plant's end.
@@ -88,19 +109,16 @@ const TURN_BY = 0.31;
 // the bar with the bar under the body (the bar plane is where the hips reach
 // BAR_X). The old face-down somersault fails every one of these.
 const crossing = { chestUp: 0.7, headBack: -0.15, feetAhead: 0.25, hipsOverBar: 0.6, hipsAboveBar: 0.2 };
-// the pike at the very top of the flight: the drawn hips are the high point
-// and the torso folds toward the legs (the reference's top-of-the-flight V);
-// it unwinds before the landing hand-over
-const PIKE_PEAK: [number, number] = [0.25, 0.4];
-const PIKE_UNWIND: [number, number] = [0.6, 0.75];
-// the fall's pike peak and the beat by which the legs must be back in line
-const FALL_PIKE: [number, number] = [0.86, 1.02];
-const FALL_OPEN = 1.14;
-// The apex fold before the pike was ~153 deg at the pelvis, and PIKE_DEPTH
-// (0.36 rad = 21 deg) takes it to ~132, so 140 leaves ~8 deg of headroom while
-// still failing a straight layout; the unwind's 150 matches the landing
-// hand-over's near-straight legs (the rig needs them on the right side of the
-// chord before the IK takes over).
+// The crossing hold: from the drawn hips reaching the bar plane (air ~0.30)
+// until the head has cleared it (air ~0.58) the legs stay folded up, and the
+// torso level. The window starts a little before the plane so the approach to
+// the bar is covered too.
+const PIKE_WINDOW: [number, number] = [0.3, 0.56];
+// The flyaway window runs from the end of the crossing hold to the mat. The
+// body's attitude must sweep through vertical inside it (a held plank never
+// passes vertical) and the head must come to the pit side before contact.
+const FLY_FROM = 0.72;
+const LATE_FROM = 1.05;
 
 while (sim.time < 14) {
   sim.step(dt);
@@ -197,7 +215,7 @@ while (sim.time < 14) {
       feet.iN++;
       if (toeX > feet.iX) { feet.iX = toeX; feet.iAt = `pole@${sim.stageTime.toFixed(2)}`; }
     }
-    if (f.stage === 'air' && airT >= 0.8) {
+    if (f.stage === 'air' && airT >= 1.05) {
       feet.fallN++;
       if (toeX > feet.fallX) { feet.fallX = toeX; feet.fallAt = `air@${airT.toFixed(2)}`; }
     }
@@ -245,40 +263,70 @@ while (sim.time < 14) {
       feet.landSole = Math.min(feet.landSole, sole);
     }
   }
-  // the pike at the top: the drawn body folds at the hips (the near torso->
-  // thigh angle well under straight), the hips are the highest joint, and the
-  // fold is gone again by the landing hand-over
+  // the pike at the bar and the flyaway that follows, both measured on the
+  // drawn rig (not on the authored targets)
   if (f.stage === 'air') {
+    const t = f.phaseTime;
     const foldAt = (knee: { x: number; y: number }) => {
       const dir = (b: { x: number; y: number }) => Math.atan2(b.y - r.j.pelvis.y, b.x - r.j.pelvis.x) * 180 / Math.PI;
       let fold = Math.abs(dir(r.j.head) - dir(knee));
       if (fold > 180) fold = 360 - fold;
       return fold;
     };
-    // both legs count: the far leg's depth-split angle must not hide a straight
-    // one, and the *higher* foot is the one that must stay under the hips
-    // (the pair may split, so a one-foot-up pike fails)
-    const fold = Math.max(foldAt(r.j.kneeN), foldAt(r.j.kneeF));
-    const highToe = Math.max(r.j.toeN.y, r.j.toeF.y);
-    if (f.phaseTime >= PIKE_PEAK[0] && f.phaseTime <= PIKE_PEAK[1]) {
-      pike.peakN++;
-      pike.peakFold = Math.max(pike.peakFold, fold);
-      pike.peakHip = Math.max(pike.peakHip, highToe - r.j.pelvis.y);
+    if (t >= PIKE_WINDOW[0] && t <= PIKE_WINDOW[1]) {
+      pike.n++;
+      // both legs, and the *lower* of each pair: a one-leg fold cannot hide
+      pike.lowToe = Math.min(pike.lowToe, Math.min(r.j.toeN.y, r.j.toeF.y) - r.j.pelvis.y);
+      pike.lowKnee = Math.min(pike.lowKnee, Math.min(r.j.kneeN.y, r.j.kneeF.y) - r.j.pelvis.y);
+      pike.lowHip = Math.min(pike.lowHip, r.j.pelvis.y - C.BAR_H);
+      pike.levelHead = Math.max(pike.levelHead, Math.abs(r.j.head.y - r.j.pelvis.y));
+      pike.fold = Math.max(pike.fold, foldAt(r.j.kneeN), foldAt(r.j.kneeF));
     }
-    if (f.phaseTime >= PIKE_UNWIND[0] && f.phaseTime <= PIKE_UNWIND[1]) {
-      pike.unwindN++;
-      pike.unwindFold = Math.min(pike.unwindFold, fold);
+    // bar-plane crossing order, per drawn point, interpolated between frames
+    const pts: Record<string, { x: number; y: number }> = {
+      toeN: r.j.toeN, toeF: r.j.toeF, ankleN: r.j.ankleN, ankleF: r.j.ankleF,
+      kneeN: r.j.kneeN, kneeF: r.j.kneeF, pelvis: r.j.pelvis,
+      handN: r.j.handN, handF: r.j.handF,
+      shoulderN: r.j.shoulderN, shoulderF: r.j.shoulderF,
+      head: r.j.head,
+      crown: { x: r.j.head.x + f.up.x * 0.1, y: r.j.head.y + f.up.y * 0.1 },
+    };
+    order.n++;
+    for (const k of ORDER_POINTS) {
+      const x = pts[k].x;
+      const px = order.prevX[k];
+      if (order.t[k] === undefined && px !== undefined && px < C.BAR_X && x >= C.BAR_X) {
+        order.t[k] = order.prevT + ((C.BAR_X - px) / (x - px)) * (t - order.prevT);
+      }
+      order.prevX[k] = x;
     }
-    if (f.phaseTime >= FALL_PIKE[0] && f.phaseTime <= FALL_PIKE[1]) {
-      fallPike.n++;
-      // both legs: the *lower* toe is the one a one-legged pike would hide
-      fallPike.up = Math.max(fallPike.up, Math.min(r.j.toeN.y, r.j.toeF.y) - r.j.pelvis.y);
+    order.prevT = t;
+    if (t >= FLY_FROM) {
+      flyaway.n++;
+      if (Math.abs(f.up.x) <= 0.2) flyaway.verticalN++;
+      const ang = Math.atan2(f.up.x, f.up.y);
+      if (flyaway.prevUp !== null) {
+        flyaway.sweep += Math.atan2(Math.sin(ang - flyaway.prevUp), Math.cos(ang - flyaway.prevUp));
+      }
+      flyaway.prevUp = ang;
+      if (t >= LATE_FROM && r.j.head.x < r.j.pelvis.x) {
+        flyaway.lateHeadWest++;
+        if (!flyaway.lateAt) flyaway.lateAt = `air@${t.toFixed(2)}`;
+      }
+      flyaway.endHead = r.j.head.x - r.j.pelvis.x;
+      flyaway.endToe = Math.max(r.j.toeN.x, r.j.toeF.x) - r.j.pelvis.x;
+      flyaway.endAnkle = Math.max(r.j.ankleN.x, r.j.ankleF.x) - r.j.pelvis.x;
+      flyaway.endShin = Math.max(r.j.ankleN.x - r.j.kneeN.x, r.j.ankleF.x - r.j.kneeF.x);
     }
-    if (f.phaseTime >= FALL_OPEN) {
-      fallPike.openN++;
-      fallPike.open = Math.min(fallPike.open, Math.max(
-        Math.abs(r.j.ankleN.y - r.j.pelvis.y), Math.abs(r.j.ankleF.y - r.j.pelvis.y)));
-    }
+  }
+  // the mat: the drawn body on its back, head to the pit, legs back toward the
+  // runway. Measured from the settle on, so the bounce cannot pass for a rest.
+  if (f.stage === 'land' && sim.landT >= 0.4) {
+    matPose.n++;
+    matPose.head = Math.min(matPose.head, r.j.head.x - r.j.pelvis.x);
+    matPose.ankle = Math.max(matPose.ankle, Math.max(r.j.ankleN.x, r.j.ankleF.x) - r.j.pelvis.x);
+    matPose.shin = Math.max(matPose.shin, Math.max(r.j.ankleN.x - r.j.kneeN.x, r.j.ankleF.x - r.j.kneeF.x));
+    matPose.upY = Math.min(matPose.upY, Math.abs(f.up.y));
   }
   // the turn over the bar, sampled from the release on: the seam must hand the
   // pole's vertical I over without a snap, the drawn body must pass through
@@ -354,6 +402,7 @@ while (sim.time < 14) {
         pelvisY: r.j.pelvis.y,
         toeX: Math.max(r.j.toeN.x, r.j.toeF.x),
       };
+      pike.crossHip = r.j.pelvis.y - C.BAR_H;
     }
   }
   if (f.stage === 'air') {
@@ -405,11 +454,22 @@ for (const [k, v] of Object.entries(worst)) {
 
 console.log('\n=== SWING SHAPES (vertical I, pointed shoes, feet-first crossing) ===');
 console.log(
-  `pike (air ${PIKE_PEAK[0]}..${PIKE_PEAK[1]}): ${pike.peakN} frames, worst fold ${pike.peakFold.toFixed(0)} deg, hips-vs-high-toe ${pike.peakHip.toFixed(2)}; ` +
-    `unwind (air ${PIKE_UNWIND[0]}..${PIKE_UNWIND[1]}): ${pike.unwindN} frames, worst fold ${pike.unwindFold.toFixed(0)} deg; ` +
-    `fall pike (air ${FALL_PIKE[0]}..${FALL_PIKE[1]}): ${fallPike.n} frames, lower toe ${fallPike.up.toFixed(2)} above hips (both legs), ` +
-    `open by ${FALL_OPEN}: ${fallPike.openN} frames, worst ${fallPike.open.toFixed(2)} off the hip line`,
+  `pike at the bar (air ${PIKE_WINDOW[0]}..${PIKE_WINDOW[1]}): ${pike.n} frames, lowest toe ${pike.lowToe.toFixed(2)} above the hips, ` +
+    `lowest knee ${pike.lowKnee.toFixed(2)} above, head ${pike.levelHead.toFixed(2)} off the hips' level, hips ${pike.lowHip.toFixed(2)} above the bar, fold ${pike.fold.toFixed(0)} deg`,
 );
+console.log(
+  `flyaway (air >= ${FLY_FROM}): ${flyaway.n} frames, sweep ${(flyaway.sweep * 180 / Math.PI).toFixed(0)} deg, ${flyaway.verticalN} vertical; ` +
+    `last air frame: head ${flyaway.endHead.toFixed(2)} east of hips, toe ${flyaway.endToe.toFixed(2)}, ankle ${flyaway.endAnkle.toFixed(2)}, shin ${flyaway.endShin.toFixed(2)}; ` +
+    `head west after ${LATE_FROM}: ${flyaway.lateHeadWest} frames${flyaway.lateAt ? ' from ' + flyaway.lateAt : ''}`,
+);
+{
+  const ts = ORDER_POINTS.map((k) => `${k} ${order.t[k] === undefined ? 'never' : order.t[k]!.toFixed(3)}`);
+  console.log(`bar order (air, s): ${ts.join('  ')}`);
+  console.log(
+    `mat rest (land >= 0.4): ${matPose.n} frames, head ${matPose.head.toFixed(2)} east of hips, ankle ${matPose.ankle.toFixed(2)} vs hips, ` +
+      `shin ${matPose.shin.toFixed(2)} (knee->ankle), up.y ${matPose.upY.toFixed(2)}`,
+  );
+}
 console.log(
   `pole top (t>=0.9): ${shoes.poleN} frames, up.y ${shoes.poleUpY.toFixed(2)}, worst foot-vs-shin ${shoes.poleAng.toFixed(0)} deg, min toe.y ${shoes.poleToeY.toFixed(2)}; ` +
     `bar crossing (air ${CROSS_FROM}..${CROSS_TO}): ${shoes.airN} frames, worst ${shoes.airAng.toFixed(0)} deg, min toe.x ${shoes.airToeX.toFixed(2)}; ` +
@@ -462,7 +522,10 @@ if (feet.dropStep > 6 * D2R) problems.push(`the fall's start snaps the shoes (${
 // back there would need a >137 deg ankle — no drawable pose can do it. From
 // 0.8 the shins are near vertical and the toes carry back on their own.
 if (feet.fallN < 20) problems.push(`the fall's shoes were not sampled (${feet.fallN} frames)`);
-if (feet.fallX > -0.1) problems.push(`through the fall the shoes point away from the runway (toe.x ${feet.fallX.toFixed(2)} at ${feet.fallAt}; want <= -0.10, back toward the approach)`);
+// The toes follow the leg, so they only come round to the runway once the
+// flyaway has swung the legs back (air ~1.0); from 1.05 they must be nearly
+// straight back, which is what reads as "the legs facing the runway".
+if (feet.fallX > -0.5) problems.push(`once the legs have swung back the shoes still point at the pit (toe.x ${feet.fallX.toFixed(2)} at ${feet.fallAt}; want <= -0.50, back toward the approach)`);
 if (feet.landN < 20) problems.push(`the settle's shoes were not sampled (${feet.landN} frames)`);
 if (feet.landX > -0.9) problems.push(`on the mat the shoes point away from the runway (toe.x ${feet.landX.toFixed(2)} at ${feet.landAt}; want <= -0.90)`);
 if (feet.landStep > 12 * D2R) problems.push(`the landing teleports a shoe (${(feet.landStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.landStepAt}; a slap is ~9, want <= 12)`);
@@ -476,7 +539,9 @@ if (turn.n < 20) problems.push(`the drawn turn has too few frames to judge (${tu
 if (turn.dir === 0) problems.push('the drawn body never turns after the invert');
 if (turn.reversals > 0) problems.push(`the drawn body reverses course after the invert (${turn.reversals} frames, worst ${(turn.worstStep * 180 / Math.PI).toFixed(1)} deg)`);
 const totalDeg = Math.abs((turn.total * 180) / Math.PI);
-if (totalDeg < 70 || totalDeg > 110) problems.push(`the drawn turn off the I totals ${totalDeg.toFixed(0)} deg (want the quarter turn, 80-110)`);
+// the drawn turn is the quarter turn onto the supine crossing (~90 deg) plus
+// the flyaway that carries the head round to the pit side (~165): ~259 in all
+if (totalDeg < 235 || totalDeg > 285) problems.push(`the drawn turn off the I totals ${totalDeg.toFixed(0)} deg (want the crossing plus the flyaway, 235-285)`);
 if (!turn.crossed) problems.push('the drawn hips never reach the bar plane');
 if (turn.cross.upX > -0.8) problems.push(`at the crossing the drawn head is not back toward the runway (up.x ${turn.cross.upX.toFixed(2)})`);
 if (turn.cross.chestY < crossing.chestUp) problems.push(`at the crossing the chest is not up/ supine (chest.y ${turn.cross.chestY.toFixed(2)})`);
@@ -484,11 +549,52 @@ if (turn.cross.headX > turn.cross.pelvisX + crossing.headBack) problems.push(`at
 if (turn.cross.toeX < turn.cross.pelvisX + crossing.feetAhead) problems.push(`at the crossing the feet do not lead toward the pit (toe.x ${turn.cross.toeX.toFixed(2)} vs hips ${turn.cross.pelvisX.toFixed(2)})`);
 if (Math.abs(turn.cross.pelvisX - C.BAR_X) > crossing.hipsOverBar) problems.push(`at the crossing the hips are not over the bar (${turn.cross.pelvisX.toFixed(2)} vs ${C.BAR_X})`);
 if (turn.cross.pelvisY < C.BAR_H + crossing.hipsAboveBar) problems.push(`at the crossing the bar is not under the body (hips ${turn.cross.pelvisY.toFixed(2)} vs bar ${C.BAR_H})`);
-if (pike.peakN < 5 || pike.peakFold > 140) problems.push(`the drawn body does not pike at the top of the flight (fold ${pike.peakFold.toFixed(0)} deg)`);
-if (pike.peakHip > 0.02) problems.push(`a drawn foot is above the hips at the top (by ${pike.peakHip.toFixed(2)} m)`);
-if (pike.unwindN < 5 || pike.unwindFold < 150) problems.push(`the pike is still folded at the landing hand-over (fold ${pike.unwindFold.toFixed(0)} deg)`);
-if (fallPike.n < 5 || fallPike.up < 0.15) problems.push(`the fall is a rigid plank (the lower toe is only ${fallPike.up.toFixed(2)} m above the hips at air ${FALL_PIKE[0]}..${FALL_PIKE[1]}; want both legs in the reference's pike, >=0.15)`);
-if (fallPike.openN < 3 || fallPike.open > 0.14) problems.push(`the fall's pike is still folded into the landing hand-over (${fallPike.open.toFixed(2)} m off the hip line at air >=${FALL_OPEN}; the land IK needs the legs in line, <=0.14)`);
+// the pike at the bar: the legs are folded UP over the body, the torso level
+// and the hips well above the bar — the reference's bar frame, not the old
+// plank with the legs hanging down the pit side (that pose fails the two toe
+// and knee checks by ~0.4 and ~0.8 m)
+if (pike.n < 5) problems.push(`the crossing hold was not sampled (${pike.n} frames)`);
+if (pike.lowToe < 0.2) problems.push(`the crossing is not a pike: a drawn toe is only ${pike.lowToe.toFixed(2)} m above the hips at the bar (want both legs folded up, >=0.20)`);
+if (pike.lowKnee < 0.1) problems.push(`the crossing is not a pike: a drawn knee is only ${pike.lowKnee.toFixed(2)} m above the hips (want the knees folded up, >=0.10)`);
+if (pike.crossHip < 1.0) problems.push(`the crossing is not hips-high over the bar (the hips are only ${pike.crossHip.toFixed(2)} m above it at the plane, want >=1.0)`);
+if (pike.levelHead > 0.3) problems.push(`the crossing's torso is not level with the hips (the head ${pike.levelHead.toFixed(2)} m off)`);
+if (pike.fold > 176) problems.push(`the crossing is drawn as one straight rod (fold ${pike.fold.toFixed(0)} deg)`);
+// the flyaway: the body keeps rolling the same way through vertical, and the
+// head never goes back to the runway side late in the fall
+if (flyaway.n < 5) problems.push(`the flyaway was not sampled (${flyaway.n} frames)`);
+if (Math.abs(flyaway.sweep) * 180 / Math.PI < 140) problems.push(`the crossing attitude is held through the fall (swept ${(flyaway.sweep * 180 / Math.PI).toFixed(0)} deg after the bar; want the flyaway roll, >=140)`);
+if (flyaway.verticalN < 3) problems.push('the drawn body never passes through vertical in the fall (a held horizontal plank)');
+if (flyaway.lateHeadWest > 0) problems.push(`the head is still on the runway side of the hips ${flyaway.lateHeadWest} frames after air ${LATE_FROM} (from ${flyaway.lateAt})`);
+if (flyaway.endHead < 0.3) problems.push(`at the mat the head is not on the pit side of the hips (${flyaway.endHead.toFixed(2)} m, want >=0.35)`);
+if (flyaway.endToe > -0.5) problems.push(`at the mat the legs do not point back at the runway (a toe is ${flyaway.endToe.toFixed(2)} m from the hips)`);
+if (flyaway.endShin > -0.2) problems.push(`at the mat the shins do not point back at the runway (knee->ankle ${flyaway.endShin.toFixed(2)} m)`);
+// the rest on the mat: head to the pit, legs and shins back at the runway, flat
+if (matPose.n < 5) problems.push(`the mat rest was not sampled (${matPose.n} frames)`);
+if (matPose.head < 0.35) problems.push(`on the mat the head is not on the pit side of the hips (${matPose.head.toFixed(2)} m, want >=0.35)`);
+if (matPose.ankle > -0.25) problems.push(`on the mat the ankles are not on the runway side of the hips (${matPose.ankle.toFixed(2)} m)`);
+if (matPose.upY > 0.35) problems.push(`the drawn body is not flat on the mat (up.y ${matPose.upY.toFixed(2)})`);
+// the bar-plane crossing order, per drawn point: feet first, then the legs, the
+// hips, the arms, the shoulders, and the head (with the crown behind it) last
+{
+  const gone = ORDER_POINTS.filter((k) => order.t[k] === undefined);
+  if (order.n < 20 || gone.length) {
+    problems.push(`the bar-plane crossing was not seen by every point (${gone.join(',') || 'too few frames'}; ${order.n})`);
+  } else {
+    const T = order.t as Record<string, number>;
+    const low = (ks: readonly string[]) => Math.min(...ks.map((k) => T[k]));
+    const high = (ks: readonly string[]) => Math.max(...ks.map((k) => T[k]));
+    const headT = Math.max(T.head, T.crown);
+    const early = ORDER_POINTS.filter((k) => k !== 'head' && k !== 'crown');
+    if (T.toeN > T.ankleN || T.toeF > T.ankleF) problems.push('a drawn ankle crosses the bar before its own toes');
+    if (high(['toeN', 'toeF']) > low(['kneeN', 'kneeF'])) problems.push(`the knees cross the bar before both toes (toes ${high(['toeN', 'toeF']).toFixed(3)} s, knees ${low(['kneeN', 'kneeF']).toFixed(3)} s)`);
+    if (high(['toeN', 'toeF', 'ankleN', 'ankleF']) > T.pelvis) problems.push(`the hips cross the bar before both feet (feet ${high(['toeN', 'toeF', 'ankleN', 'ankleF']).toFixed(3)} s, hips ${T.pelvis.toFixed(3)} s)`);
+    if (T.pelvis > low(['handN', 'handF'])) problems.push(`the hands cross the bar before the hips (${low(['handN', 'handF']).toFixed(3)} vs ${T.pelvis.toFixed(3)} s)`);
+    if (high(['handN', 'handF']) > low(['shoulderN', 'shoulderF'])) problems.push('the shoulders cross the bar before both hands');
+    if (high(['shoulderN', 'shoulderF']) > headT) problems.push(`the head is not the last part over the bar (shoulders ${high(['shoulderN', 'shoulderF']).toFixed(3)} s, head ${headT.toFixed(3)} s)`);
+    if (headT < high(early)) problems.push(`the head is not the last part over the bar (${headT.toFixed(3)} s vs ${high(early).toFixed(3)} s)`);
+    if (low(early) < low(['toeN', 'toeF']) - 0.01) problems.push(`the first part over the bar is not a toe (${low(early).toFixed(3)} s vs toes ${low(['toeN', 'toeF']).toFixed(3)} s)`);
+  }
+}
 if (swingStart.n < 5 || swingStart.nBehind < 5) problems.push(`the swing's first beat was not sampled (${swingStart.n}/${swingStart.nBehind} frames)`);
 if (swingStart.trailKnee > 0.35) problems.push(`the trail knee bends ${(swingStart.trailKnee * 180 / Math.PI).toFixed(0)} deg at the start of the swing (want long and straight, <20)`);
 if (swingStart.trailAhead > 0.02) problems.push(`the trail shoe is ${swingStart.trailAhead.toFixed(2)} m ahead of the hip line at the swing start (want it long and low behind the hips)`);
