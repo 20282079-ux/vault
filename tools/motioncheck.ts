@@ -1,0 +1,411 @@
+// Motion audit for the release, flight and landing. The user's complaint was
+// that the athlete looked like they flipped: the drawn body turned the wrong
+// way, mirrored at the release, or kept rotating on the mat. These checks follow
+// the DRAWN pose (frame(), including the stage blends), not the raw state.
+//
+// Design targets (the numbers below encode them):
+//   step    drawn up-angle never jumps more than 6 deg between frames (1/240)
+//   rate    the drawn body never turns faster than 12 rad/s
+//   total   release -> rest rotation stays within 300 deg either way, and a
+//           clean landing turns no more than 200 deg on from the release (a
+//           lap after the top read as a somersault over the bar)
+//   finish  a made vault's rotation after the release never reverses: the
+//           vaulter turns through the invert onto the back instead of
+//           flipping back the other way in the air. A vault that never got
+//           inverted has no turn to finish and may tip the short way down, so
+//           the reverse column is expected to be large on a miss.
+//   roll    that turn is the finish of the invert, not a late somersault: the
+//           body must be 30 deg past its release angle within 0.45 s of the
+//           pelvis passing the bar, and must have reached its back at least
+//           0.1 s before contact. The old flight held 160 deg until the bar was
+//           2 m behind and then rolled over the last half second, reaching its
+//           back on the contact frame; that late turn read as a flip.
+//   settle  body after contact stays within 120 deg of horizontal at all times
+//   land    on the mat the feet stay on the runway side of the pelvis, the head
+//           on the pit side, the chest up and the toes pointing on down the
+//           runway ("lands legs facing the runway, on the back")
+//   cross   both toes cross the bar's plane above it before the pelvis, and the
+//           pelvis before the head (feet first over the bar)
+//   head    a missed turn may touch head-first but must not balance on its head
+//   knees   no drawn knee-angle step above 25 deg/frame in the landing
+//   foam    drawn foam lift <= 0.15 m on a clean landing
+//   joint   no drawn joint may move more than 0.12 m in one frame (a pop at a
+//           stage seam: the run->pole seam once jumped every joint 0.33 m)
+import { VaultSim, C, DRAWN_INVERT_ANGLE, type Frame } from '../src/sim';
+import { buildRig } from '../src/rig';
+
+const STEP = 1 / 240;
+const D2R = Math.PI / 180;
+
+/** The drawn body angle (pelvis -> head) of a frame, in radians. */
+function drawnAng(f: Frame): number {
+  return Math.atan2(-f.up.x, f.up.y);
+}
+
+/** Unwrap `a` so it stays within PI of `ref`. */
+function near(a: number, ref: number): number {
+  let d = a - ref;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return ref + d;
+}
+
+/** Drawn knee flexion (radians) between thigh and shin, per leg. Measured from
+ *  the knee's interior angle with a dot product, so it cannot wrap when the
+ *  shin crosses an axis: the old atan2 difference jumped ~360 deg in one frame
+ *  on a perfectly smooth landing pose. */
+function kneeAngles(f: Frame): [number, number] {
+  const j = buildRig(f).j;
+  const bend = (hip: { x: number; y: number }, knee: { x: number; y: number }, ankle: { x: number; y: number }) => {
+    const a = { x: hip.x - knee.x, y: hip.y - knee.y };
+    const b = { x: ankle.x - knee.x, y: ankle.y - knee.y };
+    const la = Math.hypot(a.x, a.y) || 1;
+    const lb = Math.hypot(b.x, b.y) || 1;
+    const c = Math.max(-1, Math.min(1, (a.x * b.x + a.y * b.y) / (la * lb)));
+    return Math.PI - Math.acos(c);
+  };
+  return [bend(j.hipN, j.kneeN, j.ankleN), bend(j.hipF ?? j.hipN, j.kneeF, j.ankleF)];
+}
+
+interface Path {
+  runQ: number;
+  plantQ: number;
+  swingAt: number | null;
+  turnAt: number | null;
+}
+
+const PATHS: Array<[string, Path]> = [
+  ['ideal', { runQ: 1, plantQ: 1, swingAt: 0.4, turnAt: 1.0 }],
+  ['early swing 0.25', { runQ: 1, plantQ: 1, swingAt: 0.25, turnAt: 1.0 }],
+  ['late swing 0.62', { runQ: 1, plantQ: 1, swingAt: 0.62, turnAt: 1.0 }],
+  ['no swing', { runQ: 1, plantQ: 1, swingAt: null, turnAt: 1.0 }],
+  ['no turn', { runQ: 1, plantQ: 1, swingAt: 0.4, turnAt: null }],
+  ['late turn 1.08', { runQ: 0.91, plantQ: 0.81, swingAt: 0.4, turnAt: 1.08 }],
+  ['weak plant 0.6', { runQ: 0.8, plantQ: 0.6, swingAt: 0.4, turnAt: 1.0 }],
+  ['poor plant 0.45', { runQ: 0.6, plantQ: 0.45, swingAt: 0.4, turnAt: 0.95 }],
+];
+
+interface Sample {
+  draw: number;
+  kNear: number;
+  kFar: number;
+  lift: number;
+  stage: string;
+  st: number;
+  onMat: boolean;
+  /** drawn up-vector, for the settle-to-flat check */
+  upX: number;
+  upY: number;
+  /** drawn joint positions, for the cross-seam continuity check */
+  pts: Record<string, { x: number; y: number }>;
+  /** drawn arm solve: the pole grip folds the shoulder onto the hand on a
+   *  folding swing, where no elbow side is meaningful, so elbow jumps are only
+   *  judged on the free (air/mat) arms */
+  arms: 'pole' | 'free' | 'land';
+  /** the drawn chest normal's world-y: > 0.6 is on the back (chest to the sky) */
+  chestY: number;
+}
+
+/** Why a drawn frame on the mat is not the landed pose, or '' when it is:
+ *  on the back, head toward the pit, legs and toes toward the runway. */
+function poseBad(s: Sample): string {
+  if (!s.onMat) return 'mat';
+  // supine crossing, NOT a somersault: the head drops back toward the runway
+  // (to the left) and the legs swing on down the runway toward the far pit
+  // (to the right), chest up. The old expectation had the head past the bar
+  // and the feet back toward the runway, which needed the extra half turn the
+  // owner complained about.
+  if (s.pts.ankleN.x < s.pts.pelvis.x + 0.1 || s.pts.ankleF.x < s.pts.pelvis.x + 0.1) return 'feet';
+  if (s.pts.head.x > s.pts.pelvis.x - 0.1) return 'head';
+  if (s.chestY < 0.6) return 'chest';
+  // the toes point on down the runway, away from the body: the toe is past the
+  // ankle on the pit side (a mirrored shoe pointed them back up the shin)
+  if (s.pts.toeN.x < s.pts.ankleN.x + 0.03 || s.pts.toeF.x < s.pts.ankleF.x + 0.03) return 'toes';
+  return '';
+}
+
+function poseMsg(why: string): string {
+  return why === 'chest' ? 'lies chest-down instead of on the back' :
+    why === 'feet' ? 'lands with the feet back toward the runway instead of on down it' :
+      why === 'toes' ? 'lands with the toes pointing back up the body instead of down the runway' :
+        why === 'mat' ? 'is not on the mat' :
+          'lands with the head toward the pit instead of back toward the runway';
+}
+
+/** Every drawn joint, so a one-frame pop at a stage seam cannot hide. */
+function jointPts(f: Frame, prevArms?: { n: { x: number; y: number }; f: { x: number; y: number } }): Record<string, { x: number; y: number }> {
+  const j = buildRig(f, prevArms).j;
+  return {
+    pelvis: j.pelvis, chest: j.chest, head: j.head,
+    hipN: j.hipN, hipF: j.hipF, kneeN: j.kneeN, kneeF: j.kneeF,
+    ankleN: j.ankleN, ankleF: j.ankleF, toeN: j.toeN, toeF: j.toeF,
+    handN: j.handN, handF: j.handF, elbowN: j.elbowN, elbowF: j.elbowF,
+  };
+}
+
+const problems: string[] = [];
+const rows: string[] = [];
+
+for (const [name, p] of PATHS) {
+  const sim = new VaultSim();
+  sim.reset();
+  sim.runQ = p.runQ;
+  let plantDone = false;
+  let swingDone = p.swingAt === null;
+  let turnDone = p.turnAt === null;
+  // thread the drawn elbows, as the renderer does, so this measures the arm
+  // the player actually sees rather than a fresh solve per frame
+  let prevArms: { n: { x: number; y: number }; f: { x: number; y: number } } | undefined;
+  const samples: Sample[] = [];
+  let releaseAt = -1;
+
+  while (sim.stage !== 'done') {
+    if (!plantDone && sim.stage === 'run' && (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed) < 0.23) {
+      plantDone = true;
+      sim.plantQ = Math.max(0.08, p.plantQ);
+    }
+    const before = sim.stage;
+    sim.step(STEP);
+    if (before === 'pole' && sim.stage === 'air') releaseAt = samples.length;
+    if (sim.stage === 'pole') {
+      if (!swingDone && sim.stageTime >= (p.swingAt ?? 0)) {
+        swingDone = true;
+        sim.swing();
+      }
+      if (!turnDone && sim.stageTime >= (p.turnAt ?? 0)) {
+        turnDone = true;
+        sim.turn();
+      }
+    }
+    const f = sim.frame();
+    const [kNear, kFar] = kneeAngles(f);
+    const pts = jointPts(f, prevArms);
+    prevArms = { n: pts.elbowN, f: pts.elbowF };
+    samples.push({
+      draw: drawnAng(f),
+      kNear,
+      kFar,
+      lift: f.root.y - (sim.cm.y - f.up.y * 0.08),
+      stage: sim.stage,
+      st: sim.stageTime,
+      onMat: f.onMat,
+      upX: f.up.x,
+      upY: f.up.y,
+      pts,
+      arms: f.armMode,
+      chestY: f.front * f.fwd.y,
+    });
+  }
+
+  // unwrap the drawn angle and measure steps / rates
+  let maxStep = 0;
+  let maxStepAt = '';
+  let maxRate = 0;
+  for (let i = 1; i < samples.length; i++) {
+    samples[i].draw = near(samples[i].draw, samples[i - 1].draw);
+    const d = Math.abs(samples[i].draw - samples[i - 1].draw);
+    if (d > maxStep) {
+      maxStep = d;
+      maxStepAt = `${samples[i].stage} #${i}`;
+    }
+    maxRate = Math.max(maxRate, d / STEP);
+  }
+  // drawn-joint continuity: the biggest one-frame move of any joint, including
+  // across the run->pole, pole->air and air->land seams
+  let maxJoint = 0;
+  let maxJointAt = '';
+  for (let i = 1; i < samples.length; i++) {
+    for (const [k, p] of Object.entries(samples[i].pts)) {
+      // elbow continuity is judged on the mat, where the landing arm's authored
+      // arc owns the elbow side: through the grip the shoulder can fold onto
+      // the hand, and at the release the whole body changes its drawn anchor
+      if ((k === 'elbowN' || k === 'elbowF') && !(samples[i].onMat && samples[i - 1].onMat)) continue;
+      const d = Math.hypot(p.x - samples[i - 1].pts[k].x, p.y - samples[i - 1].pts[k].y);
+      if (d > maxJoint) {
+        maxJoint = d;
+        maxJointAt = `${k} ${samples[i - 1].stage}->${samples[i].stage} #${i}`;
+      }
+    }
+  }
+
+  // release -> rest: sum the unwrapped per-frame deltas, so a 270-degree
+  // turn-over is not collapsed to its 90-degree short representative
+  const firstAir = releaseAt < 0 ? samples.length : releaseAt;
+  let acc = 0;
+  for (let i = Math.max(1, firstAir); i < samples.length; i++) {
+    const d = samples[i].draw - samples[i - 1].draw;
+    if (Math.abs(d) < Math.PI) acc += d;
+  }
+  const total = acc / D2R;
+
+  // knee continuity through the landing
+  let maxKnee = 0;
+  let maxKneeAt = '';
+  for (let i = 1; i < samples.length; i++) {
+    if (!samples[i].onMat || !samples[i - 1].onMat) continue;
+    const d = Math.max(Math.abs(samples[i].kNear - samples[i - 1].kNear), Math.abs(samples[i].kFar - samples[i - 1].kFar));
+    if (d > maxKnee) {
+      maxKnee = d;
+      maxKneeAt = `#${i}`;
+    }
+  }
+  // settle: how far the drawn body stays from horizontal on the mat, measured
+  // on its up vector so either flat orientation (head toward the pit or the
+  // runway) counts as flat
+  let worstFlat = 0;
+  for (const s of samples) {
+    if (!s.onMat) continue;
+    worstFlat = Math.max(worstFlat, Math.abs(Math.atan2(s.upY, Math.abs(s.upX))) / D2R);
+  }
+  // landing orientation: on the back (chest up) with the legs toward the
+  // runway (ankles on the runway side of the pelvis) and the head toward the
+  // pit — the pose the invert turns into, not the reverse of it
+  let landBad = '';
+  for (const s of samples) {
+    if (!s.onMat || s.st < 0.5) continue;
+    landBad = poseBad(s);
+    if (landBad) break;
+  }
+  // the rest pose is required of every path, not just a clean one: however the
+  // attempt went at the bar, the drawn vaulter has to end on the mat, on the
+  // back, legs toward the runway
+  const restBad = poseBad(samples[samples.length - 1]);
+  // The finish is ONE continuous turn onto the back. Which way the drawn angle
+  // runs is the supine crossing's own geometry (the head drops back toward the
+  // runway while the legs come over the bar), so the sign is not fixed; what
+  // must hold is that it never changes direction inside the turn, and that a
+  // made vault actually finishes it (~90 deg) instead of holding the invert to
+  // the mat. A vault that never got inverted has no turn to finish, so these
+  // post-invert assertions are conditioned on the release actually reaching
+  // the I: the old code assumed the only valid turn ran in one (positive)
+  // direction and flagged the correct supine finish as a reversal.
+  const firstDraw = samples[Math.min(firstAir, samples.length - 1)]?.draw ?? 0;
+  let net = 0;
+  let absSum = 0;
+  for (let i = Math.max(1, firstAir) + 1; i < samples.length; i++) {
+    const d = samples[i].draw - samples[i - 1].draw;
+    if (Math.abs(d) >= Math.PI) continue;
+    net += d;
+    absSum += Math.abs(d);
+  }
+  // the motion that runs against the turn's own direction: with every step
+  // below PI, positive and negative steps cancel in net, so |net| = fwd - back
+  // and absSum = fwd + back
+  const against = (absSum - Math.abs(net)) / 2;
+  const turnDir = Math.sign(net);
+  const turnDeg = Math.abs(net) / D2R;
+  const againstDeg = against / D2R;
+  // a release that reached the I: the drawn up-vector points at the head-down
+  // vertical to within ~30 deg. The old -0.5 gate was 60 deg from vertical and
+  // silently skipped the post-invert checks for a shallow release.
+  const releaseSample = samples[Math.min(firstAir, samples.length - 1)];
+  const inverted = !!releaseSample && releaseSample.upY <= Math.cos(DRAWN_INVERT_ANGLE) + 0.04;
+  // feet first over the bar: both toes cross the bar's plane above it before the
+  // pelvis, and the pelvis before the head. The end pose would still pass if the
+  // body reversed over the bar, so this is the order the request asks for.
+  const firstCross = (k: string): number => {
+    for (let i = 0; i < samples.length; i++) {
+      const p = samples[i].pts[k];
+      if (p.x >= C.BAR_X && p.y > C.BAR_H) return (i + 1) * STEP;
+    }
+    return -1;
+  };
+  const crossToe = Math.max(firstCross('toeN'), firstCross('toeF'));
+  const crossPelvis = firstCross('pelvis');
+  const crossHead = firstCross('head');
+  const orderOk = crossToe > 0 && crossPelvis > crossToe && crossHead > crossPelvis;
+  // a miss may touch head-first, but the drawn body must not balance on its
+  // head: upright with the head well below the pelvis for a visible beat
+  let headBalanced = 0;
+  for (const s of samples) {
+    if (!s.onMat || s.st < 0.05) continue;
+    if (s.upY < -0.86 && s.pts.head.y < s.pts.pelvis.y - 0.3) headBalanced += STEP;
+  }
+  // the foam give is judged once the impact is absorbed and the body has had
+  // time to pivot flat, and at rest
+  const settled = samples.filter((s) => s.stage === 'done' || (s.stage === 'land' && s.st > 0.35));
+  const maxLift = settled.length ? Math.max(...settled.map((s) => s.lift)) : 0;
+  // A made vault is one that crossed the bar's plane above it without a hit.
+  // A short miss (no crossing, no hit) is not a made vault: its flight never
+  // inverted, so it may legitimately tip the short way down to the mat, and
+  // there is no bar order to judge. Using !barHit for those rules flagged a
+  // no-swing miss as a flip and demanded a bar order through a bar it never
+  // reached.
+  const made = !sim.barHit && sim.crossedBar;
+
+  // the roll is the finish of the invert, not a late somersault: the body is
+  // 30 deg past its release angle within 0.45 s of the pelvis passing the bar,
+  // and it has reached its back before the mat takes over
+  const releaseDraw = firstDraw;
+  const quarter = releaseDraw + turnDir * 30 * D2R;
+  let tQuarter = -1;
+  if (made && turnDir) {
+    for (let i = firstAir; i < samples.length; i++) {
+      if (turnDir > 0 ? samples[i].draw >= quarter : samples[i].draw <= quarter) {
+        tQuarter = i * STEP;
+        break;
+      }
+    }
+  }
+  const contactIdx = samples.findIndex((s) => s.onMat);
+  const tContact = contactIdx < 0 ? -1 : contactIdx * STEP;
+  // when the drawn body actually reaches its back: within 3 deg of the angle it
+  // settles at (the landing only refines that pose)
+  const restDraw = samples[samples.length - 1]?.draw ?? 0;
+  const supineAt = restDraw - turnDir * 3 * D2R;
+  let tSupine = -1;
+  if (made && turnDir) {
+    for (let i = Math.max(1, firstAir); i < samples.length; i++) {
+      if (turnDir > 0 ? samples[i].draw >= supineAt : samples[i].draw <= supineAt) {
+        tSupine = i * STEP;
+        break;
+      }
+    }
+  }
+
+  rows.push(
+    `${name.padEnd(16)} step ${(maxStep / D2R).toFixed(1)} deg @${maxStepAt.padEnd(10)} rate ${maxRate.toFixed(1)} rad/s  ` +
+      `turn ${turnDeg.toFixed(0)} deg (${total >= 0 ? '+' : '-'})  flip ${againstDeg.toFixed(1)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
+      `roll ${tQuarter > 0 && crossPelvis > 0 ? '+' + (tQuarter - crossPelvis).toFixed(2) + 's' : '—'}  ` +
+      `cross ${(orderOk ? 'ok' : 'BAD').padEnd(3)}  land ${(landBad || 'ok').padEnd(5)}  rest ${(restBad || 'ok').padEnd(5)}  headbal ${headBalanced.toFixed(2)}s  ` +
+      `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
+  );
+
+  if (maxStep / D2R > 6) problems.push(`${name}: drawn body jumps ${(maxStep / D2R).toFixed(1)} deg in one frame at ${maxStepAt}`);
+  if (maxRate > 12) problems.push(`${name}: drawn body turns at ${maxRate.toFixed(1)} rad/s`);
+  if (Math.abs(total) > 300) problems.push(`${name}: release->rest rotation ${total.toFixed(0)} deg`);
+  if (made && Math.abs(total) > 200) problems.push(`${name}: a clean landing turns ${Math.abs(total).toFixed(0)} deg after the release (a flip rather than the finish of the invert)`);
+  if (made && inverted && againstDeg > 4) problems.push(`${name}: the drawn body changes direction ${againstDeg.toFixed(0)} deg inside its turn (it flips back the other way instead of turning onto its back)`);
+  if (made && inverted && turnDeg < 60) problems.push(`${name}: the drawn body turns only ${turnDeg.toFixed(0)} deg after the release (the supine crossing needs ~90)`);
+  if (made && tQuarter > 0 && crossPelvis > 0 && tQuarter - crossPelvis > 0.45) {
+    problems.push(`${name}: the roll only starts ${(tQuarter - crossPelvis).toFixed(2)} s after the bar (a late somersault, not the finish of the invert)`);
+  }
+  if (made && tSupine > 0 && tContact > 0 && tSupine > tContact - 0.1) {
+    problems.push(`${name}: still rolling onto its back ${(tContact - tSupine).toFixed(2)} s before contact (it lands mid-flip)`);
+  }
+  if (worstFlat > 120) problems.push(`${name}: rests ${worstFlat.toFixed(0)} deg off flat on the mat`);
+  if (made && landBad) problems.push(`${name}: ${poseMsg(landBad)}`);
+  if (restBad) problems.push(`${name}: comes to rest wrong — ${poseMsg(restBad)}`);
+  if (made && !orderOk) {
+    problems.push(
+      `${name}: bar order toes/pelvis/head ${crossToe.toFixed(2)}/${crossPelvis.toFixed(2)}/${crossHead.toFixed(2)} s ` +
+        '(the feet must cross the bar first, then the upper body)',
+    );
+  }
+  if (headBalanced > 0.2) problems.push(`${name}: balances on its head for ${headBalanced.toFixed(2)} s on the mat`);
+  if (maxKnee / D2R > 25) problems.push(`${name}: knee pops ${(maxKnee / D2R).toFixed(0)} deg in one frame at ${maxKneeAt}`);
+  // a clean landing must sit in the foam; a head-first miss may ride on its head
+  // for a moment (the body pivots on it before lying back), up to the pad's give
+  const liftLimit = made ? 0.05 : 0.15;
+  if (maxLift > liftLimit) problems.push(`${name}: drawn foam lift ${maxLift.toFixed(2)} m after the impact blend (limit ${liftLimit})`);
+  if (maxJoint > 0.12) problems.push(`${name}: drawn joint jumps ${(maxJoint * 100).toFixed(0)} cm in one frame (${maxJointAt})`);
+}
+
+// lift is measured after the impact blend and the settle (land t > 0.35) and at
+// rest; a head-first arrival has toppled flat by then, so the tighter window
+// still catches a body floating on the foam
+console.log('path             body motion (drawn)                     knees / foam');
+for (const r of rows) console.log(r);
+console.log(`\n=== MOTION PROBLEMS (${problems.length}) ===`);
+for (const p of problems) console.log(' -', p);
+if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;

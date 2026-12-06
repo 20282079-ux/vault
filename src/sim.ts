@@ -1,0 +1,2595 @@
+import { buildRig, gripShoulders, gripShift, L, legPose, LIMB, rayReach } from './rig';
+import { polePoint } from './pole';
+
+// Vault simulation: physically coupled pole + athlete.
+//
+// Model
+// -----
+// The pole is a massless spring-beam pinned in the plant box. Its chord angle
+// `phi` (from vertical) and its bend (chord shortening `bend`) are integrated.
+// The athlete is a point mass attached to the top hand by a link of length `d`,
+// free to rotate about the hand (`psi`, measured from straight down).
+//
+// That gives a double pendulum driven by gravity, the pole's elastic recoil and
+// the athlete's own swing torque. Player inputs inject torque/energy at the
+// moment they click, so the trajectory is emergent rather than authored.
+//
+// Angles are radians. World is metres, +x down the runway toward the pit,
+// +y up. The plant box sits at the origin-ish, the bar is at BAR_X.
+
+export type Vec = { x: number; y: number };
+export const D2R = Math.PI / 180;
+export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const smooth = (t: number) => {
+  const x = clamp(t, 0, 1);
+  return x * x * (3 - 2 * x);
+};
+export const easeIn = (t: number) => Math.pow(clamp(t, 0, 1), 3);
+/** How far the settled body may sink into the foam (the pad's give). */
+const FOAM_GIVE = 0.05;
+
+export const C = {
+  G: 9.81,
+  MASS: 78,
+
+  BAR_H: 4.9, // matched to the drawn flight: a clean vault clears with room
+  // Where the drawn hips actually pass the bar. The vaulter is still rising
+  // well after the pole stands up, so a bar placed closer to the box is crossed
+  // while the inverted torso is still behind it — a real vaulter's hips clear
+  // the bar with their shoulders passing it on the runway side. At 1.62 the
+  // shoulders brushed the bar on every inverted crossing.
+  BAR_X: 1.85,
+  BAR_R: 0.03, // drawn crossbar radius
+  // A part crossing the bar's plane up to this far under it is a graze the
+  // reported margin follows; a deeper part is plainly under the bar, not a
+  // near miss. One number, shared by the sim and the collision audit.
+  BAR_GRAZE: 0.6,
+  STAND_W: 0.17, // half width of the drawn crossbar, seen along its length
+
+  BOX_X: 0.42,
+  BOX_Y: -0.2,
+
+  GRIP: 5.27, // pole arc length tip -> upper hand
+  GRIP_GAP: 0.38, // upper -> lower hand along the pole (a real two-hand grip)
+  POLE_ABOVE: 0.3, // pole sticking past the upper hand
+  /** Measured peak chord shortening as a fraction of GRIP. A real vaulter's
+   *  pole loses 26-29% of its tip-to-hand chord at peak load; that is the
+   *  depth this pole is authored and measured to. The flight is tuned with it;
+   *  the grip and the bar are set so the release stays clean.
+   *  tools/polecheck.ts guards the measured peak. The swing's opening kick
+   *  rides on top of the target, so the target is authored this much minus
+   *  that kick. */
+  BEND_PEAK_PCT: 0.272,
+  /** the swing's opening kick to the load target (m); part of the peak */
+  BEND_KICK: 0.16,
+  /** load curve beats (s of pole stage): deepest bend holds to HOLD_END, then
+   *  the recoil returns the pole to straight over RETURN seconds */
+  BEND_HOLD_END: 0.62,
+  BEND_RETURN: 0.3,
+  /** the load spring that turns the authored target into the drawn bend: its
+   *  natural frequency (rad/s) and damping ratio (~13% overshoot at the deep
+   *  target). Retune with BEND_PEAK_PCT/BEND_RETURN, not alone. */
+  BEND_SPRING_W: 12.5,
+  BEND_SPRING_ZETA: 0.52,
+  // headroom over the authored peak for the spring's overshoot (measured
+  // 1.46 m at the 27.7% peak, so the clamp never squashes the drawn C)
+  MAX_BEND: 1.62,
+  // Pole rotation drive as the bend loads. Tuned so the pole stands up under
+  // the athlete by the turn instead of hanging back over the runway (grip
+  // ~0.7 m behind the box at 0.9 s). The drive reads the pole's load, so a
+  // deeper authored bend needs a smaller torque to keep the same stand-up
+  // beat and release angle; tools/polecheck.ts guards both.
+  POLE_TORQUE: 1700,
+  /** The pole + vaulter's rotational inertia about the box, on top of the CM's
+   *  own m*R^2. The plant is behind the grip, so the CM's lever about the box is
+   *  longer than it was on the old, hunched plant and gravity alone would stand
+   *  the pole up early; the extra inertia is what keeps the practiced 0.9-1.0 s
+   *  stand-up beat. Retune with POLE_TORQUE, tools/polecheck guards the beat. */
+  POLE_INERTIA: 1400,
+  // Push-off exchange: the vaulter's drive at the turn is a real reaction on
+  // the pole, absorbing its forward rotation and storing that work as the rise
+  // that follows. Without it the rod keeps whipping at the release and throws
+  // the vaulter metres past the pit.
+  PUSH_BRAKE: 0.75,
+  // Horizontal carry the plant can hand the vaulter: the run's speed is spent
+  // driving the pole into the box and lifting the body, so the release cannot
+  // keep more than about half of it. Without this bound a late swing's
+  // non-physical kinematic velocity (over 10 m/s) threw the vaulter clean off
+  // the pit; the bound is a velocity limit, not a landing target, so a higher
+  // or slower vault still lands at its own distance.
+  CARRY_MAX: 4.2,
+
+  START_X: -43,
+  /** The takeoff hip sits under the plant grip: the athlete plants *behind*
+   *  the grip and leaves the track, instead of the old geometry where the hip
+   *  had already run 0.4 m past the hand and only a hang could join them. */
+  TAKEOFF_HIP_X: -4.32,
+  TAKEOFF_FOOT_X: -4.55,
+  PLANT_START_X: -8.7,
+  /** Stride length. With the takeoff at TAKEOFF_HIP_X this puts the takeoff at
+   *  the near leg's toe-off (gait phase ~0.09), so the last foot is still on
+   *  the track when the pole is planted and the athlete pushes off it. */
+  STEP_LEN: 1.918,
+  /** The planted pole's angle above the horizontal. Chosen so the top grip is
+   *  at the height a standing vaulter's fully extended top arm reaches: the
+   *  takeoff is a real takeoff off the track, not a body drawn hanging from
+   *  the grip. A steeper plant (the old 32 deg) put the grip 0.4 m above the
+   *  highest hand a 1.8 m athlete can hold, so the only way to draw the grip
+   *  was to lift the whole body off the runway at the plant. */
+  PLANT_ANGLE_DEG: 25.4,
+
+  RUN_TOP: 9.2,
+  RUN_ACCEL: 7.2,
+
+  D0: 1.3,
+  PSI0: 12 * D2R,
+  PHI0: -58 * D2R,
+
+  SWING_OPEN: 0.1,
+  SWING_IDEAL: 0.4,
+  SWING_CLOSE: 0.8,
+  SWING_W: 0.45,
+  TURN_OPEN: 0.82,
+  TURN_IDEAL: 1.0,
+  TURN_CLOSE: 1.07,
+  // the turn is still a little less forgiving late (the pole is past vertical
+  // and the vaulter is thrown down into the bar), but the late window is now
+  // wide enough to read and hit, not a few hundredths of a second
+  TURN_EARLY_W: 0.5,
+  TURN_LATE_W: 0.14,
+  // the cue opens this early so the ring has a long, readable approach
+  TURN_LEAD: 0.1,
+  // delay from the ideal turn beat to the release: the athlete always turns on
+  // the beat, so this is a constant. The release is TURN_IDEAL + RELEASE_DELAY
+  // = TURN_CLOSE, which is why the turn tap window ends exactly at the launch.
+  RELEASE_DELAY: 0.07,
+
+  PLANT_OPEN: 0.42,
+  PLANT_IDEAL: 0.14,
+  PLANT_SD: 0.25,
+  BEAT_SD: 0.22,
+  // every timing window falls off with this exponent: a round, human falloff
+  // (1 is a straight line, 2 is a cliff)
+  TIMING_EXP: 1.2,
+  BEAT_ARM: 0.18,
+
+  /** The practiced push at the top: the extension's work (J) as the pole
+   *  leaves. The pole's recoil has already carried the body up by the time the
+   *  pole is straight, so this push (not a residual flick of the loaded chord)
+   *  is the release's launch speed. Sized with the grip and the bar: a deeper
+   *  loaded bend changes the dip, not the launch. */
+  PUSH_WORK: 620,
+  /** share of that extension's work delivered into the CM's launch speed */
+  PUSH_EFF: 0.8,
+  /** safety cap on the release's vertical impulse (the release's own
+   *  practiced value is ~2.9 m/s); a cap keeps a future tuning error from
+   *  throwing the vaulter off the pit */
+  PUSH_MAX: 3.4,
+
+  /** The floor of the release's launch power: an attempt with no timing taps
+   *  keeps its practiced push, but the launch is scaled to the power of the
+   *  approach and the top, and the floor is below the bar (guarded by
+   *  tools/formcheck.ts). */
+  POWER_FLOOR: 0.20,
+
+  // The pit has to catch every landing the vault can produce: with the run at
+  // 9.2 m/s and the bar at 4.9 the athlete touches down as far as ~7.5 m past
+  // the box (a late-swing crash reaches ~9.4 with the drawn body), so the far
+  // half is longer than the runway-side half (the near edge still meets the box
+  // at 0.45). A clamp that dragged a far landing back onto a shorter mat
+  // teleported the body metres at contact.
+  MAT_X: 5.0,
+  MAT_TOP: 0.8,
+  MAT_HALF: 4.55,
+
+  // decision slow-motion (time-scale targets)
+  SLOW_BEAT: 0.72,
+  SLOW_PLANT: 0.38,
+  SLOW_VAULT: 0.4,
+};
+
+/** Height of the surface under `x`: the landing mat over the pit, else the
+ *  track. The single owner of that rule for the sim, the renderer and the
+ *  collision audit, so a body past the far edge cannot be simulated on the
+ *  track while it is drawn at foam height. */
+export function matSurfaceAt(x: number): number {
+  return x >= C.MAT_X - C.MAT_HALF && x <= C.MAT_X + C.MAT_HALF ? C.MAT_TOP : 0;
+}
+
+/** seconds the authored half-turn takes: a real vaulter spins about the pole's
+ *  axis over a beat at the top. Draw-only, so it can be readable without
+ *  touching any timing window. Smoothstep rather than an ease-out: an ease-out
+ *  put the first 90 degrees in the release frame and then crawled. */
+const TURN_TIME = 0.26;
+/** seconds the drawn stage hand-over blends. The pole's vertical I turns over
+ *  the bar to CROSS_ANGLE across this beat (the real turn over the top); the
+ *  same blend moves every other stage's limbs so no joint teleports. */
+const STAGE_SEAM_TIME = 0.18;
+/** The pike over the bar: at the very top of the flight the drawn hips are the
+ *  high point, the torso hangs behind below them and the legs fold level with
+ *  the hips, the wide V of the reference's top-of-the-flight frame (rather
+ *  than the near-straight layout). It rises after the release seam, holds
+ *  through the apex, and is gone before the legs come in line for the landing.
+ *  Purely drawn: the physics, the bar plane and the crossing are untouched. */
+const PIKE_FROM = 0.12;
+const PIKE_RISE = 0.16;
+const PIKE_HOLD = 0.42;
+const PIKE_FALL = 0.2;
+const PIKE_DEPTH = 0.36;
+// The fall's pike: after the bar the legs fold up over the body (the
+// reference's V on the way to the mat) and open again before contact, so the
+// descent is not a rigid plank and the landing hand-over still gets the legs
+// in line (the land IK starts from the layout, not from a tuck).
+const FALL_PIKE_FROM = 0.74;
+const FALL_PIKE_RISE = 0.2;
+const FALL_OPEN_FROM = 1.0;
+const FALL_OPEN_RUN = 0.18;
+const FALL_PIKE_DEPTH = 0.62;
+const FALL_KNEE = 0.12;
+function drawnPike(t: number): number {
+  const rise = smooth(clamp((t - PIKE_FROM) / PIKE_RISE, 0, 1));
+  const fall = 1 - smooth(clamp((t - PIKE_HOLD) / PIKE_FALL, 0, 1));
+  return -PIKE_DEPTH * rise * fall;
+}
+/** The drawn spine's arch over the bar: it grows as the swing lifts the
+ *  vaulter's back and holds through the flight. The press and the release
+ *  read the same curve, so the chest never jumps at a stage seam. */
+function curlAt(psi: number): number {
+  return 0.32 * smooth(clamp((psi - 1.1) / 0.8, 0, 1));
+}
+
+/** the run's hip bob at stride phase p in 0..1. updateRun and the plant lean's
+ *  own geometry share it, so the drawn lean cannot desync from the physical
+ *  hip the pole stage hands over. */
+function gaitHipY(p: number): number {
+  return 0.968 - 0.045 * Math.cos(4 * Math.PI * p) + 0.012 * Math.sin(2 * Math.PI * p);
+}
+
+/** the run's forward lean at a fraction of top speed (radians). */
+function runLeanAt(speedRatio: number): number {
+  return (9 + 4.5 * speedRatio) * D2R;
+}
+
+/** How much the DRAWN body leads the physical swing toward upright through the
+ *  rockback. A real vaulter swings up ON the pole and finishes the invert
+ *  before the pole is vertical, with the body in line with the pole; the
+ *  point-mass swing lags that beat, and a body drawn only at the raw `psi`
+ *  hangs diagonally off the back of the pole with the hips past it. Leading the
+ *  drawn angle (not the physics) draws the athlete up into the vertical I at
+ *  the top; the air's seam then turns the body over the bar to the crossing
+ *  angle. Neither moves the simulated mass or the vault. */
+const DRAWN_INVERT: readonly [number, number][] = [
+  [L.gripSwingStart, 0],
+  [0.86, 1],
+  [1.2, 1],
+];
+/** Where the drawn swing finishes on the pole: the straight vertical I of a
+ *  real vault's top, 3.02 rad (~173 deg; the hat and the grip solve stop the
+ *  last few degrees). The head is down, the legs are up in line with the body
+ *  and the toes are pointed up the pole, matching the reference swing. The
+ *  pole stage ends here; the air turns the drawn body a quarter turn off the
+ *  I to the supine crossing (DRAWN_TURN), so the athlete lays out over the bar
+ *  instead of hanging here upside down. */
+export const DRAWN_INVERT_ANGLE = 3.02;
+/** The quarter turn off the vertical I to the crossing: the feet sweep forward
+ *  over the bar while the head drops back toward the runway, so the drawn body
+ *  ends supine — chest and face up, the back toward the bar plane, the bar
+ *  passing under the hips, the feet leading toward the pit — and holds that
+ *  attitude through the fall. A real vaulter does not somersault: the old air
+ *  reversed off the I and then carried the rotation 141 deg on through the
+ *  bottom (head-first), which is the flip the owner reported. One explicit,
+ *  clamped, monotonic timeline now owns the drawn body from the I to the mat. */
+export const DRAWN_TURN = Math.PI / 2;
+/** The small settle the body takes onto the mat after the crossing (same
+ *  direction, never a reversal): the drawn attitude is held through the fall
+ *  with only this much quiet give. */
+const LAND_SETTLE = 3 * D2R;
+/** The supine rest the flight hands the landing: the crossing attitude plus
+ *  the settle. Everything after the release targets this one angle — there is
+ *  no wrap, no nearest-copy and no second rotation owner. */
+export const SUPINE_ANGLE = DRAWN_INVERT_ANGLE - DRAWN_TURN - LAND_SETTLE;
+/** The pointed-shoe ankles through the swing: from the rockback the toes line
+ *  up with the shins so the shoes point up the pole through the vertical I,
+ *  then lead toward the pit at the crossing. The flight starts from the same
+ *  ankles and flexes them as the legs sweep down (SHOE_FLEX_START), because
+ *  pointed toes on the descending foot clipped the bar at the tail of the
+ *  roll. */
+const SHOE_POINT_NEAR = -1.3;
+const SHOE_POINT_FAR = -1.25;
+/** flight time where the pointed shoes flex for the roll and the landing */
+const SHOE_FLEX_START = 0.55;
+const SHOE_FLEX_TIME = 0.25;
+/** The drawn body's angle from straight down: the physical swing, led toward
+ *  upright through the rockback and finished in the vertical I at the top. The
+ *  lead is gated by the swing itself (a no-swing or late attempt must not be
+ *  drawn upside down for free); the pole stage holds the I to its last frame,
+ *  and the air's STAGE_SEAM_TIME blend turns it over the top to CROSS_ANGLE. */
+function drawnPsi(psi: number, t: number): number {
+  const timeK = piecewise(DRAWN_INVERT, t);
+  const swingK = smooth(clamp((psi - 1.15) / 0.8, 0, 1));
+  const k = timeK * swingK;
+  return lerp(psi, DRAWN_INVERT_ANGLE, k);
+}
+
+/** A smoothstep-interpolated key table: the value eases between adjacent
+ *  [time, value] keys and holds the end values. */
+function piecewise(keys: readonly [number, number][], t: number): number {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    const [t0, v0] = keys[i - 1];
+    const [t1, v1] = keys[i];
+    if (t < t1) return lerp(v0, v1, smooth((t - t0) / (t1 - t0)));
+  }
+  return keys[keys.length - 1][1];
+}
+
+/** the athlete's extension through the press and swing: the leap up, the
+ *  tuck, then the extend across the bar (the last key is held after) */
+const D_KEYS: readonly [number, number][] = [
+  [0, C.D0],
+  [0.18, 1.24],
+  [0.52, 1.0],
+  [0.86, 0.82],
+  [1.16, 0.74],
+];
+
+/** The supine rest is one fixed attitude, not a nearest copy: the crossing
+ *  angle plus the settle. The old nearest-copy chose the copy the old rotation
+ *  reached next (the head toward the pit, 180 deg round from the crossing),
+ *  which is what read as the flip. Fixed means a crash arrival is drawn flat
+ *  on its back by the settle instead of being pulled a further half turn, and
+ *  the normal landing is already within the settle and only needs a nudge. */
+function supineRest(_ang: number): number {
+  return SUPINE_ANGLE;
+}
+
+/** seconds the takeoff foot blend takes to move the running feet into the
+ *  plant stance; long enough that no foot has to whip across in a few frames */
+const TAKEOFF_BLEND = 0.18;
+/** pole-stage time after which the drawn root may ease from the pressed body to
+ *  the turn body; before it the arms are doing the press and the feet are planted */
+const DRAWN_ROOT_BLEND = 0.55;
+
+/** foot pitch through the run swing: toed down at toe-off, hanging, toes up for
+ *  the reach; flat (0) at both ends so the stance and the swing join cleanly */
+const FOOT_PITCH: [number, number][] = [
+  [0, 0],
+  [0.14, -0.52],
+  [0.55, -0.44],
+  [0.84, 0.16],
+  [1, 0],
+];
+
+export interface Timing {
+  run: number; // 0..1 rhythm accuracy
+  plant: number; // 0..1
+  swing: number; // 0..1
+  turn: number; // 0..1
+}
+
+export const PERFECT: Timing = { run: 1, plant: 1, swing: 1, turn: 1 };
+
+export type Stage = 'run' | 'pole' | 'air' | 'land' | 'done';
+
+export interface FootTarget {
+  x: number;
+  y: number;
+  planted: boolean;
+  /** world foot pitch in radians (+ = toes up). When set, the rig uses it
+   *  directly instead of deriving the foot from the planted flag or the shin. */
+  ang?: number;
+  /** Mirror the drawn shoe across the foot's own axis, so a foot whose toes
+   *  point back down the body can still lie sole-down on the mat. A 180 deg
+   *  foot pitch alone would turn the sole to the sky: the shoe is a 2D side
+   *  view, so a backward-pointing foot needs the mirror, not a rotation. */
+  flip?: boolean;
+}
+
+/** The air frame's drawn FK foot pitch, in the rig's convention, from the
+ *  frame's authored leg angles. The landing starts its own foot pitch from this
+ *  so the feet slide onto the foam instead of flicking flat in one frame. */
+function airFootPitch(f: Frame, leg: 'n' | 'f'): number {
+  const udot = f.fwd.x * f.up.x + f.fwd.y * f.up.y;
+  const fol = Math.hypot(f.fwd.x - f.up.x * udot, f.fwd.y - f.up.y * udot) || 1;
+  const fo = { x: (f.fwd.x - f.up.x * udot) / fol, y: (f.fwd.y - f.up.y * udot) / fol };
+  const u = { x: f.up.x, y: f.up.y };
+  const hip = (side: number) => ({
+    x: f.root.x + fo.x * L.hipHalf * side + u.x * -0.02,
+    y: f.root.y + fo.y * L.hipHalf * side + u.y * -0.02,
+  });
+  return leg === 'n'
+    ? legPose(hip(1), f.thighNear, f.kneeNear, f.ankleNear, fo, u).pitch
+    : legPose(hip(-1), f.thighFar, f.kneeFar, f.ankleFar, fo, u).pitch;
+}
+
+export interface Frame {
+  stage: Stage;
+  /** true while the athlete is lying on the landing mat (land / done) */
+  onMat: boolean;
+  time: number;
+  phaseTime: number;
+
+  // body anchor: pelvis position and spine up-vector (unit)
+  root: Vec;
+  up: Vec;
+  fwd: Vec;
+  /** the drawn chest normal's component along `fwd`: +1 the chest is on the
+   *  `fwd` side, 0 edge-on (mid-turn), -1 the other side. A yaw is invisible in
+   *  a pure side view without this: it flips the head profile, squashes the bib
+   *  and swaps the near/far hip and shoulder lines. */
+  front: number;
+  /** how much of the turn's twist to draw (the chest roll's sin) */
+  twist: number;
+
+  // pose parameters (radians, relative to the body's `down`)
+  thighNear: number;
+  thighFar: number;
+  kneeNear: number;
+  kneeFar: number;
+  ankleNear: number;
+  ankleFar: number;
+
+  legIK: boolean;
+  footNear?: FootTarget;
+  footFar?: FootTarget;
+
+  armMode: 'pole' | 'free' | 'land';
+  handTop?: Vec;
+  handLow?: Vec;
+  /** how far the drawn body is shifted toward the planted top hand so the
+   *  shoulder stays within the arm's reach (0 when the athlete is not gripping
+   *  or the hand is already reachable) */
+  hang: Vec;
+  handFreeNear?: Vec;
+  handFreeFar?: Vec;
+  /** direction the drawn elbow should bend for a free hand. The sim authors
+   *  it perpendicular to the shoulder->hand chord, so the two-bone IK's elbow
+   *  side is decided by a full-length dot instead of a near-parallel hint
+   *  (a near-parallel hint let the elbow switch sides in one frame). */
+  armBendNear?: Vec;
+  armBendFar?: Vec;
+
+  // pole
+  tip: Vec;
+  poleHand: Vec;
+  bend: number;
+
+  // run cosmetics
+  runSpeed: number;
+  lean: number;
+  carry: number;
+  dust: { x: number; y: number; vx: number; vy: number; life: number }[];
+
+  // flags
+  airborne: boolean;
+  barHit: boolean;
+  /** height and tumble of a knocked bar (physical, integrated in the sim) */
+  barY: number;
+  barRot: number;
+  /** 0..1 shake left in the bar after the body brushes past it */
+  barWobble: number;
+  /** ponytail chain (world points, root anchored) for secondary motion */
+  hair: Vec[];
+  /** 0..1 how far the foam is pressed in under the landing body */
+  matDent: number;
+  /** 0..1 how far the box pad is pressed in under the planted pole */
+  boxDent: number;
+  cleared: boolean;
+  curl: number;
+}
+
+export interface Result {
+  cleared: boolean;
+  barHit: boolean;
+  peak: number;
+  margin: number;
+  /** which drawn part set the margin (diagnostic for the ladder/form audits) */
+  marginPart: string;
+  peakHand: number;
+  airTime: number;
+  landingSpeed: number;
+  reason: string;
+}
+
+const vsub = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y });
+const vlen = (a: Vec) => Math.hypot(a.x, a.y);
+
+
+interface PoseSnapshot {
+  thN: number; thF: number; knN: number; knF: number; anN: number; anF: number;
+  root: Vec;
+  up: Vec;
+  hN?: Vec; hF?: Vec;
+}
+
+const lerpAng = (a: number, b: number, k: number): number => {
+  let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  return a + d * k;
+};
+
+export class VaultSim {
+  stage: Stage = 'run';
+  time = 0;
+  stageTime = 0;
+
+  // run
+  hipX = C.START_X;
+  hipY = 0.98;
+  dist = 0;
+  speed = 0;
+  lean = 0;
+  footNear: FootTarget = { x: C.START_X, y: 0, planted: true };
+  footFar: FootTarget = { x: C.START_X - 1, y: 0, planted: false };
+  dust: Frame['dust'] = [];
+
+  // pole / athlete physics
+  phi = C.PHI0;
+  phiDot = 1.2;
+  psi = C.PSI0;
+  psiDot = 0;
+  bend = 0;
+  bendDot = 0;
+  d = C.D0;
+  dTarget = C.D0;
+
+  cm: Vec = { x: 0, y: 0 };
+  cmVel: Vec = { x: 0, y: 0 };
+
+  plantQ = 1;
+  runQ = 1;
+  swingQ = -1;
+  turnQ = -1;
+  clickedSwing = false;
+  clickedTurn = false;
+  private swingApplied = false;
+  private turnApplied = false;
+  swingT = -1;
+  turnT = -1;
+  releaseTimer = -1;
+  released = false;
+  releaseAge = 0;
+  /** wall-clock sim time the turn was called (or the untapped release): the
+   *  chest's half-turn is authored from this, so it is the same readable spin
+   *  every time instead of a velocity that ends wherever the tap quality left it */
+  private turnStart = 0;
+
+  /** free-flight body angle (rad, 0 = upright, PI = inverted, 3PI/2 = flat on
+   *  the back with the head toward the pit and the legs toward the runway) */
+  bodyAng = 0;
+
+  /** the flight's roll: it starts when the drawn body clears the bar and its
+   *  length is solved from the flight time the release already needs to land
+   *  on the foam, so the turn is finished before the mat takes over. airDelay
+   *  is only the fallback start for a flight that never crosses the bar. */
+  private airDur = 0.3;
+  private airDelay = 0.3;
+  /** airTime at which the drawn hips first clear the bar; the roll starts here */
+  private rollStart = -1;
+  /** the one clock the air pose reads: rollStart once the hips clear, else the
+   *  predicted airDelay. Set once per step so the body and legs cannot drift. */
+  private rollFrom = 0.3;
+  private airFromAng = 0;
+  private airToAng = 0;
+  private releaseCurl = 0;
+  private releaseLegs: { tn: number; tf: number; kn: number; kf: number; an: number; af: number } | null = null;
+  /** the hands as the pole left them, in the flight's own arc coordinates, so
+   *  the arc starts at the grip itself instead of a chord through the shoulder */
+  private releaseArms: { n: { ang: number; rad: number }; f: { ang: number; rad: number } } | null = null;
+  airTime = 0;
+  peak = 0;
+  peakHand = 0;
+  margin = 99;
+  marginPart = '';
+  /** the shoes' pitches at the moment of contact: the land stage rolls them
+   *  flat, lifting the ankle while a toe points down so the pitched shoe
+   *  cannot cut into the foam */
+  /** the pelvis position at the previous check, for its crossing of the bar */
+  private pelvisPrev: { x: number; y: number } | null = null;
+  /** the body has begun passing the bar (some part went above its plane) */
+  private barPass = false;
+  /** the surface the landing met: the foam or, past the pit, the track */
+  private landSurface = C.MAT_TOP;
+  private landFootPitch: { n: number; f: number } | null = null;
+  /** the landing feet in the body's own frame (down the body, out of the
+   *  chest): a crash can still be head-down at contact, and pinning the feet in
+   *  the world while the body pivots folds the legs double */
+  private landFeetRel: { n: { down: number; chest: number }; f: { down: number; chest: number } } | null = null;
+  private matDent = 0;
+  private boxDent = 0;
+  barHit = false;
+  cleared = false;
+  crossedBar = false;
+  landImpact = 0;
+  landY = 0;
+  landT = 0;
+  landingSpeed = 0;
+  result: Result | null = null;
+
+  // cached hand geometry for the current step
+  handTop: Vec = { x: 0, y: 0 };
+  handLow: Vec = { x: 0, y: 0 };
+  tip: Vec = { x: 0, y: 0 };
+
+  onFootstrike: ((t: number, near: boolean) => void) | null = null;
+  onTakeoff: (() => void) | null = null;
+  onSwing: (() => void) | null = null;
+  onRelease: (() => void) | null = null;
+  onBarHit: (() => void) | null = null;
+  onLand: ((impact: number) => void) | null = null;
+  onStrideCycle: ((t: number, index: number) => void) | null = null;
+
+  private lastStep = 0;
+  private lastStrideCycle = -1;
+  private frameCache: Frame | null = null;
+  private lastPose: PoseSnapshot | null = null;
+  private blendFrom: PoseSnapshot | null = null;
+  /** last frame's two-hand body shift, so the circle-pair branch stays
+   *  continuous through the end of the swing */
+  private gripBranch: Vec | null = null;
+  /** last drawn body root, so the drawn body cannot jump between frames */
+  private drawnRootPos: Vec | null = null;
+  /** whether the seam blend also carries the body's up-vector. On the air->land
+   *  seam the body is continuous and already turning at the settle's cap, so
+   *  easing the up in from the frozen flight pose doubled the drawn rate; the
+   *  limbs still blend, the up hands over at once. */
+  private blendUp = true;
+  private takeoffFeet: { n: FootTarget; f: FootTarget } | null = null;
+  /** bar wobble from a near miss (decays every step) */
+  barWobble = 0;
+  private lastWobbleT = -1;
+  // released pole: a rod hinged in the box, gravity + damping + the bend's recoil
+  private freeA = 0;
+  private freeW = 0;
+  private freeBend = 0;
+  private freeBendV = 0;
+  // knocked bar: gravity, a tumble, a damped landing on the foam
+  barY = C.BAR_H;
+  private barVy = 0;
+  barRot = 0;
+  private barRotV = 0;
+  /** ponytail: verlet points, [0] is the anchor at the back of the head */
+  private hairPts: Vec[] = [];
+  private hairPrev: Vec[] = [];
+
+  reset(): void {
+    this.stage = 'run';
+    this.time = 0;
+    this.stageTime = 0;
+    this.hipX = C.START_X;
+    this.hipY = 0.98;
+    this.dist = 0;
+    this.speed = C.RUN_ACCEL * 0.55;
+    this.lean = 0;
+    this.dust = [];
+    this.phi = C.PHI0;
+    this.phiDot = 1.2;
+    this.psi = C.PSI0;
+    this.psiDot = 0;
+    this.airDur = 0.3;
+    this.airDelay = 0.3;
+    this.rollStart = -1;
+    this.rollFrom = 0.3;
+    this.releaseCurl = 0;
+    this.bend = 0;
+    this.bendDot = 0;
+    this.d = C.D0;
+    this.dTarget = C.D0;
+    this.plantQ = 1;
+    this.runQ = 1;
+    this.swingQ = -1;
+    this.turnQ = -1;
+    this.clickedSwing = false;
+    this.clickedTurn = false;
+    this.swingApplied = false;
+    this.turnApplied = false;
+    this.swingT = -1;
+    this.turnT = -1;
+    this.releaseTimer = -1;
+    this.released = false;
+    this.releaseAge = 0;
+    this.turnStart = 0;
+    this.bodyAng = 0;
+    this.airTime = 0;
+    this.peak = 0;
+    this.peakHand = 0;
+    this.margin = 99;
+    this.marginPart = '';
+    this.barHit = false;
+    this.cleared = false;
+    this.landImpact = 0;
+    this.landY = 0;
+    this.landT = 0;
+    this.landingSpeed = 0;
+    this.result = null;
+    this.barY = C.BAR_H;
+    this.barVy = 0;
+    this.barRot = 0;
+    this.barRotV = 0;
+    this.freeA = 0;
+    this.freeW = 0;
+    this.freeBend = 0;
+    this.freeBendV = 0;
+    this.crossedBar = false;
+    this.lastStep = 0;
+    this.lastStrideCycle = -1;
+    this.frameCache = null;
+    this.blendFrom = null;
+    this.blendUp = true;
+    this.lastPose = null;
+    this.gripBranch = null;
+    this.drawnRootPos = null;
+    this.takeoffFeet = null;
+    this.barWobble = 0;
+    this.lastWobbleT = -1;
+    this.hairPts = [];
+    this.hairPrev = [];
+    this.matDent = 0;
+    this.boxDent = 0;
+    // every per-attempt energy/load accumulator: a restart mid-vault must
+    // not hand the next attempt the previous one's stored push or pole load
+    this.pushEnergy = 0;
+    this.bendKick = 0;
+    this.swingBudget = 0;
+    this.swingUsed = 0;
+    this.pelvisPrev = null;
+    this.barPass = false;
+    this.landSurface = C.MAT_TOP;
+    this.landFootPitch = null;
+    this.landFeetRel = null;
+    // start in the running gait: stale feet from a previous attempt would
+    // otherwise glide across the whole runway to catch up with the cycle
+    this.footNear = this.gaitFoot(0, 0);
+    this.footFar = this.gaitFoot(-0.5, 0.5);
+    this.updateRunGeometry();
+  }
+
+  // ---------------------------------------------------------------- run ----
+
+  private runTargetSpeed(): number {
+    // the approach is the practiced approach at every rhythm; the run taps
+    // feed the launch power instead of changing the gait
+    return C.RUN_TOP - (C.RUN_TOP - C.RUN_ACCEL) * Math.exp(-this.dist / 8.2);
+  }
+
+  private gaitCycle(): number {
+    const cycle = (this.hipX - C.START_X) / (2 * C.STEP_LEN);
+    return cycle;
+  }
+
+  /** world foot pitch through the swing (toe-off rolls down, the reach is toes up,
+   *  contact is flat) so the foot never snaps between the planted and shin poses */
+  private footPitch(u: number): number {
+    const keys = FOOT_PITCH;
+    for (let i = 1; i < keys.length; i++) {
+      if (u <= keys[i][0]) {
+        const [a, va] = keys[i - 1];
+        const [b, vb] = keys[i];
+        return lerp(va, vb, smooth(clamp((u - a) / (b - a), 0, 1)));
+      }
+    }
+    return 0;
+  }
+
+  /** world foot placement for a leg at cycle fraction p (0..1) */
+  private gaitFoot(cycle: number, p: number): FootTarget {
+    const cycleStartHip = C.START_X + cycle * 2 * C.STEP_LEN;
+    // short stance, foot under the body: a longer stance or a bigger reach puts
+    // the planted ankle past the leg's 0.90 m and the IK leaves it hovering
+    const stance = 0.11;
+    const plantX = cycleStartHip + 0.1 * C.STEP_LEN;
+    if (p < stance) {
+      // ankle height, so the sole sits on the track instead of through it
+      return { x: plantX, y: 0.045, planted: true, ang: 0 };
+    }
+    const u = (p - stance) / (1 - stance);
+    const nextPlant = plantX + 2 * C.STEP_LEN;
+    const lift = Math.sin(Math.PI * Math.pow(u, 0.82));
+    const x = lerp(plantX, nextPlant, smooth(u * 0.96 + 0.02)) - 0.16 * Math.sin(Math.PI * u) * (1 - u);
+    // lift from and land on the planted ankle height, so toe-off and footstrike
+    // are continuous and the rolling toe never dips through the track
+    const y = 0.045 + 0.5 * Math.pow(lift, 1.05);
+    return { x, y, planted: false, ang: this.footPitch(u) };
+  }
+
+  private updateRunGeometry(): void {
+    const cycle = this.gaitCycle();
+    const pn = ((cycle % 1) + 1) % 1;
+    // the far leg is half a cycle behind in phase, not a half-cycle index: using
+    // floor(cycle) + 0.5 teleported its target a whole stride at every boundary
+    const cf = cycle + 0.5;
+    const pf = ((cf % 1) + 1) % 1;
+    const n = this.gaitFoot(Math.floor(cycle), pn);
+    // half a stride behind: the far plants must alternate with the near's, so
+    // the base index is a half-integer, not the floor of its phase
+    const f = this.gaitFoot(Math.floor(cf) - 0.5, pf);
+    // never let the foot pass below ground, and never let a gait tick teleport
+    // it: a step boundary can otherwise move a foot over a metre in one frame
+    const limit = (prev: FootTarget, next: FootTarget): FootTarget => {
+      const dx = next.x - prev.x;
+      const dy = next.y - prev.y;
+      const d = Math.hypot(dx, dy);
+      // safety only: a real gait swing peaks near 0.16 m per 1/120 s tick, so this
+      // must not govern normal motion or the foot lags the plant and flips late
+      const max = 0.24;
+      if (d <= max || d < 1e-6) return next;
+      return { ...next, x: prev.x + (dx / d) * max, y: prev.y + (dy / d) * max };
+    };
+    this.footNear = limit(this.footNear, { ...n, y: Math.max(n.y, 0) });
+    this.footFar = limit(this.footFar, { ...f, y: Math.max(f.y, 0) });
+  }
+
+  private emitFootstrike(): void {
+    const cycleIdx = Math.floor(this.gaitCycle() * 2);
+    if (cycleIdx !== this.lastStep) {
+      const near = cycleIdx % 2 === 0;
+      this.lastStep = cycleIdx;
+      this.onFootstrike?.(this.time, near);
+    }
+    const cIdx = Math.floor(this.gaitCycle());
+    if (cIdx !== this.lastStrideCycle) {
+      this.lastStrideCycle = cIdx;
+      this.onStrideCycle?.(this.time, cIdx);
+    }
+  }
+
+  /** Plant animation parameter 0..1 over the last strides. */
+  plantT(): number {
+    return clamp((this.hipX - C.PLANT_START_X) / (C.TAKEOFF_HIP_X - C.PLANT_START_X), 0, 1);
+  }
+
+  /** The body's forward lean (from vertical, radians) at the plant: a small
+   *  angle, because the athlete stands under the grip. Derived from the same
+   *  plant geometry the takeoff's CM is built from, so the run's last strides
+   *  straighten to the pose the pole stage draws instead of snapping to it. */
+  private plantLean(): number {
+    const a = this.finalPlantAngle();
+    const hand = { x: C.BOX_X - C.GRIP * Math.cos(a), y: C.BOX_Y + C.GRIP * Math.sin(a) };
+    const cycle = (C.TAKEOFF_HIP_X - C.START_X) / (2 * C.STEP_LEN);
+    const p = ((cycle % 1) + 1) % 1;
+    const hipY = gaitHipY(p) + 0.05;
+    const lean = runLeanAt(1);
+    const cm = { x: C.TAKEOFF_HIP_X + Math.sin(lean) * 0.09, y: hipY + 0.12 };
+    return -Math.atan2(cm.x - hand.x, hand.y - cm.y);
+  }
+
+  /** final pole angle below horizontal. Fixed at the practiced plant angle: the
+   *  plant timing changes the launch power, never the plant position. */
+  private finalPlantAngle(): number {
+    // A real plant takes the pole at 24-30 deg above the horizontal. This one
+    // is at the shallow end so the top grip sits at the height a standing
+    // vaulter's extended arm reaches (see C.PLANT_ANGLE_DEG): the athlete can
+    // plant and leave the track instead of being hung from the grip. The angle
+    // is fixed: a mistimed plant changes the power, never the practiced plant.
+    return C.PLANT_ANGLE_DEG * D2R;
+  }
+
+  private runHand(): Vec {
+    const e = smooth(this.plantT());
+    const a = this.finalPlantAngle();
+    // The elite carry: the top hand rides at the hip (the elbow folds, the pole
+    // sits along the body), not a straight arm held out in front; the hand
+    // settles onto the grip over the last strides, and its height rises over
+    // the second half of the approach (not the final stride, which read as a
+    // plunge), with a small stride bob so the hands look loaded instead of
+    // glued. At the plant (e = 1) this is exactly the grip the pole stage
+    // reads its initial state from, so the carry only changes the drawn path.
+    const rise = smooth(clamp((e - 0.3) / 0.7, 0, 1));
+    const phase = ((this.gaitCycle() % 1) + 1) % 1;
+    const bob = Math.cos(4 * Math.PI * (phase - 0.12)) * 0.012 * (1 - e);
+    return {
+      x: this.hipX + lerp(-0.02, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, e),
+      y: lerp(1.02, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
+    };
+  }
+
+  /** Bend the carried pole is allowed: straight until the plant, ~0.02 mid-run. */
+  private runBend(): number {
+    return 0.02 * Math.sin(Math.PI * this.plantT());
+  }
+
+  /** 0 at the first step, 1 at the takeoff. */
+  runProgress(): number {
+    return clamp((this.hipX - C.START_X) / (C.TAKEOFF_HIP_X - C.START_X), 0, 1);
+  }
+
+  private runPole(): { tip: Vec; hand: Vec } {
+    const hand = this.runHand();
+    // The drop: the pole is carried ~50 degrees above the run's line and laid
+    // back over the first half of the approach, then aimed at the box over the
+    // second half (a final-stride aim whipped the tip down ~80 degrees and
+    // read as a plunge). A small stride roll keeps the carried pole loaded
+    // instead of glued to a fixed line.
+    const drop = smooth(clamp(this.runProgress() / 0.45, 0, 1));
+    const aim = smooth(clamp((this.runProgress() - 0.52) / 0.48, 0, 1));
+    const phase = ((this.gaitCycle() % 1) + 1) % 1;
+    const roll = Math.sin(4 * Math.PI * (phase - 0.12)) * 0.5 * (1 - aim);
+    const carried = (lerp(-52, -16, drop) + roll) * D2R;
+    const bx = C.BOX_X - hand.x;
+    // aim the drawn tip at the box's mouth (the front lip at the surface),
+    // not its floor: a fixed-length pole aimed at the floor crossed the runway
+    // 0.3 m before the box
+    const by = 0 - hand.y;
+    const bl = Math.hypot(bx, by) || 1;
+    const dx = Math.cos(carried) * (1 - aim) + (bx / bl) * aim;
+    const dy = -Math.sin(carried) * (1 - aim) + (by / bl) * aim;
+    const dl = Math.hypot(dx, dy) || 1;
+    const dir = { x: dx / dl, y: dy / dl };
+    // the tip is one grip from the hand minus the bend, so the aimed pole
+    // reaches the back of the box exactly on the takeoff frame
+    const reach = C.GRIP - this.runBend();
+    const tip = { x: hand.x + dir.x * reach, y: hand.y + dir.y * reach };
+    // the mouth is close enough that the aimed pole dips just inside the box;
+    // until then no part of the carried pole may go under the track
+    if (tip.y < 0 && tip.x < C.BOX_X - 0.02) {
+      return { tip: { x: tip.x, y: 0 }, hand };
+    }
+    return { tip, hand };
+  }
+
+  private updateRun(dt: number): void {
+    this.speed += (this.runTargetSpeed() - this.speed) * Math.min(1, dt * 3.2);
+    this.dist += this.speed * dt;
+    this.hipX = C.START_X + this.dist;
+
+    const cycle = this.gaitCycle();
+    const p = ((cycle % 1) + 1) % 1;
+    this.hipY = gaitHipY(p);
+    // The runway lean is the drive of the run. Into the plant the vaulter
+    // straightens tall under the grip, so the lean eases to the plant's own
+    // small forward angle: at the takeoff the top arm is extended, the chest is
+    // up and the shoulder is over the takeoff foot, which is exactly the pose
+    // the pole stage's grip solve draws from its first frame.
+    const runLean = runLeanAt(this.speed / C.RUN_TOP);
+    const plantK = smooth(clamp((this.plantT() - 0.55) / 0.45, 0, 1));
+    this.lean = lerp(runLean, this.plantLean(), plantK);
+
+    this.updateRunGeometry();
+    this.emitFootstrike();
+
+    const t = this.plantT();
+    // a toe-off rise, small enough that the planted foot stays on the track
+    this.hipY += 0.05 * easeIn(clamp((t - 0.72) / 0.28, 0, 1));
+
+    // dust on footstrike
+    if (this.dust.length) {
+      for (const d of this.dust) {
+        d.life -= dt;
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.vy -= 1.2 * dt;
+        d.vx *= 1 - 1.8 * dt;
+      }
+      this.dust = this.dust.filter((d) => d.life > 0);
+    }
+
+    if (this.hipX >= C.TAKEOFF_HIP_X) this.takeoff();
+  }
+
+  private takeoff(): void {
+    const pole = this.runPole();
+    // the pole is in the box from here on: the drawn tip and the pivot of the
+    // released pole are the box, and the lower hand rides the planted pole
+    this.tip = { x: C.BOX_X, y: C.BOX_Y };
+    this.handTop = pole.hand;
+
+    // initial pole state from the actual hand position
+    this.phi = Math.atan2(pole.hand.x - C.BOX_X, pole.hand.y - C.BOX_Y);
+    const chord = vlen(vsub(pole.hand, { x: C.BOX_X, y: C.BOX_Y }));
+    this.bend = Math.max(0, C.GRIP - chord);
+    this.handLow = polePoint(this.tip, this.handTop, this.bend, 1 - C.GRIP_GAP / C.GRIP);
+    this.bendDot = -1.6;
+    this.d = C.D0;
+    this.psi = C.PSI0;
+    // the tip presses into the pad and the foam dent starts clean
+    this.boxDent = 1;
+    this.matDent = 0;
+
+    // athlete CM from the run pose (pelvis + a little)
+    const up = { x: Math.sin(this.lean), y: Math.cos(this.lean) };
+    const cm = { x: this.hipX + up.x * 0.09, y: this.hipY + 0.12 };
+    this.psi = Math.atan2(cm.x - this.handTop.x, this.handTop.y - cm.y);
+    this.d = clamp(vlen(vsub(cm, this.handTop)), 0.7, 1.6);
+
+    // takeoff velocity: the practiced speed and angle every time; all four
+    // timing taps feed the launch power at the release instead of changing
+    // how the athlete moves
+    const sp = this.speed;
+    const ang = 22 * D2R;
+    const v = { x: sp * Math.cos(ang), y: sp * Math.sin(ang) };
+
+    // solve J [phiDot, psiDot] = v - cDot*e  for the exact CM velocity
+    const e = { x: Math.sin(this.phi), y: Math.cos(this.phi) };
+    const ep = { x: Math.cos(this.phi), y: -Math.sin(this.phi) };
+    const b = { x: Math.sin(this.psi), y: -Math.cos(this.psi) };
+    const bp = { x: Math.cos(this.psi), y: Math.sin(this.psi) };
+    const c = C.GRIP - this.bend;
+    const cdot = -this.bendDot;
+    const rhs = { x: v.x - cdot * e.x, y: v.y - cdot * e.y };
+    const a11 = c * ep.x;
+    const a12 = this.d * bp.x;
+    const a21 = c * ep.y;
+    const a22 = this.d * bp.y;
+    const det = a11 * a22 - a12 * a21;
+    if (Math.abs(det) > 1e-6) {
+      this.phiDot = (rhs.x * a22 - a12 * rhs.y) / det;
+      this.psiDot = (a11 * rhs.y - rhs.x * a21) / det;
+    } else {
+      this.phiDot = 1.1;
+      this.psiDot = 2.4;
+    }
+    // keep the opening posture sane
+    this.phiDot = clamp(this.phiDot, -0.4, 2.4);
+    this.psiDot = clamp(this.psiDot, 0.35, 2.2);
+
+    this.cm = {
+      x: this.handTop.x + this.d * b.x,
+      y: this.handTop.y + this.d * b.y,
+    };
+    this.cmVel = v;
+    this.peak = this.cm.y;
+    this.peakHand = this.handTop.y;
+    // the drawn feet at the takeoff are the running feet: the plant is on the
+    // track. They are handed over to the authored plant pose by the takeoff
+    // blend in buildFrame, so the shoes leave the track with the leg drive
+    // instead of being lifted onto a hang before the jump starts.
+    this.takeoffFeet = {
+      n: { ...this.footNear },
+      f: { ...this.footFar },
+    };
+    this.stage = 'pole';
+    this.stageTime = 0;
+    this.dust.push(
+      { x: C.TAKEOFF_FOOT_X, y: 0.05, vx: -1.6, vy: 1.0, life: 0.7 },
+      { x: C.TAKEOFF_FOOT_X - 0.3, y: 0.05, vx: -2.4, vy: 0.7, life: 0.9 },
+    );
+    // chalk kicked off the box pad as the pole is driven home
+    for (let i = 0; i < 7; i++) {
+      const a = 0.35 + i * 0.16;
+      this.dust.push({
+        x: C.BOX_X + 0.06,
+        y: 0.06,
+        vx: Math.cos(a) * (0.7 + 0.5 * Math.sin(i * 2.1)),
+        vy: 0.9 + Math.abs(Math.sin(i * 1.7)) * 1.1,
+        life: 0.55 + 0.35 * Math.abs(Math.cos(i * 1.3)),
+      });
+    }
+    this.onTakeoff?.();
+  }
+
+  // --------------------------------------------------------------- pole ----
+
+  swing(): void {
+    if (this.stage !== 'pole' || this.clickedSwing) return;
+    this.clickedSwing = true;
+    // the tap records the power; the swing itself happens on the ideal beat in
+    // stepPole, so a mistimed tap never changes the positions, only the height
+    const err = this.stageTime - C.SWING_IDEAL;
+    this.swingQ = clamp(1 - Math.pow(Math.abs(err) / C.SWING_W, C.TIMING_EXP), 0, 1);
+    this.onSwing?.();
+  }
+
+  turn(): void {
+    if (this.stage !== 'pole' || this.clickedTurn) return;
+    this.clickedTurn = true;
+    // the turn also happens on the ideal beat; the tap decides how much the
+    // athlete pushes off the pole, so a mistimed turn only vaults lower
+    const err = this.stageTime - C.TURN_IDEAL;
+    const w = err < 0 ? C.TURN_EARLY_W : C.TURN_LATE_W;
+    this.turnQ = clamp(1 - Math.pow(Math.abs(err) / w, C.TIMING_EXP), 0, 1);
+    this.onSwing?.();
+  }
+
+  private pushEnergy = 0;
+  private bendKick = 0;
+  private swingBudget = 0;
+  private swingUsed = 0;
+
+  private bendTarget(): number {
+    const t = this.stageTime;
+    // The authored load: the drive and the swing pull the pole to its deepest
+    // bend by 0.4 s and hold it through the swing, then the recoil returns it
+    // to straight before the release. The peak is a fraction of the grip
+    // (BEND_PEAK_PCT), not a stylized cap: a real 4.9 m vault's pole loses
+    // 26-29% of its chord at peak, which is what the drawn arc shows. The pole
+    // torque, the push brake and the release push are tuned together with this
+    // depth: a deeper target needs a different torque and the same release
+    // speed, so retune those with BEND_PEAK_PCT. tools/polecheck.ts guards the
+    // measured peak band, the release and the clean vault.
+    const peak = C.GRIP * C.BEND_PEAK_PCT - C.BEND_KICK;
+    let shape: number;
+    if (t < 0.4) shape = smooth(t / 0.4);
+    else if (t < C.BEND_HOLD_END) shape = 1;
+    else shape = Math.max(0, 1 - Math.pow((t - C.BEND_HOLD_END) / C.BEND_RETURN, 0.85));
+    const kick = this.bendKick * Math.exp(-Math.max(0, t - (this.swingT > 0 ? this.swingT : 0.3)) * 3.2);
+    return clamp(peak * shape + kick, 0, C.MAX_BEND);
+  }
+
+  private stepPole(dt: number): void {
+    const t = this.stageTime;
+    this.checkBar(this.buildFrame());
+
+    // ---- pole bend spring
+    const target = this.bendTarget();
+    const w = C.BEND_SPRING_W;
+    const zeta = C.BEND_SPRING_ZETA;
+    const ba = w * w * (target - this.bend) - 2 * zeta * w * this.bendDot;
+    this.bendDot += ba * dt;
+    this.bendKick *= Math.exp(-dt * 2.2);
+    this.bend += this.bendDot * dt;
+    if (this.bend < 0) {
+      this.bend = 0;
+      this.bendDot = Math.max(0, this.bendDot * 0.2);
+    }
+    if (this.bend > C.MAX_BEND) {
+      this.bend = C.MAX_BEND;
+      this.bendDot = Math.min(0, this.bendDot);
+    }
+
+    // the athlete swings and turns on the ideal beats every time: the player's
+    // taps only decide the power (the height), so every attempt shows the
+    // perfect vault's positions
+    if (!this.swingApplied && t >= C.SWING_IDEAL) {
+      this.swingApplied = true;
+      this.swingT = C.SWING_IDEAL;
+      // the perfect vault's measured swing kick and work budget: the athlete
+      // spends the same swing every time, the tap only sets the launch power
+      this.bendKick = Math.max(this.bendKick, C.BEND_KICK);
+      this.swingBudget = 1420;
+      this.swingUsed = 0;
+    }
+    if (!this.turnApplied && t >= C.TURN_IDEAL) {
+      this.turnApplied = true;
+      // the perfect vault's measured turn: this impulse, the extension target
+      // and the push are the practiced values at every tap quality
+      this.turnT = C.TURN_IDEAL;
+      this.turnStart = this.time;
+      this.bendKick = Math.min(this.bendKick, -0.22);
+      this.psiDot += 0.7;
+      this.dTarget = 0.88;
+      const ready = clamp((this.phi + 0.16) / 0.26, 0, 1) * clamp((this.psi - 1.55) / 0.7, 0, 1);
+      this.psiDot += 1.85 * ready;
+      this.phiDot -= C.PUSH_BRAKE * ready;
+      this.pushEnergy += C.PUSH_WORK * ready;
+      this.releaseTimer = C.RELEASE_DELAY;
+    }
+
+    // ---- athlete extension / tuck: one keyed curve (the leap up, the tuck,
+    // the extend across the bar) instead of four hand-written branches, so a
+    // retune is a data edit
+    let dT = piecewise(D_KEYS, t);
+    if (this.turnT > 0) dT = lerp(dT, this.dTarget, smooth((t - this.turnT) / 0.2));
+    const dRate = 5.5;
+    const prevD = this.d;
+    this.d += (dT - this.d) * Math.min(1, dRate * dt);
+    if (this.d < 0.15) this.d = 0.15;
+    const dDot = (this.d - prevD) / dt;
+    // NOTE: the spin no longer gains through a made-up multiplier, but a
+    // stepwise I(prev)/I(d) ratio compounds and can run away, so the arms'
+    // angular-momentum exchange awaits a coupled solve.
+
+    const e = { x: Math.sin(this.phi), y: Math.cos(this.phi) };
+    const ep = { x: Math.cos(this.phi), y: -Math.sin(this.phi) };
+    const b = { x: Math.sin(this.psi), y: -Math.cos(this.psi) };
+    const bp = { x: Math.cos(this.psi), y: Math.sin(this.psi) };
+    const c = C.GRIP - this.bend;
+
+    const hand = { x: C.BOX_X + c * e.x, y: C.BOX_Y + c * e.y };
+    const cm = { x: hand.x + this.d * b.x, y: hand.y + this.d * b.y };
+
+    // ---- pole rotation
+    const Rx = cm.x - C.BOX_X;
+    const Ry = cm.y - C.BOX_Y;
+    const R2 = Rx * Rx + Ry * Ry;
+    const inertiaPole = C.MASS * R2 + C.POLE_INERTIA;
+    const tauGravity = -C.MASS * C.G * Rx;
+    const tauPole = C.POLE_TORQUE * this.bend * Math.max(0, Math.cos(this.phi));
+    const tauDamp = -this.phiDot * 38;
+    const phiAcc = (tauGravity + tauPole + tauDamp) / inertiaPole;
+    this.phiDot += phiAcc * dt;
+    this.phiDot = clamp(this.phiDot, -1.4, 4.0);
+    this.phi += this.phiDot * dt;
+
+    // ---- athlete rotation about the hand
+    const tauBodyG = -C.MASS * C.G * this.d * Math.sin(this.psi);
+    // centrifugal coupling keeps the body from collapsing through the pole
+    const tauCent = C.MASS * this.d * c * this.phiDot * this.phiDot * Math.sin(this.psi - this.phi) * 0.17;
+    let tauSwing = 0;
+    if (this.swingT > 0) {
+      const dtS = t - this.swingT;
+      if (dtS >= 0 && dtS < 0.62) {
+        const env = Math.sin(Math.min(1, dtS / 0.09) * Math.PI * 0.5) * Math.max(0, 1 - dtS / 0.62);
+        // the athlete puts the same swing in every time; the tap quality is
+        // spent on the release power instead of folding the shape
+        tauSwing = 4060 * env;
+        // once the pole is past vertical the athlete is extending over the bar
+        // and cannot load it any more
+        if (this.phi > 0.06) tauSwing = 0;
+        if (this.psiDot > 0.2) {
+          this.swingUsed += tauSwing * this.psiDot * dt;
+          if (this.swingUsed > this.swingBudget) tauSwing = 0;
+        }
+      }
+    }
+    const inertiaBody = C.MASS * this.d * this.d + 20;
+    const tauBody = tauBodyG + tauCent + tauSwing;
+    this.psiDot += (tauBody / inertiaBody) * dt;
+    this.psiDot = clamp(this.psiDot, -5.5, 7.5);
+    this.psi += this.psiDot * dt;
+
+    // don't let the athlete rotate through the pole's plane
+    if (this.psi > 3.32) {
+      this.psi = 3.32;
+      this.psiDot = Math.min(this.psiDot, 0.6);
+    }
+    if (this.psi < -0.9) {
+      this.psi = -0.9;
+      this.psiDot = Math.max(this.psiDot, 0);
+    }
+
+    this.handTop = hand;
+    this.handLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, hand, this.bend, 1 - C.GRIP_GAP / C.GRIP);
+
+    // recompute cm with the final angles
+    this.cm = cm;
+    // the link's own length change moves the CM too: the radial contraction
+    // was missing from the release velocity (dDot was never in it)
+    const ev = {
+      x: this.bendDot * -e.x + c * this.phiDot * ep.x + this.d * bp.x * this.psiDot + dDot * b.x,
+      y: this.bendDot * -e.y + c * this.phiDot * ep.y + this.d * bp.y * this.psiDot + dDot * b.y,
+    };
+    this.cmVel = ev;
+
+    this.peak = Math.max(this.peak, this.cm.y);
+    this.peakHand = Math.max(this.peakHand, hand.y);
+
+    // release
+    if (this.releaseTimer > 0) {
+      this.releaseTimer -= dt;
+      if (this.releaseTimer <= 0) this.release();
+    }
+
+    // test the pose this step ends on too, so the release frame is covered.
+    // Only while still on the pole: after release() the stage is 'air' and this
+    // frame would overwrite lastPose, losing the blend the release needs.
+    if (this.stage === 'pole') {
+      this.frameCache = null;
+      this.checkBar(this.buildFrame());
+    }
+  }
+
+  private release(): void {
+    if (this.released) return;
+    this.released = true;
+    // the pole stage's last clock, before the stage resets: the drawn hand-over
+    // angle is read at the beat the pole actually ended on
+    const poleT = this.stageTime;
+    this.stage = 'air';
+    this.stageTime = 0;
+    this.airTime = 0;
+
+    const v = { ...this.cmVel };
+    // the press: the practiced extension's work goes into a real lift off the
+    // pole (E = 1/2 m v^2), not a weak step up
+    const energy = this.pushEnergy;
+    this.pushEnergy = 0;
+    const dv = Math.min(C.PUSH_MAX, Math.sqrt(Math.max(0, (2 * energy) / C.MASS)) * C.PUSH_EFF);
+    // all four taps feed one launch power: the athlete always performs the
+    // practiced positions, but a mistimed tap launches that same vault lower.
+    // The floor sits below the bar, so a vault with no taps at all still
+    // misses even though it holds the perfect form.
+    const topQ = 0.5 * (Math.max(0, this.swingQ) + Math.max(0, this.turnQ));
+    const approachQ = 0.6 * Math.max(0, this.plantQ) + 0.4 * Math.max(0, this.runQ);
+    const power = C.POWER_FLOOR + (1 - C.POWER_FLOOR) * topQ * approachQ;
+    v.y = (v.y + dv) * power;
+    // Carry the vaulter into the middle of the pit: solve the landing from the
+    // release's own fall, not from a fixed time. A poor vault releases lower
+    // and flies longer, a good one releases higher but just as far, so every
+    // landing arrives on the foam instead of overshooting it and being
+    // dragged back after contact.
+    const gravity = C.G;
+    const drop = Math.max(0.3, this.cm.y - (C.MAT_TOP + 0.35));
+    const flight = (v.y + Math.sqrt(v.y * v.y + 2 * gravity * drop)) / gravity;
+    // keep the horizontal speed the vault produced, bounded by what the plant
+    // can physically hand over; the old version clamped the *landing position*,
+    // which forced every vault onto one spot and hid a bad one
+    v.x = clamp(v.x, 0.4, C.CARRY_MAX);
+    this.cmVel = v;
+
+    // Body angle for free flight: one explicit timeline, 0 = upright,
+    // DRAWN_INVERT_ANGLE = the vertical I, DRAWN_INVERT_ANGLE - DRAWN_TURN = the
+    // supine crossing, SUPINE_ANGLE = the settle onto the mat. It starts at the
+    // I itself (the drawn pole frame the seam hands over) and only ever turns
+    // the one way to the crossing: no reversal off the I, no wrap, no second
+    // rotation owner. stepAir owns the one ease; the landing only applies the
+    // settle. The old air started from min(psi, CROSS_ANGLE) — a step BACK off
+    // the I — then rotated 141 deg on through the bottom, head first: the flip.
+    // The gate: the air starts from the angle the pole stage actually DREW at
+    // its last frame (drawnPsi), so a no-swing or late attempt is not handed
+    // the vertical I for free — the old lead rule survives. A full swing hands
+    // over the I, and the quarter turn to the crossing is all the rotation the
+    // drawn body ever does after it.
+    this.bodyAng = drawnPsi(this.psi, poleT);
+    this.airFromAng = this.bodyAng;
+    this.airToAng = DRAWN_INVERT_ANGLE - DRAWN_TURN;
+    this.releaseCurl = curlAt(this.psi);
+    // The quarter turn off the I is done BY the crossing: the drawn body is
+    // supine as the hips reach the bar plane, and holds that attitude through
+    // the fall. airDelay is the time the hips need to reach the bar plane (the
+    // fallback covers a flight that never crosses it), so it is also the turn's
+    // clock. It used to start the roll only after the hips cleared the bar, so
+    // the athlete was still inverted and face-down at the plane — and then
+    // rotated head-first through the bottom, which is the flip.
+    const toBar = (C.BAR_X - this.cm.x) / Math.max(0.8, v.x);
+    this.airDelay = clamp(toBar + 0.03, 0.18, 0.45);
+    this.airDur = clamp(flight * 0.52, 0.5, 0.8);
+    this.rollStart = -1;
+    this.rollFrom = this.airDelay;
+    const lv = this.vaultLegAngles();
+    const lrow = this.turnT > 0 ? smooth(clamp((this.stageTime - this.turnT) / 0.18, 0, 1)) : 0;
+    this.releaseLegs = {
+      tn: this.bodyAng + lv.near.thigh - lrow * 0.6,
+      tf: this.bodyAng + lv.far.thigh - lrow * 0.55,
+      kn: lv.near.knee,
+      kf: lv.far.knee,
+      an: lv.near.ankle,
+      af: lv.far.ankle,
+    };
+    {
+      // the grip's own polar coordinates, measured once here (the chest roll at
+      // the release is 0 or PI, so the chest-relative angle is well defined)
+      const a0 = this.airFromAng;
+      const u0 = { x: -Math.sin(a0), y: Math.cos(a0) };
+      const f0 = { x: Math.cos(a0), y: Math.sin(a0) };
+      // The chest-relative start angle divides by the chest's front. A full
+      // turn takes the chest edge-on (front ~ 0) right at the release, and an
+      // unclamped divide amplified float noise into a 0.3 m one-frame hand
+      // jump. Floor the magnitude: the seam's own hand blend covers the few
+      // centimetres the floored angle leaves off the actual grip.
+      const fr0 = Math.cos(this.chestRoll());
+      const fr = Math.abs(fr0) < 0.3 ? (fr0 < 0 ? -0.3 : 0.3) : fr0;
+      const sh = {
+        x: (this.lastPose?.root.x ?? this.cm.x) + u0.x * 0.5,
+        y: (this.lastPose?.root.y ?? this.cm.y) + u0.y * 0.5,
+      };
+      const at = (h: Vec) => {
+        const dx = h.x - sh.x;
+        const dy = h.y - sh.y;
+        return {
+          ang: Math.atan2(dx * f0.x + dy * f0.y, dx * u0.x + dy * u0.y) / fr,
+          rad: Math.hypot(dx, dy),
+        };
+      };
+      this.releaseArms = { n: at(this.lastPose?.hN ?? this.handTop), f: at(this.lastPose?.hF ?? this.handLow) };
+    }
+    // from here the pole is free: a rod hinged in the box. It starts from the
+    // pose the hands left it in, flicked back by the push-off.
+    this.freeA = Math.atan2(this.handTop.y - C.BOX_Y, this.handTop.x - C.BOX_X);
+    // the pole leaves the box flicked back toward the runway, not forward
+    // into the mat
+    this.freeW = Math.abs(this.phiDot) + 1.2;
+    // seed the bend from the drawn chord, so the free hand starts exactly where
+    // the loaded hand was and the equipment does not jump on the release frame
+    this.freeBend = Math.max(0, C.GRIP - Math.hypot(this.handTop.x - C.BOX_X, this.handTop.y - C.BOX_Y));
+    this.freeBendV = 0;
+    this.onRelease?.();
+  }
+
+  // ---------------------------------------------------------------- air ----
+
+  private stepAir(dt: number): void {
+    this.airTime += dt;
+    this.cmVel.y -= C.G * dt;
+    // air drag: 0.5 rho Cd A / m ~ 0.0046 /m for a tumbling person
+    const airSpeed = Math.hypot(this.cmVel.x, this.cmVel.y);
+    this.cmVel.x -= this.cmVel.x * 0.0046 * airSpeed * dt;
+    this.cmVel.y -= this.cmVel.y * 0.0046 * airSpeed * dt;
+    this.cm.x += this.cmVel.x * dt;
+    this.cm.y += this.cmVel.y * dt;
+
+    // One clock owns the drawn body: the quarter turn off the I eases to the
+    // supine crossing by the time the hips reach the bar plane, then holds. The
+    // ease is monotonic by construction (smooth, and the angle only decreases),
+    // so the drawn attitude can never reverse or overshoot. rollFrom still
+    // starts the legs' fall after the hips clear the bar; it no longer owns the
+    // body angle, so the two clocks cannot add up into a second rotation.
+    this.rollFrom = this.rollStart >= 0 ? this.rollStart : this.airDelay;
+    const turnK = smooth(clamp(this.airTime / Math.max(0.16, this.airDelay), 0, 1));
+    this.bodyAng = lerp(this.airFromAng, this.airToAng, turnK);
+
+    this.peak = Math.max(this.peak, this.cm.y);
+
+    const frame = this.buildFrame();
+    this.checkBar(frame);
+    // a beat after the drawn hips clear, so the trailing head/shoulders are
+    // past the bar before the turn swings them down onto it. The pelvis, not
+    // any clearance point: a foot crossing early is not the hips clearing.
+    if (this.rollStart < 0 && frame.root.x > C.BAR_X) this.rollStart = this.airTime + 0.03;
+
+    // ---- mat contact, measured on the drawn capsules (the same silhouette the
+    // foam clamp uses, so a limb between joints cannot slip through the check)
+    let low = Infinity;
+    for (const sg of bodySegments(frame)) low = Math.min(low, sg.a.y - sg.ra, sg.b.y - sg.rb);
+    const overMat = this.cm.x > C.MAT_X - C.MAT_HALF - 0.6 && this.cm.x < C.MAT_X + C.MAT_HALF + 0.6;
+    if ((overMat && low <= C.MAT_TOP) || (low <= 0.4 && this.cm.y < 2.2)) {
+      // land where the body actually arrives: dragging a far landing back onto
+      // the mat teleported the body metres at contact, and the pit now reaches
+      // far enough that normal landings arrive on the foam anyway
+      this.landSurface = matSurfaceAt(this.cm.x);
+      this.landImpact = clamp(-this.cmVel.y / 8, 0, 1.4);
+      this.landingSpeed = Math.hypot(this.cmVel.x, this.cmVel.y);
+      this.landY = this.cm.y;
+      // the foam grabs: kill most of the forward slide on impact
+      this.cmVel.x *= 0.3;
+      const ank = (k: string) => clearancePoints(frame).find((p) => p.key === k);
+      // keep the feet where the fall left them, so the first land frames bend
+      // the same legs instead of snapping them to the foam in one frame
+      const an = ank('anklen');
+      const af = ank('anklef');
+      this.landFootPitch = { n: airFootPitch(frame, 'n'), f: airFootPitch(frame, 'f') };
+      // the same feet in the body's frame, so the land stage can hold them with
+      // the torso while a crash pivots flat and only fold them in once it is
+      const rel = (p?: { x: number; y: number }) => {
+        const dx = (p?.x ?? frame.root.x) - frame.root.x;
+        const dy = (p?.y ?? frame.root.y) - frame.root.y;
+        const cn = { x: frame.front * frame.fwd.x, y: frame.front * frame.fwd.y };
+        return { down: -(dx * frame.up.x + dy * frame.up.y), chest: dx * cn.x + dy * cn.y };
+      };
+      this.landFeetRel = { n: rel(an), f: rel(af) };
+      this.stage = 'land';
+      this.stageTime = 0;
+      this.landT = 0;
+      this.cmVel.x *= 0.42;
+      this.cmVel.y = 0;
+      // foam dust where the body hits
+      const puff = 4 + Math.round(this.landImpact * 7);
+      for (let i = 0; i < puff; i++) {
+        const a = 0.15 + i * 0.24;
+        this.dust.push({
+          x: this.cm.x + Math.cos(a) * 0.35,
+          y: C.MAT_TOP + 0.06,
+          vx: Math.cos(a) * (0.8 + 0.9 * this.landImpact) * 0.7,
+          vy: 0.5 + 0.5 * this.landImpact + Math.abs(Math.sin(i * 1.9)) * 0.7,
+          life: 0.5 + 0.4 * Math.abs(Math.cos(i * 1.1)),
+        });
+      }
+      this.onLand?.(this.landImpact);
+    }
+  }
+
+  private checkBar(frame: Frame): void {
+    const bar = { x: C.BAR_X, y: C.BAR_H };
+    const segs = bodySegments(frame);
+    // the bar runs along the depth axis, so its cross-section is a point: any
+    // drawn limb that comes within its radius is a real hit, even when only the
+    // middle of a forearm or shin passes it between two joints
+    // A near miss should read as a physical brush, but only the part that
+    // actually passes through the bar's plane can brush it: gate on the crossing
+    // clearance, not on proximity anywhere, and kick once per pass so a clear
+    // vault never makes the bar twitch and a graze does not buzz for half a second.
+    if (!this.barHit) {
+      let closest = Infinity;
+      for (const s of segs) {
+        const cross = segAtX(s, C.BAR_X);
+        if (!cross) continue;
+        closest = Math.min(closest, Math.abs(cross.y - C.BAR_H) - cross.r - C.BAR_R);
+      }
+      if (closest < 0.09 && this.time - this.lastWobbleT > 0.3) {
+        this.barWobble = Math.max(this.barWobble, 1 - Math.max(0, closest) / 0.09);
+        this.lastWobbleT = this.time;
+      }
+    }
+    if (!this.barHit) {
+      for (const s of segs) {
+        const overlap = C.BAR_R - segClearance(bar, s);
+        if (overlap > 0) {
+          this.barHit = true;
+          this.barY = C.BAR_H;
+          this.barVy = 0.9;
+          this.barRot = 0;
+          this.barRotV = 1.4;
+          // report the knock as a negative margin, so a graze that clips the
+          // bar while the torso clears it still reads as a miss
+          if (-overlap < this.margin) {
+            this.margin = -overlap;
+            this.marginPart = s.key;
+          }
+          this.onBarHit?.();
+          break;
+        }
+      }
+    }
+    // The pass starts at the first part to go over the bar and lasts for the
+    // rest of the flight: the margin is the tightest clearance of ANY drawn
+    // part at the plane, including a leading foot or thigh that crosses before
+    // the pelvis. Once the pass has begun, a part crossing the plane within
+    // 0.6 m below the bar makes the margin negative (a graze under it, not a
+    // clearance); anything deeper is plainly under the bar, not a near miss.
+    // The outcome still requires the pelvis itself over the bar: a hand or foot
+    // over it while the chest and pelvis pass under is not a clearance.
+    const pel = segs.find((s) => s.key === 'pelvis');
+    if (pel) {
+      const p = { x: (pel.a.x + pel.b.x) / 2, y: pel.a.y };
+      if (
+        this.pelvisPrev &&
+        (this.pelvisPrev.x - C.BAR_X) * (p.x - C.BAR_X) <= 0 &&
+        Math.abs(p.x - this.pelvisPrev.x) > 1e-9
+      ) {
+        const u = (C.BAR_X - this.pelvisPrev.x) / (p.x - this.pelvisPrev.x);
+        const y = this.pelvisPrev.y + (p.y - this.pelvisPrev.y) * u;
+        const clearing = y - pel.ra - C.BAR_R - C.BAR_H;
+        if (clearing < this.margin) {
+          this.margin = clearing;
+          this.marginPart = 'pelvis';
+        }
+        if (clearing > 0) this.crossedBar = true;
+      }
+      this.pelvisPrev = { x: p.x, y: p.y };
+    }
+    for (const s of segs) {
+      const cross = segAtX(s, C.BAR_X);
+      if (!cross) continue;
+      const clearing = cross.y - cross.r - C.BAR_R - C.BAR_H;
+      if (clearing > 0) this.barPass = true;
+      // once the pass has started, a part crossing the plane below the bar is
+      // a miss even if nothing touches it (the body went under, not over)
+      if (this.barPass && clearing > -C.BAR_GRAZE && clearing < this.margin) {
+        this.margin = clearing;
+        this.marginPart = s.key;
+      }
+    }
+  }
+
+  /** Released pole: a rod hinged in the box, gravity + damping, plus the bend
+   *  springing back straight. Its fall is simulated, not a renderer timeline. */
+  private stepFreePole(dt: number): void {
+    const L = C.GRIP + C.POLE_ABOVE;
+    this.freeW += (-(1.5 * C.G / L) * Math.cos(this.freeA) - 1.2 * this.freeW) * dt;
+    this.freeA += this.freeW * dt;
+    // The released pole falls onto the runway and lies there. It used to swing
+    // past the horizontal on the box as a pivot and put the shaft under the
+    // track; now it is caught at the ground and rests along it, half a turn
+    // falling back over the runway side.
+    // A released pole falls back off the box and lies on the runway (or the
+    // front apron), not inside the landing mat. It used to rest on the foam's
+    // top and put most of the shaft inside the 0.8 m pit.
+    const runway = Math.PI - Math.asin(clamp((0 - C.BOX_Y) / L, -1, 1));
+    if (this.freeA > runway) {
+      this.freeA = runway;
+      this.freeW = Math.abs(this.freeW) > 0.4 ? -this.freeW * 0.15 : 0;
+    }
+    // the bend springs back (under-damped, so it overshoots once and settles)
+    this.freeBendV += (-70 * this.freeBend - 5.2 * this.freeBendV) * dt;
+    this.freeBend += this.freeBendV * dt;
+    if (this.freeBend < 0) {
+      this.freeBend = 0;
+      if (this.freeBendV < 0) this.freeBendV = 0;
+    }
+  }
+
+  /** Knocked bar: gravity, a tumble about the peg line, damped on the foam. */
+  private stepFreeBar(dt: number): void {
+    const rest = C.MAT_TOP + 0.06;
+    if (this.barY > rest || this.barVy > 0) this.barVy -= C.G * dt;
+    this.barY += this.barVy * dt;
+    // airborne it just spins with drag; once it is on the foam, contact settles it
+    if (this.barY > C.MAT_TOP + 0.08) this.barRotV *= 1 - 1.2 * dt;
+    else this.barRotV += (-14 * this.barRot - 6 * this.barRotV) * dt;
+    this.barRot = clamp(this.barRot + this.barRotV * dt, -0.9, 0.9);
+    if (this.barY <= rest) {
+      this.barY = rest;
+      this.barVy = Math.abs(this.barVy) > 0.7 ? -this.barVy * 0.28 : 0;
+      this.barRotV *= 0.55;
+    }
+  }
+
+  private stepLand(dt: number): void {
+    this.landT += dt;
+    // foam gives under the body: peak on impact, recover as the athlete settles
+    const press = smooth(clamp(this.landT / 0.08, 0, 1));
+    this.matDent = this.landSurface > 0
+      ? Math.min(1, (0.35 + 0.65 * this.landImpact) * press * Math.exp(-Math.max(0, this.landT - 0.3) * 1.4))
+      : 0;
+    // the foam compression must ramp in: exp() alone is 1 on the first land
+    // frame, which dropped the drawn hips 0.11 m in one frame on impact
+    const comp = Math.exp(-this.landT * 7.5) * smooth(clamp(this.landT / 0.1, 0, 1));
+    this.cmVel.x *= Math.exp(-dt * 4.2);
+    this.cm.x += this.cmVel.x * dt;
+    // the body keeps the place it landed on. On the foam the pad's edge stops
+    // the slide (so the rest height can never jump); a body that came down on
+    // the track past the pit stays there instead of being pulled back.
+    this.landSurface = matSurfaceAt(this.cm.x);
+    if (this.landSurface > 0) {
+      this.cm.x = clamp(this.cm.x, C.MAT_X - C.MAT_HALF, C.MAT_X + C.MAT_HALF);
+    }
+    // absorb: the body drops onto the mat, bounces once, then settles flat
+    const drop = smooth(clamp(this.landT / 0.26, 0, 1));
+    const rest = this.landSurface + 0.15;
+    this.cm.y = lerp(this.landY, rest, drop) - 0.14 * this.landImpact * comp;
+    this.cm.y = Math.max(this.cm.y, this.landSurface + 0.12);
+    // Settle onto the back: the rest is the supine crossing's own attitude plus
+    // the little give — head toward the runway, legs toward the pit, chest up.
+    // The pull is speed-capped: a crash arrival can still be head-down at
+    // contact, and uncapped it whipped the drawn body round in a few frames.
+    // The cap scales with the remaining turn: a normal landing is already
+    // within the settle and only needs a quiet nudge, while a missed turn can
+    // arrive with a half-turn to go and a flat 6 rad/s left it balancing on its
+    // head for a visible beat.
+    const settleTo = supineRest(this.bodyAng);
+    const angGap = settleTo - this.bodyAng;
+    const settleRate = 6 + 4 * Math.min(1, Math.abs(angGap) / 1.6);
+    this.bodyAng += clamp(angGap, -settleRate * dt, settleRate * dt);
+    // the drawn body is held out of the foam by buildFrame's clamp (the cache
+    // is dropped at the top of every step), so a head-first arrival cannot sink
+    if (this.landT > 1.15) {
+      this.stage = 'done';
+      this.finish();
+    }
+  }
+
+  private finish(): void {
+    const cleared = !this.barHit && this.crossedBar && this.margin > 0;
+    this.cleared = cleared;
+    this.result = {
+      cleared,
+      barHit: this.barHit,
+      peak: this.peak,
+      // a bar hit measured its own overlap even when the pelvis never crossed,
+      // so keep that number for the card; only a vault with neither a crossing
+      // nor a hit has no margin to report
+      margin: this.crossedBar || this.barHit ? this.margin : -9,
+      marginPart: this.crossedBar || this.barHit ? this.marginPart : '',
+      peakHand: this.peakHand,
+      airTime: this.airTime,
+      landingSpeed: this.landingSpeed,
+      reason: this.barHit ? 'bar' : cleared ? 'clean' : 'short',
+    };
+  }
+
+  // -------------------------------------------------------------- frame ----
+
+  /** The chest's roll about the body's long axis, in radians: 0 with the chest
+   *  square on the runway side at the plant, PI once the authored half-turn at
+   *  the top has been made. The drawn front is cos(roll) and the torso's shear
+   *  is sin(roll), so the same beat drives the shading sweep, the bib squash and
+   *  the head profile; the roll then stays put, because the vaulter has turned
+   *  onto that side for the bar and lands on it. */
+  private chestRoll(): number {
+    if (this.turnStart <= 0) return 0;
+    return Math.PI * smooth(clamp((this.time - this.turnStart) / TURN_TIME, 0, 1));
+  }
+
+  /** Landing legs: the shoes are held in the body's own frame while the athlete
+   *  pivots flat, then fold in to the supine rest (feet toward the runway, knees
+   *  up) as the torso settles on the foam. Kept out of buildFrame so the landing
+   *  failure paths (a head-down crash arrival) stay separate from the shared
+   *  draw path. */
+  private landLegs(
+    root: Vec,
+    up: Vec,
+    fwd: Vec,
+    front: number,
+  ): {
+    near: FootTarget;
+    far: FootTarget;
+    thighNear: number;
+    thighFar: number;
+    kneeNear: number;
+    kneeFar: number;
+    ankleNear: number;
+    ankleFar: number;
+  } {
+    const settle = clamp(this.landT / 0.55, 0, 1);
+    // on the back, head toward the pit: the legs lie along the mat toward the
+    // runway, knees up, feet folded down onto the foam. A crash arrival can
+    // still be head-down when it touches; keep the feet where the fall left them
+    // until the body has pivoted near flat, then fold them in. Easing straight
+    // away dragged the feet under the hips while the body was inverted and the
+    // leg IK's knee flipped sides. Measured contacts already arrive flat (the
+    // air roll finishes at the flight time), so this only guards a crash that
+    // touches the mat before it has finished turning.
+    const toFlat = Math.abs(this.bodyAng - supineRest(this.bodyAng));
+    const ease = smooth(clamp((this.landT - Math.min(0.5, toFlat * 0.16)) / 0.45, 0, 1));
+    // captured together when the flight touches the foam, before the stage
+    // becomes 'land', so both are set here
+    const rel = this.landFeetRel!;
+    const pitch = this.landFootPitch!;
+    // The feet are held in the body's frame, not pinned in the world: the fall
+    // leaves them a stride down the body, and they fold in toward the
+    // runway-side rest as the athlete settles. For the normal landing the rest
+    // lands them on the foam; a crash can pivot flat without dragging them under
+    // the hips and snapping the leg IK's knee across the chord. The fold is
+    // slowed over more of the settle so the drawn knee cannot pop a frame.
+    const chestN = { x: front * fwd.x, y: front * fwd.y };
+    const footAt = (k: 'n' | 'f', restDown: number): Vec => {
+      const r0 = rel[k];
+      const down = lerp(r0.down, restDown, ease);
+      const chest = lerp(r0.chest, -0.08, ease);
+      return { x: root.x - up.x * down + chestN.x * chest, y: root.y - up.y * down + chestN.y * chest };
+    };
+    const fn = footAt('n', 0.45);
+    const ff = footAt('f', 0.32);
+    // The feet end flat on the mat with the toes pointing down toward the pit,
+    // the same way the legs lie, soles down: with the body supine and the head
+    // toward the runway, a zero pitch is already the flat shoe. It used to ease
+    // to a mirrored -PI because the old landing's feet lay toward the runway.
+    const angN = lerpAng(pitch.n, 0, ease);
+    const angF = lerpAng(pitch.f, 0, ease);
+    // The shoe is still pitched from the flight and rolls flat over the blend;
+    // lift the ankle while the toe points down so the shoe cannot go through the
+    // foam (a tilted arrival buried the toe 12 cm).
+    // the surface the body actually landed on, not always the foam: a
+    // landing past the pit must stand its shoes on the track, not at mat height
+    const soleY = (p: number) => this.landSurface + 0.05 - Math.min(0, Math.sin(p)) * L.foot;
+    fn.y = Math.max(fn.y, soleY(angN));
+    ff.y = Math.max(ff.y, soleY(angF));
+    const legW = lerp(94, 86, settle) * D2R;
+    return {
+      near: { x: fn.x, y: fn.y, planted: true, ang: angN, flip: true },
+      far: { x: ff.x, y: ff.y, planted: true, ang: angF, flip: true },
+      thighNear: -legW + 0.06,
+      thighFar: -legW - 0.08,
+      kneeNear: lerp(1.12, 1.32, settle),
+      kneeFar: lerp(1.02, 1.2, settle),
+      ankleNear: 0.1,
+      ankleFar: 0.1,
+    };
+  }
+
+  buildFrame(): Frame {
+    const st = this.stage;
+    let root: Vec;
+    let up: Vec;
+    let fwd: Vec;
+    let thighNear = 0;
+    let thighFar = 0;
+    let kneeNear = 0;
+    let kneeFar = 0;
+    let ankleNear = 0;
+    let ankleFar = 0;
+    let legIK = false;
+    let footNear = this.footNear;
+    let footFar = this.footFar;
+    let armMode: Frame['armMode'] = 'pole';
+    let handTop: Vec | undefined = this.handTop;
+    let handLow: Vec | undefined = this.handLow;
+    let handFreeNear: Vec | undefined;
+    let handFreeFar: Vec | undefined;
+    // the free-arm arc is authored as angles about the shoulder; the targets are
+    // resolved AFTER the seam blend, against the root/up that are actually drawn
+    let armAngN = 0, armRadN = 0, armAngF = 0, armRadF = 0, armFree = false;
+    let seamKh = 1;
+    let armBendNear: Vec | undefined;
+    let armBendFar: Vec | undefined;
+    let tip = this.tip;
+    let poleHand = this.handTop;
+    let bend = this.bend;
+    let hang: Vec = { x: 0, y: 0 };
+    // The chest's whole roll owns both turn cues: cos(roll) is the drawn front
+    // (the head's profile, the bib, the near/far shading) and sin(roll) the
+    // torso's shear. One timeline, so no stage seam can snap or drift them:
+    // 0 with the chest square on the bar's side, PI after the authored
+    // half-turn at the top, 2PI once the body has rolled onto its back.
+    const roll = this.chestRoll();
+    let front = Math.cos(roll);
+    const twist = Math.sin(roll);
+    // The crossing and the landing are supine: the chest cue faces the sky. The
+    // turn's roll is a pole-stage cue — carrying it into the air left
+    // front = -1 on the laid-out body (the bib and face drawn at the mat) and,
+    // with the free-arm frame keyed to front, spun the hands a radian a frame
+    // during the turn. Hand it over to +1 over the seam instead.
+    // One hand-over, at the release only: the air starts from the pole's rolled
+    // front and reaches +1 within 0.12 s. The landing must NOT re-run that blend
+    // from cos(roll) = -1: it would sweep every chest-relative arm angle through
+    // zero again on the mat, snapping the free hands ~19 cm in a frame.
+    if (st === 'air') {
+      front = lerp(front, 1, smooth(clamp(this.stageTime / 0.12, 0, 1)));
+    } else if (st === 'land' || st === 'done') {
+      front = 1;
+    }
+
+    if (st === 'run') {
+      const lean = this.lean;
+      up = { x: Math.sin(lean), y: Math.cos(lean) };
+      fwd = { x: Math.cos(lean), y: -Math.sin(lean) };
+      // the pelvis rides a touch below the simulated hip so the 0.90 m legs can
+      // reach the planted foot. It used to ride 0.13 lower, which also put the
+      // shoulder 0.13 under the carried pole and drew a permanently long arm.
+      root = { x: this.hipX - up.x * 0.06, y: this.hipY - 0.04 };
+      // Rise into the plant: the final stride's flight-phase hip dips a few
+      // centimetres low just before the takeoff, which would leave both grips
+      // a touch beyond the arms' reach and draw the hands short on the pole.
+      // The athlete extends into the plant instead.
+      const plantLift = 0.97 * smooth(clamp((this.plantT() - 0.4) / 0.3, 0, 1));
+      root.y = Math.max(root.y, plantLift);
+      legIK = true;
+      const p = this.runPole();
+      tip = p.tip;
+      poleHand = p.hand;
+      handTop = p.hand;
+      // both hands carry the pole. The lower grip is solved below against the
+      // far arm's reach: a full 0.5 m split dragged the torso to it on a low
+      // carry, while a clasped pair had to slide apart at the plant.
+      bend = 0;
+      // The plant is a real plant: the grip sits at the height a standing
+      // vaulter's extended arm reaches, so the athlete stays on the track to
+      // the takeoff frame instead of being lifted to an out-of-reach grip. The
+      // old last-stride "leap" hung the drawn body from the hand here, which
+      // put both shoes 0.6 m in the air before the pole stage even began.
+      hang = { x: 0, y: 0 };
+      // The lower hand rides the pole below the top hand at the real 0.5 m grip,
+      // capped by how far down the shaft the far arm can reach. The cap is
+      // solved against the reach so the IK never draws the hand short of the
+      // pole, and it widens as the drive lifts the grip: the hands are already
+      // split by the takeoff. The pole stage used to slide the lower hand down
+      // the shaft in its first 0.22 s, which read as a fumble at the plant.
+      const pd = vsub(p.tip, p.hand);
+      const pl = vlen(pd) || 1;
+      const dir = { x: pd.x / pl, y: pd.y / pl };
+      const shF = gripShoulders(root, up, fwd, 0, 0).f;
+      // the pole is a ray from the top hand: the far hand may sit anywhere on
+      // it inside the reach circle, and the grip is the ray's exit point when
+      // that comes first (the hand itself can be inside the circle)
+      const gap = clamp(Math.min(C.GRIP_GAP, rayReach(shF, p.hand, dir)), 0, C.GRIP_GAP);
+      handLow = { x: p.hand.x + dir.x * gap, y: p.hand.y + dir.y * gap };
+      // arms carry the pole
+      thighNear = 0;
+      thighFar = 0;
+      kneeNear = 0;
+      kneeFar = 0;
+    } else if (st === 'pole') {
+      // Invert with the physics: the drawn body goes head-down, hips above the
+      // grip, and the cap only stops it just short of the physics' roll past
+      // vertical. The bar is judged on this drawn frame, so the cap is gameplay,
+      // not decoration.
+      const drawPsi = drawnPsi(this.psi, this.stageTime);
+      const u = { x: -Math.sin(drawPsi), y: Math.cos(drawPsi) };
+      up = u;
+      // Hand over the body's tilt from the plant stride: on the runway the
+      // athlete leans into the run, at the plant they straighten and rise under
+      // the grip. The grip placement below must use this same `up`, or the
+      // hands would be solved for a body that is not the one drawn. The seam
+      // blend at the end of this function skips the pole stage's root/up for
+      // exactly that reason.
+      if (this.blendFrom) {
+        const k = smooth(clamp(this.stageTime / STAGE_SEAM_TIME, 0, 1));
+        const bu = this.blendFrom.up;
+        up = { x: lerp(bu.x, u.x, k), y: lerp(bu.y, u.y, k) };
+        const ul = Math.hypot(up.x, up.y) || 1;
+        up = { x: up.x / ul, y: up.y / ul };
+      }
+      fwd = { x: up.y, y: -up.x };
+      // anchor the drawn pelvis slightly below the CM
+      root = { x: this.cm.x - up.x * 0.1, y: this.cm.y - up.y * 0.1 };
+      // the lower hand takes its real grip as the pole is planted; solve the
+      // body placement against both grips so the lower (press) arm keeps its
+      // full extension and the top-hand arm keeps its slight bend through the
+      // press
+      const loadIn = this.stageTime < 0.09 ? smooth(clamp(this.stageTime / 0.09, 0, 1)) : 1;
+      const drawBend = this.bend * loadIn;
+      const gripFrac = 1 - C.GRIP_GAP / C.GRIP;
+      // Start the lower hand where the carry actually left it on the shaft: a
+      // hand that already split to its grip on the drive is not slid down the
+      // pole again in the first frames of the plant.
+      let lowFrac = gripFrac;
+      if (this.blendFrom) {
+        const chord = Math.hypot(this.handTop!.x - C.BOX_X, this.handTop!.y - C.BOX_Y) || 1;
+        const prevH = this.blendFrom.hF;
+        const prevFrac = prevH
+          ? clamp(1 - Math.hypot(prevH.x - this.handTop!.x, prevH.y - this.handTop!.y) / chord, 0, 1)
+          : 1;
+        const k = smooth(clamp(this.stageTime / 0.22, 0, 1));
+        lowFrac = lerp(prevFrac, gripFrac, k);
+      }
+      const drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, drawBend, lowFrac);
+      const drawCurl = curlAt(this.psi);
+      // Both hands stay on the pole through the whole invert: a real vaulter
+      // grips with both hands until the push, then lets go at the release. The
+      // two-hand solve places the body, and the air seam takes the hands off.
+      const twoHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, drawCurl, twist, this.gripBranch ?? undefined);
+      // carry the unblended runway-side branch to the next frame: the press
+      // hangs under the hands, and the branch itself must stay continuous
+      this.gripBranch = twoHang.preferred;
+      // Every attempt draws the same two-hand, runway-side solve. A weak
+      // approach or a late tap used to blend the drawn body back onto the old
+      // centred hang; that pose sat the torso over the pole and left a graded
+      // attempt literally holding the pole behind its back. The quality of the
+      // jump already shows in the physical swing (psi) and in the pole, so the
+      // drawn body now stays on the true line through every grade.
+      hang = twoHang.shift;
+      root = { x: root.x + hang.x, y: root.y + hang.y };
+      // Through the press to the invert the body swings around the top hand on
+      // a smooth arc (gripShift); the 2 cm/frame safety clamp would lag that arc
+      // and leave the top arm short of its target, so it yields while the swing
+      // is under way. It still guards the frames either side of the arc.
+      const swingFrom = L.gripSwingStart - L.gripSwingPad;
+      const swingTo = L.gripSwingStart + L.gripSwingLen + L.gripSwingPad;
+      const swing = this.stageTime > swingFrom && this.stageTime < swingTo;
+      if (this.stageTime > DRAWN_ROOT_BLEND && this.drawnRootPos && !swing) {
+        const step = 0.02;
+        const d = Math.hypot(root.x - this.drawnRootPos.x, root.y - this.drawnRootPos.y);
+        if (d > step) {
+          const k = step / d;
+          root = { x: this.drawnRootPos.x + (root.x - this.drawnRootPos.x) * k, y: this.drawnRootPos.y + (root.y - this.drawnRootPos.y) * k };
+        }
+      }
+      this.drawnRootPos = { x: root.x, y: root.y };
+      const v = this.vaultLegAngles();
+      // the turn's row is a world-space sweep (thigh angles are world angles,
+      // 0 = straight down): both legs swing from the runway side of the bar to
+      // the pit side, so the turn reads even though the torso itself is fixed
+      const row = this.turnT > 0 ? smooth(clamp((this.stageTime - this.turnT) / 0.18, 0, 1)) : 0;
+      thighNear = drawPsi + v.near.thigh - row * 0.6;
+      thighFar = drawPsi + v.far.thigh - row * 0.55;
+      kneeNear = v.near.knee;
+      kneeFar = v.far.knee;
+      ankleNear = v.near.ankle;
+      ankleFar = v.far.ankle;
+      // takeoff: drive the running feet into the plant stance over a beat so the
+      // legs do not snap on the first pole frame
+      if (this.takeoffFeet && this.stageTime < TAKEOFF_BLEND) {
+        const k = smooth(clamp(this.stageTime / TAKEOFF_BLEND, 0, 1));
+        // match the rig's orthonormal body frame, so at the end of the blend the
+        // IK feet land exactly on the authored pose instead of beside it
+        const udot = fwd.x * up.x + fwd.y * up.y;
+        const fol = Math.hypot(fwd.x - up.x * udot, fwd.y - up.y * udot) || 1;
+        const fo = { x: (fwd.x - up.x * udot) / fol, y: (fwd.y - up.y * udot) / fol };
+        // the drawn root already hangs from the hand, so the pose the feet
+        // blend into is built from it directly
+        const hr = root;
+        const hN = { x: hr.x + fo.x * L.hipHalf + up.x * -0.02, y: hr.y + fo.y * L.hipHalf + up.y * -0.02 };
+        const hF = { x: hr.x - fo.x * L.hipHalf + up.x * -0.02, y: hr.y - fo.y * L.hipHalf + up.y * -0.02 };
+        // target the authored pose exactly (same helper as the rig), including
+        // its foot pitch, so the blend has nothing left to snap at hand-over
+        const poseN = legPose(hN, thighNear, kneeNear, ankleNear, fo, up);
+        const poseF = legPose(hF, thighFar, kneeFar, ankleFar, fo, up);
+        footNear = { x: lerp(this.takeoffFeet.n.x, poseN.ankle.x, k), y: lerp(this.takeoffFeet.n.y, poseN.ankle.y, k), planted: false, ang: lerp(this.takeoffFeet.n.ang ?? 0, poseN.pitch, k) };
+        footFar = { x: lerp(this.takeoffFeet.f.x, poseF.ankle.x, k), y: lerp(this.takeoffFeet.f.y, poseF.ankle.y, k), planted: false, ang: lerp(this.takeoffFeet.f.ang ?? 0, poseF.pitch, k) };
+        legIK = true;
+      }
+      tip = { x: C.BOX_X, y: C.BOX_Y };
+      poleHand = this.handTop;
+      // the load springs on in the first frames; the drawn bend and lower
+      // hand were already resolved before the body shift so the arms and the
+      // body placement use the same grip
+      bend = drawBend;
+      handLow = drawLow;
+    } else {
+      // air / land: free body around the CM
+      const a = this.bodyAng;
+      up = { x: -Math.sin(a), y: Math.cos(a) };
+      fwd = { x: Math.cos(a), y: Math.sin(a) };
+      root = { x: this.cm.x - up.x * 0.08, y: this.cm.y - up.y * 0.08 };
+      armMode = st === 'land' ? 'land' : 'free';
+      const t = this.airTime;
+      if (st === 'air') {
+        // the legs stay in line with the torso (hip flexion relative to the
+        // body) and the body's own rotation carries them down to the mat; a
+        // fixed world-space leg angle makes the feet sweep over the head.
+        // They drop with the same clock the roll starts on, not a second one.
+        // The pike above lays the folded legs off that line at the apex and
+        // hands them back in line for the landing.
+        const fall = smooth(clamp((t - this.rollFrom) / this.airDur, 0, 1));
+        // starts swept past the body (the row's follow-through over the bar),
+        // then the legs come in line for the landing. Ending with a positive hip
+        // flex left the knee below the hip-ankle chord, the opposite side to the
+        // landing's bent-up knees, and the IK flipped it through the line on the
+        // first mat frame; ending in line hands the legs over on the same side.
+        const flex = lerp(-0.42, 0.0, fall);
+        // the pike: at the top the legs fold level with the hips (see
+        // drawnPike), so the drawn body reads as the reference's wide V
+        const pike = drawnPike(t);
+        const openIn = smooth(clamp((t - FALL_PIKE_FROM) / FALL_PIKE_RISE, 0, 1));
+        const openOut = 1 - smooth(clamp((t - FALL_OPEN_FROM) / FALL_OPEN_RUN, 0, 1));
+        const open = FALL_PIKE_DEPTH * openIn * openOut;
+        thighNear = a + flex + 0.06 + pike + open;
+        thighFar = a + flex - 0.05 + pike + open * 0.9;
+        // the legs straighten as the body comes flat: the landing takes over
+        // with the feet on the foam and the knees bending up, and handing over
+        // from a straight FK leg keeps the knee on the same side of the chord
+        // (a bent FK leg sat below the hip-ankle chord, so the IK flipped the
+        // knee through the straight line on the first mat frame)
+        kneeNear = lerp(0.22, 0.0, fall) + FALL_KNEE * openIn * openOut;
+        kneeFar = lerp(0.3, 0.0, fall) + FALL_KNEE * 0.83 * openIn * openOut;
+        // The shoes point through the bar with the feet (the pole layout's
+        // pointed toes), then flex as the legs sweep down on the runway side:
+        // pointed toes on the descending foot clipped the bar at the tail of
+        // the roll. Flexing keeps the crossing foot-first and gives the
+        // landing's fold the flatter pitch it needs.
+        const point = smooth(clamp((t - SHOE_FLEX_START) / SHOE_FLEX_TIME, 0, 1));
+        ankleNear = lerp(SHOE_POINT_NEAR, 0.06, point);
+        ankleFar = lerp(SHOE_POINT_FAR, 0.1, point);
+        // blend out of the pole's last drawn legs: the IK->FK hand-over used to
+        // tick the ankles ~11 cm in one frame at the release
+        if (this.releaseLegs) {
+          const k = 1 - smooth(clamp(t / 0.2, 0, 1));
+          thighNear = lerp(thighNear, this.releaseLegs.tn, k);
+          thighFar = lerp(thighFar, this.releaseLegs.tf, k);
+          kneeNear = lerp(kneeNear, this.releaseLegs.kn, k);
+          kneeFar = lerp(kneeFar, this.releaseLegs.kf, k);
+          ankleNear = lerp(ankleNear, this.releaseLegs.an, k);
+          ankleFar = lerp(ankleFar, this.releaseLegs.af, k);
+        }
+      } else {
+        const legs = this.landLegs(root, up, fwd, front);
+        legIK = true;
+        footNear = legs.near;
+        footFar = legs.far;
+        thighNear = legs.thighNear;
+        thighFar = legs.thighFar;
+        kneeNear = legs.kneeNear;
+        kneeFar = legs.kneeFar;
+        ankleNear = legs.ankleNear;
+        ankleFar = legs.ankleFar;
+      }
+      tip = { x: C.BOX_X, y: C.BOX_Y };
+      // the loaded pole's hand sat at GRIP - bend along the rod; keep that
+      // distance so the equipment does not jump on the release frame
+      const handDist = Math.max(0.5, C.GRIP - this.freeBend);
+      poleHand = {
+        x: C.BOX_X + Math.cos(this.freeA) * handDist,
+        y: C.BOX_Y + Math.sin(this.freeA) * handDist,
+      };
+      bend = this.freeBend;
+      handTop = undefined;
+      handLow = undefined;
+      // The free hands ride one arc around the shoulder, authored in the body's
+      // own frame: at the release they hang at the grip along the body's up,
+      // and they fold over the chest to the landing guard as the body comes
+      // flat, then settle beside the waist. The elbow hint is that arc's
+      // tangent, so it is always perpendicular to the shoulder->hand chord: a
+      // world-space hand target drifted onto the shoulder as the body turned,
+      // and a near-parallel hint left the IK's elbow side undecided, which
+      // flipped the drawn elbow half a metre in one frame. Angles run from the
+      // body's up toward the chest normal.
+      // The guard is up beside the head, not out over the runway: a hand held
+      // at the old wide guard crossed the bar's plane behind the torso and its
+      // elbow was the lowest part of the whole vault.
+      // The flight's free arms ride beside the ribs and slightly behind them,
+      // not folded at the chin: a hand at the jaw read as covering the face and
+      // was the one pose the owner called out by name. Measured from the body's
+      // up toward the chest normal, 2.1-2.4 rad is down the ribs/waist.
+      const guardN = { ang: 2.75, rad: 0.28 };
+      const guardF = { ang: 2.85, rad: 0.25 };
+      const restN = { ang: 2.93, rad: 0.286 };
+      // the far arm's shoulder sits ~0.08 m behind the near one, so the far
+      // hand needs its own radius: at 0.16 the folded far elbow was still
+      // ill-conditioned at rest and twitched as the draw settled
+      const restF = { ang: 3.0, rad: 0.27 };
+      if (st === 'air') {
+        // The hands fly on one body-frame arc from where the grip left them to
+        // the landing guard, so they never cut through the shoulder (a straight
+        // blend to a fixed start passed within 2 cm of it on a folding swing).
+        // The start angle is measured once at the release, in the chest frame:
+        // interpolating a world angle against the rotating guard flipped the
+        // hand across the shoulder when the guard crossed the antipode.
+        // The arms fold over the chest as the body rolls, not late in the
+        // fall: a hand left hanging at the grip through the bar crossing was
+        // the lowest part at the plane and set the whole vault's margin.
+        const relax = smooth(clamp((t - 0.14) / 0.32, 0, 1));
+        // the far arm has farther to travel from the grip to the ribs; a slower
+        // fold keeps the hand's speed physical (it was peaking near 30 m/s)
+        // the trailing hand comes off the pole first and folds to the ribs a little
+// faster than the lead one: at 0.52 s it was still hanging at the crown while
+// the body was already crossing the bar
+        const relaxF = smooth(clamp((t - 0.14) / 0.26, 0, 1));
+        const sN = this.releaseArms?.n ?? { ang: guardN.ang, rad: guardN.rad };
+        const sF = this.releaseArms?.f ?? { ang: guardF.ang, rad: guardF.rad };
+        const reach = L.upperArm + L.foreArm - 0.02;
+        // a miss can release with the body already well past the grip; cap the
+        // start at the arm's reach so the flight never draws a two-metre arm
+        armAngN = lerp(sN.ang, guardN.ang, relax);
+        armAngF = lerp(sF.ang, guardF.ang, relaxF);
+        armRadN = lerp(Math.min(sN.rad, reach), guardN.rad, relax);
+        armRadF = lerp(Math.min(sF.rad, reach), guardF.rad, relaxF);
+        armFree = true;
+      } else {
+        // on the mat the hands come down onto the foam, then settle beside the
+        // waist. Authored in the body's own frame, so a crash that only pivots
+        // flat after contact carries the arms with the chest instead of
+        // pinning them to the world.
+        const settle = smooth(clamp((this.landT - 0.3) / 0.45, 0, 1));
+        armAngN = lerp(guardN.ang, restN.ang, settle);
+        armAngF = lerp(guardF.ang, restF.ang, settle);
+        armRadN = lerp(guardN.rad, restN.rad, settle);
+        armRadF = lerp(guardF.rad, restF.rad, settle);
+        armFree = true;
+      }
+    }
+
+    // ---- blend out of the previous phase so limbs never teleport at a seam
+    const b = this.blendFrom;
+    if (b) {
+      const k = smooth(clamp(this.stageTime / STAGE_SEAM_TIME, 0, 1));
+      // The hands leave the grip and swing up fast: a long ease left the
+      // inverted arm hanging at bar height through the crossing, where the
+      // drawn forearm brushed the bar. A miss can leave the grip beyond the
+      // arm's reach, so the hand blend stretches with the distance it has to
+      // cover instead of yanking a two-metre hand in over 0.16 s.
+      const gapN = b.hN && handFreeNear ? Math.hypot(b.hN.x - handFreeNear.x, b.hN.y - handFreeNear.y) : 0;
+      const gapF = b.hF && handFreeFar ? Math.hypot(b.hF.x - handFreeFar.x, b.hF.y - handFreeFar.y) : 0;
+      const hDur = 0.22 + Math.min(0.24, Math.max(0, Math.max(gapN, gapF) - 0.45) * 0.25);
+      const kh = smooth(clamp(this.stageTime / hDur, 0, 1));
+      seamKh = kh;
+      thighNear = lerpAng(b.thN, thighNear, k);
+      thighFar = lerpAng(b.thF, thighFar, k);
+      kneeNear = lerp(b.knN, kneeNear, k);
+      kneeFar = lerp(b.knF, kneeFar, k);
+      ankleNear = lerp(b.anN, ankleNear, k);
+      ankleFar = lerp(b.anF, ankleFar, k);
+      // The pole stage already blends its own `up` before the grip solve, so
+      // its root and up are the grip's own: blending them here would slide the
+      // body off the hands it is holding. Air and land still blend both.
+      if (st !== 'pole') {
+        root = { x: lerp(b.root.x, root.x, k), y: lerp(b.root.y, root.y, k) };
+        if (this.blendUp) {
+          const ul = Math.hypot(lerp(b.up.x, up.x, k), lerp(b.up.y, up.y, k)) || 1;
+          up = { x: lerp(b.up.x, up.x, k) / ul, y: lerp(b.up.y, up.y, k) / ul };
+        }
+      }
+      if (k >= 1 && kh >= 1) this.blendFrom = null;
+    }
+
+    // ---- free arms: one owner, the FINAL drawn shoulder --------------------
+    // These used to be resolved inside the air/land branch, from that branch's
+    // pre-blend root/up, and the seam blend then moved the body underneath the
+    // hands. A target owned by a different shoulder than the one drawn is how
+    // the crossing drew a 1.1 m arm on a 0.62 m limb. Resolve the angles here,
+    // after root/up are final, and let the release seam arc around that same
+    // shoulder.
+    if (armFree) {
+      const shoulder = { x: root.x + up.x * 0.5, y: root.y + up.y * 0.5 };
+      // The chest normal is front*fwd, and the chest roll takes front through
+      // zero (the chest edge-on); a polar angle measured from the chest normal
+      // would reflect the hand across the up axis as it crosses. Measure it
+      // from fwd instead and carry the side in the sign of the angle, which is
+      // the same placement but continuous through front = 0.
+      const polar = (ang: number, rad: number): Vec => {
+        const a = front * ang;
+        return {
+          x: shoulder.x + (up.x * Math.cos(a) + fwd.x * Math.sin(a)) * rad,
+          y: shoulder.y + (up.y * Math.cos(a) + fwd.y * Math.sin(a)) * rad,
+        };
+      };
+      // The elbow rides on the chest side of the shoulder->hand chord, away
+      // from the foam when the body is on its back.
+      const bendDir = (ang: number): Vec => {
+        const a = front * ang;
+        return {
+          x: up.x * Math.sin(a) - fwd.x * Math.cos(a),
+          y: up.y * Math.sin(a) - fwd.y * Math.cos(a),
+        };
+      };
+      // a head-first arrival leaves the shoulders below the pelvis, so an
+      // unclamped hand target would land inside the foam; the hands stay on top
+      const surf = this.landSurface;
+      const onFoam = (p: Vec): Vec => ({ x: p.x, y: Math.max(p.y, surf + 0.04) });
+      const shoulderReach = L.upperArm + L.foreArm - 0.02;
+      const arcHand = (from: Vec, to: Vec): Vec => {
+        const rf = Math.hypot(from.x - shoulder.x, from.y - shoulder.y);
+        const rt = Math.hypot(to.x - shoulder.x, to.y - shoulder.y);
+        const af = Math.atan2(from.y - shoulder.y, from.x - shoulder.x);
+        let at = Math.atan2(to.y - shoulder.y, to.x - shoulder.x);
+        while (at - af > Math.PI) at -= 2 * Math.PI;
+        while (at - af < -Math.PI) at += 2 * Math.PI;
+        const a = af + (at - af) * seamKh;
+        // never draw past the limb: the bow that clears the head is capped at
+        // the arm's reach, so a moving body cannot stretch the seam hand
+        const r = Math.min(shoulderReach, lerp(rf, rt, seamKh) * (1 + 0.5 * Math.sin(Math.PI * seamKh)));
+        return { x: shoulder.x + Math.cos(a) * r, y: shoulder.y + Math.sin(a) * r };
+      };
+      const targetN = onFoam(polar(armAngN, armRadN));
+      const targetF = onFoam(polar(armAngF, armRadF));
+      handFreeNear = b && b.hN ? onFoam(arcHand(b.hN, targetN)) : targetN;
+      handFreeFar = b && b.hF ? onFoam(arcHand(b.hF, targetF)) : targetF;
+      armBendNear = bendDir(armAngN);
+      armBendFar = bendDir(armAngF);
+    }
+    this.lastPose = {
+      thN: thighNear, thF: thighFar, knN: kneeNear, knF: kneeFar,
+      anN: ankleNear, anF: ankleFar,
+      root: { x: root.x, y: root.y },
+      up: { x: up.x, y: up.y },
+      hN: handTop ?? handFreeNear,
+      hF: handLow ?? handFreeFar,
+    };
+    const f: Frame = {
+      stage: st,
+      onMat: st === 'land' || st === 'done',
+      time: this.time,
+      phaseTime: this.stageTime,
+      root,
+      up,
+      fwd,
+      front,
+      twist,
+      thighNear,
+      thighFar,
+      kneeNear,
+      kneeFar,
+      ankleNear,
+      ankleFar,
+      legIK,
+      footNear,
+      footFar,
+      armMode,
+      handTop,
+      handLow,
+      handFreeNear,
+      handFreeFar,
+      armBendNear,
+      armBendFar,
+      tip,
+      poleHand,
+      bend,
+      hang,
+      runSpeed: this.speed,
+      lean: this.lean,
+      carry: this.plantT(),
+      dust: this.dust,
+      airborne: st !== 'run',
+      barHit: this.barHit,
+      barWobble: this.barWobble,
+      barY: this.barY,
+      barRot: this.barRot,
+      hair: this.hairPts,
+      matDent: this.matDent,
+      boxDent: this.boxDent,
+      cleared: this.cleared,
+      // the spine's arch: it grows through the swing and the press (a real
+      // vaulter's back arches over the bar), holds the cap in flight, and
+      // softens as the body settles on the foam. The flight and landing read
+      // the release's own arch, so the drawn chest cannot jump at the seams.
+      curl:
+        st === 'pole'
+          ? curlAt(this.psi)
+          : st === 'air'
+            ? this.releaseCurl
+            : st === 'land'
+              ? lerp(this.releaseCurl, 0.18, smooth(clamp(this.landT / 0.3, 0, 1)))
+              : 0,
+    };
+    // the foam gives at most FOAM_GIVE: clamp the DRAWN body (the physics keeps
+    // its own settle), recomputed from this pose every frame so it cannot
+    // accumulate into a floating rest, and measured on the capsules so a knee
+    // between hip and ankle is held up too
+    if (f.stage === 'land' || f.stage === 'done') {
+      const surf = matSurfaceAt(f.root.x);
+      // only the foam gives; the track is hard
+      const padGive = surf > 0 ? surf - FOAM_GIVE : 0;
+      for (let i = 0; i < 2; i++) {
+        let low = Infinity;
+        for (const sg of bodySegments(f)) low = Math.min(low, sg.a.y - sg.ra, sg.b.y - sg.rb);
+        if (low >= padGive - 1e-3) break;
+        f.root = { x: f.root.x, y: f.root.y + (padGive - low) };
+      }
+    }
+    return f;
+  }
+
+  /** Which drawn side was still planted at the takeoff: the leg that left the
+   *  ground last is the trail leg (the other one drives). Read from the run's
+   *  own feet at the plant, so a gait change cannot silently hand the drive
+   *  knee back to the takeoff leg. */
+  get takeoffIsNear(): boolean {
+    return this.takeoffFeet ? this.takeoffFeet.n.planted : true;
+  }
+
+  /** Leg angles for the vault, derived from the physical swing state. */
+  private vaultLegAngles(): {
+    near: { thigh: number; knee: number; ankle: number };
+    far: { thigh: number; knee: number; ankle: number };
+  } {
+    const t = this.stageTime;
+    // how far the body has swung up (0 hanging .. 1 inverted)
+    const swingP = clamp((this.psi - 0.1) / (Math.PI - 0.1), 0, 1);
+    // the drive knee snaps up over the first beat, as a real takeoff does
+    const drive = smooth(clamp(t / 0.22, 0, 1));
+    // swing long, invert late: the knees only come to the chest once the pole
+    // has taken the load and the trail leg has swept up, not in the first frame
+    const tuck = smooth(clamp((swingP - 0.25) / 0.33, 0, 1));
+    // the legs straighten into the layout before the turn (from 0.58, straight
+    // by the turn beat), but not so early (0.5) that the far foot swings
+    // through the bar's plane on its way over
+    const extend = smooth(clamp((swingP - 0.58) / 0.26, 0, 1));
+
+    // hip flexion measured from the torso: 0 = in line, + = knee toward chest.
+    // The leg that was last on the ground is the trail leg: it hangs long and
+    // straight behind and sweeps up with the body's own swing. The other (free)
+    // leg is the drive: its knee comes up and forward at the plant, the tall
+    // Mondo plant. Giving the drive knee to the takeoff leg made the leg that
+    // had just left the track read as the leading leg for the whole swing.
+    // Every joint is one curve through three keys: the plant's legs, the tuck
+    // at the top, then the extend across the bar (the extend's hold keeps the
+    // drive foot from swinging down into the bar's plane).
+    const keyed = (base: number, tuckTo: number, extendTo: number): number =>
+      lerp(lerp(base, tuckTo, tuck), extendTo, extend);
+    // the side that was planted at the takeoff is the trail; the other drives
+    // The trail leg hangs long and low, slightly behind the hips, until the
+    // body's own swing carries it up from 0.28 s; it used to start sweeping on
+    // the first frame, which put the trail shoe up beside the drive shoe at
+    // ~0.3 s and bunched the feet. As the chest rises into the plant the leg
+    // trails further back relative to the torso, so its hip angle deepens
+    // before the sweep. The sweep is the body's, not a second one.
+    const trailSettle = lerp(-0.32, -0.85, smooth(clamp((t - 0.1) / 0.14, 0, 1)));
+    const trailThigh = keyed(lerp(trailSettle, 0.55, smooth(clamp((t - 0.28) / 0.27, 0, 1))), 0.95, 0.16);
+    const trailKnee = keyed(lerp(0.2, 0.3, smooth(clamp(t / 0.5, 0, 1))), 1.12, 0.22);
+    // the rockback's C: knees drawn to the chest (a deeper hip flex at the tuck)
+    // with the back itself at the swing's own horizontal, not a ball on the belly
+    const driveThigh = keyed(lerp(0.55, 1.05, drive), 1.05, 0.2);
+    const driveKnee = keyed(lerp(0.2, 1.3, drive), 1.22, 0.2);
+    const takeoffNear = this.takeoffIsNear;
+    let near = takeoffNear ? trailThigh : driveThigh;
+    let far = takeoffNear ? driveThigh : trailThigh;
+    let nearKnee = takeoffNear ? trailKnee : driveKnee;
+    let farKnee = takeoffNear ? driveKnee : trailKnee;
+    // The feet point through the swing: 90 deg to the shin at the plant, then
+    // the toes line up with the shins as the legs come over the top, so the
+    // pointed shoes lead up the pole through the vertical I (the reference
+    // swing) and toward the pit at the crossing.
+    const point = smooth(clamp((swingP - 0.45) / 0.3, 0, 1));
+    const ankleN = lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT_NEAR, point);
+    const ankleF = lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT_FAR, point);
+
+    // turn: the vaulter turns over the top, legs straightening as they row
+    // together across the bar toward the pit (the world-space row is added in
+    // buildFrame, where the body's own rotation cannot cancel it)
+    if (this.turnT > 0) {
+      const k = smooth(clamp((t - this.turnT) / 0.18, 0, 1));
+      near = lerp(near, 0.08, k);
+      far = lerp(far, 0.18, k);
+      nearKnee = lerp(nearKnee, 0.1, k);
+      farKnee = lerp(farKnee, 0.16, k);
+    }
+    return {
+      near: { thigh: near, knee: nearKnee, ankle: ankleN },
+      far: { thigh: far, knee: farKnee, ankle: ankleF },
+    };
+  }
+
+  // --------------------------------------------------------------- tick ----
+
+  step(dt: number): void {
+    dt = Math.min(dt, 0.05);
+    const before = this.stage;
+    this.time += dt;
+    this.stageTime += dt;
+    if (this.released) this.releaseAge += dt;
+    this.frameCache = null;
+    if (this.stage === 'run') this.updateRun(dt);
+    else if (this.stage === 'pole') this.stepPole(dt);
+    else if (this.stage === 'air') this.stepAir(dt);
+    else if (this.stage === 'land') this.stepLand(dt);
+    if (this.stage !== before && this.lastPose) {
+      this.blendFrom = this.lastPose;
+      this.blendUp = this.stage !== 'land';
+    }
+    if (this.released) this.stepFreePole(dt);
+    this.boxDent = Math.max(0, this.boxDent - dt * 2.4);
+    if (this.barHit) {
+        this.stepFreeBar(dt);
+    }
+    // secondary motion and contact feedback ride the drawn pose, so update the
+    // hair after the frame exists, then drop the cache to include the result
+    const drawn = this.frame();
+    this.updateHair(dt, drawn);
+    this.barWobble = Math.max(0, this.barWobble - dt * 2.6);
+    this.frameCache = null;
+  }
+
+  /** Ponytail: a 3-link verlet chain with gravity and drag, anchored at the back
+   *  of the drawn head. Pure secondary motion: it adds follow-through and weight
+   *  to the head without touching anything the vault physics reads. */
+  private updateHair(dt: number, f: Frame): void {
+    const up = f.up;
+    const fwd = f.fwd;
+    // the ponytail hangs off the back of the head, so it sits opposite the
+    // chest's normal: as the turn comes around, the anchor swings with it
+    const back = { x: -f.front * fwd.x, y: -f.front * fwd.y };
+    const anchor = {
+      x: f.root.x + up.x * L.headUp + back.x * 0.11,
+      y: f.root.y + up.y * L.headUp + back.y * 0.11,
+    };
+    const SEG = 0.075;
+    const N = 4;
+    if (this.hairPts.length !== N) {
+      this.hairPts = [];
+      this.hairPrev = [];
+      for (let i = 0; i < N; i++) {
+        const x = anchor.x + back.x * 0.05 * i - up.x * SEG * i;
+        const y = anchor.y + back.y * 0.05 * i - up.y * SEG * i;
+        this.hairPts.push({ x, y });
+        this.hairPrev.push({ x, y });
+      }
+      this.hairPts[0] = { ...anchor };
+      this.hairPrev[0] = { ...anchor };
+    }
+    const h = Math.min(dt, 0.02);
+    const g = 9.8 * h * h;
+    for (let i = 1; i < N; i++) {
+      const p = this.hairPts[i];
+      const q = this.hairPrev[i];
+      const vx = (p.x - q.x) * 0.9;
+      const vy = (p.y - q.y) * 0.9;
+      q.x = p.x;
+      q.y = p.y;
+      p.x += vx;
+      p.y += vy - g;
+    }
+    this.hairPts[0] = anchor;
+    this.hairPrev[0] = anchor;
+    for (let it = 0; it < 2; it++) {
+      for (let i = 1; i < N; i++) {
+        const a = this.hairPts[i - 1];
+        const b = this.hairPts[i];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const k = (d - SEG) / d;
+        if (i === 1) {
+          b.x -= dx * k;
+          b.y -= dy * k;
+        } else {
+          a.x += dx * k * 0.5;
+          a.y += dy * k * 0.5;
+          b.x -= dx * k * 0.5;
+          b.y -= dy * k * 0.5;
+        }
+      }
+    }
+    // the tail rests on whatever is under it instead of sinking into the foam
+    for (let i = 1; i < N; i++) {
+      const p = this.hairPts[i];
+      const floor = matSurfaceAt(p.x) + 0.03; // the same surface the body lands on
+      if (p.y < floor) {
+        p.y = floor;
+        this.hairPrev[i].y = floor;
+      }
+    }
+  }
+
+  frame(): Frame {
+    if (!this.frameCache) this.frameCache = this.buildFrame();
+    return this.frameCache;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Clearance helpers, shared with the rig so the drawn body and the collision
+// body are the same thing.
+// ---------------------------------------------------------------------------
+
+export interface BodyPoint {
+  x: number;
+  y: number;
+  r: number;
+  key: string;
+}
+
+
+/**
+ * The silhouette used for bar and mat contact is the same rig the renderer
+ * draws, so what you see is exactly what the bar collides with.
+ */
+export function clearancePoints(f: Frame): BodyPoint[] {
+  const r = buildRig(f);
+  const j = r.j;
+  const pts: BodyPoint[] = [];
+  const add = (v: Vec, rad: number, key: string) => pts.push({ x: v.x, y: v.y, r: rad, key });
+  add(j.pelvis, 0.13, 'pelvis');
+  add(j.chest, 0.14, 'chest');
+  add(j.neck, 0.09, 'neck');
+  add(j.head, 0.115, 'head');
+  add({ x: j.head.x + r.up.x * 0.1, y: j.head.y + r.up.y * 0.1 }, 0.09, 'crown');
+  add(j.elbowN, 0.05, 'elbown');
+  add(j.elbowF, 0.05, 'elbowf');
+  add(j.kneeN, 0.075, 'kneen');
+  add(j.kneeF, 0.075, 'kneef');
+  add(j.ankleN, 0.065, 'anklen');
+  add(j.ankleF, 0.065, 'anklef');
+  add(j.toeN, 0.055, 'toen');
+  add(j.toeF, 0.055, 'toef');
+  // mid-limb points: a bar or the foam can meet the middle of a limb that both
+  // joints clear
+  const mid = (a: Vec, b: Vec): Vec => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  add(mid(j.shoulderN, j.elbowN), 0.05, 'midarmn');
+  add(mid(j.shoulderF, j.elbowF), 0.05, 'midarmf');
+  add(mid(j.elbowN, j.handN), 0.045, 'midforearmn');
+  add(mid(j.elbowF, j.handF), 0.045, 'midforearmf');
+  add(mid(j.hipN, j.kneeN), 0.075, 'midthighn');
+  add(mid(j.hipF, j.kneeF), 0.075, 'midthighf');
+  add(mid(j.kneeN, j.ankleN), 0.05, 'midshinn');
+  add(mid(j.kneeF, j.ankleF), 0.05, 'midshinf');
+  add(mid(j.ankleN, j.toeN), 0.05, 'midfootn');
+  add(mid(j.ankleF, j.toeF), 0.05, 'midfootf');
+  // a free hand is part of the silhouette too
+  if (!r.gripping) {
+    add(j.handN, 0.05, 'handN');
+    add(j.handF, 0.05, 'handF');
+  }
+  return pts;
+}
+
+/** A thick segment of the drawn silhouette, tapered like the renderer's stroke. */
+export interface BodySeg {
+  a: Vec;
+  b: Vec;
+  ra: number;
+  rb: number;
+  key: string;
+}
+
+/** The drawn body as tapered capsules, so a limb is tested along its whole
+ *  length with the thickness the player actually sees. */
+export function bodySegments(f: Frame): BodySeg[] {
+  const r = buildRig(f);
+  const j = r.j;
+  const seg: BodySeg[] = [];
+  const add = (a: Vec, b: Vec, ra: number, rb: number, key: string) => seg.push({ a, b, ra, rb, key });
+  add(j.pelvis, j.neck, LIMB.torso[0], LIMB.torso[1], 'torso');
+  add(j.neck, j.head, LIMB.neck[0], LIMB.neck[1], 'neck');
+  add(j.head, j.head, LIMB.head, LIMB.head, 'head');
+  add(j.shoulderN, j.elbowN, LIMB.upperArm[0], LIMB.upperArm[1], 'upperarmn');
+  add(j.shoulderF, j.elbowF, LIMB.upperArm[0], LIMB.upperArm[1], 'upperarmf');
+  add(j.elbowN, j.handN, LIMB.foreArm[0], LIMB.foreArm[1], 'forearmn');
+  add(j.elbowF, j.handF, LIMB.foreArm[0], LIMB.foreArm[1], 'forearmf');
+  add(j.hipN, j.kneeN, LIMB.thigh[0], LIMB.thigh[1], 'thighn');
+  add(j.hipF, j.kneeF, LIMB.thigh[0], LIMB.thigh[1], 'thighf');
+  add(j.kneeN, j.ankleN, LIMB.shin[0], LIMB.shin[1], 'shinn');
+  add(j.kneeF, j.ankleF, LIMB.shin[0], LIMB.shin[1], 'shinf');
+  add(j.ankleN, j.toeN, LIMB.foot[0], LIMB.foot[1], 'footn');
+  add(j.ankleF, j.toeF, LIMB.foot[0], LIMB.foot[1], 'footf');
+  // the pelvis itself: the outcome and the margin require the body (not a hand
+  // or a foot) to clear the bar, and a point capsule can never be found
+  // crossing the bar's plane. It also feeds the collision audit's pelvis test,
+  // so it must be the drawn width rather than a slimmer stand-in.
+  add(
+    { x: j.pelvis.x - LIMB.torso[0], y: j.pelvis.y },
+    { x: j.pelvis.x + LIMB.torso[0], y: j.pelvis.y },
+    LIMB.torso[0],
+    LIMB.torso[0],
+    'pelvis',
+  );
+  add(j.handN, j.handN, LIMB.hand, LIMB.hand, 'handn');
+  add(j.handF, j.handF, LIMB.hand, LIMB.hand, 'handf');
+  return seg;
+}
+
+/** Clearance from a point to a tapered capsule: - means the point is inside it. */
+export function segClearance(p: Vec, s: BodySeg): number {
+  const abx = s.b.x - s.a.x;
+  const aby = s.b.y - s.a.y;
+  const d2 = abx * abx + aby * aby;
+  const t = d2 > 1e-9 ? clamp(((p.x - s.a.x) * abx + (p.y - s.a.y) * aby) / d2, 0, 1) : 0;
+  const rad = s.ra + (s.rb - s.ra) * t;
+  return Math.hypot(p.x - (s.a.x + abx * t), p.y - (s.a.y + aby * t)) - rad;
+}
+
+/** Where a capsule crosses x, with its thickness there; null if it does not. */
+export function segAtX(s: BodySeg, x: number): { y: number; r: number } | null {
+  const dx = s.b.x - s.a.x;
+  if (Math.abs(dx) < 1e-6) return Math.abs(s.a.x - x) < 1e-6 ? { y: s.a.y, r: s.ra } : null;
+  const t = (x - s.a.x) / dx;
+  if (t < 0 || t > 1) return null;
+  return { y: s.a.y + (s.b.y - s.a.y) * t, r: s.ra + (s.rb - s.ra) * t };
+}
+
+
+export { vsub, vlen };
+
+/** Human-readable quality grade for an input. */
+/** The one quality table: the physics grades, the cue zones and the result
+ *  labels all read these, so retuning a window cannot make the ring lie. */
+export const GRADE_Q = { perfect: 0.9, great: 0.68, good: 0.45, late: 0.22 } as const;
+
+export function grade(q: number): { label: string; tone: number } {
+  if (q >= GRADE_Q.perfect) return { label: 'PERFECT', tone: 2 };
+  if (q >= GRADE_Q.great) return { label: 'GREAT', tone: 2 };
+  if (q >= GRADE_Q.good) return { label: 'GOOD', tone: 1 };
+  if (q >= GRADE_Q.late) return { label: 'LATE', tone: 0 };
+  return { label: 'MISSED', tone: 0 };
+}
+
+export function timingQuality(err: number, window: number): number {
+  return clamp(1 - Math.pow(Math.abs(err) / window, C.TIMING_EXP), 0, 1);
+}

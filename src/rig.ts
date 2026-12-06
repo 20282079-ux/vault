@@ -1,0 +1,676 @@
+// Procedural athlete rig. Every joint is computed from the simulation frame;
+// there are no animation clips. Hands are solved onto the pole with 2-bone IK,
+// feet onto the runway during the approach.
+//
+// Conventions:
+//  - `root` is the pelvis (hip centre), `up` runs pelvis -> head, `fwd` is the
+//    direction the chest faces. Both are orthonormal.
+//  - Shoulders and hips are exactly the top/bottom corners of the torso hull,
+//    so the drawn body never has gaps where the limbs attach.
+//  - The knee is a hinge: the shin always rotates the same way relative to the
+//    thigh, no matter which way the body is turned.
+//  - The top hand is never allowed off the pole, and the arm never stretches:
+//    if the planted hand is out of reach the whole athlete is drawn hanging
+//    from it, shifted toward the hand until the shoulder is at full extension.
+
+import type { Frame, Vec } from './sim';
+
+export const L = {
+  hipToShoulder: 0.5,
+  hipHalf: 0.078,
+  shoulderHalf: 0.082,
+  chestUp: 0.33,
+  neckUp: 0.5,
+  headUp: 0.655,
+  headR: 0.112,
+  thigh: 0.46,
+  shin: 0.44,
+  foot: 0.21,
+  upperArm: 0.32,
+  foreArm: 0.3,
+  /** The two-bone solver never uses the last sliver of a limb: the end joint's
+   *  roll, not its reach. The grip audit derives the drawn elbow angle from
+   *  this same number (gripInterior), so changing it moves the check too. */
+  ikClamp: 0.004,
+  // The arm roles are chosen by the two-hand body placement, not by the
+  // coaching model's "tall top arm": flipping the reaches (top 0.618, bottom
+  // 0.604) put the chest past the pole through the invert, and the true line
+  // wins. The pair is the one the two-circle solve needs.
+  /** The lower hand's grip target: full extension of the arm, so once that hand
+   *  is on its grip this elbow is drawn almost straight through the press. It
+   *  is the arm that then folds through the rockback (gripLowFlex). */
+  gripLowReach: 0.620,
+  /** Shoulder-to-hand span of the top-hand arm: a little inside the arm, so
+   *  this elbow keeps a visible bend through the press and the invert. It is the
+   *  arm opposite the lower one: the top arm is the bent arm, not the nearly
+   *  straight one it used to be described as. */
+  gripTopReach: 0.604,
+  /** The lower (press) arm through the rockback/invert: its elbow folds to
+   *  bring the body in against the pole. A real vaulter "flexes in" here — the
+   *  lower arm bends and the pole comes in against the chest — while the
+   *  top-hand arm holds its own slight bend, which is what brings the hips up
+   *  to the grip instead of a body length over it. */
+  // 0.36, not 0.26: the folded lower arm must still reach from its shoulder
+  // to the low grip at the same time as the top arm holds its own target; a
+  // shorter fold separated the two reach circles and folded the top arm.
+  gripLowFlex: 0.36,
+  /** Stage time where the under-the-grips press pose starts swinging around the
+   *  top hand into the runway-side invert, and how long that swing takes. The
+   *  arm audit's press/invert windows and the sim's drawn-root clamp key off
+   *  this, so moving the swing moves every one of them with it. */
+  gripSwingStart: 0.70,
+  gripSwingLen: 0.28,
+  /** 0.01 s either side of the swing (about two frames at the 1/240 step) where
+   *  the press pose ends and the invert pose has not started yet. The arm audit
+   *  and the drawn-root clamp both use it, so the two windows stay one
+   *  decision. */
+  gripSwingPad: 0.01,
+  /** Stage time where the lower (press) arm starts folding in, and how long the
+   *  fold takes: it is straight through the press, then flexes onto
+   *  gripLowFlex through the rockback. The fold starts late enough that the
+   *  two reach circles still intersect while the body swings up: folding at
+   *  0.7 pulled the lower reach inside the top one, the exact two-hand pose
+   *  vanished, and the top arm had to fold to bridge the gap. */
+  gripFlexStart: 0.88,
+  gripFlexLen: 0.08,
+} as const;
+
+/**
+ * The elbow angle (degrees) the rig draws for a grip whose shoulder-to-hand
+ * span is `reach`, following the same two-bone solve as buildRig: the elbow is
+ * placed on the longest chord the IK is allowed (`reach` clamped to the arm
+ * less L.ikClamp), then the drawn hand sits the rest of the way out on that
+ * ray. The arm audit derives its press and invert targets from this, so a
+ * changed reach moves the check instead of leaving a hardcoded old angle.
+ */
+export function gripInterior(reach: number): number {
+  // Solve the same chain buildRig does: the shoulder at the origin, the hand on
+  // +x. ik2 puts the elbow on the longest chord it is allowed, so the drawn
+  // hand (at `reach`) sits past it and the angle is measured at that hand.
+  const elbow = ik2({ x: 0, y: 0 }, { x: reach, y: 0 }, L.upperArm, L.foreArm, { x: 0, y: 1 }, 0).mid;
+  const ux = -elbow.x;
+  const uy = -elbow.y;
+  const hx = reach - elbow.x;
+  const hy = -elbow.y;
+  const cos = (ux * hx + uy * hy) / (Math.hypot(ux, uy) * Math.hypot(hx, hy));
+  return (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+}
+
+/** Stroke radii of the drawn limbs, start joint -> end joint. The renderer
+ *  strokes them with these numbers and the collision shape is built from the
+ *  same table, so the bar and the foam are hit by what the player sees. */
+export const LIMB = {
+  torso: [0.1, 0.11],
+  neck: [0.08, 0.09],
+  head: 0.112,
+  upperArm: [0.062, 0.048],
+  foreArm: [0.045, 0.03],
+  hand: 0.048,
+  thigh: [0.088, 0.062],
+  shin: [0.06, 0.036],
+  foot: [0.05, 0.045],
+} as const;
+
+export interface Joints {
+  pelvis: Vec;
+  chest: Vec;
+  neck: Vec;
+  head: Vec;
+  shoulderN: Vec;
+  shoulderF: Vec;
+  elbowN: Vec;
+  elbowF: Vec;
+  handN: Vec;
+  handF: Vec;
+  hipN: Vec;
+  hipF: Vec;
+  kneeN: Vec;
+  kneeF: Vec;
+  ankleN: Vec;
+  ankleF: Vec;
+  toeN: Vec;
+  toeF: Vec;
+}
+
+/** The spine's arch at a height `dy` up the body: the chest, neck, head and
+ *  shoulders trail behind the pelvis by this much, so the drawn torso curves
+ *  instead of standing as a rigid slab. One owner for the rig and the
+ *  renderer, so the drawn joint cannot drift between them. */
+export function bendBy(curl: number, dy: number): number {
+  return -curl * 0.5 * Math.min(1, dy / L.chestUp);
+}
+
+/** The furthest a grip hand's target may sit from its shoulder: the limb less
+ *  the solver's reserved sliver and a small margin, so the drawn wrist lands on
+ *  the target instead of being clamped short of it. */
+export const GRIP_TARGET_REACH = L.upperArm + L.foreArm - L.ikClamp - 0.004;
+
+/** How far along `dir` from the top hand the pole leaves `shoulder`'s reach
+ *  circle (0 when the ray misses it). A lower grip may sit anywhere on that
+ *  ray up to this distance; taking the exit point keeps the drawn arm off its
+ *  stretch while the hand stays on the pole. */
+export function rayReach(shoulder: Vec, hand: Vec, dir: Vec, reach = GRIP_TARGET_REACH): number {
+  const dx = hand.x - shoulder.x;
+  const dy = hand.y - shoulder.y;
+  const b = 2 * (dx * dir.x + dy * dir.y);
+  const c = dx * dx + dy * dy - reach * reach;
+  const disc = b * b - 4 * c;
+  // The exit point while the ray crosses the reach circle. When it misses, the
+  // ray's closest approach is the same value at tangency (-b/2), so a shoulder
+  // that drifts off the pole slides the lower hand instead of snapping it to
+  // the top hand (a 0.28 m one-frame jump).
+  return disc > 0 ? (-b + Math.sqrt(disc)) / 2 : Math.max(0, -b / 2);
+}
+
+export interface Rig {
+  j: Joints;
+  up: Vec;
+  fwd: Vec;
+  /** the drawn chest normal's component along `fwd` (+1 chest on the fwd side,
+   *  0 edge-on mid-turn, -1 the other side); the renderer mirrors the head
+   *  profile and squashes the bib with it */
+  front: number;
+  /** the spine's arch: the chest, neck, head and shoulders trail behind the
+   *  pelvis by this much. It is the drawn "C" over the bar — without it the
+   *  vaulter rolls onto the back as a rigid vertical line. */
+  curl: number;
+  headAng: number;
+  /** the body's own up-angle, without the run's look-ahead: the bib's frame */
+  bibAng: number;
+  footAngN: number;
+  footAngF: number;
+  stretch: number;
+  gripping: boolean;
+}
+
+const add = (a: Vec, b: Vec, s = 1): Vec => ({ x: a.x + b.x * s, y: a.y + b.y * s });
+const sub = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y });
+const mul = (a: Vec, s: number): Vec => ({ x: a.x * s, y: a.y * s });
+const dot = (a: Vec, b: Vec): number => a.x * b.x + a.y * b.y;
+const len = (a: Vec): number => Math.hypot(a.x, a.y);
+const rot = (v: Vec, a: number): Vec => ({
+  x: v.x * Math.cos(a) - v.y * Math.sin(a),
+  y: v.x * Math.sin(a) + v.y * Math.cos(a),
+});
+const norm = (v: Vec): Vec => {
+  const l = Math.hypot(v.x, v.y) || 1;
+  return { x: v.x / l, y: v.y / l };
+};
+
+/** Clamped smoothstep, local so the rig does not import values from the sim. */
+const smoothstep = (t: number): number => {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+};
+
+/** Point on the segment a->b at distance d from a (d may exceed |ab|). */
+const along = (a: Vec, b: Vec, d: number): Vec => {
+  const dir = norm(sub(b, a));
+  return add(a, dir, d);
+};
+
+export function ik2(
+  root: Vec,
+  target: Vec,
+  l1: number,
+  l2: number,
+  bendHint: Vec,
+  /** shortest root-target span the solver may assume. Near a fully folded limb
+   *  the knee's position is ill-conditioned (any point on a tiny circle), so a
+   *  target that lands on the hip can flip it between frames. */
+  minSpan = Math.abs(l1 - l2) + 0.02,
+): { mid: Vec; end: Vec; reach: number } {
+  const dx = target.x - root.x;
+  const dy = target.y - root.y;
+  const raw = Math.hypot(dx, dy);
+  const dist = Math.min(Math.max(raw, minSpan), l1 + l2 - L.ikClamp);
+  const dir = raw > 1e-6 ? { x: dx / raw, y: dy / raw } : { x: 0, y: -1 };
+  const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist);
+  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  let nx = -dir.y;
+  let ny = dir.x;
+  if (nx * bendHint.x + ny * bendHint.y < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  const base = { x: root.x + dir.x * a, y: root.y + dir.y * a };
+  return {
+    mid: { x: base.x + nx * h, y: base.y + ny * h },
+    end: { x: root.x + dir.x * dist, y: root.y + dir.y * dist },
+    reach: raw,
+  };
+}
+
+/** Perpendicular to the root->target chord on the side of `ref`. The solver
+ *  only reads the sign of its dot with the chosen normal, so a hint exactly on
+ *  the normal leaves the elbow side decided by a full-length dot instead of a
+ *  near-parallel one (a near-parallel hint let the drawn elbow flip sides). */
+export function chordBend(root: Vec, target: Vec, ref: Vec): Vec {
+  const dx = target.x - root.x;
+  const dy = target.y - root.y;
+  const l = Math.hypot(dx, dy) || 1;
+  let nx = -dy / l;
+  let ny = dx / l;
+  if (nx * ref.x + ny * ref.y < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  return { x: nx, y: ny };
+}
+
+/** Reference for a two-bone solve's elbow side: the previous drawn elbow wins,
+ *  so the side can only change by following the arm rather than flipping when
+ *  the shoulder->hand chord crosses a body axis. */
+const armRef = (shoulder: Vec, wrist: Vec, prev: Vec | undefined, fallback: Vec): Vec => {
+  if (prev) {
+    const dx = prev.x - (shoulder.x + wrist.x) / 2;
+    const dy = prev.y - (shoulder.y + wrist.y) / 2;
+    if (Math.hypot(dx, dy) > 1e-4) return { x: dx, y: dy };
+  }
+  return fallback;
+};
+
+/** Thigh direction for a world-space thigh angle (0 = straight down). */
+export function thighDir(thighAng: number): Vec {
+  return rot({ x: 0, y: -1 }, thighAng);
+}
+
+/**
+ * Shin direction for a knee flexion. The hinge lives in the body frame, so this
+ * bends the same anatomical way however the athlete is rotated: the ankle always
+ * travels toward the back of the thigh.
+ */
+export function shinDir(thigh: Vec, knee: number, fwd: Vec, up: Vec): Vec {
+  const X = dot(thigh, fwd);
+  const Y = dot(thigh, up);
+  const c = Math.cos(Math.max(0, knee));
+  const s = Math.sin(Math.max(0, knee));
+  return norm({ x: fwd.x * (X * c + Y * s) + up.x * (-X * s + Y * c), y: fwd.y * (X * c + Y * s) + up.y * (-X * s + Y * c) });
+}
+
+/** Ankle position for an authored thigh/knee pose. */
+export function legAnkle(hip: Vec, thighAng: number, knee: number, fwd: Vec, up: Vec): Vec {
+  const thigh = thighDir(thighAng);
+  const shin = shinDir(thigh, knee, fwd, up);
+  return add(add(hip, thigh, L.thigh), shin, L.shin);
+}
+
+/** Authored ankle and foot pitch for a leg pose, in the rig's body frame. The
+ *  sim's takeoff blend targets this, so the IK hand-over lands exactly on the
+ *  drawn pose instead of popping the foot. */
+export function legPose(
+  hip: Vec,
+  thighAng: number,
+  knee: number,
+  ankle: number,
+  fwd: Vec,
+  up: Vec,
+): { ankle: Vec; pitch: number } {
+  const thigh = thighDir(thighAng);
+  const shin = shinDir(thigh, knee, fwd, up);
+  return {
+    ankle: add(add(hip, thigh, L.thigh), shin, L.shin),
+    pitch: Math.atan2(shin.y, shin.x) + Math.PI / 2 + ankle,
+  };
+}
+
+/** The rig's exact near/far shoulder positions, before any grip body shift. */
+export function gripShoulders(root: Vec, up: Vec, fwd: Vec, curl: number, twist: number): { n: Vec; f: Vec } {
+  const side = mul(fwd, 0.12 + 0.88 * Math.abs(up.y));
+  const spread = 1 - 0.35 * Math.abs(twist);
+  const scissor = -0.09 * twist;
+  const shBase = add(add(root, up, L.neckUp), fwd, bendBy(curl, L.neckUp));
+  return {
+    n: add(add(shBase, side, L.shoulderHalf * spread), up, scissor),
+    f: add(add(shBase, side, -L.shoulderHalf * spread), up, -scissor),
+  };
+}
+
+/**
+ * Place the drawn body for a two-hand grip. Both shoulder-to-hand distances are
+ * two circles in shift space, so solve them together instead of averaging each
+ * arm's ideal shift (which used to pull the body onto the top hand and fold the
+ * press arm through the swing).
+ *
+ * `t` is pole-stage time. The lower (press) arm is the straight one through the
+ * press, then folds in through the rockback while the top-hand arm holds its
+ * own slight bend — the reference "flex-in", which puts the hips up over the
+ * grip and the head down, instead of holding the whole torso a body length
+ * above the pole. Every attempt's drawn body is placed on this solve: a weak
+ * or late attempt keeps the same runway-side, two-hand pose, so the pole can
+ * never end up behind a graded athlete (the grade shows in the swing itself).
+ *
+ * Both two-hand poses are valid. Through the press the drawn body hangs from
+ * the grips, under the hands; through the rockback it swings onto the
+ * runway-side invert the bar crossing needs, with the torso in front of the
+ * pole and the hips coming up to the grip. `shift` is the drawn placement,
+ * `preferred` is the chosen runway-side branch, which the caller carries to
+ * the next frame so the branch stays continuous.
+ */
+export function gripShift(
+  root: Vec,
+  up: Vec,
+  fwd: Vec,
+  handTop: Vec,
+  handLow: Vec,
+  t: number,
+  curl: number,
+  twist: number,
+  prev?: Vec,
+): { shift: Vec; preferred: Vec } {
+  // Use the same shoulder construction as buildRig below. The old hang
+  // approximation omitted the spine's arch and the turn's shoulder scissor,
+  // which left the actual shoulders up to 20 cm from the solved points.
+  const { n: topShoulder, f: lowShoulder } = gripShoulders(root, up, fwd, curl, twist);
+  // The top-hand arm holds its slightly bent target all the way up.
+  const topReach = L.gripTopReach;
+  // The lower (press) arm is the straight one from the plant through the press.
+  // Through the rockback it folds in — the reference flex-in, elbow out, pole
+  // close to the chest — while the top-hand arm keeps its own bend. Holding the
+  // lower arm straight all the way up pinned the whole torso a body length off
+  // the grip and drew the athlete as a rigid line above the pole instead of an
+  // invert.
+  const flex = smoothstep((t - L.gripFlexStart) / L.gripFlexLen);
+  // 2 mm inside the full arm: the round-off at the IK's clamp otherwise reads
+  // as a 1 mm over-reach on the drawn span at the press.
+  const lowReach = L.gripLowReach - 0.002 + (L.gripLowFlex - L.gripLowReach) * flex;
+  // In shift space the shoulders must land on circles centred at the hand
+  // offsets: |s - p| = topReach, |s - q| = lowReach.
+  const p = sub(handTop, topShoulder);
+  const q = sub(handLow, lowShoulder);
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  const d = Math.hypot(dx, dy) || 1e-6;
+  const a = (topReach * topReach - lowReach * lowReach + d * d) / (2 * d);
+  const h2 = topReach * topReach - a * a;
+  let shift: Vec;
+  let preferred: Vec;
+  if (h2 >= 0) {
+    const h = Math.sqrt(h2);
+    const base = add(p, { x: dx / d, y: dy / d }, a);
+    const c1 = { x: base.x - (dy / d) * h, y: base.y + (dx / d) * h };
+    const c2 = { x: base.x + (dy / d) * h, y: base.y - (dx / d) * h };
+    // Both intersections satisfy the two reaches. The vaulter must keep the
+    // torso on the runway side of the pole through the press, rockback and
+    // invert (the true-line cue): the pole is between the body and the bar,
+    // never behind the athlete while both hands still hold it. So pick the
+    // intersection whose top shoulder is on the runway side of the hand line.
+    // The other one puts the shoulder past the pole, and once the body tips
+    // over it the drawn athlete is left holding the pole behind the back.
+    const handDir = sub(handLow, handTop);
+    const pitN = norm({ x: -handDir.y, y: handDir.x });
+    const sideOf = (c: Vec): number => dot(sub(add(topShoulder, c), handTop), pitN);
+    const s1 = sideOf(c1);
+    const s2 = sideOf(c2);
+    // Both intersections satisfy the two reaches. The torso must stay on the
+    // runway side of the pole, but "runway side" is read from the hand line,
+    // which rotates through the vertical as the vaulter inverts and flips the
+    // two labels; picking by side then teleported the drawn body across the
+    // pole. The solver's branch is a property of the continuous swing, so
+    // follow last frame's branch and use the side rule only to start (or after
+    // a rescue frame, when there is no previous branch to follow).
+    const behind = prev
+      ? len(sub(c1, prev)) <= len(sub(c2, prev))
+        ? c1
+        : c2
+      : s1 <= s2
+        ? c1
+        : c2;
+    shift = behind;
+    preferred = behind;
+  } else {
+    // No exact two-hand pose: the reach circles do not quite meet (about a
+    // centimetre apart at the tangency). The body has to stretch between the
+    // hands, so keep the top arm on its own target and let the lower arm fold
+    // the last millimetres. Placing the top shoulder on its circle toward the
+    // low hand is the tangent solution the exact branch merges into as h2
+    // crosses zero, so the drawn body cannot teleport when the solve vanishes.
+    shift = add(p, norm(sub(q, p)), topReach);
+    preferred = shift;
+  }
+  // Late in the turn the vaulter's mass is over the bar while the top hand is
+  // still below it. Rotating the body a little around the top arm, held at its
+  // own target, lifts the torso over the bar without lengthening that arm; the
+  // lower arm's flex gives it the room to do that.
+  if (h2 >= 0) {
+    let lift = (7 * Math.PI / 180) * smoothstep((t - 0.85) / 0.3);
+    const v = sub(shift, p);
+    if (lift > 1e-4 && Math.abs(v.x) > 1e-4) {
+      lift *= Math.sign(v.x);
+      const maxLow = L.upperArm + L.foreArm - 0.002;
+      let cand = shift;
+      for (let i = 0; i < 6; i++) {
+        const c = Math.cos(lift);
+        const s = Math.sin(lift);
+        cand = add(p, { x: v.x * c - v.y * s, y: v.x * s + v.y * c });
+        if (len(sub(q, cand)) <= maxLow) break;
+        lift *= 0.75;
+      }
+      shift = cand;
+    }
+  }
+  // Never draw the athlete detached from the simulated body by more than this.
+  // The two-hand solve can run to ~1.3 m late in the rockback because the
+  // physical CM swings out past the grip; the old 1.2 m cap clipped that pose
+  // and forced the top arm to fold. Beyond 1.35 m the clip is a crash rescue.
+  const max = 1.35;
+  const capped = len(shift) > max ? mul(norm(shift), max) : shift;
+  return { shift: capped, preferred };
+}
+
+export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
+  const up = norm(f.up);
+  // keep the body frame orthonormal: a sheared torso is what makes a rig look
+  // broken when the body twists
+  const fwd = norm(sub(f.fwd, mul(up, dot(f.fwd, up))));
+
+  const gripping = f.armMode === 'pole' && !!f.handTop && !!f.handLow;
+
+  // ---- hang from the top hand: move the athlete, never stretch the arm.
+  // On the runway the athlete stands on the track and *reaches* the carried
+  // pole; lifting the body to make the arm reach put every stance foot in the
+  // air (the "running in the air" bug), so the hang only applies off the ground.
+  // the frame already hangs the drawn body from the planted hand (sim.ts
+  // buildFrame), so every drawn joint, the hair and the shadows share it
+  const root = f.root;
+  const stretch = len(f.hang);
+
+
+  const pelvis = add(root, up, 0.01);
+  const arch = (dy: number): Vec => add(root, up, dy) as Vec;
+  // the arch: the spine curves behind the pelvis, so the chest sits back of
+  // the line the hips would draw and the head trails further still. The
+  // joints stay in the body frame, so the limbs keep their attachments.
+  const chest = add(arch(L.chestUp), fwd, bendBy(f.curl, L.chestUp));
+  const neck = add(arch(L.neckUp), fwd, bendBy(f.curl, L.neckUp));
+  const head = add(arch(L.headUp), fwd, bendBy(f.curl, L.headUp));
+
+  // fwd doubles as the fake depth axis. It only reads as depth while the body
+  // is upright; once the body is flat the two sides are stacked on screen, and
+  // a full offset would sink the far shoulder and arm through the foam. Easing
+  // the spread with the body's verticality also keeps the air->mat hand-over
+  // continuous (a fixed 0.12 on the mat snapped the hips ~7 cm at the seam).
+  const lying = f.onMat;
+  const side = mul(fwd, 0.12 + 0.88 * Math.abs(up.y));
+  // The turn: as the athlete twists about their own axis at the top, the hip and
+  // shoulder lines scissor against each other in the picture plane — that is how
+  // a yaw reads in a side view (the lateral widths alone are ~2 px). Off the
+  // pole the twist has already turned them over, so the cue is pole-stage only.
+  const tw = lying ? 0 : f.twist;
+  const spread = 1 - 0.35 * Math.abs(tw);
+  // hips and shoulders scissor opposite ways: the torso visibly shears, which is
+  // what a turn looks like from the side (a lateral squash alone is ~2 px)
+  const hipScissor = 0.13 * tw;
+  const hipN = add(add(root, side, L.hipHalf * spread), up, -0.02 + hipScissor);
+  const hipF = add(add(root, side, -L.hipHalf * spread), up, -0.02 - hipScissor);
+  // one owner for the shoulders: the same construction the arm solve uses
+  const shoulders = gripShoulders(root, up, fwd, f.curl, tw);
+  const shoulderN = shoulders.n;
+  const shoulderF = shoulders.f;
+
+  // ---- arms: the wrist stops just short of the grip so the palm covers the pole
+  const wristReach = L.upperArm + L.foreArm - 0.012;
+  let handN: Vec;
+  let handF: Vec;
+  let elbowN: Vec;
+  let elbowF: Vec;
+
+  if (gripping && f.handTop && f.handLow) {
+    handN = f.handTop;
+    handF = f.handLow;
+    // the grip wrist solves all the way to the palm: 12 mm of "wrist short of
+    // the grip" cost the top elbow ~22 deg of extension on its own
+    const gripWristReach = L.upperArm + L.foreArm - 0.002;
+    // The press: the lower arm is held at its full reach (drawn nearly
+    // straight) by the two-hand body placement (gripShift), while the top-hand
+    // arm keeps its slight bend. Every attempt gets that same placement, so a
+    // graded tap no longer folds the body onto the pole.
+    // Solve both wrists at the grip: a short wrist hack folded the top elbow
+    // even when the shoulder was at full reach, and the drawn forearm is long
+    // enough to meet the palm there anyway.
+    const wristN = along(shoulderN, handN, Math.min(gripWristReach, len(sub(handN, shoulderN))));
+    const wristF = along(shoulderF, handF, Math.min(gripWristReach, len(sub(handF, shoulderF))));
+    // Through the carry, plant and swing the arm hangs along the pole and sweeps
+    // through every direction, so no fixed body-relative hint stays
+    // perpendicular to the shoulder->hand chord; a hint that went parallel let
+    // the drawn elbow flip half a metre in one frame at the plant. The elbow
+    // follows the previous drawn elbow instead, and only the first frame of an
+    // attempt uses a body-relative default.
+    const fallbackN = norm(add(mul(fwd, 0.3), mul(up, -0.6)));
+    const fallbackF = norm(add(mul(up, -1), mul(fwd, 0.15)));
+    elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, chordBend(shoulderN, wristN, armRef(shoulderN, wristN, prevArms?.n, fallbackN))).mid;
+    elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, chordBend(shoulderF, wristF, armRef(shoulderF, wristF, prevArms?.f, fallbackF))).mid;
+  } else if (f.armMode !== 'pole' && f.handFreeNear && f.handFreeFar) {
+    handN = f.handFreeNear;
+    handF = f.handFreeFar;
+    // on the mat the arms lie almost horizontal: a body-relative hint ends up
+    // parallel to the arm and can flip an elbow under it, into the foam, so
+    // bend both elbows toward the sky there
+    const lyingArm = f.onMat;
+    const wristN = along(shoulderN, handN, Math.min(wristReach, len(sub(handN, shoulderN))));
+    const wristF = along(shoulderF, handF, Math.min(wristReach, len(sub(handF, shoulderF))));
+    const refN = armRef(shoulderN, wristN, prevArms?.n, f.armBendNear ?? (lyingArm ? { x: 0, y: 1 } : norm(add(mul(up, -1), fwd, 0.5))));
+    const refF = armRef(shoulderF, wristF, prevArms?.f, f.armBendFar ?? (lyingArm ? { x: 0, y: 1 } : norm(add(mul(up, -1), fwd, -0.5))));
+    elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, chordBend(shoulderN, wristN, refN)).mid;
+    elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, chordBend(shoulderF, wristF, refF)).mid;
+  } else {
+    // relaxed, arms hanging with a slight bend
+    handN = add(add(shoulderN, up, -0.5), fwd, 0.09);
+    handF = add(add(shoulderF, up, -0.52), fwd, -0.03);
+    elbowN = add(shoulderN, up, -0.28);
+    elbowF = add(shoulderF, up, -0.29);
+  }
+
+  // ---- legs
+  let kneeN: Vec;
+  let kneeF: Vec;
+  let ankleN: Vec;
+  let ankleF: Vec;
+  let footDirN: Vec;
+  let footDirF: Vec;
+
+  if (f.legIK && f.footNear && f.footFar) {
+    // approach: knees point forward, toes reach the ground. On the mat the knees
+    // must bend toward the chest (with the head toward the pit, the supine
+    // chest normal, front * fwd, is the sky, so this is also straight up) --
+    // with only a fixed "up" hint, an athlete who arrives head-first folds the
+    // knee backwards through the hip-ankle line.
+    const onMat = f.onMat;
+    // On the mat the knees bend toward the side the drawn chest faces (the sky
+    // for the supine landing). A fixed "up" hint was ill-conditioned while a
+    // crash arrival pivots through head-down: the hip-ankle chord went vertical,
+    // the hint crossed the chord, and the knee snapped right across the leg in
+    // one frame. The chest normal turns with the body, so the knee side does.
+    // the knees fold toward the chest while lying on the mat. A hint that flips
+    // with the body's facing snaps the drawn knee sideways whenever the roll
+    // passes edge-on, so push it slightly toward the chest's side instead:
+    // stable through the roll, which keeps a clean fold
+    const hintN = onMat
+      ? norm(add({ x: 0, y: 1 }, mul(fwd, 0.45 * f.front)))
+      : norm(fwd);
+    const hintF = hintN;
+    // a leg cannot fold the foot right onto the hip: clamp the span so a crash
+    // landing (the feet captured folded under the body) cannot make the knee
+    // snap across the joint between frames
+    const ikN = ik2(hipN, f.footNear, L.thigh, L.shin, hintN, 0.24);
+    const ikF = ik2(hipF, f.footFar, L.thigh, L.shin, hintF, 0.24);
+    kneeN = ikN.mid;
+    kneeF = ikF.mid;
+    ankleN = ikN.end;
+    ankleF = ikF.end;
+    // an authored pitch (run gait) wins, so toe-off, swing and strike stay
+    // continuous; otherwise planted is flat and a free foot is toes up
+    const footDir = (t: { planted: boolean; ang?: number }, ankle: Vec, knee: Vec): Vec =>
+      t.ang !== undefined
+        ? { x: Math.cos(t.ang), y: Math.sin(t.ang) }
+        : t.planted
+          ? { x: 1, y: 0 }
+          : rot(norm(sub(ankle, knee)), Math.PI / 2 + 0.22);
+    footDirN = footDir(f.footNear, ankleN, kneeN);
+    footDirF = footDir(f.footFar, ankleF, kneeF);
+  } else {
+    const thighN = thighDir(f.thighNear);
+    const thighF = thighDir(f.thighFar);
+    const shinN = shinDir(thighN, f.kneeNear, fwd, up);
+    const shinF = shinDir(thighF, f.kneeFar, fwd, up);
+    kneeN = add(hipN, thighN, L.thigh);
+    kneeF = add(hipF, thighF, L.thigh);
+    ankleN = add(kneeN, shinN, L.shin);
+    ankleF = add(kneeF, shinF, L.shin);
+    // the foot sits at a right angle to the shin, toe angle from the pose
+    footDirN = rot(shinN, Math.PI / 2 + f.ankleNear);
+    footDirF = rot(shinF, Math.PI / 2 + f.ankleFar);
+  }
+
+  const toeN = add(ankleN, footDirN, L.foot);
+  const toeF = add(ankleF, footDirF, L.foot);
+
+  const footAngN = Math.atan2(footDirN.y, footDirN.x);
+  const footAngF = Math.atan2(footDirF.y, footDirF.x);
+
+  // Head in the body's frame: the crown points along `up`, the face along the
+  // chest's normal. The old `atan2(-up.x, up.y)` silently flipped the face to
+  // the wrong side whenever the body was past horizontal (upside down, on the
+  // mat), so the vaulter's face pointed away from the way they were going.
+  // The run holds the head level (the eyes up and forward) against the forward
+  // lean instead of nodding it down with the chest; the bib sits on the chest
+  // and must not inherit the look, so it gets the plain body angle. On the mat
+  // the vaulter lifts their head to look back down the body toward the runway,
+  // so the landing faces the way they came in instead of staring at the sky.
+  const bodyAng = Math.atan2(up.x, up.y);
+  const look = f.onMat ? -0.95 * smoothstep((f.phaseTime - 0.12) / 0.42) : 0;
+  const headAng = (f.stage === 'run' ? -0.02 : bodyAng) + look;
+
+  return {
+    j: {
+      pelvis,
+      chest,
+      neck,
+      head,
+      shoulderN,
+      shoulderF,
+      elbowN,
+      elbowF,
+      handN,
+      handF,
+      hipN,
+      hipF,
+      kneeN,
+      kneeF,
+      ankleN,
+      ankleF,
+      toeN,
+      toeF,
+    },
+    up,
+    fwd,
+    front: f.front,
+    headAng,
+    bibAng: bodyAng,
+    footAngN,
+    footAngF,
+    stretch,
+    gripping,
+    curl: f.curl,
+  };
+}
