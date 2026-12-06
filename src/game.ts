@@ -3,11 +3,14 @@ import {
   GRADE_Q,
   VaultSim,
   clamp,
+  lerp,
+  smooth,
   type Frame,
   type Vec,
 } from './sim';
 import { BEAT_COPY, CALL, CORE_OUT, ZONE_IN, ZONE_OUT, beatDriftR, cueCall, plantLiveAt, ringLiveAt, ringR, tapWindowState } from './cues';
 import { formatOffset, judge, labelFor, plantErr, runBeatOffset, tapQuality, TUTORIAL_FORGIVE, type Beat, type Tap } from './taps';
+import { ATTEMPTS, OPENING_BAR, Run, attemptText, dotStates, heightLine, heightText, nextBarText } from './run';
 import { Renderer, type Cam, type Ring } from './render';
 import { Camera as CameraRig, type Viewport } from './camera';
 import { buildRig, L } from './rig';
@@ -55,10 +58,18 @@ export class Game {
   private trailT = 0;
   private flash = 0;
   private resultTimer = -1;
-  private attempt = 0;
+  private run = new Run();
   private muted = false;
-  /** the first attempt of the session is the teaching attempt */
+  /** the first attempt at each height is the teaching attempt */
   private tutorial = false;
+  /** the height the HUD shows (it counts up when a new bar is set) */
+  private barShown = OPENING_BAR;
+  private barTween: { from: number; to: number; t: number } | null = null;
+  /** a short gold pulse around the crossbar after a new bar is set */
+  private barFlash = 0;
+  private barFlashTone: 'clear' | 'miss' | 'reset' = 'reset';
+  /** the result confirmation before the card: gold for a clear, ember for a miss */
+  private confirmTone: 'clear' | 'miss' = 'clear';
   private verdictTimer = -1;
   /** which beat the corner verdict belongs to (null when hidden) */
   private verdictBeat: Beat | null = null;
@@ -105,6 +116,23 @@ export class Game {
     promptKey: document.querySelector('.prompt-key') as HTMLElement,
     barHeight: $('#bar-height'),
     barState: $('#bar-state'),
+    barLine: document.querySelector('.bar-line') as HTMLElement,
+    runAttempt: $('#run-attempt'),
+    runBest: $('#run-best'),
+    runNext: $('#run-next'),
+    dots: $('#attempt-dots'),
+    titleRun: $('#title-run'),
+    resRunline: $('#result-runline'),
+    runSummary: $('#run-summary'),
+    runScore: $('#run-score'),
+    ladder: $('#ladder'),
+    sumBest: $('#sum-best'),
+    sumAttempts: $('#sum-attempts'),
+    sumPb: $('#sum-pb'),
+    pbChip: $('#pb-chip'),
+    resultDetail: $('#result-detail'),
+    retry: $('#retry'),
+    retryLabel: $('#retry-label'),
     verdict: $('#result-verdict'),
     resHeight: $('#result-height'),
     resSub: $('#result-sub'),
@@ -152,10 +180,16 @@ export class Game {
       .map((id) => `<div><b>${BEAT_COPY[id].label}</b><span>${BEAT_COPY[id].line}</span><em>${BEAT_COPY[id].role}</em></div>`)
       .join('');
     this.renderer = new Renderer(canvas);
+    // the opening height is the bar the first attempt will use; set it before
+    // the first sim reset so the title scene and the HUD agree
+    C.BAR_H = this.run.height;
     this.sim.reset();
     this.bind();
     this.setCueDOM(CUES.plant);
-    this.setBarUI();
+    this.barShown = this.run.height;
+    this.el.barHeight.textContent = heightText(this.run.height);
+    this.syncRunHud('attempt');
+    this.syncTitle();
     window.addEventListener('resize', () => this.renderer.resize());
     if (this.auto) setTimeout(() => this.beginAttempt(), 50);
     (window as unknown as { __vault: Game }).__vault = this;
@@ -167,15 +201,17 @@ export class Game {
       if (this.mode !== 'title') return;
       this.sfx.init();
       this.sfx.resume();
+      // a run that ended while the title was showing starts fresh
+      if (this.run.over) this.run.reset();
       this.beginAttempt();
     };
     $('#start').addEventListener('click', (e) => {
       e.stopPropagation();
       start();
     });
-    $('#retry').addEventListener('click', (e) => {
+    this.el.retry.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.restart();
+      this.advanceResult();
     });
     this.el.helpBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -308,22 +344,25 @@ export class Game {
   }
 
   /** `playable` is false for the inspector's dry run: viewing the perfect
-   *  vault must not spend the session's teaching attempt. */
+   *  vault must not spend the height's teaching attempt. */
   private beginAttempt(playable = true): void {
     this.inspect = false;
     this.inspectPaused = false;
     this.closeHelp();
     this.el.inspect.classList.remove('on');
     this.el.inspect.setAttribute('aria-hidden', 'true');
-    if (playable) this.attempt++;
-    // the first attempt of the session teaches: same rules, wider windows
-    this.tutorial = playable && this.attempt === 1;
+    // The first attempt at each height teaches. R replays the current attempt
+    // without consuming it, so the wider window stays for attempt one.
+    this.tutorial = playable && !this.run.over && this.run.attempt === 1;
     this.el.tutorial.classList.toggle('on', this.tutorial);
     this.hideVerdict();
     this.hideOverlay(this.el.title);
     this.hideOverlay(this.el.result);
     this.el.hud.classList.add('on');
     this.el.prompt.classList.add('on');
+    // one number: the run's bar is the sim's bar for the whole attempt
+    C.BAR_H = this.run.height;
+    const rising = playable && this.run.height > this.barShown + 1e-9;
     this.sim.reset();
     this.sim.runQ = 0.35;
     this.plantQ = 0.2;
@@ -355,17 +394,40 @@ export class Game {
     this.flash = 0;
     this.resultTimer = -1;
     this.barHitSound = false;
+    this.confirmTone = 'clear';
+    this.barFlash = 0;
+    this.barTween = null;
+    this.el.barLine.classList.remove('cleared', 'missed', 'resetting');
+    this.setBarState('BAR SET', 'set');
+    this.showBarHeight(this.run.height, rising);
+    this.syncRunHud('attempt');
+    this.syncTitle();
     this.snapCamera();
     this.setPrompt('FIND THE RHYTHM', 'tap as the ring closes on the gold zone');
-    this.el.barState.textContent = 'BAR SET';
-    this.el.barState.classList.remove('down');
-    if (playable) this.showToast('ATTEMPT ' + this.attempt, 'the bar is at ' + C.BAR_H.toFixed(2) + ' m', 'good', 1.6);
+    if (playable) {
+      if (rising) this.showToast('NEW BAR ' + heightText(this.run.height) + ' m', 'first attempt of three', 'good', 1.6);
+      else this.showToast('ATTEMPT ' + this.run.attempt + ' OF ' + ATTEMPTS, 'the bar is at ' + heightText(this.run.height) + ' m', 'good', 1.5);
+    }
   }
 
   private restart(): void {
     this.sfx.init();
     this.sfx.resume();
+    if (this.mode === 'result') {
+      this.advanceResult();
+      return;
+    }
     this.hideOverlay(this.el.result);
+    if (this.mode === 'title' && this.run.over) this.run.reset();
+    this.beginAttempt();
+  }
+
+  /** The result card's one action: next attempt at the same bar, or a fresh
+   *  run from the opening height after the third miss. */
+  private advanceResult(): void {
+    this.sfx.init();
+    this.sfx.resume();
+    if (this.run.over) this.run.reset();
     this.beginAttempt();
   }
 
@@ -411,6 +473,7 @@ export class Game {
     this.mode = 'title';
     this.sim.reset();
     this.snapCamera();
+    this.syncTitle();
     this.showOverlay(this.el.title);
   }
 
@@ -508,8 +571,12 @@ export class Game {
       if (this.resultTimer > 0) {
         this.resultTimer = 0;
         this.showOverlay(this.el.result);
+        // the teaching hint belongs to the attempt that just ended, not the
+        // next-attempt card (a new height turns it back on in beginAttempt)
+        this.el.tutorial.classList.remove('on');
+        this.syncRunHud('result');
       } else {
-        this.restart();
+        this.advanceResult();
       }
     }
   }
@@ -806,11 +873,26 @@ export class Game {
       if (s.barHit) this.sfx.bar();
     }
     if (before === 'land' && s.stage === 'done') {
+      // the sim always has a result here, but never strand the run on it
+      const cleared = s.result?.cleared ?? false;
       this.sfx.crowd(!s.barHit);
-      this.resultTimer = 0.75;
+      this.confirmTone = cleared ? 'clear' : 'miss';
+      // record the attempt now, so the dots and the bar are right from the
+      // instant the outcome is known, not when the card opens
+      this.run.record(cleared);
+      this.resultTimer = 0.65;
+      this.barFlash = 1;
+      this.barFlashTone = this.confirmTone;
       this.el.prompt.classList.remove('on');
+      this.el.cue.classList.remove('on', 'hot', 'swap');
+      this.cueId = '';
+      this.hideVerdict();
       this.mode = 'result';
       this.fillResult();
+      this.setBarState(cleared ? 'CLEARED' : 'MISSED', this.confirmTone);
+      this.el.barLine.classList.add(cleared ? 'cleared' : 'missed');
+      this.el.barHeight.textContent = heightText(this.run.lastHeight);
+      this.syncRunHud('confirm');
     }
     // a window that closes untouched still needs to say so
     if (s.stage === 'pole' && !this.swingClicked && !this.swingMissed && s.stageTime >= C.SWING_CLOSE) {
@@ -840,8 +922,66 @@ export class Game {
 
   // ---------------------------------------------------------------- UI ----
 
-  private setBarUI(): void {
-    this.el.barHeight.textContent = C.BAR_H.toFixed(2);
+  /** One owner for the bar-height readout: a new height counts up to its
+   *  value instead of jumping, and the bar gets a short gold pulse. */
+  private showBarHeight(target: number, animate: boolean): void {
+    if (animate && Math.abs(this.barShown - target) > 1e-9) {
+      this.barTween = { from: this.barShown, to: target, t: 0 };
+      this.el.barLine.classList.add('resetting');
+      this.barFlash = 1;
+      this.barFlashTone = 'reset';
+      return;
+    }
+    this.barTween = null;
+    this.barShown = target;
+    this.el.barHeight.textContent = heightText(target);
+    this.el.barLine.classList.remove('resetting');
+  }
+
+  private setBarState(text: string, tone: 'set' | 'clear' | 'miss' | 'down'): void {
+    this.el.barState.textContent = text;
+    this.el.barState.classList.toggle('down', tone === 'miss' || tone === 'down');
+    this.el.barState.classList.toggle('clear', tone === 'clear');
+  }
+
+  /** The run line under the bar, the three attempt dots and the next bar.
+   *  `attempt` is the attempt being played, `confirm` the one just finished,
+   *  `result` the card's state (bar stays the completed height, dots are the
+   *  run's next attempt), so the HUD and the card always quote one another. */
+  private syncRunHud(view: 'attempt' | 'confirm' | 'result'): void {
+    const run = this.run;
+    const row = view === 'confirm' ? run.lastRow : run.row;
+    const attempt = view === 'confirm' ? run.lastAttempt : run.attempt;
+    const shownHeight = view === 'attempt' ? run.height : run.lastHeight;
+    this.el.runAttempt.textContent = attemptText(attempt);
+    this.el.runBest.textContent = run.best !== null ? `best ${heightLine(run.best)}` : 'best —';
+    // a finished run has no next bar: quote the card word for word instead of
+    // promising a height the player will never jump
+    this.el.runNext.textContent = run.over ? run.nextLine() : nextBarText(shownHeight);
+    const states = dotStates(row, attempt, run.over);
+    const children = this.el.dots.children;
+    for (let i = 0; i < children.length; i++) {
+      const d = children[i] as HTMLElement;
+      const state = states[i] ?? 'open';
+      d.className = state;
+      d.title =
+        state === 'clear' ? 'cleared' : state === 'miss' ? 'missed' : state === 'current' ? 'current attempt' : 'attempt not used';
+    }
+    this.el.dots.setAttribute('aria-label', `attempt ${attempt} of ${ATTEMPTS}`);
+  }
+
+  private syncTitle(): void {
+    this.el.titleRun.textContent = this.run.over
+      ? `New run from ${heightLine(OPENING_BAR)} · three attempts at each height`
+      : `Bar ${heightLine(this.run.height)} · attempt ${this.run.attempt} of ${ATTEMPTS} · three attempts at each height`;
+  }
+
+  /** The crossbar's confirmation glow: gold for a clear or a new bar, ember
+   *  for a miss. Fades with the same timer as the confirmation. */
+  private barGlow(): { tone: 'clear' | 'miss' | 'reset'; k: number } | undefined {
+    if (this.resultTimer > 0) return { tone: this.confirmTone, k: clamp(this.resultTimer / 0.65, 0, 1) };
+    if (this.barFlash > 0) return { tone: this.barFlashTone, k: clamp(this.barFlash, 0, 1) };
+    return undefined;
   }
 
   private updateUI(dt: number): void {
@@ -858,13 +998,25 @@ export class Game {
       if (this.resultTimer <= 0) {
         this.showOverlay(this.el.result);
         this.hideVerdict();
+        // a finished attempt is not a teaching attempt; hide the note so the
+        // HUD cannot say "first attempt" behind an attempt-2 card
+        this.el.tutorial.classList.remove('on');
+        this.syncRunHud('result');
       }
     }
-    if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 2.2);
-    if (this.sim.barHit) {
-      this.el.barState.textContent = 'BAR DOWN';
-      this.el.barState.classList.add('down');
+    if (this.barTween) {
+      this.barTween.t += dt;
+      const k = clamp(this.barTween.t / 0.42, 0, 1);
+      this.el.barHeight.textContent = heightText(lerp(this.barTween.from, this.barTween.to, smooth(k)));
+      if (k >= 1) {
+        this.barShown = this.barTween.to;
+        this.barTween = null;
+        this.el.barLine.classList.remove('resetting');
+      }
     }
+    if (this.barFlash > 0) this.barFlash = Math.max(0, this.barFlash - dt * 1.8);
+    if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 2.2);
+    if (this.sim.barHit && this.mode !== 'result') this.setBarState('BAR DOWN', 'down');
     if (this.mode === 'run') {
       // the run cues suppress this prompt, so the visible case is after the
       // plant: never leave RUN THE RHYTHM up once the plant is taken
@@ -912,19 +1064,26 @@ export class Game {
   private fillResult(): void {
     const r = this.sim.result;
     if (!r) return;
-    const cleared = r.cleared;
+    const run = this.run;
+    const cleared = run.lastResult === 'clear';
+    const over = run.over;
     const near = cleared && r.margin < 0.12;
-    this.el.verdict.textContent = cleared ? 'CLEARED' : r.barHit ? 'BAR DOWN' : 'NO HEIGHT';
+    this.el.verdict.textContent = run.cardVerdict();
     this.el.verdict.classList.toggle('fail', !cleared);
     this.el.verdict.classList.toggle('tight', !!near);
-    this.el.resHeight.textContent = cleared ? C.BAR_H.toFixed(2) : '—';
-    this.el.resSub.textContent = cleared
-      ? near
-        ? `Clipped the bar — it stayed up · ${Math.max(0, r.margin).toFixed(2)} m`
-        : `Clean clearance · ${Math.max(0, r.margin).toFixed(2)} m over the bar`
-      : r.barHit
-        ? 'You caught the bar on the way over'
-        : 'Not high enough for the bar';
+    const cardH = run.cardHeight();
+    this.el.resHeight.textContent = cardH !== null ? heightText(cardH) : 'NO HEIGHT';
+    // a run with no clear has no metre value to print; hide the unit rather
+    // than leaving a cryptic "— m" over the end-of-run card
+    this.el.resHeight.parentElement?.classList.toggle('no-height', cardH === null);
+    this.el.resSub.textContent = run.cardSub(r.margin, r.barHit, !!near);
+    this.el.resRunline.textContent = over ? '' : run.nextLine();
+    this.el.resRunline.classList.toggle('hidden', over);
+    this.el.runSummary.classList.toggle('hidden', !over);
+    this.el.runSummary.setAttribute('aria-hidden', over ? 'false' : 'true');
+    this.el.resultDetail.classList.toggle('hidden', over);
+    this.el.retryLabel.textContent = run.actionLabel();
+    if (over) this.fillSummary();
 
     const grades = [
       { label: 'APPROACH', q: this.runCount ? clamp(this.runSum / this.runCount, 0, 1) : 0, early: false },
@@ -936,7 +1095,7 @@ export class Game {
     for (const g of grades) {
       const q = clamp(g.q, 0, 1);
       // the approach is a rhythm average, not one timed tap: a poor one reads
-      // OFF instead of a direction that does not exist
+      // SLOW instead of a direction that does not exist
       const label = g.label === 'APPROACH' && q < GRADE_Q.good ? 'SLOW' : labelFor(q, g.early);
       const tone = q >= 0.68 ? '' : q >= 0.45 ? 'warn' : 'bad';
       const d = document.createElement('div');
@@ -947,6 +1106,27 @@ export class Game {
     this.el.statPeak.textContent = r.peak.toFixed(2) + ' m';
     this.el.statMargin.textContent = cleared ? '+' + r.margin.toFixed(2) + ' m' : r.margin > -8 ? r.margin.toFixed(2) + ' m' : '—';
     this.el.statAir.textContent = Math.max(0, r.airTime).toFixed(2) + ' s';
+  }
+
+  /** The end-of-run ladder: every height attempted, the marks for its
+   *  attempts, the best, the total and the personal best. */
+  private fillSummary(): void {
+    const s = this.run.summary();
+    this.el.runScore.textContent = s.scoreLine;
+    this.el.ladder.innerHTML = s.rows
+      .map((row) => {
+        const marks = row.results.map((x) => `<i class="${x}"></i>`).join('');
+        const open = [0, 1, 2]
+          .slice(row.results.length)
+          .map(() => '<i class="open"></i>')
+          .join('');
+        return `<div><b>${heightText(row.height)} m</b><span>${marks}${open}</span></div>`;
+      })
+      .join('');
+    this.el.sumBest.textContent = s.best !== null ? heightLine(s.best) : '—';
+    this.el.sumAttempts.textContent = String(s.totalAttempts);
+    this.el.sumPb.textContent = s.pb !== null ? heightLine(s.pb) : '—';
+    this.el.pbChip.style.display = s.pb !== null ? '' : 'none';
   }
 
   // ------------------------------------------------------------- render ---
@@ -1097,6 +1277,7 @@ export class Game {
       resultFade: this.mode === 'result' ? 0.6 : 0,
       intro: 0,
       slow: clamp((1 - this.timeScale) / 0.6, 0, 1),
+      barGlow: this.barGlow(),
     });
   }
 }

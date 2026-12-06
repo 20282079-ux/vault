@@ -36,6 +36,8 @@ export interface SceneExtras {
   resultFade: number;
   intro: number;
   slow: number;
+  /** the clear/miss/new-bar confirmation halo around the crossbar */
+  barGlow?: { tone: 'clear' | 'miss' | 'reset'; k: number };
 }
 
 export const PAL = {
@@ -143,7 +145,7 @@ export class Renderer {
     if (lying) this.drawPole(f, ex);
     this.drawPit(f);
     this.drawBox(f);
-    this.drawStandards(f);
+    this.drawStandards(f, ex.barGlow);
     if (!lying) this.drawPole(f, ex);
     this.drawTrail(f, ex);
     this.drawRings(ex);
@@ -587,7 +589,7 @@ export class Renderer {
     }
   }
 
-  private drawStandards(f: Frame): void {
+  private drawStandards(f: Frame, barGlow?: SceneExtras['barGlow']): void {
     const ctx = this.ctx;
     const bx = this.sx(C.BAR_X);
     if (bx < -this.W * 0.4 || bx > this.W * 1.4) return;
@@ -630,6 +632,24 @@ export class Renderer {
     ctx.fillRect(bx - this.px(0.055), this.sy(C.BAR_H) - this.px(0.018), this.px(0.11), Math.max(3, this.px(0.04)));
     ctx.fillStyle = 'rgba(255,255,255,0.2)';
     ctx.fillRect(bx - this.px(0.055), this.sy(C.BAR_H) - this.px(0.018), this.px(0.11), Math.max(1, this.px(0.012)));
+
+    // the clear/miss/new-bar confirmation: a soft halo on the crossbar, at
+    // the bar's own height (a knocked bar carries the ember down with it)
+    if (barGlow && barGlow.k > 0.01) {
+      const gy = this.sy(f.barHit ? f.barY : C.BAR_H);
+      const rgb = barGlow.tone === 'miss' ? '255,91,74' : '232,201,106';
+      const a = clamp(barGlow.k, 0, 1);
+      const halo = ctx.createRadialGradient(bx, gy, 0, bx, gy, this.px(0.8));
+      halo.addColorStop(0, `rgba(${rgb},${(0.5 * a).toFixed(3)})`);
+      halo.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = halo;
+      ctx.fillRect(bx - this.px(0.9), gy - this.px(0.55), this.px(1.8), this.px(1.1));
+      ctx.strokeStyle = `rgba(${rgb},${(0.45 * a).toFixed(3)})`;
+      ctx.lineWidth = Math.max(2, this.px(0.025));
+      ctx.beginPath();
+      ctx.arc(bx, gy, this.px(0.3 + 0.14 * (1 - a)), 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // crossbar: perpendicular to the runway, so it reads as a short bar resting
     // across the peg instead of a beam running along the runway

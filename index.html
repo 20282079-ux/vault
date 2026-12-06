@@ -13,8 +13,14 @@
       <div id="hud" class="hud">
         <div class="hud-left">
           <div class="event-mark">VAULTR<span>·</span>POLE VAULT</div>
-          <div class="bar-line"><span id="bar-height">4.90</span><em>m</em><i id="bar-state">BAR SET</i></div>
-          <div id="tutorial" class="tutorial-note">FIRST ATTEMPT · timing is more forgiving</div>
+          <div class="bar-line"><span id="bar-height">4.60</span><em>m</em><i id="bar-state">BAR SET</i></div>
+          <div class="run-line">
+            <span class="attempt-dots" id="attempt-dots" aria-label="attempt 1 of 3"><i></i><i></i><i></i></span>
+            <span id="run-attempt">1 of 3 attempts</span>
+            <span id="run-best" class="run-best">best —</span>
+          </div>
+          <div id="run-next" class="run-next">next bar 4.70 m</div>
+          <div id="tutorial" class="tutorial-note">FIRST ATTEMPT AT THIS HEIGHT · timing is more forgiving</div>
         </div>
         <div class="hud-right">
           <button id="help-btn" class="icon-btn help-btn" title="How to play (H)" aria-label="How to play">?</button>
@@ -52,6 +58,7 @@
           <h1>VAULTR</h1>
           <div class="subtitle">Pole Vault</div>
           <p class="blurb">Four beats. One control. One continuous vault.<br />Tap as the ring closes, plant the pole, drive your feet up, turn at the peak.</p>
+          <div class="title-run" id="title-run">Bar 4.60 m · attempt 1 of 3 · three attempts at each height</div>
           <button id="start" class="primary">BEGIN ATTEMPT</button>
           <button id="perfect" class="ghost">PERFECT VAULT<span class="kbd-inline">V</span></button>
           <div class="hint">SPACE or click anywhere · H for how to play · V for the perfect vault</div>
@@ -63,14 +70,26 @@
           <div id="result-verdict" class="verdict">—</div>
           <div class="result-height"><span id="result-height">—</span><em>m</em></div>
           <div id="result-sub" class="result-sub">—</div>
-          <div class="grades" id="grades"></div>
-          <div class="divider"></div>
-          <div class="stat-row">
-            <div><label>PEAK HEIGHT</label><b id="stat-peak">—</b></div>
-            <div><label>BAR MARGIN</label><b id="stat-margin">—</b></div>
-            <div><label>AIR TIME</label><b id="stat-air">—</b></div>
+          <div id="result-runline" class="result-runline">—</div>
+          <div id="run-summary" class="run-summary hidden" aria-hidden="true">
+            <div id="run-score" class="run-score">—</div>
+            <div id="ladder" class="ladder"></div>
+            <div class="run-stats">
+              <div><label>BEST THIS RUN</label><b id="sum-best">—</b></div>
+              <div><label>TOTAL ATTEMPTS</label><b id="sum-attempts">—</b></div>
+              <div><label>PERSONAL BEST</label><b><span id="sum-pb">—</span><i id="pb-chip" class="pb-chip">PB</i></b></div>
+            </div>
           </div>
-          <button id="retry" class="primary">VAULT AGAIN <span class="kbd-inline">SPACE</span></button>
+          <div id="result-detail">
+            <div class="grades" id="grades"></div>
+            <div class="divider"></div>
+            <div class="stat-row">
+              <div><label>PEAK HEIGHT</label><b id="stat-peak">—</b></div>
+              <div><label>BAR MARGIN</label><b id="stat-margin">—</b></div>
+              <div><label>AIR TIME</label><b id="stat-air">—</b></div>
+            </div>
+          </div>
+          <button id="retry" class="primary"><span id="retry-label">NEXT ATTEMPT</span> <span class="kbd-inline">SPACE</span></button>
         </div>
       </div>
 
@@ -100,7 +119,7 @@
           <h2>Four beats, one control</h2>
           <p class="help-lead">A ring closes on the gold zone. Tap as it reaches it — the same SPACE or click does every beat.</p>
           <div class="help-rows" id="help-rows"></div>
-          <p class="help-note">The perfect band is the bright core. Your first attempt has a wider window — timing is more forgiving.</p>
+          <p class="help-note">The perfect band is the bright core. The first attempt at each height has a wider window — timing is more forgiving.</p>
           <div class="help-keys"><span><b>SPACE</b> tap</span><span><b>R</b> restart</span><span><b>V</b> perfect vault</span><span><b>M</b> sound</span><span><b>H</b> close</span></div>
           <button id="help-close" class="primary">BACK TO THE VAULT</button>
         </div>
