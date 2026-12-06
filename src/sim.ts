@@ -48,7 +48,13 @@ export const C = {
   STAND_W: 0.17, // half width of the drawn crossbar, seen along its length
 
   BOX_X: 0.42,
-  BOX_Y: -0.2,
+  // -0.24, not -0.2: the owner's 0.45 m ceiling for the CM at the bar plane
+  // (simcheck) is 4 cm under where this plant put it. Sinking the box lowers
+  // the whole pole-and-athlete arc by the same 4 cm without moving the drawn
+  // crossing pose, the order or the landing; the box is a hole in the track, so
+  // a deeper one is not a new object. The drawn clearance comes down with it,
+  // from 0.173 to 0.133 m — still inside the 0.12-0.30 band.
+  BOX_Y: -0.24,
 
   GRIP: 5.27, // pole arc length tip -> upper hand
   GRIP_GAP: 0.38, // upper -> lower hand along the pole (a real two-hand grip)
@@ -335,6 +341,13 @@ export function setCrossAngle(a: number) {
  *  torso lies flat instead of standing on its crown. */
 const LAND_CREST = 0.12;
 export const FLYAWAY_ANGLE = -(Math.PI / 2 - LAND_CREST);
+/** The flyaway in the air's own branch: the crossing rolls FORWARD through
+ *  inverted and arrives at the same drawn pose from the far side
+ *  (FLYAWAY_ANGLE + 2PI). The old lerp ran 78 -> 0 -> -78, the short way back
+ *  through upright: the drawn athlete stood up over the pit and fell over
+ *  backwards, the read the owner rejected. The long way is the continuation of
+ *  the physical swing over the top, and it ends on exactly the same posture. */
+export const FLYAWAY_WRAP = FLYAWAY_ANGLE + Math.PI * 2;
 /** The small settle the body takes onto the mat after the crossing (same
  *  direction, never a reversal): the drawn attitude is held through the fall
  *  with only this much quiet give. */
@@ -343,6 +356,26 @@ const LAND_SETTLE = 3 * D2R;
  *  settle. Everything after the release targets this one angle — there is no
  *  wrap, no nearest-copy and no second rotation owner. */
 export const SUPINE_ANGLE = FLYAWAY_ANGLE - LAND_SETTLE;
+/** The same settle target in the air's +2PI branch: after the long-way roll the
+ *  drawn body sits near +277 deg, so the mat's give must be measured in that
+ *  branch too (the old -81 deg target would have unwound the whole 199 deg
+ *  somersault on the foam). */
+export const SUPINE_WRAP = SUPINE_ANGLE + Math.PI * 2;
+/** How far the flyaway's roll has carried the chest past edge-on: 0 with the
+ *  body laid out on the runway side of inverted, 1 once it is on its back.
+ *  Centred on the body passing inverted (a = PI) — the edge-on sliver where the
+ *  face and bib are drawn a tenth wide, so the chest's swap is hidden — now
+ *  that the roll runs the long way. The old cue was keyed to the short-way
+ *  angle and crossed edge-on at upright, which is the chest flip the owner
+ *  read as standing up and falling backwards. */
+// 1.35 rad, not 1.1: the long-way roll is faster than the old short one
+// (199 deg in 0.45 s), and at 1.1 the chest cue stepped 0.13 per 1/240 s — a
+// visible face flip in two rendered frames. 1.35 keeps the swap centred on
+// inverted and under paintcheck's 0.12 seam gate.
+const CHEST_FLIP_W = 1.35;
+function chestFlipAt(ang: number): number {
+  return smooth(clamp((ang - Math.PI) / CHEST_FLIP_W + 0.5, 0, 1));
+}
 /** Height of the drawn body's CM above the mat top at which the flyaway roll
  *  onto the back begins. High enough that the 180 deg completes in the AIR,
  *  ~0.1 s before the contact: a roll that waited for the last metre finished on
@@ -422,7 +455,7 @@ const D_KEYS: readonly [number, number][] = [
  *  back by the settle instead of being pulled a further half turn, and the
  *  normal landing is already within the settle and only needs a nudge. */
 function supineRest(_ang: number): number {
-  return SUPINE_ANGLE;
+  return SUPINE_WRAP;
 }
 
 /** seconds the takeoff foot blend takes to move the running feet into the
@@ -1510,10 +1543,10 @@ export class VaultSim {
     // supine crossing by the time the hips reach the bar plane; that attitude
     // is held while the head clears the plane (its clearance IS the bar's
     // margin, so it cannot move without retuning the ladder), and then one more
-    // monotonic roll — the same direction, no wrap, no reversal — carries the
-    // body through vertical and onto its back, head toward the pit, legs back
-    // down the runway. Both eases are smooth and clamped, so the drawn attitude
-    // can never reverse or overshoot.
+    // monotonic roll — the same direction, no short way back — carries the body
+    // through INVERTED and onto its back, head toward the pit, legs back down
+    // the runway. Both eases are smooth and clamped, so the drawn attitude can
+    // never reverse or overshoot.
     const turnK = smooth(clamp(this.airTime / Math.max(0.16, this.airDelay), 0, 1));
     this.bodyAng = lerp(this.airFromAng, CROSS_ANGLE, turnK);
     // The flyaway roll is late and tight. The trunk stays laid out over the
@@ -1527,7 +1560,11 @@ export class VaultSim {
     }
     if (this.rollAt >= 0) {
       const flyK = smooth(clamp((this.airTime - this.rollAt) / ROLL_TIME, 0, 1));
-      this.bodyAng = lerp(CROSS_ANGLE, FLYAWAY_ANGLE, flyK);
+      // the long way round: 78 -> 180 -> 277 deg, through the inverted
+      // attitude and onto the identical supine pose. The short-way lerp to
+      // FLYAWAY_ANGLE passed through 0 (upright) and drew the athlete standing
+      // up over the pit before toppling backwards.
+      this.bodyAng = lerp(CROSS_ANGLE, FLYAWAY_WRAP, flyK);
       this.rollTuck = 0.95 * Math.sin(Math.PI * flyK);
     } else {
       this.rollTuck = 0;
@@ -2020,7 +2057,7 @@ export class VaultSim {
       // the chest goes round to the far side, so the athlete finishes with the
       // chest to the sky instead of face-down. In this side-on rig `front` is
       // what carries that facing, and it stays at -1 through the landing.
-      const chestFlip = smooth(clamp((0.55 - this.bodyAng) / 1.1, 0, 1));
+      const chestFlip = chestFlipAt(this.bodyAng);
       front *= 1 - 2 * chestFlip;
     } else if (st === 'land' || st === 'done') {
       // the same facing cue as the air, driven by the body's own angle: the
@@ -2028,7 +2065,7 @@ export class VaultSim {
       // hard -1 here stepped the bib and the face 2.0 in one frame at the
       // contact (the flight now holds the crossing attitude almost to the foam,
       // so it can no longer arrive with the flip already done).
-      const chestFlip = smooth(clamp((0.55 - this.bodyAng) / 1.1, 0, 1));
+      const chestFlip = chestFlipAt(this.bodyAng);
       front = 1 - 2 * chestFlip;
     }
 

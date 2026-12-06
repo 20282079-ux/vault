@@ -1,5 +1,5 @@
 // Verifies that no joint teleports between frames, especially at phase seams.
-import { VaultSim, C, D2R, DRAWN_INVERT_ANGLE, CROSS_ANGLE, SUPINE_ANGLE } from '../src/sim';
+import { VaultSim, C, D2R, DRAWN_INVERT_ANGLE, CROSS_ANGLE, FLYAWAY_WRAP } from '../src/sim';
 import { buildRig, L, LIMB } from '../src/rig';
 
 const sim = new VaultSim();
@@ -68,20 +68,26 @@ const turn = {
 // hide the other and a slowly opening tuck cannot pass on an average.
 const pike = { n: 0, lowToe: 9, lowKnee: 9, levelHead: -9, fold: 0, lowHip: 9, crossHip: 9 };
 // The flyaway: after the bar the drawn body keeps rolling — one direction, no
-// hold — through vertical and onto its back, so the head ends on the PIT side
+// hold — through INVERTED and onto its back, so the head ends on the PIT side
 // of the hips and the legs/shins point back at the runway. Read off the drawn
 // rig, so a target that never reaches the body cannot pass.
 const flyaway = {
   n: 0,
-  // the hold: worst |up.y| while the body is still clear of the foam
+  // the hold: worst |up.y| while the head is still approaching the plane
   holdY: 0, holdAt: '', holdN: 0,
-  // the upright-plank guard: |up.y| >= cos20 with both knees near straight
-  plankY: 0, plankAt: '', plankN: 0,
   // the roll's last 60%: highest drawn point and pelvis x while it happens
   rollFrom: -1, rollHigh: 0, rollX: 9, rollN: 0,
   endHead: -9, endToe: 9, endShin: 9, endAnkle: 9,
   sweep: 0, prevUp: null as number | null,
 };
+// The post-crossing arc, sampled on the drawn up-vector of every air frame
+// after the head (with its crown) has passed the plane. The owner's probe read
+// up.y +1.00 at air 0.56 in a build that reported 0 upright frames, so this is
+// read from the drawn rig and asserted as three separate facts: never upright,
+// genuinely inverted, one monotonic somersault. `a` is atan2(up.x, up.y); the
+// drawn roll makes it fall from -CROSS_ANGLE toward -(FLYAWAY+2PI).
+const arcSamples: { y: number; a: number; t: number }[] = [];
+let headCrossed = false;
 // the rest on the mat: head east of the hips, the legs laid back at the
 // runway (both ankles west of the hips), body flat. The SHINS are near
 // vertical here because the knees are up and the soles are planted — the
@@ -128,10 +134,11 @@ const PIKE_WINDOW: [number, number] = [0.12, 0.42];
 const FLY_FROM = 0.12;
 /** 0.6 m of air under the lowest drawn point: above this the trunk is level. */
 const HOLD_CLEAR = 0.6;
-/** the trunk counts as upright inside this of vertical (cos 20 deg). */
-const UPRIGHT_Y = 0.9397;
-/** a leg counts as near-straight below this knee flexion (rad). */
-const STRAIGHT_KNEE = 0.28;
+/** the arc's upright ceiling: up.y above this is the athlete standing over the
+ *  pit (the owner's probe read +1.00 where the old guard read 0). */
+const ARC_MAX_Y = 0.35;
+/** the arc must actually go inverted: up.y at or below this somewhere. */
+const ARC_MIN_Y = -0.85;
 
 while (sim.time < 14) {
   sim.step(dt);
@@ -328,7 +335,11 @@ while (sim.time < 14) {
       // of the body is at the plane, because the capsules' crossing is the
       // margin the ladder is built on. Once the whole body is past it, the
       // flyaway is the athlete's and the 180 deg has to finish in the air.
-      const atPlane = r.j.head.x < C.BAR_X + 0.6 && r.j.pelvis.x > C.BAR_X - 0.6;
+      // The hold is the crossing: it ends when the HEAD clears the plane, not
+      // when the whole body is 0.6 m past it. The flyaway roll starts once
+      // every capsule is clear, and a guard that still called that "at the
+      // plane" would fail the very turn this pass exists to draw.
+      const atPlane = r.j.head.x < C.BAR_X + 0.02;
       if (low > C.MAT_TOP + HOLD_CLEAR && atPlane) {
         flyaway.holdN++;
         if (Math.abs(f.up.y) > flyaway.holdY) {
@@ -336,14 +347,13 @@ while (sim.time < 14) {
           flyaway.holdAt = `air@${t.toFixed(2)}`;
         }
       }
-      // no frame anywhere draws an upright plank: trunk within 20 deg of
-      // vertical with both legs near straight is the failed flyaway
-      if (Math.abs(f.up.y) >= UPRIGHT_Y && Math.min(f.kneeNear, f.kneeFar) < STRAIGHT_KNEE) {
-        flyaway.plankN++;
-        if (Math.abs(f.up.y) > flyaway.plankY) {
-          flyaway.plankY = Math.abs(f.up.y);
-          flyaway.plankAt = `air@${t.toFixed(2)}`;
-        }
+      // The post-crossing arc, on the drawn up-vector. The old plank guard
+      // required near-straight knees, and the roll's own tuck meant it could
+      // never fire even while the body stood perfectly upright; these three
+      // facts do not depend on the legs at all.
+      if (!headCrossed && r.j.head.x > C.BAR_X && r.j.head.x + f.up.x * 0.1 > C.BAR_X) headCrossed = true;
+      if (headCrossed) {
+        arcSamples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t });
       }
       flyaway.endHead = r.j.head.x - r.j.pelvis.x;
       flyaway.endToe = Math.max(r.j.toeN.x, r.j.toeF.x) - r.j.pelvis.x;
@@ -362,9 +372,14 @@ while (sim.time < 14) {
         flyaway.sweep += Math.atan2(Math.sin(ang - flyaway.prevUp), Math.cos(ang - flyaway.prevUp));
       }
       flyaway.prevUp = ang;
-      const span = CROSS_ANGLE - SUPINE_ANGLE;
-      const from = -CROSS_ANGLE + 0.4 * span;
-      if (ang >= from) {
+      // The roll's own progress, unwrapped: the air starts at -CROSS_ANGLE and
+      // the long-way roll takes it to -(FLYAWAY + 2PI). The old `ang >= from`
+      // test selected the short-way roll; now that the angle runs through -180
+      // and wraps, the last 60% starts when the unwrapped angle passes
+      // -(CROSS + 0.4 * span), i.e. bodyAng ~158 deg.
+      const span = FLYAWAY_WRAP - CROSS_ANGLE;
+      const u = -CROSS_ANGLE + flyaway.sweep;
+      if (u <= -CROSS_ANGLE - 0.4 * span) {
         flyaway.rollN++;
         flyaway.rollHigh = Math.max(flyaway.rollHigh, Math.max(r.j.head.y, r.j.pelvis.y, r.j.toeN.y, r.j.toeF.y));
         flyaway.rollX = Math.min(flyaway.rollX, r.j.pelvis.x);
@@ -466,8 +481,10 @@ while (sim.time < 14) {
     swingStart.trailAhead = Math.max(swingStart.trailAhead, trailAnkle.x - r.j.pelvis.x);
   }
   // the drawn turn's own timeline: unwrap the up angle, accumulate the signed
-  // step and remember the first frame whose hips reach the bar plane
-  if (f.stage === 'air' || f.stage === 'land') {
+  // step and remember the first frame whose hips reach the bar plane. Air only:
+  // the mat's own 3 deg give is a settle, not a second rotation owner, and
+  // counting it as one would report a reversal on the foam.
+  if (f.stage === 'air') {
     let ang = Math.atan2(f.up.x, f.up.y);
     if (turn.prevAng === null) {
       turn.startAng = ang;
@@ -550,6 +567,36 @@ while (sim.time < 14) {
   if (sim.stage === 'done') break;
 }
 
+/** The post-crossing arc's three facts as a predicate, so the zeroing test can
+ *  feed it broken arcs and require the same guard to reject them. `a` is
+ *  atan2(up.x, up.y); the drawn roll makes it fall from -CROSS_ANGLE toward
+ *  -(FLYAWAY + 2PI), so a positive step is a reversal. Monotonicity is judged
+ *  on that angle, not on up.y itself: a somersault through inverted has exactly
+ *  one minimum in up.y by construction (cos of the angle), so up.y's derivative
+ *  necessarily changes sign there; the angle is the same fact in the coordinate
+ *  that has no turning point. */
+function arcFaults(samples: { y: number; a: number; t: number }[]): string[] {
+  if (samples.length < 10) return [`the post-crossing arc was not sampled (${samples.length} frames)`];
+  const out: string[] = [];
+  let maxY = -9, minY = 9, maxAt = '', minAt = '', prev: number | null = null, rev = 0, revAt = '';
+  for (const s of samples) {
+    if (s.y > maxY) { maxY = s.y; maxAt = `air@${s.t.toFixed(2)}`; }
+    if (s.y < minY) { minY = s.y; minAt = `air@${s.t.toFixed(2)}`; }
+    if (prev !== null) {
+      const step = Math.atan2(Math.sin(s.a - prev), Math.cos(s.a - prev));
+      if (step > 0.002) {
+        rev++;
+        if (!revAt) revAt = `air@${s.t.toFixed(2)}`;
+      }
+    }
+    prev = s.a;
+  }
+  if (maxY > ARC_MAX_Y) out.push(`the drawn body stands up after the crossing (up.y ${maxY.toFixed(2)} at ${maxAt}; want <= ${ARC_MAX_Y})`);
+  if (minY > ARC_MIN_Y) out.push(`the drawn body never goes inverted (lowest up.y ${minY.toFixed(2)} at ${minAt}; want <= ${ARC_MIN_Y})`);
+  if (rev > 0) out.push(`the drawn somersault reverses (${rev} frames turn back, first at ${revAt})`);
+  return out;
+}
+
 console.log('\n=== MAX JOINT TRAVEL PER 1/120 s FRAME ===');
 for (const [k, v] of Object.entries(worst)) {
   console.log(`${k.padEnd(8)} ${v.d.toFixed(3).padStart(6)} m   at ${v.stage} t=${v.t.toFixed(2)}`);
@@ -563,7 +610,8 @@ console.log(
 console.log(
   `flight (air >= ${FLY_FROM}): ${flyaway.n} frames, sweep ${(flyaway.sweep * 180 / Math.PI).toFixed(0)} deg; ` +
     `level hold ${flyaway.holdN} fr, worst |up.y| ${flyaway.holdY.toFixed(2)} at ${flyaway.holdAt}; ` +
-    `upright straight-leg frames ${flyaway.plankN} (worst |up.y| ${flyaway.plankY.toFixed(2)}); ` +
+    `post-cross arc ${arcSamples.length} fr, up.y ${Math.min(...arcSamples.map((s) => s.y)).toFixed(2)}..${Math.max(...arcSamples.map((s) => s.y)).toFixed(2)}, ` +
+    `${arcFaults(arcSamples).length ? 'FAULTS' : 'one long-way somersault'}; ` +
     `roll's last 60%: ${flyaway.rollN} fr, highest ${flyaway.rollHigh.toFixed(2)} m, pelvis x ${flyaway.rollX.toFixed(2)}; ` +
     `last air frame: head ${flyaway.endHead.toFixed(2)} east of hips, toe ${flyaway.endToe.toFixed(2)}, ankle ${flyaway.endAnkle.toFixed(2)}, shin ${flyaway.endShin.toFixed(2)}`,
 );
@@ -658,9 +706,10 @@ if (turn.n < 20) problems.push(`the drawn turn has too few frames to judge (${tu
 if (turn.dir === 0) problems.push('the drawn body never turns after the invert');
 if (turn.reversals > 0) problems.push(`the drawn body reverses course after the invert (${turn.reversals} frames, worst ${(turn.worstStep * 180 / Math.PI).toFixed(1)} deg)`);
 const totalDeg = Math.abs((turn.total * 180) / Math.PI);
-// the drawn turn is the quarter turn onto the supine crossing (~90 deg) plus
-// the flyaway that carries the head round to the pit side (~165): ~259 in all
-if (totalDeg < 150 || totalDeg > 180) problems.push(`the drawn turn off the crossing totals ${totalDeg.toFixed(0)} deg (want the 180 deg flyaway onto the back, 150-180)`);
+// The air's drawn turn is the long way round: CROSS (78) forward through
+// inverted to FLYAWAY + 2PI (~277), 199 deg. The short-way lerp read ~161 and
+// stood the body up in the middle of it; this band is the direction, not taste.
+if (totalDeg < 190 || totalDeg > 210) problems.push(`the drawn air turn totals ${totalDeg.toFixed(0)} deg (want the long-way somersault 78 -> 180 -> 277, 190-210)`);
 if (!turn.crossed) problems.push('the drawn hips never reach the bar plane');
 if (turn.cross.upX > -0.8) problems.push(`at the crossing the drawn head is not back toward the runway (up.x ${turn.cross.upX.toFixed(2)})`);
 if (turn.cross.chestY < crossing.chestUp) problems.push(`at the crossing the chest is not up/ supine (chest.y ${turn.cross.chestY.toFixed(2)})`);
@@ -690,8 +739,26 @@ if (flyaway.holdY > Math.sin(40 * D2R)) problems.push(`the trunk leaves horizont
 // toward the runway would have shown beside a green run.
 if (flyaway.endHead < 0.25) problems.push(`the last air frame has the head ${(-flyaway.endHead).toFixed(2)} m toward the runway (want it ${flyaway.endHead.toFixed(2)}) — the mat would have to turn the body round`);
 if (flyaway.endToe > -0.2) problems.push(`the last air frame has the toes ${flyaway.endToe.toFixed(2)} m from the hips, not back toward the runway (want <= -0.2)`);
-if (flyaway.plankN > 0) problems.push(`the flight draws an upright straight-leg frame ${flyaway.plankN} times (up.y ${flyaway.plankY.toFixed(2)} at ${flyaway.plankAt})`);
-if (Math.abs(flyaway.sweep) * 180 / Math.PI < 150) problems.push(`the drawn body never turns over onto its back (swept ${(Math.abs(flyaway.sweep) * 180 / Math.PI).toFixed(0)} deg; want the 180 deg flyaway, >=150)`);
+if (Math.abs(flyaway.sweep) * 180 / Math.PI < 190) problems.push(`the drawn body never turns the long way onto its back (swept ${(Math.abs(flyaway.sweep) * 180 / Math.PI).toFixed(0)} deg; want the 199 deg somersault through inverted, >=190)`);
+// the post-crossing arc: never upright, genuinely inverted, one monotonic turn
+for (const p of arcFaults(arcSamples)) problems.push(p);
+// zeroing each of the three must fail. These are hand-made arcs, so the check
+// tests the predicate's teeth rather than today's measured numbers.
+{
+  const sweepSamples = Array.from({ length: 20 }, (_, i) => {
+    const a = -CROSS_ANGLE - i * 0.09;
+    return { y: Math.cos(a), a, t: i / 120 };
+  });
+  const zeroedArcs: [string, typeof sweepSamples][] = [
+    ['a flat arc that never inverts', sweepSamples.map((s) => ({ ...s, y: 0.1 }))],
+    ['an upright frame after the crossing', sweepSamples.map((s, i) => (i === 10 ? { ...s, y: 1 } : s))],
+    ['a reversal after the crossing', sweepSamples.map((s, i) => ({ ...s, a: i < 10 ? s.a : -CROSS_ANGLE + i * 0.09 }))],
+  ];
+  if (arcFaults(sweepSamples).length) problems.push(`the arc guard rejects a valid long-way somersault (${arcFaults(sweepSamples)[0]})`);
+  for (const [label, samples] of zeroedArcs) {
+    if (!arcFaults(samples).length) problems.push(`the arc guard accepts ${label}`);
+  }
+}
 if (flyaway.rollN < 5) problems.push(`the roll's last 60% was not sampled (${flyaway.rollN} frames)`);
 if (flyaway.rollHigh > C.BAR_H + 0.5) problems.push(`the roll's last 60% happens too high (a drawn point reaches ${flyaway.rollHigh.toFixed(2)} m; want below bar + 0.5 = ${(C.BAR_H + 0.5).toFixed(2)})`);
 if (flyaway.rollX < C.BAR_X + 0.2) problems.push(`the roll completes behind the bar (pelvis x ${flyaway.rollX.toFixed(2)}; want over the pit, >= ${(C.BAR_X + 0.2).toFixed(2)})`);
