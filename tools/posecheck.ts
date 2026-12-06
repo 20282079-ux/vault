@@ -82,7 +82,7 @@ const flyaway = {
 // vertical here because the knees are up and the soles are planted — the
 // reference's own landing — so the shin readout is data, not a threshold; the
 // arrival frame in the flyaway block is where the shins still point west.
-const matPose = { n: 0, head: 9, ankle: -9, shin: -9, upY: 9 };
+const matPose = { n: 0, head: 9, ankle: -9, shin: -9, upY: 9, hair: 0 };
 // the per-joint crossing of the bar plane, interpolated between air frames:
 // the feet first, the head (and its crown) last — the owner's order, and what
 // a legs-first flyaway looks like from the side.
@@ -330,6 +330,8 @@ while (sim.time < 14) {
     matPose.ankle = Math.max(matPose.ankle, Math.max(r.j.ankleN.x, r.j.ankleF.x) - r.j.pelvis.x);
     matPose.shin = Math.max(matPose.shin, Math.max(r.j.ankleN.x - r.j.kneeN.x, r.j.ankleF.x - r.j.kneeF.x));
     matPose.upY = Math.min(matPose.upY, Math.abs(f.up.y));
+    // the hair's DRAWN extent: every link plus the widest stroke's half width
+    matPose.hair = Math.max(matPose.hair, ...f.hair.map((p) => Math.hypot(p.x - r.j.head.x, p.y - r.j.head.y) + 0.043));
   }
   // the turn over the bar, sampled from the release on: the seam must hand the
   // pole's vertical I over without a snap, the drawn body must pass through
@@ -470,7 +472,7 @@ console.log(
   console.log(`bar order (air, s): ${ts.join('  ')}`);
   console.log(
     `mat rest (land >= 0.4): ${matPose.n} frames, head ${matPose.head.toFixed(2)} east of hips, ankle ${matPose.ankle.toFixed(2)} vs hips, ` +
-      `shin ${matPose.shin.toFixed(2)} (knee->ankle, near vertical: knees up, soles flat), up.y ${matPose.upY.toFixed(2)}`,
+      `shin ${matPose.shin.toFixed(2)} (knee->ankle, near vertical: knees up, soles flat), up.y ${matPose.upY.toFixed(2)}, hair ${matPose.hair.toFixed(2)} from head`,
   );
 }
 console.log(
@@ -576,6 +578,10 @@ if (matPose.n < 5) problems.push(`the mat rest was not sampled (${matPose.n} fra
 if (matPose.head < 0.35) problems.push(`on the mat the head is not on the pit side of the hips (${matPose.head.toFixed(2)} m, want >=0.35)`);
 if (matPose.ankle > -0.25) problems.push(`on the mat the ankles are not on the runway side of the hips (${matPose.ankle.toFixed(2)} m)`);
 if (matPose.upY > 0.35) problems.push(`the drawn body is not flat on the mat (up.y ${matPose.upY.toFixed(2)})`);
+// the nape faces the foam at rest, so the ponytail has to stay on the skull: free
+// it settles past the head's outline and the head's own edge cuts its links,
+// which reads as a dropped scrunchie beside a vaulter on his back
+if (matPose.hair > 0.125) problems.push(`on the mat the ponytail's strokes reach past the head's silhouette (${matPose.hair.toFixed(3)} m from the head's centre + stroke, want <= 0.125)`);
 // the bar-plane crossing order, per drawn point: feet first, then the legs, the
 // hips, the arms, the shoulders, and the head (with the crown behind it) last
 {

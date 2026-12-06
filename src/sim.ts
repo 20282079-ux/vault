@@ -2466,9 +2466,22 @@ export class VaultSim {
     // the ponytail hangs off the back of the head, so it sits opposite the
     // chest's normal: as the turn comes around, the anchor swings with it
     const back = { x: -f.front * fwd.x, y: -f.front * fwd.y };
+    // On the mat the nape faces the foam (back.y ~ -1: the world's y is up), so
+    // the tail is squashed UNDER the head. Left free it settles on the foam
+    // past the head's outline, and the head's own edge cuts the links that
+    // would connect it — a dark tail with the tie's red bead lying beside a
+    // vaulter on his back, which reads as a dropped scrunchie. Pull the whole
+    // tail (anchor and links) against the skull while the nape faces down; in
+    // the air and on the pole it hangs free exactly as before.
+    const squash = smooth(clamp((-back.y - 0.3) / 0.5, 0, 1));
+    // on the mat the anchor holds to the DRAWN skull (arch and curl included),
+    // not to the spine's axis, or the tucked tail would be centred a hand's
+    // width off the head it is supposed to lie on
+    const skull = squash > 0 ? buildRig(f).j.head : { x: f.root.x + up.x * L.headUp, y: f.root.y + up.y * L.headUp };
+    const out = 0.11 * (1 - 0.36 * squash);
     const anchor = {
-      x: f.root.x + up.x * L.headUp + back.x * 0.11,
-      y: f.root.y + up.y * L.headUp + back.y * 0.11,
+      x: lerp(f.root.x + up.x * L.headUp, skull.x, squash) + back.x * out,
+      y: lerp(f.root.y + up.y * L.headUp, skull.y, squash) + back.y * out,
     };
     const SEG = 0.075;
     const N = 4;
@@ -2526,23 +2539,17 @@ export class VaultSim {
         this.hairPrev[i].y = floor;
       }
     }
-    // On the mat the nape faces the foam, so the tail is squashed UNDER the
-    // head: left free it settles on the foam past the head's outline, and the
-    // head's own edge cuts the links that would connect it — a dark blob with
-    // the tie's red bead lying beside a vaulter on his back, which reads as a
-    // dropped scrunchie. Keep the drawn links inside the head's silhouette
-    // while the back faces down; in the air (and on the pole) the tail hangs
-    // free exactly as before.
-    const squash = smooth(clamp((back.y - 0.3) / 0.5, 0, 1));
+    // the drawn links stay on the skull too, so the tail's strokes and its
+    // dark end never reach past the head's own outline
     if (squash > 0) {
-      const hx = f.root.x + up.x * L.headUp;
-      const hy = f.root.y + up.y * L.headUp;
+      const hx = skull.x;
+      const hy = skull.y;
       for (let i = 1; i < N; i++) {
         const p = this.hairPts[i];
         const dx = p.x - hx;
         const dy = p.y - hy;
         const d = Math.hypot(dx, dy) || 1;
-        const nd = lerp(d, Math.min(d, 0.075), squash);
+        const nd = lerp(d, Math.min(d, 0.055), squash);
         p.x = hx + (dx / d) * nd;
         p.y = hy + (dy / d) * nd;
         this.hairPrev[i].x = p.x;
