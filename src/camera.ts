@@ -261,7 +261,12 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
   // foam). Keep its longest side at least MIN_SHARE of the frame so the shot
   // never reads as "the camera is off the vaulter"; this only tightens shots
   // that would otherwise be too wide, and the athlete's own bounds still fit.
-  framing.scale = Math.max(framing.scale, shotFloor(f, view));
+  // Only the landing pose needs the floor: the flight's tuck and the crossing
+  // keep the e313d6b framing exactly, and a compact body flat on the foam is
+  // where a shot would otherwise read as the camera being off the vaulter.
+  if (sim.stage === 'land' || sim.stage === 'done') {
+    framing.scale = Math.max(framing.scale, shotFloor(f, view));
+  }
   // The plant's story is the box AND the bar it is setting up. If the fit is
   // a little too short to hold both, widen it just enough and centre between
   // them, eased in over the last second of the run: the bar enters by a drift
@@ -317,7 +322,7 @@ export class Camera {
     // frame, climbing at most 2% a frame (under the slam limit) so a pose that
     // curls suddenly still catches up within a couple of frames instead of
     // waiting out the slow zoom ease.
-    if (!(opts.inspect && opts.inspect > 0.001)) {
+    if ((sim.stage === 'land' || sim.stage === 'done') && !(opts.inspect && opts.inspect > 0.001)) {
       const floor = shotFloor(f, view);
       if (this.scale < floor) this.scale = Math.min(floor, this.scale * 1.02);
     }
