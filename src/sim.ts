@@ -213,9 +213,8 @@ const STAGE_SEAM_TIME = 0.18;
  *  body's line for the laid-out arrival. The drawn body rolls on after the
  *  bar (see FLYAWAY_ANGLE), so the legs travel with it: this table is only
  *  their angle within the body. */
-const HIP_FROM = 0.0;
 const HIP_KEYS: readonly [number, number][] = [
-  [HIP_FROM, -0.42],
+  [0.0, -0.42],
   [0.1, -0.42],
   [0.24, 0.0],
   [0.3, 0.66],
@@ -312,10 +311,9 @@ export const SUPINE_ANGLE = FLYAWAY_ANGLE - LAND_SETTLE;
 /** How long after the head has cleared the plane the flyaway roll starts, so
  *  the crossing itself stays drawn for a beat. */
 const FLYAWAY_BEAT = 0.04;
-/** How far past the plane the drawn head must be before the roll may start:
- *  every clearance point of the head (its capsule and the crown behind it) has
- *  crossed, so no later attitude can change the margin the ladder was tuned
- *  on. */
+/** How far clear of the plane the whole drawn body must be before the roll may
+ *  start: no capsule within this of x = BAR_X, so every clearance point's
+ *  crossing is already done and the margin the ladder was tuned on is frozen. */
 const HEAD_CLEAR = 0.02;
 /** The pole's pointed-shoe ankle: from the rockback the toes line up with the
  *  shins so the shoes point up the pole through the vertical I, and the flight
@@ -599,11 +597,11 @@ export class VaultSim {
    *  before the mat takes over. */
   private airDur = 0.3;
   private airDelay = 0.3;
-  /** airTime at which the drawn hips first clear the bar; the roll starts here */
-  private rollStart = -1;
-  /** airTime at which every clearance point of the drawn HEAD is past the bar
-   *  plane: the flyaway roll only starts after it, so the attitude the bar's
-   *  margin is measured on cannot move (the ladder is tuned on that margin). */
+  /** airTime at which the last drawn clearance point has left the bar plane:
+   *  no capsule of the drawn body is within HEAD_CLEAR west of x = BAR_X any
+   *  more. The bar's margin is the minimum of the drawn capsules' height over
+   *  that plane, so once nothing drawn is near it the margin is frozen and the
+   *  flyaway roll below cannot move the ladder it was tuned on. */
   private headCrossAt = -1;
 
   private airFromAng = 0;
@@ -708,7 +706,6 @@ export class VaultSim {
     this.psiDot = 0;
     this.airDur = 0.3;
     this.airDelay = 0.3;
-    this.rollStart = -1;
     this.headCrossAt = -1;
     this.releaseCurl = 0;
     this.bend = 0;
@@ -1377,7 +1374,6 @@ export class VaultSim {
     const toBar = (C.BAR_X - this.cm.x) / Math.max(0.8, v.x);
     this.airDelay = clamp(toBar + 0.03, 0.18, 0.45);
     this.airDur = clamp(flight * 0.36, 0.36, 0.52);
-    this.rollStart = -1;
     const lv = this.vaultLegAngles();
     const lrow = this.turnT > 0 ? smooth(clamp((this.stageTime - this.turnT) / 0.18, 0, 1)) : 0;
     this.releaseLegs = {
@@ -1458,17 +1454,19 @@ export class VaultSim {
     this.peak = Math.max(this.peak, this.cm.y);
 
     const frame = this.buildFrame();
-    // once the drawn head's own capsule is clear of the plane (head, crown and
-    // radius all east of it) the flyaway roll may start
+    // the flyaway roll may only start once the whole drawn body is past the
+    // plane — every capsule's west edge clear of x = BAR_X by HEAD_CLEAR, the
+    // head's and the crown's included. The bar's margin is measured on those
+    // same capsules, so this is exactly the invariant the ladder needs: from
+    // here on no attitude change can touch a crossing.
     if (this.headCrossAt < 0) {
-      const head = buildRig(frame).j.head;
-      if (head.x - 0.115 >= C.BAR_X + HEAD_CLEAR) this.headCrossAt = this.airTime;
+      let nearPlane = false;
+      for (const sg of bodySegments(frame)) {
+        if (Math.min(sg.a.x - sg.ra, sg.b.x - sg.rb) <= C.BAR_X + HEAD_CLEAR) { nearPlane = true; break; }
+      }
+      if (!nearPlane) this.headCrossAt = this.airTime;
     }
     this.checkBar(frame);
-    // a beat after the drawn hips clear, so the trailing head/shoulders are
-    // past the bar before the turn swings them down onto it. The pelvis, not
-    // any clearance point: a foot crossing early is not the hips clearing.
-    if (this.rollStart < 0 && frame.root.x > C.BAR_X) this.rollStart = this.airTime + 0.03;
 
     // ---- mat contact, measured on the drawn capsules (the same silhouette the
     // foam clamp uses, so a limb between joints cannot slip through the check)
@@ -2526,6 +2524,29 @@ export class VaultSim {
       if (p.y < floor) {
         p.y = floor;
         this.hairPrev[i].y = floor;
+      }
+    }
+    // On the mat the nape faces the foam, so the tail is squashed UNDER the
+    // head: left free it settles on the foam past the head's outline, and the
+    // head's own edge cuts the links that would connect it — a dark blob with
+    // the tie's red bead lying beside a vaulter on his back, which reads as a
+    // dropped scrunchie. Keep the drawn links inside the head's silhouette
+    // while the back faces down; in the air (and on the pole) the tail hangs
+    // free exactly as before.
+    const squash = smooth(clamp((back.y - 0.3) / 0.5, 0, 1));
+    if (squash > 0) {
+      const hx = f.root.x + up.x * L.headUp;
+      const hy = f.root.y + up.y * L.headUp;
+      for (let i = 1; i < N; i++) {
+        const p = this.hairPts[i];
+        const dx = p.x - hx;
+        const dy = p.y - hy;
+        const d = Math.hypot(dx, dy) || 1;
+        const nd = lerp(d, Math.min(d, 0.075), squash);
+        p.x = hx + (dx / d) * nd;
+        p.y = hy + (dy / d) * nd;
+        this.hairPrev[i].x = p.x;
+        this.hairPrev[i].y = p.y;
       }
     }
   }

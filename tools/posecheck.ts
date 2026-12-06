@@ -77,8 +77,11 @@ const flyaway = {
   endHead: -9, endToe: 9, endShin: 9, endAnkle: 9,
   sweep: 0, prevUp: null as number | null,
 };
-// the rest on the mat: head east of the hips, ankles west of the hips and the
-// shins pointing west too (the legs laid back at the runway), body flat.
+// the rest on the mat: head east of the hips, the legs laid back at the
+// runway (both ankles west of the hips), body flat. The SHINS are near
+// vertical here because the knees are up and the soles are planted — the
+// reference's own landing — so the shin readout is data, not a threshold; the
+// arrival frame in the flyaway block is where the shins still point west.
 const matPose = { n: 0, head: 9, ankle: -9, shin: -9, upY: 9 };
 // the per-joint crossing of the bar plane, interpolated between air frames:
 // the feet first, the head (and its crown) last — the owner's order, and what
@@ -467,7 +470,7 @@ console.log(
   console.log(`bar order (air, s): ${ts.join('  ')}`);
   console.log(
     `mat rest (land >= 0.4): ${matPose.n} frames, head ${matPose.head.toFixed(2)} east of hips, ankle ${matPose.ankle.toFixed(2)} vs hips, ` +
-      `shin ${matPose.shin.toFixed(2)} (knee->ankle), up.y ${matPose.upY.toFixed(2)}`,
+      `shin ${matPose.shin.toFixed(2)} (knee->ankle, near vertical: knees up, soles flat), up.y ${matPose.upY.toFixed(2)}`,
   );
 }
 console.log(
