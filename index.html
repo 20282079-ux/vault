@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>VAULTR — Pole Vault</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23131a2b'/%3E%3Cpath d='M14 48 Q32 4 50 48' stroke='%23e8c96a' stroke-width='4' fill='none'/%3E%3Ccircle cx='32' cy='30' r='5' fill='%23ff5b4a'/%3E%3C/svg%3E" />
-    <script type="module" crossorigin src="/vault/assets/index-Dby-8CcL.js"></script>
-    <link rel="stylesheet" crossorigin href="/vault/assets/index-qKENBf2Q.css">
+    <script type="module" crossorigin src="/vault/assets/index-hkU1oR5C.js"></script>
+    <link rel="stylesheet" crossorigin href="/vault/assets/index-zzV1icBK.css">
   </head>
   <body>
     <div id="app">
@@ -15,9 +15,17 @@
       <div id="hud" class="hud">
         <div class="hud-left">
           <div class="event-mark">VAULTR<span>·</span>POLE VAULT</div>
-          <div class="bar-line"><span id="bar-height">4.90</span><em>m</em><i id="bar-state">BAR SET</i></div>
+          <div class="bar-line"><span id="bar-height">4.60</span><em>m</em><i id="bar-state">BAR SET</i></div>
+          <div class="run-line">
+            <span class="attempt-dots" id="attempt-dots" aria-label="attempt 1 of 3"><i></i><i></i><i></i></span>
+            <span id="run-attempt">1 of 3 attempts</span>
+            <span id="run-best" class="run-best">best —</span>
+          </div>
+          <div id="run-next" class="run-next">next bar 4.70 m</div>
+          <div id="tutorial" class="tutorial-note">FIRST ATTEMPT AT THIS HEIGHT · timing is more forgiving</div>
         </div>
         <div class="hud-right">
+          <button id="help-btn" class="icon-btn help-btn" title="How to play (H)" aria-label="How to play">?</button>
           <button id="sound" class="icon-btn" title="Sound on/off" aria-label="Toggle sound">
             <svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path id="sound-wave" d="M16.5 8.5a5 5 0 0 1 0 7" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path id="sound-mute" d="M15 9l5 6M20 9l-5 6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" style="display:none"/></svg>
           </button>
@@ -31,7 +39,7 @@
         <div class="prompt-key"><span class="kbd">SPACE</span></div>
         <div class="prompt-text">
           <strong id="prompt-title">START APPROACH</strong>
-          <span id="prompt-sub">tap on the beat, then time the plant</span>
+          <span id="prompt-sub">tap as the ring reaches the gold zone</span>
         </div>
       </div>
 
@@ -43,6 +51,7 @@
         </div>
         <div class="cue-phase" id="cue-phase"></div>
         <div class="cue-sub" id="cue-sub"></div>
+        <div class="cue-coach" id="cue-coach"></div>
       </div>
 
       <div id="title" class="overlay title">
@@ -50,10 +59,11 @@
           <div class="eyebrow">A SINGLE EVENT</div>
           <h1>VAULTR</h1>
           <div class="subtitle">Pole Vault</div>
-          <p class="blurb">Four taps. One continuous vault.<br />Run the rhythm, drive the plant, whip the swing, turn at the top.</p>
+          <p class="blurb">Four beats. One control. One continuous vault.<br />Tap as the ring closes, plant the pole, drive your feet up, turn at the peak.</p>
+          <div class="title-run" id="title-run">Bar 4.60 m · attempt 1 of 3 · three attempts at each height</div>
           <button id="start" class="primary">BEGIN ATTEMPT</button>
           <button id="perfect" class="ghost">PERFECT VAULT<span class="kbd-inline">V</span></button>
-          <div class="hint">SPACE or tap anywhere · V for the perfect vault</div>
+          <div class="hint">SPACE or click anywhere · H for how to play · V for the perfect vault</div>
         </div>
       </div>
 
@@ -62,14 +72,26 @@
           <div id="result-verdict" class="verdict">—</div>
           <div class="result-height"><span id="result-height">—</span><em>m</em></div>
           <div id="result-sub" class="result-sub">—</div>
-          <div class="grades" id="grades"></div>
-          <div class="divider"></div>
-          <div class="stat-row">
-            <div><label>PEAK HEIGHT</label><b id="stat-peak">—</b></div>
-            <div><label>BAR MARGIN</label><b id="stat-margin">—</b></div>
-            <div><label>AIR TIME</label><b id="stat-air">—</b></div>
+          <div id="result-runline" class="result-runline">—</div>
+          <div id="run-summary" class="run-summary hidden" aria-hidden="true">
+            <div id="run-score" class="run-score">—</div>
+            <div id="ladder" class="ladder"></div>
+            <div class="run-stats">
+              <div><label>BEST THIS RUN</label><b id="sum-best">—</b></div>
+              <div><label>TOTAL ATTEMPTS</label><b id="sum-attempts">—</b></div>
+              <div><label>PERSONAL BEST</label><b><span id="sum-pb">—</span><i id="pb-chip" class="pb-chip">PB</i></b></div>
+            </div>
           </div>
-          <button id="retry" class="primary">VAULT AGAIN <span class="kbd-inline">SPACE</span></button>
+          <div id="result-detail">
+            <div class="grades" id="grades"></div>
+            <div class="divider"></div>
+            <div class="stat-row">
+              <div><label>PEAK HEIGHT</label><b id="stat-peak">—</b></div>
+              <div><label>BAR MARGIN</label><b id="stat-margin">—</b></div>
+              <div><label>AIR TIME</label><b id="stat-air">—</b></div>
+            </div>
+          </div>
+          <button id="retry" class="primary"><span id="retry-label">NEXT ATTEMPT</span> <span class="kbd-inline">SPACE</span></button>
         </div>
       </div>
 
@@ -87,6 +109,23 @@
       </div>
 
       <div id="toast" class="toast"><span id="toast-main"></span><small id="toast-sub"></small></div>
+
+      <div id="verdict" class="verdict-strip" aria-live="polite" aria-hidden="true">
+        <div class="verdict-head"><b id="verdict-label"></b><span id="verdict-offset"></span></div>
+        <small id="verdict-reason"></small>
+      </div>
+
+      <div id="help" class="overlay help hidden" inert aria-hidden="true">
+        <div class="help-card">
+          <div class="verdict help-kicker">HOW TO PLAY</div>
+          <h2>Four beats, one control</h2>
+          <p class="help-lead">A ring closes on the gold zone. Tap as it reaches it — the same SPACE or click does every beat.</p>
+          <div class="help-rows" id="help-rows"></div>
+          <p class="help-note">The perfect band is the bright core. The first attempt at each height has a wider window — timing is more forgiving.</p>
+          <div class="help-keys"><span><b>SPACE</b> tap</span><span><b>R</b> restart</span><span><b>V</b> perfect vault</span><span><b>M</b> sound</span><span><b>H</b> close</span></div>
+          <button id="help-close" class="primary">BACK TO THE VAULT</button>
+        </div>
+      </div>
     </div>
   </body>
 </html>
