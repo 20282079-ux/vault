@@ -99,6 +99,15 @@ export function gripInterior(reach: number): number {
 /** Stroke radii of the drawn limbs, start joint -> end joint. The renderer
  *  strokes them with these numbers and the collision shape is built from the
  *  same table, so the bar and the foam are hit by what the player sees. */
+/** The previous frame's drawn knees: the leg IK's only stable knee-side hint
+ *  while the landing rolls and the feet sweep under the pelvis. Cleared by the
+ *  caller's frame sequence, so a fresh attempt just re-seeds it. */
+let kneePrev: { n: Vec; f: Vec } | null = null;
+/** forget the drawn knee (a new attempt/timeline starts). */
+export function resetRigState(): void {
+  kneePrev = null;
+}
+
 export const LIMB = {
   torso: [0.1, 0.11],
   neck: [0.08, 0.09],
@@ -373,7 +382,14 @@ export function gripShift(
   const flex = smoothstep((t - L.gripFlexStart) / L.gripFlexLen);
   // 2 mm inside the full arm: the round-off at the IK's clamp otherwise reads
   // as a 1 mm over-reach on the drawn span at the press.
-  const lowReach = L.gripLowReach - 0.002 + (L.gripLowFlex - L.gripLowReach) * flex;
+  let lowReach = L.gripLowReach - 0.002 + (L.gripLowFlex - L.gripLowReach) * flex;
+  // At the turn-over the bottom hand slides up beside the top one, so both
+  // arms are at the same grip: the two reach circles would otherwise be 0.24 m
+  // apart with the hands 0.08 apart (no solution), and the fallback dragged the
+  // laid-out body down the pole. Both reaches meet at the top-hand reach as the
+  // hands close, which keeps the solve exact through the release.
+  const close = smoothstep((t - 0.9) / 0.12);
+  lowReach = lowReach + (topReach - lowReach) * close;
   // In shift space the shoulders must land on circles centred at the hand
   // offsets: |s - p| = topReach, |s - q| = lowReach.
   const p = sub(handTop, topShoulder);
@@ -585,13 +601,26 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
     // with the body's facing snaps the drawn knee sideways whenever the roll
     // passes edge-on, so push it slightly toward the chest's side instead:
     // stable through the roll, which keeps a clean fold
-    const hintN = onMat
-      ? norm(add({ x: 0, y: 1 }, mul(fwd, 0.45 * f.front)))
+    // (front-free: the drawn chest's facing now turns over during the landing
+    // roll, and keying the hint to it swung the knee across the leg)
+    // The knee's side is taken from the PREVIOUS drawn knee, not from a
+    // body-relative guess: on the mat the feet swing from the pike (east of the
+    // hips) round under the pelvis to the runway side, so the hip-ankle chord
+    // sweeps through every direction and any fixed hint lies along it at some
+    // point — the drawn knee then flips to the other side of the leg in one
+    // frame. A near-degenerate chord resolves to the previous side.
+    const fallbackHint = onMat
+      ? norm(add(add({ x: 0, y: 1 }, { x: -0.7, y: 0 }), mul(fwd, 0.2 * f.front)))
       : norm(fwd);
-    const hintF = hintN;
+    const hintN = onMat && kneePrev ? norm(sub(kneePrev.n, hipN)) : fallbackHint;
+    const hintF = onMat && kneePrev ? norm(sub(kneePrev.f, hipF)) : hintN;
     // a leg cannot fold the foot right onto the hip: clamp the span so a crash
     // landing (the feet captured folded under the body) cannot make the knee
     // snap across the joint between frames
+    // no height preference here: flipping to "the higher side" looked right but
+    // toggled at the crossing and threw the drawn knee 0.8 m in a frame. The
+    // side continuity above is the stronger rule; the foam's give covers the
+    // few centimetres the folded thigh dips into it.
     const ikN = ik2(hipN, f.footNear, L.thigh, L.shin, hintN, 0.24);
     const ikF = ik2(hipF, f.footFar, L.thigh, L.shin, hintF, 0.24);
     kneeN = ikN.mid;
@@ -641,6 +670,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
   const look = f.onMat ? -0.95 * smoothstep((f.phaseTime - 0.12) / 0.42) : 0;
   const headAng = (f.stage === 'run' ? -0.02 : bodyAng) + look;
 
+  kneePrev = { n: kneeN, f: kneeF };
   return {
     j: {
       pelvis,

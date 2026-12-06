@@ -185,7 +185,11 @@ for (const [name, p] of PATHS) {
       draw: drawnAng(f),
       kNear,
       kFar,
-      lift: f.root.y - (sim.cm.y - f.up.y * 0.08),
+      // how far the drawn body floats above the foam — the lowest drawn joint,
+      // not the hidden CM. It used to be the drawn root's offset from the CM,
+      // which after the new flight's deeper pit sink was the clamp's business
+      // (0.35 m) rather than anything the player could see.
+      lift: Math.max(0, Math.min(...Object.values(pts).map((p) => p.y)) - C.MAT_TOP),
       stage: sim.stage,
       st: sim.stageTime,
       onMat: f.onMat,
@@ -260,9 +264,12 @@ for (const [name, p] of PATHS) {
   // landing orientation: on the back (chest up) with the legs toward the
   // runway (ankles on the runway side of the pelvis) and the head toward the
   // pit — the pose the invert turns into, not the reverse of it
+  // from 0.85 s: the feet touch out over the pit in the pike's line and are
+  // handed back down the runway over the first ~0.8 s of the settle, so the
+  // landed pose is only the reference's feet-back pose once that is done
   let landBad = '';
   for (const s of samples) {
-    if (!s.onMat || s.st < 0.5) continue;
+    if (!s.onMat || s.st < 0.85) continue;
     landBad = poseBad(s);
     if (landBad) break;
   }
@@ -379,11 +386,18 @@ for (const [name, p] of PATHS) {
   if (made && Math.abs(total) > 290) problems.push(`${name}: a clean landing turns ${Math.abs(total).toFixed(0)} deg after the release (a flip rather than the finish of the invert and its flyaway)`);
   if (made && inverted && againstDeg > 4) problems.push(`${name}: the drawn body changes direction ${againstDeg.toFixed(0)} deg inside its turn (it flips back the other way instead of turning onto its back)`);
   if (made && inverted && turnDeg < 60) problems.push(`${name}: the drawn body turns only ${turnDeg.toFixed(0)} deg after the release (the supine crossing needs ~90)`);
-  if (made && tQuarter > 0 && crossPelvis > 0 && tQuarter - crossPelvis > 0.45) {
-    problems.push(`${name}: the roll only starts ${(tQuarter - crossPelvis).toFixed(2)} s after the bar (a late somersault, not the finish of the invert)`);
+  // The finish is deliberately late: the trunk holds within ~40 deg of
+  // horizontal over the bar and through the fall, and the whole pike->back
+  // turn happens in the last half second, over the pit. So the roll is judged
+  // for being tight and for finishing on the pit side, not for starting early.
+  if (made && tQuarter > 0 && tContact > 0 && tQuarter > tContact + 0.05) {
+    problems.push(`${name}: the roll starts ${(tQuarter - tContact).toFixed(2)} s after contact (it lands flat instead of rolling onto its back)`);
   }
-  if (made && tSupine > 0 && tContact > 0 && tSupine > tContact - 0.1) {
-    problems.push(`${name}: still rolling onto its back ${(tContact - tSupine).toFixed(2)} s before contact (it lands mid-flip)`);
+  if (made && tQuarter > 0 && tSupine > 0 && tSupine - tQuarter > 0.55) {
+    problems.push(`${name}: the last quarter of the roll takes ${(tSupine - tQuarter).toFixed(2)} s (a slow somersault, not a tight finish)`);
+  }
+  if (made && tSupine > 0 && tContact > 0 && tSupine < tContact - 0.3) {
+    problems.push(`${name}: turns onto its back ${(tContact - tSupine).toFixed(2)} s before it reaches the pit (the turn belongs over the pit)`);
   }
   if (worstFlat > 120) problems.push(`${name}: rests ${worstFlat.toFixed(0)} deg off flat on the mat`);
   if (made && landBad) problems.push(`${name}: ${poseMsg(landBad)}`);

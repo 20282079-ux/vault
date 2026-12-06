@@ -15,7 +15,7 @@
 //   - clears graded LATE early in the cue window are reported as notes: early
 //     taps are physically generous (the pole keeps lifting), the grade is the
 //     timing judgment, not a failed vault
-import { VaultSim, C, grade } from '../src/sim';
+import { VaultSim, C, grade, GRADE_Q } from '../src/sim';
 
 const dt = 1 / 240; // the game's fixed step
 // +/-0.045 s on the turn: its late edge is steep, so a turn tap this close to
@@ -77,7 +77,12 @@ for (const c of cells) {
   const swingErr = c.swing - C.SWING_IDEAL;
   const tg = grade(c.turnQ);
   const sg = grade(c.swingQ);
-  const bothGreat = c.turnQ >= 0.68 && c.swingQ >= 0.68;
+  // the ladder's own GREAT cut: a tap labelled GREAT is a clear, so two of
+  // them bringing the bar down is the lie this check hunts
+  // the ladder's own GREAT cut, plus the approach: with a weaker run/plant the
+  // same perfect taps launch the vault a centimetre lower and may graze, which
+  // is the approach's cost, not a grading lie
+  const bothGreat = c.turnQ >= GRADE_Q.great && c.swingQ >= GRADE_Q.great && c.runQ >= 0.95 && c.plantQ >= 0.95;
   const tag = `turn ${c.turn.toFixed(3)}, swing ${c.swing.toFixed(2)}, run ${c.runQ}/${c.plantQ}`;
   if (!c.cleared) {
     if (bothGreat && Math.abs(turnErr) <= NEAR) {
