@@ -47,6 +47,13 @@ const feet = {
   glueRun: 0, glueMax: 0, glueN: 0,
   prev: null as null | [number, number],
 };
+// Which drawn point meets the pad first, and when the hips take over. A rigid
+// neck plus the KEEP's head 0.15-0.35 m below the hips at air 0.80 puts the
+// crown a couple of cm below the shoulder, so a strict shoulder-first is not
+// reachable; the gate pins the compromise the flight actually makes — the
+// crown on the foam within 3 cm at the hand-over, the hips lowest by 0.09 s and
+// the back flat by 0.12 s — instead of leaving the contact to prose.
+const pad = { t: -1, low: '', gap: 9, first: '', hipT: -1, flat: 9, flatT: 9 };
 // The flip guard: after the invert the drawn body must be ONE monotonic
 // quarter turn off the I onto its back — no reversal off the I, no second
 // rotation owner, no wrap, no overshoot. Every air/land frame contributes its
@@ -286,6 +293,22 @@ while (sim.time < 14) {
         feet.glueRun++;
         feet.glueMax = Math.max(feet.glueMax, feet.glueRun);
       } else feet.glueRun = 0;
+    }
+    if ((f.stage === 'land' || f.stage === 'done') && sim.landT <= 0.12) {
+      const cp: Record<string, { x: number; y: number }> = {
+        crown: { x: r.j.head.x + f.up.x * 0.1, y: r.j.head.y + f.up.y * 0.1 },
+        pelvis: r.j.pelvis, chest: r.j.chest,
+        head: r.j.head, shoulderN: r.j.shoulderN, shoulderF: r.j.shoulderF,
+        hipN: r.j.hipN, hipF: r.j.hipF, handN: r.j.handN, handF: r.j.handF,
+        toeN: r.j.toeN, toeF: r.j.toeF,
+      };
+      let lowK = '';
+      let lowY = 9;
+      for (const k of Object.keys(cp)) if (cp[k].y < lowY) { lowY = cp[k].y; lowK = k; }
+      if (pad.t < 0) { pad.t = sim.landT; pad.low = lowK; pad.gap = lowY - C.MAT_TOP; pad.first = lowK; }
+      if (pad.hipT < 0 && (lowK === 'hipN' || lowK === 'hipF')) pad.hipT = sim.landT;
+      pad.flat = Math.abs(f.up.y);
+      pad.flatT = sim.landT;
     }
     if ((f.stage === 'land' || f.stage === 'done') && sim.landT >= 0.5) {
       feet.landN++;
@@ -626,6 +649,9 @@ for (const [k, v] of Object.entries(worst)) {
 
 console.log('\n=== SWING SHAPES (vertical I, pointed shoes, feet-first crossing) ===');
 console.log(
+  `pad contact: ${pad.low} lowest at land ${pad.t.toFixed(2)} (${pad.gap.toFixed(2)} m off the pad's top), the hips lowest from ${pad.hipT.toFixed(2)}, back flat (|up.y| ${pad.flat.toFixed(2)}) by ${pad.flatT.toFixed(2)}`,
+);
+console.log(
   `pike at the bar (air ${PIKE_WINDOW[0]}..${PIKE_WINDOW[1]}): ${pike.n} frames, lowest toe ${pike.lowToe.toFixed(2)} above the hips, ` +
     `lowest knee ${pike.lowKnee.toFixed(2)} above the hips, lowest head ${pike.lowHead.toFixed(2)} (below = inverted), hips ${pike.lowHip.toFixed(2)} above the bar, knee fold ${pike.fold.toFixed(0)} deg`,
 );
@@ -775,6 +801,15 @@ if (flyaway.endHead < 0.25) problems.push(`the last air frame has the head ${(-f
 // pose that read as a hover once the trunk stopped tilting.
 if (flyaway.endKnee < 0.2) problems.push(`the last air frame has the knees only ${flyaway.endKnee.toFixed(2)} m above the hips (want the knees up, >= 0.2)`);
 if (flyaway.endAnkleX > 0.35) problems.push(`the last air frame has a foot ${flyaway.endAnkleX.toFixed(2)} m from the hips' line (want the feet tucked under the hips, <= 0.35)`);
+// the pad's contact: the head/shoulder region reaches the foam first, the hips
+// follow, the back flattens.
+if (pad.t >= 0) {
+  if (!['crown', 'head', 'shoulderN', 'shoulderF'].includes(pad.first))
+    problems.push(`the pad's first touch is the ${pad.first} at land ${pad.t.toFixed(2)} (want the crown or a shoulder: the head/shoulder region reaches the foam first)`);
+  if (pad.gap > 0.03) problems.push(`the hand-over leaves the body ${pad.gap.toFixed(2)} m above the foam at land ${pad.t.toFixed(2)} (want <= 0.03: the head/shoulders arrive on the pad, not a drop onto it)`);
+  if (pad.hipT < 0 || pad.hipT > 0.09) problems.push(`the hips take the pad only at land ${pad.hipT.toFixed(2)} (want <= 0.09: the back comes down after the shoulders)`);
+  if (pad.flat > 0.3) problems.push(`the back is not flat by land ${pad.flatT.toFixed(2)} (up.y ${pad.flat.toFixed(2)}; want <= 0.30)`);
+}
 // the drawn body turns ONE way across the air->land seam. The size of the turn
 // is asserted twice already (turn.totalDeg below and the arc guard's sweep);
 // this line owns the direction across the contact, which neither of those see.
