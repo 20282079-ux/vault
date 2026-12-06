@@ -157,7 +157,7 @@ while (sim.time < 16) {
       ),
       span: Math.min(len(sub(j.handN, j.shoulderN)), len(sub(j.handF, j.shoulderF))),
       handToHead: Math.min(len(sub(j.handN, j.head)), len(sub(j.handF, j.head))),
-      handAxis: Math.min(
+      handAxis: Math.max(
         Math.abs((j.handN.x - j.shoulderN.x) * f.up.y - (j.handN.y - j.shoulderN.y) * f.up.x),
         Math.abs((j.handF.x - j.shoulderF.x) * f.up.y - (j.handF.y - j.shoulderF.y) * f.up.x),
       ),
@@ -251,6 +251,25 @@ function contractFaults(rs: Row[], m: { chest: number; headX: number; upY: numbe
       break;
     }
   }
+  // the legs' route through the dive: the feet must not swing out ahead of the
+  // hips on their way up. The first cut of Pass I ran the authored thigh ahead
+  // of the knee's opening, so the drawn shoes swept 0.3 m pit-side and back --
+  // a knot between the head and the hips in the 0.68-0.75 frames.
+  // The window stops at 0.78: past that the legs are opening for the pad and the
+  // shins sweep forward by design (the landing's near-straight pose), which the
+  // frame-step gate below still bounds.
+  const path = rows.filter((r) => r.t >= 0.55 - 1e-9 && r.t <= 0.78 + 1e-9);
+  const feetLead = path.filter((r) => Math.abs(r.ankleX) > 0.26);
+  if (feetLead.length)
+    out.push(`a foot is ${Math.max(...feetLead.map((r) => Math.abs(r.ankleX))).toFixed(2)} m ahead of the hips at air ${feetLead[0].t.toFixed(2)} (want <= 0.26 through 0.55-0.78: the feet come up under the hips, they never lead)`);
+  let stepMax = 0;
+  let stepAt = 0;
+  for (let i = 1; i < rs.length; i++) {
+    const d = Math.abs(rs[i].ankleX - rs[i - 1].ankleX);
+    if (d > stepMax) { stepMax = d; stepAt = rs[i].t; }
+  }
+  if (stepMax > 0.035)
+    out.push(`the drawn ankle moves ${stepMax.toFixed(3)} m sideways in one frame at air ${stepAt.toFixed(2)} (want <= 0.035: the feet swing up, they don't snap)`);
   if (!m) out.push('the mat was never reached');
   else {
     if (Math.abs(m.upY) > 0.25) out.push(`the mat pose is not flat on the back (up.y ${m.upY.toFixed(2)}; want ~0)`);
@@ -319,6 +338,8 @@ console.log(
     ['a can-opener trunk at the upright pass', good.map((r) => (r.t >= 0.45 && r.t <= 0.55 ? { ...r, upY: 0.6 } : r)), m],
     ['hands reaching back at the upright pass', good.map((r) => (r.t >= 0.45 && r.t <= 0.55 ? { ...r, handAxis: 0.4 } : r)), m],
     ['feet left behind the hips at the upright pass', good.map((r) => (r.t >= 0.45 && r.t <= 0.55 ? { ...r, ankleDx: 0.3 } : r)), m],
+    ['feet sweeping out ahead of the hips in the dive', good.map((r) => (r.t >= 0.65 && r.t <= 0.75 ? { ...r, ankleX: 0.5 } : r)), m],
+    ['a foot snapping sideways between frames', good.map((r, i) => (i === 40 ? { ...r, ankleX: r.ankleX + 0.2 } : r)), m],
     ['a descent that keeps the head level with the hips', good.map((r) => (r.t > 0.7 ? { ...r, headHip: 0.1 } : r)), m],
   ];
   for (const [label, rs, mm] of zeroed) {

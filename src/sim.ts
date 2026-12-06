@@ -303,9 +303,9 @@ export const FLYAWAY_ANGLE = -(Math.PI / 2 - LAND_CREST);
  *  backwards, the read the owner rejected. The long way is the continuation of
  *  the physical swing over the top, and it ends on exactly the same posture. */
 export const FLYAWAY_WRAP = FLYAWAY_ANGLE + Math.PI * 2;
-/** The small settle the body takes onto the mat after the crossing (same
- *  direction, never a reversal): the drawn attitude is held through the fall
- *  with only this much quiet give. */
+/** The supine rest sits this far past level (the back a hair over, the way a
+ *  body comes down onto foam). The landing gathers the dive's -112 deg to this
+ *  rest in one direction — the 26 deg motioncheck measures as the settle. */
 const LAND_SETTLE = 3 * D2R;
 /** The supine rest the flight hands the landing: the flyaway attitude plus the
  *  settle. Everything after the release targets this one angle — there is no
@@ -321,12 +321,17 @@ export const SUPINE_ANGLE = FLYAWAY_ANGLE - LAND_SETTLE;
  *  turns over CLOCKWISE once (the pit is on the right): head down-runway ->
  *  head level -> upright tuck (its 1.9 s frame) -> onto the back (2.2) -> flat
  *  on the mat, head pit-side. `a` therefore falls the whole way, once, with no
- *  reversal; the last key is the mat's own supine rest, so the landing only
- *  applies its few degrees of settle.
+ *  reversal; the last key is the dive's own -112 deg, handed to the landing,
+ *  which gathers the remaining 26 deg onto the back (SUPINE_ANGLE below), one
+ *  way, no wobble.
  *
  *  The old flight started laid out (up.y +0.21, head level with the hips) and
  *  "stood up" over the pit, which is the swan dive the owner rejected: it
  *  never inverted, and the legs folded up over the back. */
+// The dive is eight equal 14.5 deg steps on equal 0.0325 s spacing, from 4 deg
+// at 0.54 to -112 at 0.80 (0.54 + k*0.0325, 4 - 14.5k): a constant-rate
+// head-down roll, so the drawn rate stays inside motioncheck's 12 rad/s and the
+// last stretch is a left-to-right diagonal (the lab's 2.2), not a hover.
 const AIR_PITCH: readonly [number, number][] = [
   [0.0, CROSS_ANGLE],
   [0.15, 110.5 * D2R],
@@ -353,7 +358,10 @@ const AIR_SEAT_TIME = 0.1;
  *  degrees (the rig's body-frame hinge). While the body is inverted the feet
  *  hang DOWN toward the pit with the knees folded past a right angle (thigh
  *  ~100 deg, knee ~100); the knees come up under the body as it passes
- *  upright, and the legs only open once the back is down. The old table was a
+ *  upright. Through the dive the fold holds the feet under the hips (knee
+ *  ~150-160) and the legs open only over the last tenth of a second, meeting
+ *  the landing's near-straight pose — the thigh and the knee have to move
+ *  together, or the shins sweep out ahead of the hips and knot the figure. The old table was a
  *  body-frame fold, which with an inverted trunk sent the heels UP the runway
  *  instead of down the pit. Near and far differ a little so the pair reads as
  *  two legs, not one. */
@@ -364,10 +372,10 @@ const FLIGHT_LEG_NEAR: readonly [number, number, number][] = [
   [0.4, 72, 118],
   [0.45, 64, 126],
   [0.55, 64, 126],
-  [0.62, 72, 130],
-  [0.72, 168, 120],
-  [0.8, 200, 55],
-  [1.0, 200, 55],
+  [0.62, 100, 150],
+  [0.76, 170, 158],
+  [0.94, 196, 50],
+  [1.0, 196, 50],
 ];
 const FLIGHT_LEG_FAR: readonly [number, number, number][] = [
   [0.0, 138, 97],
@@ -376,10 +384,10 @@ const FLIGHT_LEG_FAR: readonly [number, number, number][] = [
   [0.4, 66, 122],
   [0.45, 58, 130],
   [0.55, 58, 130],
-  [0.62, 66, 134],
-  [0.72, 162, 126],
-  [0.8, 196, 60],
-  [1.0, 196, 60],
+  [0.62, 94, 154],
+  [0.76, 164, 160],
+  [0.94, 192, 55],
+  [1.0, 192, 55],
 ];
 /** [thigh, knee] at air time t, from a three-column leg table. */
 function flightLeg(table: readonly [number, number, number][], t: number): [number, number] {
@@ -418,19 +426,20 @@ const LEG_HANDOVER_TIME = 0.13;
  *  drawn long with a slight bend).
  *
  *  The arc is what the lab's own flight draws: as the top hand leaves the pole
- *  it swings up IN FRONT of the chest (near the chest normal, ~1.3 rad, hand
- *  above the chest — c6), then eases back over the head as the body comes
- *  upright (0.3 rad — c9's arms up over the head), and stays long through the
- *  turn. A body-frame angle alone cannot do this: holding "over the head"
- *  through the laid-out crossing put the long arm straight back over the bar's
- *  plane at shoulder height and a weaker approach clipped the bar with a hand.
- *  The fold to the landing guard waits until the last tenth of a second. */
+ *  it hangs long along the trunk, below the head with the elbow near straight
+ *  (the lab's inverted frames), sweeps up over the head as the body comes
+ *  upright (0.40-0.48 s: the lab's 1.45/1.55 arms in line with the trunk) and
+ *  stays long over the head through the turn and the dive. The bar's plane is
+ *  the constraint on that hang: with the shoulders only 0.2 m above the bar's
+ *  top as they cross, a hand hanging further down meets the plane (at -0.55
+ *  rad the forearm measured -0.43 m through it), so the hang is carried along
+ *  the trunk and the plane minimum stays the release's crown, 0.137 m. */
 const ARM_FLY_ANG: readonly [number, number][] = [
   [0.0, -0.9],
   [0.1, -0.85],
   [0.2, -0.38],
-  [0.28, -0.22],
-  [0.36, -0.24],
+  [0.28, -0.14],
+  [0.36, -0.14],
   [0.42, -0.1],
   [0.48, 0.0],
   [0.62, 0.0],
