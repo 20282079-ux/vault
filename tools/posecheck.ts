@@ -43,6 +43,7 @@ const feet = {
   dropN: 0, dropStep: 0, dropAt: '',
   fallN: 0, fallX: -9, fallAt: '',
   landN: 0, landX: -9, landSole: 9, landAnkle: 180, landAt: '',
+  landStep: 0, landStepAt: '',
   glueRun: 0, glueMax: 0, glueN: 0,
   prev: null as null | [number, number],
 };
@@ -207,7 +208,10 @@ while (sim.time < 14) {
       feet.dropN++;
       if (step > feet.dropStep) { feet.dropStep = step; feet.dropAt = `air@${airT.toFixed(2)}`; }
     }
-    if ((f.stage === 'land' || f.stage === 'done') && sim.landT >= 0.02 && sim.landT <= 0.6) {
+    if ((f.stage === 'land' || f.stage === 'done') && sim.landT >= 0.01 && sim.landT <= 0.6) {
+      // the impact may slap the shoe flat faster than a flight seam may move it
+      // (the roll is 0.1 s), so this cap is here to catch a teleport, not a slap
+      if (step > feet.landStep) { feet.landStep = step; feet.landStepAt = `land@${sim.landT.toFixed(2)}`; }
       // the drawn interior ankle: the shoe must never lie along the shin. Rolling
       // the landing's shoe at the legs' fold rate did exactly that (187 deg for
       // ~6 frames), which no direction gate can see.
@@ -425,7 +429,7 @@ console.log(
   `foot direction (world, +x pit): I toe.x ${feet.iX.toFixed(2)} (${feet.iN} fr at ${feet.iAt}); ` +
     `release seam ${feet.seamN} fr, worst toe.x ${feet.seamX.toFixed(2)}, worst step ${(feet.seamStep * 180 / Math.PI).toFixed(1)} deg at ${feet.seamAt}; ` +
     `fall ${feet.fallN} fr, worst toe.x ${feet.fallX.toFixed(2)} at ${feet.fallAt}, fall start ${feet.dropN} fr, worst step ${(feet.dropStep * 180 / Math.PI).toFixed(1)} deg at ${feet.dropAt}; ` +
-    `settle ${feet.landN} fr, worst toe.x ${feet.landX.toFixed(2)} at ${feet.landAt}, lowest sole.y ${feet.landSole.toFixed(2)}, tightest ankle ${feet.landAnkle.toFixed(0)} deg for ${feet.glueMax} frames (${feet.glueN} total)`,
+    `settle ${feet.landN} fr, worst toe.x ${feet.landX.toFixed(2)} at ${feet.landAt}, lowest sole.y ${feet.landSole.toFixed(2)}, tightest ankle ${feet.landAnkle.toFixed(0)} deg for ${feet.glueMax} frames (${feet.glueN} total), worst roll step ${(feet.landStep * 180 / Math.PI).toFixed(1)} deg at ${feet.landStepAt}`,
 );
 console.log('\n=== PLANTED FEET (run) ===');
 console.log(
@@ -453,10 +457,15 @@ if (feet.seamStep > 6 * D2R) problems.push(`the release snaps the shoes (${(feet
 if (feet.seamX > 0.1) problems.push(`through the release the shoes point away at the pit (toe.x ${feet.seamX.toFixed(2)}; want the pole's shoe, back of vertical`);
 if (feet.dropN < 20) problems.push(`the fall's start was not sampled (${feet.dropN} frames)`);
 if (feet.dropStep > 6 * D2R) problems.push(`the fall's start snaps the shoes (${(feet.dropStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.dropAt}; want <= 6)`);
+// The fall's *direction* is asserted from air 0.8, not from the bar: the
+// approved shins still point down at the pit until ~0.75, and a shoe pointing
+// back there would need a >137 deg ankle — no drawable pose can do it. From
+// 0.8 the shins are near vertical and the toes carry back on their own.
 if (feet.fallN < 20) problems.push(`the fall's shoes were not sampled (${feet.fallN} frames)`);
 if (feet.fallX > -0.1) problems.push(`through the fall the shoes point away from the runway (toe.x ${feet.fallX.toFixed(2)} at ${feet.fallAt}; want <= -0.10, back toward the approach)`);
 if (feet.landN < 20) problems.push(`the settle's shoes were not sampled (${feet.landN} frames)`);
 if (feet.landX > -0.9) problems.push(`on the mat the shoes point away from the runway (toe.x ${feet.landX.toFixed(2)} at ${feet.landAt}; want <= -0.90)`);
+if (feet.landStep > 12 * D2R) problems.push(`the landing teleports a shoe (${(feet.landStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.landStepAt}; a slap is ~9, want <= 12)`);
 if (feet.landSole > -0.8) problems.push(`on the mat the shoe is drawn sole-up (sole.y ${feet.landSole.toFixed(2)}; want the sole on the foam, <= -0.80)`);
 // a fast pass-through is the crossing itself; a rest is the bug it replaced
 // (that one held the shoe along the shin for ~24 frames at 1/120 s)

@@ -300,9 +300,11 @@ const SHOE_POINT = -1.047;
  *  a pointed toe is what a leading foot looks like); after the crossing the
  *  ankle pulls the toes back while the shins sweep down, so the shoe is back of
  *  vertical — pointing at the approach — by the time the legs reach the mat,
- *  where it lands flat pointing back the way it came. A fixed ankle off the
- *  shin instead rolled the shoe through "straight up" and set it flat at the
- *  pit through the pike and the fall: the owner's feet pointing away. */
+ *  where it lands flat pointing back the way it came. The pull-back is spread
+ *  evenly over 0.4..0.8 s (~4.5 deg a frame at 1/120 s), so no key stutters.
+ *  A fixed ankle off the shin instead rolled the shoe through "straight up" and
+ *  set it flat at the pit through the pike and the fall: the owner's feet
+ *  pointing away. */
 const FLIGHT_SHOE: readonly [number, number][] = [
   [0, 1.62],
   [0.1, 1.1],
@@ -311,12 +313,12 @@ const FLIGHT_SHOE: readonly [number, number][] = [
   [0.25, -0.38],
   [0.3, -0.63],
   [0.35, -0.75],
-  [0.4, -0.72],
-  [0.5, -0.18],
-  [0.6, 0.55],
-  [0.7, 1.2],
-  [0.8, 1.86],
-  [0.9, 1.99],
+  [0.4, -0.7157],
+  [0.5, -0.0717],
+  [0.6, 0.5723],
+  [0.7, 1.2163],
+  [0.8, 1.8603],
+  [0.9, 2.0],
   [1.0, 2.06],
   [1.15, 2.04],
   [1.3, 1.95],
