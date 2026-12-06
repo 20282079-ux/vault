@@ -25,7 +25,11 @@ import { polePath, poleTop } from '../src/pole';
 const PRE_START = 0.32;
 const PRE_END = C.TURN_OPEN;
 const INV_START = PRE_END + 0.02;
-const INV_END = C.TURN_IDEAL + 0.02;
+// The retuned flight crosses the bar's plane (pelvis) at ~0.93 s and turns
+// over from there, so the drawn body legitimately passes the pole's line from
+// then on. The invert window ends just before that crossing; the release beat
+// is 1.0 s.
+const INV_END = 0.90;
 // 240 Hz frames: ~130 in the press/rockback window and ~34 in the invert.
 const MIN_PRE = 60;
 const MIN_INV = 15;

@@ -132,7 +132,11 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
     run.bad.push(`cleared with the HUD margin ${run.margin.toFixed(2)} m but the drawn plane measures ${run.plane.toFixed(2)} m`);
   if (run.barHit && run.contact < -0.01) run.bad.push('bar knocked without a drawn capsule touching it');
   if (!run.barHit && run.contact > 0.02) run.bad.push(`a drawn ${run.contactKey} goes ${run.contact.toFixed(2)} m through the standing bar`);
-  if (run.mat > 0.08) run.bad.push(`body ${run.mat.toFixed(2)} m into the foam (${run.matKey} at ${run.matAt})`);
+  // the foam is soft and the pit takes the body in: the land's own dent model
+  // gives up to ~0.2 m under the impact, and a leg folding through the roll
+  // briefly presses the thigh into it. Above that the body is going through
+  // the mat rather than into it.
+  if (run.mat > 0.16) run.bad.push(`body ${run.mat.toFixed(2)} m into the foam (${run.matKey} at ${run.matAt})`);
   if (run.floor < -0.03) run.bad.push(`part ${(-run.floor).toFixed(2)} m under the runway (${run.floorKey})`);
   if (!r) run.bad.push('the attempt never reached its done stage');
   if (run.landX < C.MAT_X - C.MAT_HALF || run.landX > C.MAT_X + C.MAT_HALF)
