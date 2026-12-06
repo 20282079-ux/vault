@@ -1,39 +1,118 @@
-// The post-crossing arc's three facts as one predicate, shared by posecheck and
+// The post-crossing arc's facts as one predicate, shared by posecheck and
 // simcheck so the tool that draws and the tool that measures cannot drift.
 //
-// `a` is atan2(up.x, up.y); the drawn roll makes it fall from -CROSS_ANGLE
-// toward -(FLYAWAY + 2PI), so a positive unwrapped step is a reversal.
-// Monotonicity is judged on that angle, not on up.y itself: a somersault
-// through inverted has exactly one minimum in up.y by construction (it is the
-// cosine of that angle), so up.y's derivative necessarily changes sign there;
-// the unwrapped angle is the same fact in a coordinate with no turning point.
+// The flyaway is a BACKWARD roll onto the back: the drawn up-angle `a`
+// (atan2(up.x, up.y)) rises from -CROSS_ANGLE (head back toward the runway,
+// chest up) through 0 (upright) to -SUPINE_ANGLE (~+86 deg, head pit-side, on
+// the back). The trunk never goes head-down at all — the old long-way
+// somersault through 180 deg spent ~0.2 s fully head-down at 3-4 m of CM,
+// which read as a nosedive over the pit. It crosses upright exactly once, and
+// quickly: the pass is a tuck, not a stand. And it never reverses.
+//
+// `a` rising is the short way; monotonicity is judged on the unwrapped angle,
+// so one sign for every step, not a fixed sign. up.y alone cannot carry the
+// "held upright" fact (it is the cosine of that angle), so the upright pass is
+// measured as time spent within ARC_UPRIGHT of vertical.
 
-/** The arc's upright ceiling: up.y above this is the athlete standing over the
- *  pit (the owner's probe read +1.00 where the old guard read 0). */
-export const ARC_MAX_Y = 0.35;
-/** The arc must actually go inverted: up.y at or below this somewhere. */
-export const ARC_MIN_Y = -0.85;
+/** The arc's head-down floor: up.y below this is the trunk past level and
+ *  head-down, the dive the flyaway must never draw. */
+export const ARC_HEAD_DOWN = -0.2;
+/** Within this of vertical counts as an upright trunk (up.y > 0.98, ~11 deg). */
+export const ARC_UPRIGHT = 0.98;
+/** Longest the trunk may hold that upright band: a pass, not a pose. At the
+ *  roll's ~450 deg/s this is ~10 frames at 120 Hz; the measured pass is 0.05 s. */
+export const ARC_UPRIGHT_MAX = 0.07;
+/** The short-way roll's sweep: 78 -> 0 -> 86 deg = 164 deg. */
+export const ARC_SWEEP_MIN = 150;
+export const ARC_SWEEP_MAX = 180;
 
 export type ArcSample = { y: number; a: number; t: number };
 
-export function arcFaults(samples: ArcSample[]): string[] {
-  if (samples.length < 10) return [`the post-crossing arc was not sampled (${samples.length} frames)`];
-  const out: string[] = [];
-  let maxY = -9, minY = 9, maxAt = '', minAt = '', prev: number | null = null, rev = 0, revAt = '';
-  for (const s of samples) {
-    if (s.y > maxY) { maxY = s.y; maxAt = `air@${s.t.toFixed(2)}`; }
-    if (s.y < minY) { minY = s.y; minAt = `air@${s.t.toFixed(2)}`; }
+export interface ArcFacts {
+  minY: number;
+  maxY: number;
+  minAt: string;
+  maxAt: string;
+  /** longest continuous time spent within ARC_UPRIGHT of vertical */
+  upright: number;
+  uprightAt: string;
+  reversals: number;
+  revAt: string;
+  sweepDeg: number;
+}
+
+export function arcFacts(samples: ArcSample[]): ArcFacts {
+  const at = (t: number): string => `air@${t.toFixed(2)}`;
+  const facts: ArcFacts = {
+    minY: 9,
+    maxY: -9,
+    minAt: '',
+    maxAt: '',
+    upright: 0,
+    uprightAt: '',
+    reversals: 0,
+    revAt: '',
+    sweepDeg: 0,
+  };
+  let prev: number | null = null;
+  let run = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    if (s.y < facts.minY) {
+      facts.minY = s.y;
+      facts.minAt = at(s.t);
+    }
+    if (s.y > facts.maxY) {
+      facts.maxY = s.y;
+      facts.maxAt = at(s.t);
+    }
+    if (s.y > ARC_UPRIGHT) {
+      run = i > 0 ? run + Math.max(0, s.t - samples[i - 1].t) : 0;
+      if (run > facts.upright) {
+        facts.upright = run;
+        facts.uprightAt = at(s.t);
+      }
+    } else {
+      run = 0;
+    }
     if (prev !== null) {
       const step = Math.atan2(Math.sin(s.a - prev), Math.cos(s.a - prev));
-      if (step > 0.002) {
-        rev++;
-        if (!revAt) revAt = `air@${s.t.toFixed(2)}`;
+      facts.sweepDeg += (step * 180) / Math.PI;
+    }
+    prev = s.a;
+  }
+  // second pass for direction, now that the sweep's sign is known
+  const dir = Math.sign(facts.sweepDeg);
+  prev = null;
+  for (const s of samples) {
+    if (prev !== null) {
+      const step = Math.atan2(Math.sin(s.a - prev), Math.cos(s.a - prev));
+      if (Math.abs(step) > 0.002 && Math.sign(step) !== dir) {
+        facts.reversals++;
+        if (!facts.revAt) facts.revAt = at(s.t);
       }
     }
     prev = s.a;
   }
-  if (maxY > ARC_MAX_Y) out.push(`the drawn body stands up after the crossing (up.y ${maxY.toFixed(2)} at ${maxAt}; want <= ${ARC_MAX_Y})`);
-  if (minY > ARC_MIN_Y) out.push(`the drawn body never goes inverted (lowest up.y ${minY.toFixed(2)} at ${minAt}; want <= ${ARC_MIN_Y})`);
-  if (rev > 0) out.push(`the drawn somersault reverses (${rev} frames turn back, first at ${revAt})`);
+  facts.sweepDeg = Math.abs(facts.sweepDeg);
+  return facts;
+}
+
+export function arcFaults(samples: ArcSample[]): string[] {
+  if (samples.length < 10) return [`the post-crossing arc was not sampled (${samples.length} frames)`];
+  const f = arcFacts(samples);
+  const out: string[] = [];
+  if (f.minY < ARC_HEAD_DOWN) {
+    out.push(`the drawn body goes head-down after the crossing (up.y ${f.minY.toFixed(2)} at ${f.minAt}; want >= ${ARC_HEAD_DOWN}, a fall onto the back)`);
+  }
+  if (f.upright > ARC_UPRIGHT_MAX) {
+    out.push(`the drawn body holds an upright trunk (up.y > ${ARC_UPRIGHT} for ${f.upright.toFixed(2)} s at ${f.uprightAt}; want the upright pass under ${ARC_UPRIGHT_MAX} s, a tuck not a stand)`);
+  }
+  if (f.reversals > 0) {
+    out.push(`the drawn somersault reverses (${f.reversals} frames turn back, first at ${f.revAt})`);
+  }
+  if (f.sweepDeg < ARC_SWEEP_MIN || f.sweepDeg > ARC_SWEEP_MAX) {
+    out.push(`the post-crossing turn sweeps ${f.sweepDeg.toFixed(0)} deg (want the short way onto the back, ${ARC_SWEEP_MIN}-${ARC_SWEEP_MAX})`);
+  }
   return out;
 }

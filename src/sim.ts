@@ -1,4 +1,4 @@
-import { buildRig, chordBend, gripShoulders, gripShift, ik2, L, legPose, LIMB, rayReach, shinDir, thighDir } from './rig';
+import { buildRig, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, rayReach, shinDir, thighDir } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -368,30 +368,32 @@ export const SUPINE_ANGLE = FLYAWAY_ANGLE - LAND_SETTLE;
  *  somersault on the foam). */
 export const SUPINE_WRAP = SUPINE_ANGLE + Math.PI * 2;
 /** How far the flyaway's roll has carried the chest past edge-on: 0 with the
- *  body laid out on the runway side of inverted, 1 once it is on its back.
- *  Centred on the body passing inverted (a = PI) — the edge-on sliver where the
- *  face and bib are drawn a tenth wide, so the chest's swap is hidden — now
- *  that the roll runs the long way. The old cue was keyed to the short-way
- *  angle and crossed edge-on at upright, which is the chest flip the owner
- *  read as standing up and falling backwards. */
-// 1.35 rad, not 1.1: the long-way roll is faster than the old short one
-// (199 deg in 0.45 s), and at 1.1 the chest cue stepped 0.13 per 1/240 s — a
-// visible face flip in two rendered frames. 1.35 keeps the swap centred on
-// inverted and under paintcheck's 0.12 seam gate.
+ *  body still on the crossing's side, 1 once it is on its back. The flyaway is
+ *  a backward roll, so the chest swap is centred on the body passing UPRIGHT
+ *  (ang = 0), where the torso is vertical and the face and bib are drawn
+ *  edge-on and the swap is hidden. Centring it on inverted (the old long-way
+ *  cue) left the chest facing the foam for the whole short roll. */
+// 1.35 rad wide: the roll crosses upright at ~500 deg/s, and a narrower cue
+// stepped the face more than the renderer can hide in one 240 Hz frame.
 const CHEST_FLIP_W = 1.35;
 function chestFlipAt(ang: number): number {
-  return smooth(clamp((ang - Math.PI) / CHEST_FLIP_W + 0.5, 0, 1));
+  return smooth(clamp((0.5 - ang / CHEST_FLIP_W) * 1, 0, 1));
 }
-/** Height of the drawn body's CM above the mat top at which the flyaway roll
- *  onto the back begins. High enough that the 180 deg completes in the AIR,
- *  ~0.1 s before the contact: a roll that waited for the last metre finished on
- *  the mat, so the athlete touched down head toward the runway and the settle
- *  had to turn 166 deg on the foam (the ball the owner read as a somersault). */
-const ROLL_START_H = 4.2;
-/** The flyaway roll's own duration. Fixed, not the whole air time: the roll has
- *  a shape of its own, and a denominator that grew with a long flight would
- *  stretch it back onto the mat. */
-const ROLL_TIME = 0.45;
+/** The flyaway roll onto the back: how long the trunk holds the laid-out
+ *  crossing after the whole drawn body has cleared the bar plane, before the
+ *  backward roll starts. The hold lets the hips lead down over the pit with the
+ *  chest still up; the roll itself is timed from the fall (see rollDur), so it
+ *  always finishes in the air. */
+const ROLL_HOLD = 0.1;
+/** Bounds on the flyaway roll's own duration. The roll is solved from the
+ *  remaining fall time, so a short miss and a long float roll for the same
+ *  fraction of their fall instead of at one fixed rate; the bounds only keep a
+ *  very short or very long flight from making it a snap or a float. The roll
+ *  is quick (164 deg in ~0.45 s, the same rate the old long-way turn used):
+ *  the upright pass then happens high and early, and the body is already
+ *  tipping onto its back before the old dive's worst frame. */
+const ROLL_MIN = 0.36;
+const ROLL_MAX = 0.43;
 /** How far clear of the plane the whole drawn body must be before the roll may
  *  start: no capsule within this of x = BAR_X, so every clearance point's
  *  crossing is already done and the margin the ladder was tuned on is frozen. */
@@ -543,9 +545,13 @@ export interface Frame {
   ankleFar: number;
 
   legIK: boolean;
-  /** which side the drawn knee folds to on the mat (the sim owns it) */
-  legHint?: Vec;
-  legHintFar?: Vec;
+  /** the mat's solved knees and ankles, chosen by the sim against the previous
+   *  frame's knee (nearest-solution continuation). The rig draws them as they
+   *  are: an IK side test cannot be continuous through a straight leg. */
+  legKneeNear?: Vec;
+  legKneeFar?: Vec;
+  legAnkleNear?: Vec;
+  legAnkleFar?: Vec;
   footNear?: FootTarget;
   footFar?: FootTarget;
 
@@ -670,6 +676,8 @@ export class VaultSim {
   private turnStart = 0;
   /** air time at which the flyaway roll onto the back starts (-1 until then) */
   private rollAt = -1;
+  /** how long that roll takes: solved from the fall still ahead at the hold */
+  private rollDur = ROLL_MAX;
   /** the drawn knees' tuck through the flyaway roll: a turn taken with the legs
    *  folded reads as a tuck-turn, where the same turn with straight legs read
    *  as the flip the owner rejected */
@@ -719,12 +727,23 @@ export class VaultSim {
    *  the world while the body pivots folds the legs double */
   private landFeetRel: { n: { down: number; chest: number }; f: { down: number; chest: number } } | null = null;
   private landFeetWorld: { n: Vec; f: Vec } | null = null;
-  /** the drawn knee's side on the mat, held through the frames where the
-   *  hip-ankle chord passes the chest normal and no side is well defined */
-  private legHints: { n: Vec | null; f: Vec | null } = { n: null, f: null };
-  /** the landT the hints were advanced at: collision builds call buildFrame two
-   *  or three times per step, and only the first may move the knee's side */
-  private hintAt = -1;
+  /** the drawn ankles on the last air frame: the land's IK targets start here
+   *  and ease onto the foam so the leg cannot snap between the FK flight and
+   *  the planted IK (a 64 cm seam jump at the contact) */
+  private drawnFeet: { n: Vec; f: Vec } | null = null;
+  /** the mat's knee and ankle per leg, carried frame to frame: the IK has two
+   *  solutions and the one nearest last frame's knee is the only continuous
+   *  choice (a hint direction is undecided when the leg is straight) */
+  private legKnee: { n: Vec | null; f: Vec | null } = { n: null, f: null };
+  private legAnkle: { n: Vec | null; f: Vec | null } = { n: null, f: null };
+  /** the landT the mat legs were solved at: buildFrame is called more than once
+   *  in a step (collision builds), and only the first may advance the knee */
+  private kneeAt = -1;
+  /** the drawn foot target on the mat, rate-limited: the land's own foot path
+   *  can move a step's worth in a frame at the contact, and the drawn legs
+   *  must not snap even though the body's physics is allowed to */
+  private drawFoot: { n: Vec; f: Vec } | null = null;
+  private stepDt = 1 / 240;
   private matDent = 0;
   private boxDent = 0;
   barHit = false;
@@ -1527,6 +1546,16 @@ export class VaultSim {
 
   // ---------------------------------------------------------------- air ----
 
+  /** Seconds until the drawn CM reaches the foam on its current fall. Used to
+   *  clock the flyaway roll so it always finishes in the air instead of being
+   *  stretched onto the mat by a long flight. */
+  private fallTimeToFoam(): number {
+    const target = C.MAT_TOP + 0.22;
+    const dy = Math.max(0.01, this.cm.y - target);
+    const vy = this.cmVel.y;
+    return (vy + Math.sqrt(Math.max(0.01, vy * vy + 2 * C.G * dy))) / C.G;
+  }
+
   private stepAir(dt: number): void {
     this.airTime += dt;
     this.cmVel.y -= C.G * dt;
@@ -1547,23 +1576,33 @@ export class VaultSim {
     // never reverse or overshoot.
     const turnK = smooth(clamp(this.airTime / Math.max(0.16, this.airDelay), 0, 1));
     this.bodyAng = lerp(this.airFromAng, CROSS_ANGLE, turnK);
-    // The flyaway roll is late and tight. The trunk stays laid out over the
-    // bar through the crossing and most of the fall; the 199 deg turn onto the
-    // back happens in the air, hips leading down and knees
-    // flexed, so no frame floats upright with straight legs high over the pit.
-    // The height gate is the drawn body's own approach to the foam, so a short
-    // or a long flight both roll at the same real height.
-    if (this.rollAt < 0 && this.headCrossAt >= 0 && this.cm.y <= C.MAT_TOP + ROLL_START_H) {
-      this.rollAt = this.airTime;
+    // The flyaway is a fall onto the back, not a somersault. From the laid-out
+    // crossing (chest up, hips leading, head back toward the runway) the trunk
+    // rolls the SHORT way, through upright, onto the same supine pose the mat
+    // holds: head pit-side, legs back toward the runway. The old long-way roll
+    // went 78 -> 180 -> 277 deg and spent ~0.2 s fully head-down 3-4 m over the
+    // pit, which read as a nosedive. This way never goes head-down at all.
+    //
+    // A 180 deg reorientation has to pass one vertical attitude, so the pass is
+    // made a tuck: the knees stay up and the spine rounds (rollTuck), and the
+    // roll is clocked off the fall so it crosses upright late and low, reading
+    // as sitting back onto the foam rather than standing up in mid-air.
+    if (this.rollAt < 0 && this.headCrossAt >= 0) {
+      // the fall still ahead: solve y + vy t - g t^2 / 2 = foam, then leave a
+      // tenth of a second for the contact itself
+      const fall = this.fallTimeToFoam();
+      this.rollAt = this.airTime + Math.min(ROLL_HOLD, fall * 0.12);
+      this.rollDur = clamp(fall - (this.rollAt - this.airTime) - 0.1, ROLL_MIN, ROLL_MAX);
     }
     if (this.rollAt >= 0) {
-      const flyK = smooth(clamp((this.airTime - this.rollAt) / ROLL_TIME, 0, 1));
-      // the long way round: 78 -> 180 -> 277 deg, through the inverted
-      // attitude and onto the identical supine pose. The short-way lerp to
-      // FLYAWAY_ANGLE passed through 0 (upright) and drew the athlete standing
-      // up over the pit before toppling backwards.
-      this.bodyAng = lerp(CROSS_ANGLE, FLYAWAY_WRAP, flyK);
-      this.rollTuck = 0.95 * Math.sin(Math.PI * flyK);
+      const flyK = smooth(clamp((this.airTime - this.rollAt) / this.rollDur, 0, 1));
+      this.bodyAng = lerp(CROSS_ANGLE, SUPINE_ANGLE, flyK);
+      // A broad ball through the whole roll: the knees stay up while the body
+      // goes over, then the legs open only after the back is down (F_OPEN) and
+      // the landing's own fold takes over. The old sine released the tuck a
+      // fifth of a second early, and the descent read as a seated figure with
+      // its legs hanging instead of a piked fall onto the upper back.
+      this.rollTuck = Math.pow(Math.sin(Math.PI * flyK), 0.55);
     } else {
       this.rollTuck = 0;
     }
@@ -1622,23 +1661,33 @@ export class VaultSim {
       // while the body rolls onto its back (a body-frame hold swung them 160
       // deg round the pelvis with the roll and flipped the leg IK's knee 0.9 m
       // in one frame)
-      // seed the mat's knee side from the thigh line the flight last drew, so
-      // the first mat frame folds the knees the way the air left them instead
-      // of flipping the far knee to its default side (a 0.33 m seam jump)
+      // Seed the mat's legs from the pose the flight last drew: its ankles and
+      // knees, computed with the same hip construction the rig uses (a lying
+      // body has no twist, so its hips are exactly root + side*hipHalf - 0.02
+      // up). The land's foot target starts at that ankle and eases onto the
+      // foam, and the knee solution nearest this seed is the same knee the air
+      // drew, so neither snaps at the contact.
       {
-        const aAng = this.bodyAng;
-        // the seed is the chord's perpendicular on the up side: the flight's
-        // last legs are long, and a thigh-parallel seed leaves the IK's knee
-        // side undecided on the very first mat frame
-        const upV = { x: -Math.sin(aAng), y: Math.cos(aAng) };
-        const an = this.landFeetWorld?.n;
-        const af = this.landFeetWorld?.f;
-        this.legHints = {
-          n: an ? chordBend(frame.root, an, upV) : null,
-          f: af ? chordBend(frame.root, af, upV) : null,
+        const hip = (k: 'n' | 'f') => {
+          const amt = 0.12 + 0.88 * Math.abs(frame.up.y);
+          const sg = k === 'n' ? 1 : -1;
+          return {
+            x: frame.root.x + frame.fwd.x * amt * L.hipHalf * sg + frame.up.x * -0.02,
+            y: frame.root.y + frame.fwd.y * amt * L.hipHalf * sg + frame.up.y * -0.02,
+          };
         };
+        const knee = (k: 'n' | 'f', ang: number): Vec => {
+          const h = hip(k);
+          const d = thighDir(ang);
+          return { x: h.x + d.x * L.thigh, y: h.y + d.y * L.thigh };
+        };
+        this.legKnee = { n: knee('n', frame.thighNear), f: knee('f', frame.thighFar) };
+        this.drawnFeet = {
+          n: legAnkle(hip('n'), frame.thighNear, frame.kneeNear, frame.fwd, frame.up),
+          f: legAnkle(hip('f'), frame.thighFar, frame.kneeFar, frame.fwd, frame.up),
+        };
+        this.legAnkle = { n: this.drawnFeet.n, f: this.drawnFeet.f };
       }
-      this.hintAt = -1;
       this.landFeetWorld = {
         n: { x: an?.x ?? frame.root.x, y: an?.y ?? frame.root.y },
         f: { x: af?.x ?? frame.root.x, y: af?.y ?? frame.root.y },
@@ -1646,6 +1695,8 @@ export class VaultSim {
       this.stage = 'land';
       this.stageTime = 0;
       this.landT = 0;
+      this.kneeAt = -1;
+      this.drawFoot = null;
       this.cmVel.x *= 0.42;
       this.cmVel.y = 0;
       // foam dust where the body hits
@@ -1827,11 +1878,11 @@ export class VaultSim {
     // within the settle and only needs a quiet nudge, while a missed turn can
     // arrive with a half-turn to go and a flat 6 rad/s left it balancing on its
     // head for a visible beat.
-    // One fixed target, not a nearest copy: the flyaway pose + 2PI minus the
-    // settle. A crash arrival is drawn flat on its back by the settle instead
-    // of being pulled a further half turn, and the normal landing is already
-    // within the settle and only needs a nudge.
-    const settleTo = SUPINE_WRAP;
+    // The flyaway's own copy of the supine pose, whichever 2PI branch the air
+    // ended in: the backward roll arrives at SUPINE_ANGLE (-81 deg), a crash can
+    // arrive near SUPINE_WRAP (+279 deg). Both draw the same body, so the
+    // settle pulls to the nearest copy instead of unwinding a whole turn.
+    const settleTo = SUPINE_ANGLE + Math.PI * 2 * Math.round((this.bodyAng - SUPINE_ANGLE) / (Math.PI * 2));
     const angGap = settleTo - this.bodyAng;
     const settleRate = 6 + 4 * Math.min(1, Math.abs(angGap) / 1.6);
     this.bodyAng += clamp(angGap, -settleRate * dt, settleRate * dt);
@@ -1903,7 +1954,7 @@ export class VaultSim {
     // leg IK's knee flipped sides. Measured contacts already arrive flat (the
     // air roll finishes at the flight time), so this only guards a crash that
     // touches the mat before it has finished turning.
-    const toFlat = Math.abs(this.bodyAng - SUPINE_WRAP);
+    const toFlat = Math.abs(Math.atan2(Math.sin(this.bodyAng - SUPINE_ANGLE), Math.cos(this.bodyAng - SUPINE_ANGLE)));
     const ease = smooth(clamp((this.landT - Math.min(0.5, toFlat * 0.16)) / 0.45, 0, 1));
     // captured together when the flight touches the foam, before the stage
     // becomes 'land', so both are set here
@@ -1943,7 +1994,7 @@ export class VaultSim {
         y: lerp(w.y, body.y, kWorld) + 0.22 * Math.sin(Math.PI * kWorld),
       };
     };
-    const fn = footAt('n', 0.52);
+        const fn = footAt('n', 0.52);
     const ff = footAt('f', 0.38);
     // The feet end flat on the mat with the toes carried back toward the runway,
     // soles down — the reference's landing (knees up, shoes pointing back the
@@ -2292,11 +2343,19 @@ export class VaultSim {
         // body itself rolls onto its back after the bar, so the legs travel
         // with it (down, then back toward the runway) and end laid out toward
         // the foam, where the landing's own knees-up fold takes them over.
-        const flex = drawnFlex(t) + this.rollTuck * 0.5;
-        thighNear = a + flex + 0.06;
-        thighFar = a + flex - 0.05;
-        kneeNear = drawnKnee(t) + this.rollTuck;
-        kneeFar = drawnKnee(t) * 1.15 + 0.02 + this.rollTuck;
+        const flex = a + drawnFlex(t);
+        // Through the ball the thighs are held UP IN THE WORLD (2.2-2.35 rad
+        // from straight down), not at a constant angle inside a trunk that is
+        // itself tipping onto its back: the constant-inside-the-body version
+        // let the knees sink below the hips as the body passed upright, and
+        // the pass read as a seated figure with its legs hanging instead of a
+        // tuck. Outside the roll this is exactly the old pose.
+        const tuck = this.rollTuck;
+        thighNear = lerp(flex + 0.06, 2.35, tuck);
+        thighFar = lerp(flex - 0.05, 2.15, tuck);
+        kneeNear = drawnKnee(t) + tuck * 1.5;
+        kneeFar = drawnKnee(t) * 1.15 + 0.02 + tuck * 1.5;
+
         // blend out of the pole's last drawn legs: the IK->FK hand-over used to
         // tick the ankles ~11 cm in one frame at the release
         if (this.releaseLegs) {
@@ -2331,6 +2390,38 @@ export class VaultSim {
         legIK = true;
         footNear = legs.near;
         footFar = legs.far;
+        // Start the planted legs at the ankle the flight drew and ease onto the
+        // foam target over the first frames. The air legs are FK (thigh+shin
+        // long), the mat legs are IK to the foot target; at the contact the two
+        // disagreed by ~0.2 m and the knee snapped.
+                const hand = st === 'land' ? smooth(clamp(this.landT / 0.14, 0, 1)) : 1;
+        if (this.drawnFeet && hand < 1) {
+          footNear = { ...footNear, x: lerp(this.drawnFeet.n.x, footNear.x, hand), y: lerp(this.drawnFeet.n.y, footNear.y, hand) };
+          footFar = { ...footFar, x: lerp(this.drawnFeet.f.x, footFar.x, hand), y: lerp(this.drawnFeet.f.y, footFar.y, hand) };
+        }
+        // The land's foot path can cover a step's distance in one frame at the
+        // contact (the feet come in from the pike and fold to the rest). The
+        // drawn target is rate-limited once per step: the physics keeps its
+        // path, the drawing cannot snap a knee. 9 m/s is far faster than the
+        // fold, and at 240 Hz it is 3.8 cm a frame, under the joint guard.
+        if (!this.drawFoot) this.drawFoot = { n: { ...footNear }, f: { ...footFar } };
+        if (st === 'land' && this.landT !== this.kneeAt) {
+          this.kneeAt = this.landT;
+          // Slow enough that the knee's own arc (which grows near a straight
+          // leg) stays under the joint guard; the fold still completes in a
+          // quarter second, far faster than the eye reads a landing.
+          const max = Math.max(0.012, 3.5 * this.stepDt);
+          const to = (p: Vec, q: Vec): Vec => {
+            const dx = q.x - p.x;
+            const dy = q.y - p.y;
+            const d = Math.hypot(dx, dy);
+            return d <= max ? { x: q.x, y: q.y } : { x: p.x + (dx / d) * max, y: p.y + (dy / d) * max };
+          };
+          this.drawFoot.n = to(this.drawFoot.n, footNear);
+          this.drawFoot.f = to(this.drawFoot.f, footFar);
+        }
+        footNear = { ...footNear, x: this.drawFoot.n.x, y: this.drawFoot.n.y };
+        footFar = { ...footFar, x: this.drawFoot.f.x, y: this.drawFoot.f.y };
         thighNear = legs.thighNear;
         thighFar = legs.thighFar;
         kneeNear = legs.kneeNear;
@@ -2338,36 +2429,54 @@ export class VaultSim {
         ankleNear = legs.ankleNear;
         ankleFar = legs.ankleFar;
       }
-      // the drawn knee's side for the mat: the chest's perpendicular of the
-      // hip-ankle chord, held through the frames where that chord passes the
-      // chest normal (no side is defined there, and either choice flips the knee)
-      if ((st === 'land' || st === 'done') && this.landT !== this.hintAt) {
-        this.hintAt = this.landT;
-        // The drawn knee's side for the mat. It is the direction of the knee the
-        // PREVIOUS frame drew (not a body-relative guess): as the feet come from
-        // the pike round to the runway side the hip-ankle chord sweeps through
-        // every angle, and any hint derived from the chord alone flips the knee
-        // to the other side of the leg where the chord passes it. The sim owns
-        // this state because it is the only place that steps frames in order, so
-        // buildRig stays a pure function of the Frame it is handed.
+      // Solve the mat's legs here, not in the rig: the IK has two solutions and
+      // the continuous one is the knee nearest the PREVIOUS frame's knee. A
+      // hint direction cannot express that — its decisive sign is zero exactly
+      // when the leg is straight — and the flips that caused were 33, 28, 64
+      // and 77 cm knee pops in single frames. The sim is the only place that
+      // sees frames in order, so it owns the choice; the rig draws the result.
+      if (st === 'land' || st === 'done') {
         const side = (k: 'n' | 'f', foot: FootTarget | undefined): void => {
           if (!foot) return;
-          const hip = { x: root.x + fwd.x * (k === 'n' ? 0.078 : -0.078), y: root.y + fwd.y * (k === 'n' ? 0.078 : -0.078) };
-          const hint = this.legHints[k] ?? { x: 0, y: 1 };
-          const ik = ik2(hip, { x: foot.x, y: foot.y }, L.thigh, L.shin, hint, 0.24);
-          const dx = ik.mid.x - hip.x;
-          const dy = ik.mid.y - hip.y;
-          const l = Math.hypot(dx, dy) || 1;
-          // only a knee that is clearly off the chord decides the next frame's
-          // side. Near a straight leg the drawn knee lies along the chord and
-          // the direction says nothing; feeding that back flipped the knee a
-          // third of a metre in one frame at the air->mat hand-over
+          const amt = 0.12 + 0.88 * Math.abs(up.y);
+          const sg = k === 'n' ? 1 : -1;
+          // the rig's own hip construction for a lying body (no twist)
+          const hip = { x: root.x + fwd.x * amt * L.hipHalf * sg + up.x * -0.02, y: root.y + fwd.y * amt * L.hipHalf * sg + up.y * -0.02 };
           const cx = foot.x - hip.x;
           const cy = foot.y - hip.y;
           const cl = Math.hypot(cx, cy) || 1;
-          if (Math.abs((dx / l) * (cx / cl) + (dy / l) * (cy / cl)) < 0.9) {
-            this.legHints[k] = { x: dx / l, y: dy / l };
+          const n = { x: -cy / cl, y: cx / cl };
+          const A = ik2(hip, foot, L.thigh, L.shin, n, 0.24);
+          const B = ik2(hip, foot, L.thigh, L.shin, { x: -n.x, y: -n.y }, 0.24);
+          const prev = this.legKnee[k];
+          // A body flat on the foam bends its knees toward the sky: take the
+          // higher solution. The two meet when the leg is straight, so the
+          // branch is continuous. Near full extension a millimetre of foot
+          // motion can swing the knee a long way, so the drawn knee is rate
+          // limited and the shin follows it, keeping the segment lengths.
+          const pick = A.mid.y >= B.mid.y ? A : B;
+          let knee = pick.mid;
+          if (prev) {
+            const dx = knee.x - prev.x;
+            const dy = knee.y - prev.y;
+            const d = Math.hypot(dx, dy);
+            const max = Math.max(0.004, 4 * this.stepDt);
+            if (d > max) knee = { x: prev.x + (dx / d) * max, y: prev.y + (dy / d) * max };
           }
+          const ax = pick.end.x - knee.x;
+          const ay = pick.end.y - knee.y;
+          const al = Math.hypot(ax, ay) || 1;
+          this.legKnee[k] = knee;
+          let ankle = { x: knee.x + (ax / al) * L.shin, y: knee.y + (ay / al) * L.shin };
+          const pa = this.legAnkle[k];
+          if (pa) {
+            const adx = ankle.x - pa.x;
+            const ady = ankle.y - pa.y;
+            const ad = Math.hypot(adx, ady);
+            const max = Math.max(0.004, 5 * this.stepDt);
+            if (ad > max) ankle = { x: pa.x + (adx / ad) * max, y: pa.y + (ady / ad) * max };
+          }
+          this.legAnkle[k] = ankle;
         };
         side('n', footNear);
         side('f', footFar);
@@ -2566,8 +2675,10 @@ export class VaultSim {
       ankleNear,
       ankleFar,
       legIK,
-      legHint: st === 'land' || st === 'done' ? this.legHints.n ?? undefined : undefined,
-      legHintFar: st === 'land' || st === 'done' ? this.legHints.f ?? undefined : undefined,
+      legKneeNear: st === 'land' || st === 'done' ? this.legKnee.n ?? undefined : undefined,
+      legKneeFar: st === 'land' || st === 'done' ? this.legKnee.f ?? undefined : undefined,
+      legAnkleNear: st === 'land' || st === 'done' ? this.legAnkle.n ?? undefined : undefined,
+      legAnkleFar: st === 'land' || st === 'done' ? this.legAnkle.f ?? undefined : undefined,
       footNear,
       footFar,
       armMode,
@@ -2604,7 +2715,10 @@ export class VaultSim {
           : st === 'air'
             ? // the athlete straightens out of the arch as they come over the
               // bar: the curl opens over the first tenth of the flight, so the
-              // crown clears instead of hanging 0.16 m under the spine
+              // crown clears instead of hanging 0.16 m under the spine. The
+              // flyaway tuck is carried by the knees and hips: rounding the
+              // spine here too moved the drawn shoulder and the ponytail off
+              // the rig's own arm and hair anchors.
               this.releaseCurl * (1 - 0.75 * smooth(clamp(this.airTime / 0.18, 0, 1)))
             : st === 'land'
               ? // the landing picks up the flight's opened spine, not the
@@ -2714,6 +2828,7 @@ export class VaultSim {
 
   step(dt: number): void {
     dt = Math.min(dt, 0.05);
+    this.stepDt = dt;
     const before = this.stage;
     this.time += dt;
     this.stageTime += dt;

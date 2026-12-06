@@ -1,5 +1,5 @@
-import { VaultSim, C, bodySegments, barPlaneClearance, headPassedPlane } from '../src/sim';
-import { arcFaults, type ArcSample } from './arcguard';
+import { VaultSim, C, CROSS_ANGLE, SUPINE_ANGLE, bodySegments, barPlaneClearance, headPassedPlane } from '../src/sim';
+import { arcFacts, arcFaults, type ArcSample } from './arcguard';
 
 interface RunOpts {
   swingDelay?: number;
@@ -197,8 +197,9 @@ const arcProblems: string[] = [];
 if (!inBand(r.barCrossMargin, CLEAR_BAND)) {
   arcProblems.push(`the drawn body clears the plane by ${r.barCrossMargin.toFixed(3)} m (${r.worstPt} at air ${r.clearT.toFixed(3)}, pelvis x ${r.crossX.toFixed(2)}); want ${CLEAR_BAND[0]}..${CLEAR_BAND[1]}`);
 }
-// The post-crossing arc: never upright, genuinely inverted, one monotonous
-// somersault. Same three facts posecheck asserts on its own sampling.
+// The post-crossing arc: never head-down, the upright pass is a tuck and not a
+// stand, one monotone backward turn, short-way sweep. Same facts posecheck
+// asserts on its own sampling.
 for (const p of arcFaults(r.arcSamples)) arcProblems.push(p);
 if (!inBand(r.cmPlane - C.BAR_H, CM_PLANE_BAND)) {
   arcProblems.push(`the CM is ${(r.cmPlane - C.BAR_H).toFixed(3)} m above the bar at the plane; want ${CM_PLANE_BAND[0]}..${CM_PLANE_BAND[1]}`);
@@ -219,19 +220,21 @@ const zeroed = [
 for (const [label, ok] of zeroed) {
   if (ok) arcProblems.push(`the arc guard accepts a zeroed value (${label})`);
 }
-// ...and zeroing each of the arc's three facts must fail too. These are
+// ...and zeroing each of the arc's four facts must fail too. These are
 // hand-made arcs, so the predicate's teeth are tested, not today's numbers.
 {
-  const fromCross = Array.from({ length: 20 }, (_, i) => {
-    const a = -1.3614 - i * 0.09;
+  const span = CROSS_ANGLE - SUPINE_ANGLE;
+  const fromCross = Array.from({ length: 24 }, (_, i) => {
+    const a = -CROSS_ANGLE + (i * span) / 23;
     return { y: Math.cos(a), a, t: i / 120 };
   });
   const zeroedArcs: [string, typeof fromCross][] = [
-    ['a flat arc that never inverts', fromCross.map((s) => ({ ...s, y: 0.1 }))],
-    ['an upright frame after the crossing', fromCross.map((s, i) => (i === 10 ? { ...s, y: 1 } : s))],
-    ['a reversal after the crossing', fromCross.map((s, i) => ({ ...s, a: i < 10 ? s.a : -1.3614 + i * 0.09 }))],
+    ['a flat arc that never turns onto the back', fromCross.map((s) => ({ ...s, y: 0.1, a: -CROSS_ANGLE }))],
+    ['a fully head-down frame after the crossing', fromCross.map((s, i) => (i === 12 ? { ...s, y: -1 } : s))],
+    ['a held upright trunk after the crossing', fromCross.map((s, i) => (s.y > 0.9 || (i > 8 && i < 20) ? { ...s, y: 1 } : s))],
+    ['a reversal after the crossing', fromCross.map((s, i) => ({ ...s, a: i < 12 ? s.a : fromCross[23 - i].a }))],
   ];
-  if (arcFaults(fromCross).length) arcProblems.push(`the arc guard rejects a valid long-way somersault (${arcFaults(fromCross)[0]})`);
+  if (arcFaults(fromCross).length) arcProblems.push(`the arc guard rejects a valid backward roll (${arcFaults(fromCross)[0]})`);
   for (const [label, samples] of zeroedArcs) {
     if (!arcFaults(samples).length) arcProblems.push(`the arc guard accepts ${label}`);
   }
@@ -245,7 +248,7 @@ if (arcProblems.length) {
   console.log(
     `\nARC BANDS OK: plane clearance ${r.barCrossMargin.toFixed(3)} m (${r.worstPt}, air ${r.clearT.toFixed(3)}, pelvis x ${r.crossX.toFixed(2)}) in [${CLEAR_BAND[0]}, ${CLEAR_BAND[1]}], ` +
       `CM ${(r.cmPlane - C.BAR_H).toFixed(3)} m above the bar at the plane in [${CM_PLANE_BAND[0]}, ${CM_PLANE_BAND[1]}], peak ${r.cmPeak.toFixed(3)} m in [${PEAK_BAND[0]}, ${PEAK_BAND[1]}]; ` +
-      `post-cross arc ${r.arcSamples.length} fr up.y ${Math.min(...ys).toFixed(2)}..${Math.max(...ys).toFixed(2)}, no reversal; zeroing each band and each arc fact rejects`,
+      `post-cross arc ${r.arcSamples.length} fr up.y ${Math.min(...ys).toFixed(2)}..${Math.max(...ys).toFixed(2)}, ${arcFacts(r.arcSamples).sweepDeg.toFixed(0)} deg backward, no reversal; zeroing each band and each arc fact rejects`,
   );
 }
 console.log('\nIdeal pole phase (t, cmY, phi, psi, bend, handY):');

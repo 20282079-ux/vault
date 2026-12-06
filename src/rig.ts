@@ -582,52 +582,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
     // chest normal, front * fwd, is the sky, so this is also straight up) --
     // with only a fixed "up" hint, an athlete who arrives head-first folds the
     // knee backwards through the hip-ankle line.
-    const onMat = f.onMat;
-    // On the mat the knees bend toward the side the drawn chest faces (the sky
-    // for the supine landing). A fixed "up" hint was ill-conditioned while a
-    // crash arrival pivots through head-down: the hip-ankle chord went vertical,
-    // the hint crossed the chord, and the knee snapped right across the leg in
-    // one frame. The chest normal turns with the body, so the knee side does.
-    // the knees fold toward the chest while lying on the mat. A hint that flips
-    // with the body's facing snaps the drawn knee sideways whenever the roll
-    // passes edge-on, so push it slightly toward the chest's side instead:
-    // stable through the roll, which keeps a clean fold
-    // (front-free: the drawn chest's facing now turns over during the landing
-    // roll, and keying the hint to it swung the knee across the leg)
-    // On the mat the knees fold toward the front of the drawn body (the sky for
-    // the supine landing): the chest normal turns with the body, so the knee
-    // side does too. The hint is pushed up and back down the runway so it is
-    // never parallel to the hip-ankle chord while the feet come down over the
-    // body; the landing's own path keeps the chord off vertical, so this is a
-    // pure function of the frame and no cross-frame state is involved.
-    // ...and it is the CHORD's own perpendicular on the chest side, so the knee's
-    // side turns with the leg as the foot travels from the pike to the rest. That
-    // is continuous and pure: a fixed hint flips where the chord passes it, and a
-    // remembered hint (the earlier fix) made the drawn pose depend on draw order.
+    // On the mat the sim solves both legs and hands over the chosen knee and
+    // ankle (nearest-solution continuation: the only continuous choice through
+    // a straight-leg frame, where an IK side hint has no sign). The rig only
+    // falls back to solving here for a frame that arrives without them.
     const chestN = { x: fwd.x * f.front, y: fwd.y * f.front };
-    const kneeSide = (hip: Vec, foot: Vec): Vec => {
-      const dx = foot.x - hip.x;
-      const dy = foot.y - hip.y;
-      const n = { x: -dy, y: dx };
-      return n.x * chestN.x + n.y * chestN.y >= 0 ? norm(n) : norm({ x: -n.x, y: -n.y });
-    };
-    // the sim owns the side (f.legHint*), because only it can remember the last
-    // non-degenerate frame: this rig stays a pure function of the frame
-    const hintN = onMat && f.legHint ? f.legHint : onMat ? kneeSide(hipN, f.footNear) : norm(fwd);
-    const hintF = onMat && f.legHintFar ? f.legHintFar : hintN;
-    // a leg cannot fold the foot right onto the hip: clamp the span so a crash
-    // landing (the feet captured folded under the body) cannot make the knee
-    // snap across the joint between frames
-    // no height preference here: flipping to "the higher side" looked right but
-    // toggled at the crossing and threw the drawn knee 0.8 m in a frame. The
-    // side continuity above is the stronger rule; the foam's give covers the
-    // few centimetres the folded thigh dips into it.
-    const ikN = ik2(hipN, f.footNear, L.thigh, L.shin, hintN, 0.24);
-    const ikF = ik2(hipF, f.footFar, L.thigh, L.shin, hintF, 0.24);
-    kneeN = ikN.mid;
-    kneeF = ikF.mid;
-    ankleN = ikN.end;
-    ankleF = ikF.end;
+    const ikN = ik2(hipN, f.footNear, L.thigh, L.shin, chordBend(hipN, f.footNear, chestN), 0.24);
+    const ikF = ik2(hipF, f.footFar, L.thigh, L.shin, chordBend(hipF, f.footFar, chestN), 0.24);
+    kneeN = f.legKneeNear ?? ikN.mid;
+    kneeF = f.legKneeFar ?? ikF.mid;
+    ankleN = f.legAnkleNear ?? ikN.end;
+    ankleF = f.legAnkleFar ?? ikF.end;
     // an authored pitch (run gait) wins, so toe-off, swing and strike stay
     // continuous; otherwise planted is flat and a free foot is toes up
     const footDir = (t: { planted: boolean; ang?: number }, ankle: Vec, knee: Vec): Vec =>
