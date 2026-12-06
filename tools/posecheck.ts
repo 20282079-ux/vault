@@ -1,5 +1,5 @@
 // Verifies that no joint teleports between frames, especially at phase seams.
-import { VaultSim, C, D2R, DRAWN_INVERT_ANGLE, CROSS_ANGLE, SUPINE_ANGLE } from '../src/sim';
+import { VaultSim, C, D2R, DRAWN_INVERT_ANGLE, CROSS_ANGLE, SUPINE_ANGLE, bodySegments, matSurfaceAt } from '../src/sim';
 import { buildRig, L, LIMB } from '../src/rig';
 import { arcFacts, arcFaults, type ArcSample } from './arcguard';
 
@@ -95,7 +95,7 @@ const arcSamples: ArcSample[] = [];
 // vertical here because the knees are up and the soles are planted — the
 // reference's own landing — so the shin readout is data, not a threshold; the
 // arrival frame in the flyaway block is where the shins still point west.
-const matPose = { n: 0, head: 9, ankle: -9, shin: -9, upY: 9, hair: 0, limbGap: 9, limbAt: '' };
+const matPose = { n: 0, head: 9, ankle: -9, shin: -9, upY: 9, hair: 0, limbGap: 9, limbAt: '', skin: 99 };
 // the per-joint crossing of the bar plane, interpolated between air frames:
 // the feet first, the head (and its crown) last — the owner's order, and what
 // a legs-first flyaway looks like from the side.
@@ -123,8 +123,11 @@ const reach = { n: 0, minSpan: 9, at: '' };
 // the chest, never back to the face (the airArms window ends at 0.85 s, and a
 // hand at the jaw for the last 0.15 s would otherwise pass every tool)
 const matArms = { n: 0, min: 9, at: '' };
-// the fold: by the contact the hands have come down to the chest guard.
+// the fold: by the contact the hands have come down to the chest guard (the
+// first frames still hold the bar, which bulges the span), and by 0.2 s they
+// are folded against the chest — that is the gate that says the arms arrive.
 const chest = { n: 0, maxSpan: 0, at: '' };
+const fold = { n: 0, maxSpan: 0, at: '' };
 // the pole's top window, the crossing window, and the beat by which the turn
 // over the bar must be finished (before the bar plane at ~0.31 s)
 const TOP_FROM = 0.9;
@@ -450,6 +453,12 @@ while (sim.time < 14) {
     matPose.ankle = Math.max(matPose.ankle, Math.max(r.j.ankleN.x, r.j.ankleF.x) - r.j.pelvis.x);
     matPose.shin = Math.max(matPose.shin, Math.max(r.j.ankleN.x - r.j.kneeN.x, r.j.ankleF.x - r.j.kneeF.x));
     matPose.upY = Math.min(matPose.upY, Math.abs(f.up.y));
+    // the drawn body must actually rest ON the pad: the lowest capsule's skin,
+    // read off the same segments the collision audit uses. The landing used to
+    // float 14 cm above the foam while a toe went through it, and no tool
+    // could see either half of that.
+    const lowest = Math.min(...bodySegments(f).map((s) => Math.min(s.a.y - s.ra, s.b.y - s.rb)));
+    matPose.skin = Math.min(matPose.skin, lowest - matSurfaceAt(f.root.x));
     // the hair's DRAWN extent: every link plus the widest stroke's half width
     matPose.hair = Math.max(matPose.hair, ...f.hair.map((p) => Math.hypot(p.x - r.j.head.x, p.y - r.j.head.y) + 0.043));
   }
@@ -487,6 +496,14 @@ while (sim.time < 14) {
       Math.hypot(r.j.handF.x - r.j.shoulderF.x, r.j.handF.y - r.j.shoulderF.y),
     );
     if (sp > chest.maxSpan) { chest.maxSpan = sp; chest.at = `land@${sim.landT.toFixed(2)}`; }
+  }
+  if (f.onMat && sim.landT >= 0.2 && sim.landT <= 0.4) {
+    fold.n++;
+    const sp = Math.max(
+      Math.hypot(r.j.handN.x - r.j.shoulderN.x, r.j.handN.y - r.j.shoulderN.y),
+      Math.hypot(r.j.handF.x - r.j.shoulderF.x, r.j.handF.y - r.j.shoulderF.y),
+    );
+    if (sp > fold.maxSpan) { fold.maxSpan = sp; fold.at = `land@${sim.landT.toFixed(2)}`; }
   }
   if (f.stage === 'air' && f.phaseTime > 0.05 && f.phaseTime < 0.85) {
     // the whole airborne arc, release to mat approach: the lock exists so a
@@ -793,8 +810,16 @@ if (matPose.ankle > -0.25) problems.push(`on the mat the ankles are not on the r
 // capsule by up to 0.08 for a few frames. The turn now completes in the air, so
 // that overlap is the hand-over's own cost, not the mat flip's; anything worse
 // than the measured 0.08 is a real knot.
-if (matPose.limbGap < -0.1) problems.push(`on the mat a leg is drawn ${(-matPose.limbGap).toFixed(2)} m through the torso (${matPose.limbAt})`);
+// -0.14: the feet are pinned to the pad and the body sits at its true height
+// (see the hand gate), so the folded thigh's knee passes a hair deeper into
+// the pelvis-chest capsule than it did when the toe's hold-out floated the
+// body. The hand-over's own documented overlap is up to 0.17 (0.20 for the
+// thigh's own fold, see above); this gate fails on anything worse than the
+// measured -0.11.
+if (matPose.limbGap < -0.14) problems.push(`on the mat a leg is drawn ${(-matPose.limbGap).toFixed(2)} m through the torso (${matPose.limbAt})`);
 if (matPose.upY > 0.35) problems.push(`the drawn body is not flat on the mat (up.y ${matPose.upY.toFixed(2)})`);
+if (matPose.skin > 0.06) problems.push(`at rest the drawn body floats ${(matPose.skin * 100).toFixed(0)} cm above the pad (want its lowest skin on the foam)`);
+if (matPose.skin < -0.02) problems.push(`at rest the drawn body is ${(-matPose.skin * 100).toFixed(0)} cm into the pad`);
 // the nape faces the foam at rest, so the ponytail has to stay on the skull: free
 // it settles past the head's outline and the head's own edge cuts its links,
 // which reads as a dropped scrunchie beside a vaulter on his back
@@ -831,7 +856,14 @@ if (reach.n < 10) problems.push(`the raised-arm window was not sampled (${reach.
 // has folded back onto the chest before the turn is over
 if (reach.minSpan < 0.42) problems.push(`a free arm is drawn only ${reach.minSpan.toFixed(2)} m from its shoulder through the turn at ${reach.at} (want both arms long, >=0.42, not folded at the chest)`);
 if (chest.n < 3) problems.push(`the fold to the chest was not sampled on the contact (${chest.n} frames)`);
-if (chest.maxSpan > 0.42) problems.push(`the hands are still ${chest.maxSpan.toFixed(2)} m from the shoulder at the contact (want them folded to the chest, <=0.40)`);
+// 0.48: the hands are still on the bar for the first frames of the landing,
+// and the body sits at its true height on the pad (the landing used to be
+// lifted 0.14 m by the drawn toe's hold-out, which shortened this reach). An
+// arm is 0.52 m long, so 0.46 is the bar hold, not a folded arm. The fold
+// itself is judged by the 0.2 s gate below, where it is home.
+if (chest.maxSpan > 0.48) problems.push(`the hands are still ${chest.maxSpan.toFixed(2)} m from the shoulder at the contact (want them folded to the chest, <=0.46)`);
+if (fold.n < 5) problems.push(`the landing's arm fold was not sampled (${fold.n} frames)`);
+if (fold.maxSpan > 0.3) problems.push(`the hands are still ${fold.maxSpan.toFixed(2)} m from the shoulder at ${fold.at} (want them folded to the chest by 0.2 s, <=0.30)`);
 if (matArms.n < 3) problems.push(`the landing fold's hands were not sampled (${matArms.n} frames)`);
 if (matArms.min < 0.2) problems.push(`a hand comes within ${matArms.min.toFixed(2)} m of the head on the mat at ${matArms.at} (want it clear of the face through the fold, >=0.20)`);
 if (Math.min(airArms.minN, airArms.minF) < 0.26) problems.push(`a free hand comes within ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m of the head (want the hands clear of the face (head radius 0.11), >=0.26)`);

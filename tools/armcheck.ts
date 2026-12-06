@@ -133,10 +133,10 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
       // rig clamps a hand to the arm's reach, so a body the lower grip cannot
       // reach used to pull that hand off the pole instead of bending the arm.
       // ...while the two-hand grip is actually held: from the drawn turn-over
-      // (C.DRAWN_TURN_START) the hands close onto the top one and the lower hand
+      // (C.GRIP_CLOSE_START) the hands close onto the top one and the lower hand
       // is drawn letting go, so it is no longer on its grip point by design.
       const grip = polePoint({ x: C.BOX_X, y: C.BOX_Y }, f.handTop, f.bend, 1 - C.GRIP_GAP / C.GRIP);
-      if (sim.stageTime < C.DRAWN_TURN_START) {
+      if (sim.stageTime < C.GRIP_CLOSE_START) {
         gap = Math.max(gap, Math.hypot(j.handF.x - grip.x, j.handF.y - grip.y));
       }
       span = Math.max(span, spanF);
@@ -270,8 +270,8 @@ const pressing = pressWindow(ideal.polePoses);
 // ... up to the start of the drawn turn-over: from there the drawn body is
 // pulled onto the grip and the hands close to one, so the top arm bends through
 // the press-out instead of holding the straight press pose. That close is the
-// flight's own authored turn (C.DRAWN_TURN_START), not an arm failure.
-const armHoldEnd = C.DRAWN_TURN_START + 0.04;
+// flight's own grip close (C.GRIP_CLOSE_START), not an arm failure.
+const armHoldEnd = C.GRIP_CLOSE_START + 0.04;
 const invert = ideal.polePoses.filter((p) => p.stt >= pressEnd && p.stt <= armHoldEnd);
 // The invert itself: the drawn body finishes the swing in the vertical I,
 // head down with the pointed toes up the pole. It must reach the authored top
@@ -296,7 +296,7 @@ const peakUpY = ideal.polePoses.length ? Math.min(...ideal.polePoses.map((p) => 
 // swing): once the turn-over closes the hands onto the top one, the lower hand
 // is drawn letting go and its elbow extends on purpose. So the fold is judged
 // on the swing's own frames, the body's invert on the deep ones.
-const deepBottom = deep.filter((p) => p.stt <= C.DRAWN_TURN_START + 0.05).map((p) => p.bottom);
+const deepBottom = deep.filter((p) => p.stt <= C.GRIP_CLOSE_START + 0.05).map((p) => p.bottom);
 // The authored vertical I's body tilt: up.y = cos(DRAWN_INVERT_ANGLE),
 // asserted within a couple of cm of the unit (the grip solve can nudge it a
 // hair).

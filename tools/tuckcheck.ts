@@ -195,6 +195,15 @@ function contractFaults(rs: Row[], m: { chest: number; headX: number; upY: numbe
   }
   const tuck = rs.reduce((best, r) => (Math.abs(r.t - 0.55) < Math.abs(best.t - 0.55) ? r : best), rs[0]);
   if (tuck.upY < 0.85) out.push(`the upright tuck is not upright (up.y ${tuck.upY.toFixed(2)} at air ${tuck.t.toFixed(2)}; want >= 0.85)`);
+  // the owner's attitude keys: the whole turn's shape, not just its ends. A
+  // flight that drifted at these beats would still cross zero once and reach
+  // the tuck, so each one is pinned to the contract's own number.
+  const near = (t: number) => rs.reduce((best, r) => (Math.abs(r.t - t) < Math.abs(best.t - t) ? r : best), rs[0]);
+  for (const [t, want] of [[0.15, -0.35], [0.30, 0.0], [0.80, 0.20]] as Array<[number, number]>) {
+    const r = near(t);
+    if (Math.abs(r.upY - want) > 0.08)
+      out.push(`the trunk is up.y ${r.upY.toFixed(2)} at air ${t.toFixed(2)} (want ${want.toFixed(2)} +/- 0.08): the turn's shape drifted`);
+  }
   if (!m) out.push('the mat was never reached');
   else {
     if (Math.abs(m.upY) > 0.25) out.push(`the mat pose is not flat on the back (up.y ${m.upY.toFixed(2)}; want ~0)`);
@@ -225,8 +234,8 @@ function contractFaults(rs: Row[], m: { chest: number; headX: number; upY: numbe
   if (feetHigh.length) out.push(`a foot is ${Math.max(...feetHigh.map((r) => r.ankleHip)).toFixed(2)} m ABOVE its hip at air ${feetHigh[0].t.toFixed(2)} (want the feet at or below hip level while inverted)`);
   const feetBack = legs.filter((r) => r.ankleX < 0);
   if (feetBack.length) out.push(`a foot is ${Math.min(...feetBack.map((r) => r.ankleX)).toFixed(2)} m back toward the runway at air ${feetBack[0].t.toFixed(2)} (want the feet hanging toward the pit)`);
-  const kneeStraight = legs.filter((r) => r.knee < 80);
-  if (kneeStraight.length) out.push(`a knee is only ${Math.min(...kneeStraight.map((r) => r.knee)).toFixed(0)} deg folded at air ${kneeStraight[0].t.toFixed(2)} (want >= 80 while inverted)`);
+  const kneeStraight = legs.filter((r) => r.knee < 90);
+  if (kneeStraight.length) out.push(`a knee is only ${Math.min(...kneeStraight.map((r) => r.knee)).toFixed(0)} deg folded at air ${kneeStraight[0].t.toFixed(2)} (want >= 90 while inverted)`);
   return out;
 }
 

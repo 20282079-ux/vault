@@ -164,11 +164,12 @@ export const C = {
    *  body is laid out over the bar (head toward the runway, feet toward the
    *  pit) instead of standing on the hand. */
   RELEASE_PSI: 105 * D2R,
-  /** The drawn turn-over's window (pole-stage seconds, fixed on every
-   *  attempt): from the top of the swing the athlete comes down onto the bar,
-   *  finishing laid out at the crossing before the hand lets go. */
-  DRAWN_TURN_START: 0.72,
-  DRAWN_TURN_END: 0.9,
+  /** The hands' close onto the top grip (pole-stage seconds, fixed on every
+   *  attempt): the lower hand slides up to the top one and both are home
+   *  before the release. The arms' hold window ends here too, and the drawn
+   *  body reaches its invert across the same beat. */
+  GRIP_CLOSE_START: 0.72,
+  GRIP_CLOSE_END: 0.9,
   /** The swing's drive about the top hand (N m). Sized so the point-mass
    *  swing tops out at the laid-out release this vault is drawn on instead of
    *  carrying the CM a metre over the bar. tools/polecheck.ts guards the pole's
@@ -232,9 +233,10 @@ export function matSurfaceAt(x: number): number {
   return x >= C.MAT_X - C.MAT_HALF && x <= C.MAT_X + C.MAT_HALF ? C.MAT_TOP : 0;
 }
 
-/** seconds the drawn stage hand-over blends. The pole's vertical I turns over
- *  the bar to CROSS_ANGLE across this beat (the real turn over the top); the
- *  same blend moves every other stage's limbs so no joint teleports. */
+/** seconds the drawn stage hand-over blends: every stage moves its limbs over
+ *  this beat so no joint teleports, and the air takes its starting attitude
+ *  over from the pole's last drawn frame across it (the attitude's own ease
+ *  is AIR_SEAT_TIME; the body's turn over the bar is AIR_PITCH). */
 const STAGE_SEAM_TIME = 0.18;
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
  *  vaulter's back and holds through the flight. The press and the release
@@ -277,22 +279,12 @@ const DRAWN_INVERT: readonly [number, number][] = [
  *  full handstand: the point-mass model's apex is 0.7 m above the hand there,
  *  and drawing that pose put the athlete a metre over the crossbar. */
 export const DRAWN_INVERT_ANGLE = 127 * D2R;
-/** The turn-over over the top: from the invert the athlete comes down onto the
- *  bar, hips over the grip, the back turning to the pit, and finishes laid out
- *  at the crossing — chest and face up, the head back toward the runway, the
- *  feet leading toward the pit, the bar passing under the hips. The pole stage
- *  ends on this attitude, and the flight holds it over the bar; the flyaway
- *  roll onto the back only starts low over the foam. */
-/** The drawn attitude at the bar: laid out with the head just above the hips
- *  on the runway side, so the whole body — the crown as well as the hips —
- *  stays above the bar as the plane sweeps under it. */
-export let CROSS_ANGLE = 127 * D2R;
-/** The turn-over's size, for the tools: from the invert down to the crossing. */
-export const DRAWN_TURN = DRAWN_INVERT_ANGLE - CROSS_ANGLE;
-/** Set the crossing attitude (radians) — the tools sweep it. */
-export function setCrossAngle(a: number) {
-  CROSS_ANGLE = a;
-}
+/** The drawn attitude at the bar, where the flight starts: the invert itself.
+ *  The pole stage finishes in it and the flight's table opens on it, so there
+ *  is no separate turn-over on the pole — one symbol, so the two cannot drift
+ *  (the flight blends its first frames off CROSS_ANGLE over AIR_SEAT_TIME,
+ *  and a second 127 here would let that blend start from a stale pose). */
+export const CROSS_ANGLE = DRAWN_INVERT_ANGLE;
 /** The supine flyaway's anchor angle: after the head has cleared the plane the
  *  drawn body rolls the same way — through INVERTED, onto the back — until the
  *  head is on the pit side of the hips and the legs point back down the
@@ -336,7 +328,7 @@ export const SUPINE_ANGLE = FLYAWAY_ANGLE - LAND_SETTLE;
  *  "stood up" over the pit, which is the swan dive the owner rejected: it
  *  never inverted, and the legs folded up over the back. */
 const AIR_PITCH: readonly [number, number][] = [
-  [0.0, 127 * D2R],
+  [0.0, CROSS_ANGLE],
   [0.15, 110.5 * D2R],
   [0.3, 90 * D2R],
   [0.55, 26 * D2R],
@@ -480,9 +472,10 @@ const FLIGHT_FLEX: readonly [number, number][] = [
 ];
 /** The drawn body's angle from straight down: the physical swing, led toward
  *  upright through the rockback and finished in the vertical I at the top. The
- *  lead is gated by the swing itself (a no-swing or late attempt must not be
- *  drawn upside down for free); the pole stage holds the I to its last frame,
- *  and the air's STAGE_SEAM_TIME blend turns it over the top to CROSS_ANGLE. */
+ *  lead toward the I is gated by the swing itself (a no-swing or late attempt
+ *  is not handed the vertical I for free on its way up), while the pole stage
+ *  always arrives at CROSS_ANGLE by GRIP_CLOSE_END: the flight's table opens
+ *  on that pose, so the last frame of the pole must be it. */
 function drawnPsi(psi: number, t: number): number {
   const timeK = piecewise(DRAWN_INVERT, t);
   const swingK = smooth(clamp((psi - 1.0) / 0.6, 0, 1));
@@ -491,7 +484,7 @@ function drawnPsi(psi: number, t: number): number {
   // swing: from the top of the swing they come down onto the laid-out crossing
   // before the hand lets go. It is one clock, so the drawn body arrives at the
   // release on the attitude the flight starts from.
-  const turnK = smooth(clamp((t - C.DRAWN_TURN_START) / (C.DRAWN_TURN_END - C.DRAWN_TURN_START), 0, 1));
+  const turnK = smooth(clamp((t - C.GRIP_CLOSE_START) / (C.GRIP_CLOSE_END - C.GRIP_CLOSE_START), 0, 1));
   return lerp(drawn, CROSS_ANGLE, turnK);
 }
 
@@ -1501,18 +1494,13 @@ export class VaultSim {
     this.cmVel = v;
 
     // Body angle for free flight: one explicit timeline, 0 = upright,
-    // DRAWN_INVERT_ANGLE = the vertical I, DRAWN_INVERT_ANGLE - DRAWN_TURN = the
-    // supine crossing, SUPINE_ANGLE = the settle onto the mat. It starts at the
-    // I itself (the drawn pole frame the seam hands over) and only ever turns
-    // the one way to the crossing: no reversal off the I, no wrap, no second
-    // rotation owner. stepAir owns the one ease; the landing only applies the
+    // CROSS_ANGLE = the invert at the release, SUPINE_ANGLE = the back on the
+    // mat. It starts at the angle the pole stage actually DREW at its last
+    // frame (drawnPsi) and only ever turns the one way from there: no reversal,
+    // no wrap, no second rotation owner. AIR_PITCH owns the turn (the flight's
+    // one table, seated over AIR_SEAT_TIME); the landing only applies the
     // settle. The old air started from min(psi, CROSS_ANGLE) — a step BACK off
     // the I — then rotated 141 deg on through the bottom, head first: the flip.
-    // The gate: the air starts from the angle the pole stage actually DREW at
-    // its last frame (drawnPsi), so a no-swing or late attempt is not handed
-    // the vertical I for free — the old lead rule survives. A full swing hands
-    // over the I, and the quarter turn to the crossing is all the rotation the
-    // drawn body ever does after it.
     this.bodyAng = drawnPsi(this.psi, poleT);
     this.airFromAng = this.bodyAng;
     this.releaseCurl = curlAt(this.psi);
@@ -1998,24 +1986,40 @@ export class VaultSim {
     // the slap is a hand's-width of roll per frame at most: a 0.16 s roll
     // keeps the drawn shoe's direction under 12 deg/frame at 120 fps even when
     // the flight hands it over pointing down the pit
-    // The feet end flat on the mat with the toes carried back toward the
-    // runway, soles down — the owner's landing (knees up, shoes pointing back
-    // the way they came). The shoe rolls flat over the first tenth of the
-    // settle, ahead of the legs' own fold, and holds that pitch through the
-    // roll: a shoe that followed the drawn shin's perpendicular instead turned
-    // sole-up while the legs were still long, and the toes stopped pointing
-    // back down the runway, which is the read the feet work is judged on.
     const slapAt = smooth(clamp(this.landT / 0.16, 0, 1));
-    const angN = lerpAng(pitch.n, Math.PI, slapAt);
-    const angF = lerpAng(pitch.f, Math.PI, slapAt);
-    // The shoe is still pitched from the flight and rolls flat over the blend;
-    // lift the ankle while the toe points down so the shoe cannot go through the
-    // foam (a tilted arrival buried the toe 12 cm).
-    // the surface the body actually landed on, not always the foam: a
-    // landing past the pit must stand its shoes on the track, not at mat height
-    const soleY = (p: number) => this.landSurface + 0.05 - Math.min(0, Math.sin(p)) * L.foot;
-    fn.y = Math.max(fn.y, soleY(angN));
-    ff.y = Math.max(ff.y, soleY(angF));
+    // The shoe's toe, not the ankle, is what meets the pad: while the leg is
+    // still finding the foam the ankle is lower than its target, and a shoe
+    // rolled flat about that low ankle buried the toe 15 cm. Tilt the shoe up
+    // only as far as the ankle's height allows, so the toe rides the surface
+    // and the sole finishes its roll as the ankle rises.
+    const pN = lerpAng(pitch.n, Math.PI, slapAt);
+    const pF = lerpAng(pitch.f, Math.PI, slapAt);
+    // ---- the shoe on the pad: ONE owner of the drawn shoe's height. The toe,
+    // not the ankle, is what meets the foam, so a shoe still pitched down from
+    // the flight needs its ankle lifted (a tilted arrival buried the toe 12 cm);
+    // and the shoe's own roll is clamped by whichever of the target and the
+    // DRAWN ankle is lower (the drawn ankle lags its target by a step), so the
+    // toe rides the surface while the leg is still finding the pad instead of
+    // sweeping through it. The surface is the one the body actually landed on:
+    // a landing past the pit stands its shoes on the track, not at mat height.
+    // The landing's drawn body used to be floated 14 cm above the foam because
+    // the toe went through it; with the shoe held on the pad the body sits at
+    // its true height and the foam takes 5 cm, not 15.
+    const pad = (p: number): number => this.landSurface + 0.05 - Math.min(0, Math.sin(p)) * L.foot;
+    const shoeOnPad = (target: Vec, p: number, drawn?: Vec | null): { y: number; ang: number } => {
+      const y = Math.max(target.y, pad(p));
+      const low = drawn ? Math.min(y, drawn.y) : y;
+      const need = clamp((this.landSurface + 0.05 - low) / L.foot, -1, 1);
+      if (Math.sin(p) >= need) return { y, ang: p };
+      const a = Math.asin(need);
+      return { y, ang: Math.cos(p) >= 0 ? a : -Math.PI - a };
+    };
+    const shoeN = shoeOnPad(fn, pN, this.legAnkle?.n);
+    const shoeF = shoeOnPad(ff, pF, this.legAnkle?.f);
+    fn.y = shoeN.y;
+    ff.y = shoeF.y;
+    const angN = shoeN.ang;
+    const angF = shoeF.ang;
     // The arc keeps every target at least 0.34 m from the pelvis, so the leg's
     // IK never sees a collapsed chord; the sole clamp above keeps the shoe on
     // the foam. The near foot is the one the roll stands on, so it is the one
@@ -2033,8 +2037,8 @@ export class VaultSim {
     const outK = smooth(clamp(this.landT / 0.18, 0, 1));
     const fnOut = legOut(fn, lerp(0.06, 0.44, outK));
     const ffOut = legOut(ff, lerp(0.06, 0.38, outK));
-    fn.x = fnOut.x; fn.y = Math.max(fnOut.y, soleY(angN));
-    ff.x = ffOut.x; ff.y = Math.max(ffOut.y, soleY(angF));
+    fn.x = fnOut.x; fn.y = Math.max(fnOut.y, pad(angN));
+    ff.x = ffOut.x; ff.y = Math.max(ffOut.y, pad(angF));
     const legW = lerp(94, 86, settle) * D2R;
     return {
       near: { x: fn.x, y: fn.y, planted: true, ang: angN, flip: true },
@@ -2207,7 +2211,7 @@ export class VaultSim {
       // body slides from the two-hand hang onto the top arm while it is still
       // rising, so the move is ~5 m/s instead of a 18 m/s whip in the last
       // frames before the release
-      const gripTurn = smooth(clamp((this.stageTime - C.DRAWN_TURN_START) / (C.DRAWN_TURN_END - C.DRAWN_TURN_START), 0, 1));
+      const gripTurn = smooth(clamp((this.stageTime - C.GRIP_CLOSE_START) / (C.GRIP_CLOSE_END - C.GRIP_CLOSE_START), 0, 1));
       lowFrac = lerp(lowFrac, 0.985, gripTurn);
       const drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, drawBend, lowFrac);
       const drawCurl = curlAt(this.psi);
@@ -2619,7 +2623,12 @@ export class VaultSim {
         // inside the arm's reach. The hand-over now sweeps from the grip up the
         // FRONT of the chest, a wider arc than the old over-the-head one, and a
         // reach-sized cap drew a 0.7 m arm on the 0.62 m limb mid-blend.
-        const r = Math.min(shoulderReach - 0.1, lerp(rf, rt, seamKh) * (1 + 0.5 * Math.sin(Math.PI * seamKh)));
+        // the cap that keeps the mid-blend hand inside the arm's reach must
+        // itself end at the target's own radius: holding it at reach - 0.1 drew
+        // the last blended frame 0.1 m short and the hand snapped out when the
+        // blend released
+        const cap = lerp(shoulderReach - 0.1, rt, seamKh);
+        const r = Math.min(cap, lerp(rf, rt, seamKh) * (1 + 0.5 * Math.sin(Math.PI * seamKh)));
         return { x: shoulder.x + Math.cos(a) * r, y: shoulder.y + Math.sin(a) * r };
       };
       const targetN = onFoam(polar(armAngN, armRadN));
