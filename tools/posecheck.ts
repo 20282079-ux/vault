@@ -1,6 +1,6 @@
 // Verifies that no joint teleports between frames, especially at phase seams.
 import { VaultSim, C, D2R, DRAWN_INVERT_ANGLE, DRAWN_TURN } from '../src/sim';
-import { buildRig } from '../src/rig';
+import { buildRig, L } from '../src/rig';
 
 const sim = new VaultSim();
 sim.reset();
@@ -581,7 +581,7 @@ if (matPose.upY > 0.35) problems.push(`the drawn body is not flat on the mat (up
 // the nape faces the foam at rest, so the ponytail has to stay on the skull: free
 // it settles past the head's outline and the head's own edge cuts its links,
 // which reads as a dropped scrunchie beside a vaulter on his back
-if (matPose.hair > 0.125) problems.push(`on the mat the ponytail's strokes reach past the head's silhouette (${matPose.hair.toFixed(3)} m from the head's centre + stroke, want <= 0.125)`);
+if (matPose.hair > L.headR) problems.push(`on the mat the ponytail's strokes reach past the head's silhouette (${matPose.hair.toFixed(3)} m from the head's centre + stroke, want <= ${L.headR.toFixed(3)})`);
 // the bar-plane crossing order, per drawn point: feet first, then the legs, the
 // hips, the arms, the shoulders, and the head (with the crown behind it) last
 {

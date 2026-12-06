@@ -2478,7 +2478,7 @@ export class VaultSim {
     // not to the spine's axis, or the tucked tail would be centred a hand's
     // width off the head it is supposed to lie on
     const skull = squash > 0 ? buildRig(f).j.head : { x: f.root.x + up.x * L.headUp, y: f.root.y + up.y * L.headUp };
-    const out = 0.11 * (1 - 0.36 * squash);
+    const out = 0.11 - 0.05 * squash;
     const anchor = {
       x: lerp(f.root.x + up.x * L.headUp, skull.x, squash) + back.x * out,
       y: lerp(f.root.y + up.y * L.headUp, skull.y, squash) + back.y * out,
@@ -2549,7 +2549,7 @@ export class VaultSim {
         const dx = p.x - hx;
         const dy = p.y - hy;
         const d = Math.hypot(dx, dy) || 1;
-        const nd = lerp(d, Math.min(d, 0.055), squash);
+        const nd = lerp(d, Math.min(d, 0.045), squash);
         p.x = hx + (dx / d) * nd;
         p.y = hy + (dy / d) * nd;
         this.hairPrev[i].x = p.x;
