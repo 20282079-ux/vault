@@ -2,11 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>VAULTR — Pole Vault</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23131a2b'/%3E%3Cpath d='M14 48 Q32 4 50 48' stroke='%23e8c96a' stroke-width='4' fill='none'/%3E%3Ccircle cx='32' cy='30' r='5' fill='%23ff5b4a'/%3E%3C/svg%3E" />
-    <script type="module" crossorigin src="/vault/assets/index-hkU1oR5C.js"></script>
-    <link rel="stylesheet" crossorigin href="/vault/assets/index-zzV1icBK.css">
+    <script type="module" crossorigin src="/vault/assets/index-CFE3jdh3.js"></script>
+    <link rel="stylesheet" crossorigin href="/vault/assets/index-7P6VgfGs.css">
   </head>
   <body>
     <div id="app">
@@ -22,7 +22,7 @@
             <span id="run-best" class="run-best">best —</span>
           </div>
           <div id="run-next" class="run-next">next bar 4.70 m</div>
-          <div id="tutorial" class="tutorial-note">FIRST ATTEMPT AT THIS HEIGHT · timing is more forgiving</div>
+          <div id="tutorial" class="tutorial-note">FIRST ATTEMPT<span class="desk-only"> AT THIS HEIGHT · timing is more forgiving</span></div>
         </div>
         <div class="hud-right">
           <button id="help-btn" class="icon-btn help-btn" title="How to play (H)" aria-label="How to play">?</button>
@@ -63,7 +63,10 @@
           <div class="title-run" id="title-run">Bar 4.60 m · attempt 1 of 3 · three attempts at each height</div>
           <button id="start" class="primary">BEGIN ATTEMPT</button>
           <button id="perfect" class="ghost">PERFECT VAULT<span class="kbd-inline">V</span></button>
-          <div class="hint">SPACE or click anywhere · H for how to play · V for the perfect vault</div>
+          <div class="hint">
+            <span class="desk-only">SPACE or click anywhere · H for how to play · V for the perfect vault</span>
+            <span class="touch-only">Tap anywhere to vault · tap ? for help</span>
+          </div>
         </div>
       </div>
 
@@ -119,7 +122,7 @@
         <div class="help-card">
           <div class="verdict help-kicker">HOW TO PLAY</div>
           <h2>Four beats, one control</h2>
-          <p class="help-lead">A ring closes on the gold zone. Tap as it reaches it — the same SPACE or click does every beat.</p>
+          <p class="help-lead">A ring closes on the gold zone. Tap as it reaches it — <span class="desk-only">the same SPACE or click</span><span class="touch-only">a tap</span> does every beat.</p>
           <div class="help-rows" id="help-rows"></div>
           <p class="help-note">The perfect band is the bright core. The first attempt at each height has a wider window — timing is more forgiving.</p>
           <div class="help-keys"><span><b>SPACE</b> tap</span><span><b>R</b> restart</span><span><b>V</b> perfect vault</span><span><b>M</b> sound</span><span><b>H</b> close</span></div>
