@@ -2561,7 +2561,7 @@ export class VaultSim {
             ? // the athlete straightens out of the arch as they come over the
               // bar: the curl opens over the first tenth of the flight, so the
               // crown clears instead of hanging 0.16 m under the spine
-              this.releaseCurl * (1 - 0.62 * smooth(clamp(this.airTime / 0.18, 0, 1)))
+              this.releaseCurl * (1 - 0.75 * smooth(clamp(this.airTime / 0.18, 0, 1)))
             : st === 'land'
               ? // the landing picks up the flight's opened spine, not the
                 // release's arch, so the chest does not snap at the contact

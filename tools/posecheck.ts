@@ -41,7 +41,6 @@ const feet = {
   iN: 0, iX: -9, iAt: '',
   seamN: 0, seamX: -9, seamStep: 0, seamAt: '',
   dropN: 0, dropStep: 0, dropAt: '',
-  fallN: 0, fallX: -9, fallAt: '',
   landN: 0, landX: -9, landSole: 9, landAnkle: 180, landAt: '',
   landStep: 0, landStepAt: '',
   glueRun: 0, glueMax: 0, glueN: 0,
@@ -228,10 +227,6 @@ while (sim.time < 14) {
     if (f.stage === 'pole' && sim.stageTime >= 1.0) {
       feet.iN++;
       if (toeX > feet.iX) { feet.iX = toeX; feet.iAt = `pole@${sim.stageTime.toFixed(2)}`; }
-    }
-    if (f.stage === 'air' && airT >= 1.05) {
-      feet.fallN++;
-      if (toeX > feet.fallX) { feet.fallX = toeX; feet.fallAt = `air@${airT.toFixed(2)}`; }
     }
     if (f.stage === 'air' && airT >= 0.3 && airT <= 0.6) {
       // the fall's start: the crossing's own whip is over and the feet are on
@@ -598,7 +593,7 @@ console.log(
 console.log(
   `foot direction (world, +x pit): I toe.x ${feet.iX.toFixed(2)} (${feet.iN} fr at ${feet.iAt}); ` +
     `release seam ${feet.seamN} fr, worst toe.x ${feet.seamX.toFixed(2)}, worst step ${(feet.seamStep * 180 / Math.PI).toFixed(1)} deg at ${feet.seamAt}; ` +
-    `fall ${feet.fallN} fr, worst toe.x ${feet.fallX.toFixed(2)} at ${feet.fallAt}, fall start ${feet.dropN} fr, worst step ${(feet.dropStep * 180 / Math.PI).toFixed(1)} deg at ${feet.dropAt}; ` +
+    `fall start ${feet.dropN} fr, worst step ${(feet.dropStep * 180 / Math.PI).toFixed(1)} deg at ${feet.dropAt}; ` +
     `settle ${feet.landN} fr, worst toe.x ${feet.landX.toFixed(2)} at ${feet.landAt}, lowest sole.y ${feet.landSole.toFixed(2)}, tightest ankle ${feet.landAnkle.toFixed(0)} deg for ${feet.glueMax} frames (${feet.glueN} total), worst roll step ${(feet.landStep * 180 / Math.PI).toFixed(1)} deg at ${feet.landStepAt}`,
 );
 console.log('\n=== PLANTED FEET (run) ===');
@@ -690,6 +685,11 @@ if (flyaway.n < 5) problems.push(`the flyaway was not sampled (${flyaway.n} fram
 // upright straight-leg frame anywhere, and the roll low over the pit
 if (flyaway.holdN < 10) problems.push(`the level flight window was not sampled (${flyaway.holdN} frames)`);
 if (flyaway.holdY > Math.sin(40 * D2R)) problems.push(`the trunk leaves horizontal while still ${HOLD_CLEAR} m above the foam (up.y ${flyaway.holdY.toFixed(2)} at ${flyaway.holdAt}; want |up.y| <= ${Math.sin(40 * D2R).toFixed(2)}, i.e. within 40 deg of level)`);
+// the outcome the whole flyaway exists for: the body arrives on the mat the
+// right way round. It used to be printed only, so a regression to head-back
+// toward the runway would have shown beside a green run.
+if (flyaway.endHead < 0.25) problems.push(`the last air frame has the head ${(-flyaway.endHead).toFixed(2)} m toward the runway (want it ${flyaway.endHead.toFixed(2)}) — the mat would have to turn the body round`);
+if (flyaway.endToe > -0.2) problems.push(`the last air frame has the toes ${flyaway.endToe.toFixed(2)} m from the hips, not back toward the runway (want <= -0.2)`);
 if (flyaway.plankN > 0) problems.push(`the flight draws an upright straight-leg frame ${flyaway.plankN} times (up.y ${flyaway.plankY.toFixed(2)} at ${flyaway.plankAt})`);
 if (Math.abs(flyaway.sweep) * 180 / Math.PI < 150) problems.push(`the drawn body never turns over onto its back (swept ${(Math.abs(flyaway.sweep) * 180 / Math.PI).toFixed(0)} deg; want the 180 deg flyaway, >=150)`);
 if (flyaway.rollN < 5) problems.push(`the roll's last 60% was not sampled (${flyaway.rollN} frames)`);
@@ -704,9 +704,9 @@ if (matPose.ankle > -0.25) problems.push(`on the mat the ankles are not on the r
 // -0.20, not -0.03: the hand-over carries the feet over the head end, and at
 // the rig's own skin radii (torso 0.11 + limb 0.062) the folded thigh's knee
 // passes that capsule by up to 0.17 m for a couple of frames. That overlap is
-// a known read of THIS landing (see the final note in the tools' README), so the
+// a known read of THIS landing, so the
 // guard is a regression gate rather than a clean-skin assertion; it still fails
-// on anything worse than the measured 0.17.
+// on anything worse than the measured overlap.
 // -0.10: the hand-over still carries the feet from the pit side past the hips
 // while the body is supine, and the folded thigh's knee brushes the pelvis-chest
 // capsule by up to 0.08 for a few frames. The turn now completes in the air, so
