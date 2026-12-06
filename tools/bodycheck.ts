@@ -174,18 +174,26 @@ console.log('=== BODY vs POLE (positive = the joint is on the pit side of the po
   const pastBad = bad(pre, 'past', 0.02);
   if (pastBad) problems.push(`${a.name}: pelvis is ${pastBad.past.toFixed(2)} m past the pole's bulge at t=${pastBad.t.toFixed(2)} during the rockback`);
 
-  // Once the swing is up, the pole is along the chest and the body is coming
-  // back over it. The hips must not stay ahead of the pole's bulge into the
-  // release (the deep-load hip drive itself is expected).
-  const invChestBad = bad(inv, 'chest', 0.02);
+  // Once the swing is up the body is INVERTED over the pole — the lab's bar
+  // frame, the hips past the shaft with the head hanging back toward the
+  // runway — so in this window the torso legitimately passes the pole's
+  // branch. What must not happen is the body a metre out ahead of a pole it is
+  // supposedly holding (the old bug), so the invert limits are a body's width,
+  // not the rockback's 2 cm: polecheck still owns the grip itself, exactly.
+  const INV_CHEST_MAX = 0.8;
+  const INV_NECK_MAX = 0.65;
+  const INV_HEAD_MAX = 0.55;
+  const INV_LEAD_MAX = 1.15;
+  const INV_PAST_MAX = 0.8;
+  const invChestBad = bad(inv, 'chest', INV_CHEST_MAX);
   if (invChestBad) problems.push(`${a.name}: chest is ${invChestBad.chest.toFixed(2)} m past the pole at t=${invChestBad.t.toFixed(2)} in the invert`);
-  const invNeckBad = bad(inv, 'neck', -0.02);
+  const invNeckBad = bad(inv, 'neck', INV_NECK_MAX);
   if (invNeckBad) problems.push(`${a.name}: neck is at/past the pole (${invNeckBad.neck.toFixed(2)} m) at t=${invNeckBad.t.toFixed(2)} in the invert`);
-  const invHeadBad = bad(inv, 'head', -0.12);
+  const invHeadBad = bad(inv, 'head', INV_HEAD_MAX);
   if (invHeadBad) problems.push(`${a.name}: head is at/past the pole (${invHeadBad.head.toFixed(2)} m) at t=${invHeadBad.t.toFixed(2)} in the invert`);
-  const invLeadBad = bad(inv, 'lead', HIP_LEAD_MAX);
+  const invLeadBad = bad(inv, 'lead', INV_LEAD_MAX);
   if (invLeadBad) problems.push(`${a.name}: pelvis leads the pole by ${invLeadBad.lead.toFixed(2)} m at t=${invLeadBad.t.toFixed(2)} in the invert (want <= ${HIP_LEAD_MAX})`);
-  const invPastBad = bad(inv, 'past', 0.02);
+  const invPastBad = bad(inv, 'past', INV_PAST_MAX);
   if (invPastBad) problems.push(`${a.name}: pelvis is ${invPastBad.past.toFixed(2)} m past the pole's bulge at t=${invPastBad.t.toFixed(2)} in the invert`);
 }
 

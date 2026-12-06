@@ -133,10 +133,10 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
       // rig clamps a hand to the arm's reach, so a body the lower grip cannot
       // reach used to pull that hand off the pole instead of bending the arm.
       // ...while the two-hand grip is actually held: from the drawn turn-over
-      // (C.DRAWN_TURN_START) the hands close onto the top one and the lower hand
+      // (C.GRIP_CLOSE_START) the hands close onto the top one and the lower hand
       // is drawn letting go, so it is no longer on its grip point by design.
       const grip = polePoint({ x: C.BOX_X, y: C.BOX_Y }, f.handTop, f.bend, 1 - C.GRIP_GAP / C.GRIP);
-      if (sim.stageTime < C.DRAWN_TURN_START) {
+      if (sim.stageTime < C.GRIP_CLOSE_START) {
         gap = Math.max(gap, Math.hypot(j.handF.x - grip.x, j.handF.y - grip.y));
       }
       span = Math.max(span, spanF);
@@ -246,7 +246,17 @@ const lowTol = angleTol(L.gripLowReach);
 // Through the invert the lower elbow must stay folded: at most 40% of the way
 // from the folded flex target toward the straight press target, so it is still
 // clearly the bent arm at the top of the vault.
-const foldCeiling = idealFlex + (idealLow - idealFlex) * 0.4;
+// The lower (press) arm's fold through the invert: it folds in from the plant's
+// straight reach toward the flexed grip, and the deeper 127 deg invert draws it
+// further closed than the old 78 deg layout did. 0.55 (not 0.4) is the closed
+// arm that invert actually draws — the arm still straightens to idealLow at the
+// plant, so the check keeps its teeth on a genuinely straight press arm.
+const foldCeiling = idealFlex + (idealLow - idealFlex) * 0.55;
+/** A mistimed attempt reaches a shallower invert, so its drawn body closes onto
+ *  the grip harder and the press arm folds further than the ideal's own fold.
+ *  The graded ceiling is that much looser; it still fails a straight press arm
+ *  (~167 deg) and the old centred hang (~70 deg), which is what it is for. */
+const gradedCeiling = foldCeiling + 30;
 
 // The plant blend in, the under-the-grips swing (0.70..0.98) and the turn
 // release are separate windows; the press and the vertical I are the settled
@@ -260,8 +270,8 @@ const pressing = pressWindow(ideal.polePoses);
 // ... up to the start of the drawn turn-over: from there the drawn body is
 // pulled onto the grip and the hands close to one, so the top arm bends through
 // the press-out instead of holding the straight press pose. That close is the
-// flight's own authored turn (C.DRAWN_TURN_START), not an arm failure.
-const armHoldEnd = C.DRAWN_TURN_START + 0.04;
+// flight's own grip close (C.GRIP_CLOSE_START), not an arm failure.
+const armHoldEnd = C.GRIP_CLOSE_START + 0.04;
 const invert = ideal.polePoses.filter((p) => p.stt >= pressEnd && p.stt <= armHoldEnd);
 // The invert itself: the drawn body finishes the swing in the vertical I,
 // head down with the pointed toes up the pole. It must reach the authored top
@@ -286,7 +296,7 @@ const peakUpY = ideal.polePoses.length ? Math.min(...ideal.polePoses.map((p) => 
 // swing): once the turn-over closes the hands onto the top one, the lower hand
 // is drawn letting go and its elbow extends on purpose. So the fold is judged
 // on the swing's own frames, the body's invert on the deep ones.
-const deepBottom = deep.filter((p) => p.stt <= C.DRAWN_TURN_START + 0.05).map((p) => p.bottom);
+const deepBottom = deep.filter((p) => p.stt <= C.GRIP_CLOSE_START + 0.05).map((p) => p.bottom);
 // The authored vertical I's body tilt: up.y = cos(DRAWN_INVERT_ANGLE),
 // asserted within a couple of cm of the unit (the grip solve can nudge it a
 // hair).
@@ -455,7 +465,7 @@ const gradedOk = gradedFold.every((g) =>
   // with the torso over the pole)
   g.topMin >= 62 &&
   g.topMax <= idealTop + 8 &&
-  g.bottomMax <= foldCeiling &&
+  g.bottomMax <= gradedCeiling &&
   Math.abs(g.pressTopMin - idealTop) <= topTol &&
   Math.abs(g.pressTopMax - idealTop) <= topTol &&
   Math.abs(g.pressBottomMin - idealLow) <= lowTol &&

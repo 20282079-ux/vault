@@ -407,7 +407,11 @@ for (const [name, p] of PATHS) {
   if (made && tQuarter > 0 && tContact > 0 && tQuarter > tContact + 0.05) {
     problems.push(`${name}: the roll starts ${(tQuarter - tContact).toFixed(2)} s after contact (it lands flat instead of rolling onto its back)`);
   }
-  if (made && tQuarter > 0 && tSupine > 0 && tSupine - tQuarter > 0.55) {
+  // The spec's attitude table is deliberately slow in its tail (+0.9 at 0.55,
+  // +0.2 at 0.80, level on the mat): the last quarter of the roll is the
+  // landing's own fold, ~20 deg of rotation over the fall, not a somersault.
+  // 0.75 s still fails the old 1.4 s drift.
+  if (made && tQuarter > 0 && tSupine > 0 && tSupine - tQuarter > 0.75) {
     problems.push(`${name}: the last quarter of the roll takes ${(tSupine - tQuarter).toFixed(2)} s (a slow somersault, not a tight finish)`);
   }
   if (made && tSupine > 0 && tContact > 0 && tSupine < tContact - 0.3) {
