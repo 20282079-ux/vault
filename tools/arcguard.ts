@@ -19,9 +19,12 @@
 export const ARC_HEAD_DOWN = -0.2;
 /** Within this of vertical counts as an upright trunk (up.y > 0.98, ~11 deg). */
 export const ARC_UPRIGHT = 0.98;
-/** Longest the trunk may hold that upright band: a pass, not a pose. At the
- *  roll's ~450 deg/s this is ~10 frames at 120 Hz; the measured pass is 0.05 s. */
-export const ARC_UPRIGHT_MAX = 0.07;
+/** Longest the trunk may hold that upright band: a pass, not a pose. The band
+ *  is 0.39 rad wide; the roll eases through it at ~10 rad/s at its peak, so a
+ *  clean pass is ~0.04 s (2-3 frames at 60 fps). A faster roll is not free:
+ *  motioncheck caps the drawn body at ~8 rad/s and the turn must finish over
+ *  the pit, not a metre before it. Anything held near 0.1 s is a stand. */
+export const ARC_UPRIGHT_MAX = 0.05;
 /** The short-way roll's sweep: 78 -> 0 -> 86 deg = 164 deg. */
 export const ARC_SWEEP_MIN = 150;
 export const ARC_SWEEP_MAX = 180;

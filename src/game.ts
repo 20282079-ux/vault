@@ -176,7 +176,9 @@ export class Game {
   constructor(private canvas: HTMLCanvasElement) {
     // The HUD's keycaps are the one label that has to change with the input
     // device: on a phone the only control is a tap anywhere on the stage.
-    const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    // A touchscreen laptop with a mouse is still a desktop: only a device with
+    // no hover and a coarse pointer gets the phone UI.
+    const touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
     document.documentElement.classList.toggle('touch', touch);
     if (touch) {
       const kbd = this.el.promptKey.querySelector('.kbd');
