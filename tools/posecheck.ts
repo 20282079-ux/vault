@@ -1,6 +1,7 @@
 // Verifies that no joint teleports between frames, especially at phase seams.
 import { VaultSim, C, D2R, DRAWN_INVERT_ANGLE, CROSS_ANGLE, FLYAWAY_WRAP } from '../src/sim';
 import { buildRig, L, LIMB } from '../src/rig';
+import { arcFaults, type ArcSample } from './arcguard';
 
 const sim = new VaultSim();
 sim.reset();
@@ -86,7 +87,7 @@ const flyaway = {
 // read from the drawn rig and asserted as three separate facts: never upright,
 // genuinely inverted, one monotonic somersault. `a` is atan2(up.x, up.y); the
 // drawn roll makes it fall from -CROSS_ANGLE toward -(FLYAWAY+2PI).
-const arcSamples: { y: number; a: number; t: number }[] = [];
+const arcSamples: ArcSample[] = [];
 let headCrossed = false;
 // the rest on the mat: head east of the hips, the legs laid back at the
 // runway (both ankles west of the hips), body flat. The SHINS are near
@@ -134,11 +135,6 @@ const PIKE_WINDOW: [number, number] = [0.12, 0.42];
 const FLY_FROM = 0.12;
 /** 0.6 m of air under the lowest drawn point: above this the trunk is level. */
 const HOLD_CLEAR = 0.6;
-/** the arc's upright ceiling: up.y above this is the athlete standing over the
- *  pit (the owner's probe read +1.00 where the old guard read 0). */
-const ARC_MAX_Y = 0.35;
-/** the arc must actually go inverted: up.y at or below this somewhere. */
-const ARC_MIN_Y = -0.85;
 
 while (sim.time < 14) {
   sim.step(dt);
@@ -565,36 +561,6 @@ while (sim.time < 14) {
   }
   prev = cur;
   if (sim.stage === 'done') break;
-}
-
-/** The post-crossing arc's three facts as a predicate, so the zeroing test can
- *  feed it broken arcs and require the same guard to reject them. `a` is
- *  atan2(up.x, up.y); the drawn roll makes it fall from -CROSS_ANGLE toward
- *  -(FLYAWAY + 2PI), so a positive step is a reversal. Monotonicity is judged
- *  on that angle, not on up.y itself: a somersault through inverted has exactly
- *  one minimum in up.y by construction (cos of the angle), so up.y's derivative
- *  necessarily changes sign there; the angle is the same fact in the coordinate
- *  that has no turning point. */
-function arcFaults(samples: { y: number; a: number; t: number }[]): string[] {
-  if (samples.length < 10) return [`the post-crossing arc was not sampled (${samples.length} frames)`];
-  const out: string[] = [];
-  let maxY = -9, minY = 9, maxAt = '', minAt = '', prev: number | null = null, rev = 0, revAt = '';
-  for (const s of samples) {
-    if (s.y > maxY) { maxY = s.y; maxAt = `air@${s.t.toFixed(2)}`; }
-    if (s.y < minY) { minY = s.y; minAt = `air@${s.t.toFixed(2)}`; }
-    if (prev !== null) {
-      const step = Math.atan2(Math.sin(s.a - prev), Math.cos(s.a - prev));
-      if (step > 0.002) {
-        rev++;
-        if (!revAt) revAt = `air@${s.t.toFixed(2)}`;
-      }
-    }
-    prev = s.a;
-  }
-  if (maxY > ARC_MAX_Y) out.push(`the drawn body stands up after the crossing (up.y ${maxY.toFixed(2)} at ${maxAt}; want <= ${ARC_MAX_Y})`);
-  if (minY > ARC_MIN_Y) out.push(`the drawn body never goes inverted (lowest up.y ${minY.toFixed(2)} at ${minAt}; want <= ${ARC_MIN_Y})`);
-  if (rev > 0) out.push(`the drawn somersault reverses (${rev} frames turn back, first at ${revAt})`);
-  return out;
 }
 
 console.log('\n=== MAX JOINT TRAVEL PER 1/120 s FRAME ===');

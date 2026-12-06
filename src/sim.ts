@@ -52,8 +52,10 @@ export const C = {
   // (simcheck) is 4 cm under where this plant put it. Sinking the box lowers
   // the whole pole-and-athlete arc by the same 4 cm without moving the drawn
   // crossing pose, the order or the landing; the box is a hole in the track, so
-  // a deeper one is not a new object. The drawn clearance comes down with it,
-  // from 0.173 to 0.133 m — still inside the 0.12-0.30 band.
+  // a deeper one is not a new object. THE TRADE IS EXPLICIT: every bar margin
+  // drops 4 cm (the ideal goes +0.22 -> +0.18, the card included) and the
+  // bar-plane clearance goes 0.219 -> 0.179 m, still inside 0.12-0.30. The case
+  // ladder's clear/HIT map is unchanged — only its margins are 4 cm tighter.
   BOX_Y: -0.24,
 
   GRIP: 5.27, // pole arc length tip -> upper hand
@@ -332,13 +334,15 @@ export const DRAWN_TURN = DRAWN_INVERT_ANGLE - CROSS_ANGLE;
 export function setCrossAngle(a: number) {
   CROSS_ANGLE = a;
 }
-/** The flyaway: after the head has cleared the plane the drawn body keeps
- *  rolling the same way — through vertical, onto the back — until the head is
- *  on the pit side of the hips and the legs point back down the runway. That
- *  is how the reference lands (legs toward the box it came from, torso and
- *  head toward the far end of the pit), and it is the continuation of the same
- *  turn, never a reversal. The head end finishes a touch above the foam so the
- *  torso lies flat instead of standing on its crown. */
+/** The supine flyaway's anchor angle: after the head has cleared the plane the
+ *  drawn body rolls the same way — through INVERTED, onto the back — until the
+ *  head is on the pit side of the hips and the legs point back down the
+ *  runway. That is how the reference lands (legs toward the box it came from,
+ *  torso and head toward the far end of the pit), and it is the continuation of
+ *  the same turn, never a reversal. The head end finishes a touch above the
+ *  foam so the torso lies flat instead of standing on its crown. The air rolls
+ *  to FLYAWAY_WRAP (this pose + 2PI, the long way); this negative copy is the
+ *  anchor SUPINE_ANGLE settles from. */
 const LAND_CREST = 0.12;
 export const FLYAWAY_ANGLE = -(Math.PI / 2 - LAND_CREST);
 /** The flyaway in the air's own branch: the crossing rolls FORWARD through
@@ -449,14 +453,6 @@ const D_KEYS: readonly [number, number][] = [
   [0.86, 0.82],
   [1.16, 0.74],
 ];
-
-/** The supine rest is one fixed attitude, not a nearest copy: the flyaway
- *  angle plus the settle. Fixed means a crash arrival is drawn flat on its
- *  back by the settle instead of being pulled a further half turn, and the
- *  normal landing is already within the settle and only needs a nudge. */
-function supineRest(_ang: number): number {
-  return SUPINE_WRAP;
-}
 
 /** seconds the takeoff foot blend takes to move the running feet into the
  *  plant stance; long enough that no foot has to whip across in a few frames */
@@ -1475,8 +1471,8 @@ export class VaultSim {
     // rotated head-first through the bottom, which is the flip.
     const toBar = (C.BAR_X - this.cm.x) / Math.max(0.8, v.x);
     this.airDelay = clamp(toBar + 0.03, 0.18, 0.45);
-    // the flyaway roll's own duration: tight, so the 180 deg onto the back is
-    // done over the pit instead of leaving the athlete floating upright
+    // the flyaway roll's own duration: tight, so the 199 deg turn onto the back
+    // is done in the air instead of leaving the athlete floating upright
     const lv = this.vaultLegAngles();
     const lrow = this.turnT > 0 ? smooth(clamp((this.stageTime - this.turnT) / 0.18, 0, 1)) : 0;
     this.releaseLegs = {
@@ -1550,8 +1546,8 @@ export class VaultSim {
     const turnK = smooth(clamp(this.airTime / Math.max(0.16, this.airDelay), 0, 1));
     this.bodyAng = lerp(this.airFromAng, CROSS_ANGLE, turnK);
     // The flyaway roll is late and tight. The trunk stays laid out over the
-    // bar through the crossing and most of the fall; the 180 deg onto the back
-    // happens in the last metre above the foam, hips leading down and knees
+    // bar through the crossing and most of the fall; the 199 deg turn onto the
+    // back happens in the air, hips leading down and knees
     // flexed, so no frame floats upright with straight legs high over the pit.
     // The height gate is the drawn body's own approach to the foam, so a short
     // or a long flight both roll at the same real height.
@@ -1736,9 +1732,14 @@ export class VaultSim {
       this.pelvisPrev = { x: p.x, y: p.y };
     }
     for (const s of segs) {
-      const cross = segAtX(s, C.BAR_X);
-      if (!cross) continue;
-      const clearing = cross.y - cross.r - C.BAR_R - C.BAR_H;
+      // The margin is the drawn skin's clearance at the bar's plane, with the
+      // same definition the arc audits use (barPlaneClearance): a capsule is
+      // at the plane wherever its skin reaches BAR_X, not only where its
+      // centreline crosses. The old centreline test skipped the head's disc
+      // (a point capsule), so the card reported 0.22 m while the crown was
+      // really 0.18 m above the bar.
+      const clearing = barPlaneClearance(s);
+      if (clearing === null) continue;
       if (clearing > 0) this.barPass = true;
       // once the pass has started, a part crossing the plane below the bar is
       // a miss even if nothing touches it (the body went under, not over)
@@ -1824,7 +1825,11 @@ export class VaultSim {
     // within the settle and only needs a quiet nudge, while a missed turn can
     // arrive with a half-turn to go and a flat 6 rad/s left it balancing on its
     // head for a visible beat.
-    const settleTo = supineRest(this.bodyAng);
+    // One fixed target, not a nearest copy: the flyaway pose + 2PI minus the
+    // settle. A crash arrival is drawn flat on its back by the settle instead
+    // of being pulled a further half turn, and the normal landing is already
+    // within the settle and only needs a nudge.
+    const settleTo = SUPINE_WRAP;
     const angGap = settleTo - this.bodyAng;
     const settleRate = 6 + 4 * Math.min(1, Math.abs(angGap) / 1.6);
     this.bodyAng += clamp(angGap, -settleRate * dt, settleRate * dt);
@@ -1896,7 +1901,7 @@ export class VaultSim {
     // leg IK's knee flipped sides. Measured contacts already arrive flat (the
     // air roll finishes at the flight time), so this only guards a crash that
     // touches the mat before it has finished turning.
-    const toFlat = Math.abs(this.bodyAng - supineRest(this.bodyAng));
+    const toFlat = Math.abs(this.bodyAng - SUPINE_WRAP);
     const ease = smooth(clamp((this.landT - Math.min(0.5, toFlat * 0.16)) / 0.45, 0, 1));
     // captured together when the flight touches the foam, before the stage
     // becomes 'land', so both are set here
@@ -2951,6 +2956,30 @@ export function segClearance(p: Vec, s: BodySeg): number {
   return Math.hypot(p.x - (s.a.x + abx * t), p.y - (s.a.y + aby * t)) - rad;
 }
 
+/** The drawn skin's clearance over the bar's top surface at the bar's plane:
+ *  the ONE definition the arc audits use for "the body at the plane". A
+ *  capsule is at the plane only where its skin actually reaches x = BAR_X;
+ *  its clearance is the lowest skin point there minus the bar's top surface.
+ *  A capsule 0.6 m past the plane is not at it. Null when the capsule cannot
+ *  reach the plane at all. The centreline is sampled (17 points) because a
+ *  tapered capsule's lowest skin over a plane is not always at its centreline
+ *  crossing; at these radii the error is under a millimetre. */
+export function barPlaneClearance(s: BodySeg): number | null {
+  let best: number | null = null;
+  const N = 16;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const cx = s.a.x + (s.b.x - s.a.x) * t;
+    const cy = s.a.y + (s.b.y - s.a.y) * t;
+    const r = s.ra + (s.rb - s.ra) * t;
+    const dx = C.BAR_X - cx;
+    if (Math.abs(dx) > r) continue;
+    const y = cy - Math.sqrt(Math.max(0, r * r - dx * dx));
+    if (best === null || y < best) best = y;
+  }
+  return best === null ? null : best - (C.BAR_H + C.BAR_R);
+}
+
 /** Where a capsule crosses x, with its thickness there; null if it does not. */
 export function segAtX(s: BodySeg, x: number): { y: number; r: number } | null {
   const dx = s.b.x - s.a.x;
@@ -2967,10 +2996,11 @@ export { vsub, vlen };
 /** The one quality table: the physics grades, the cue zones and the result
  *  labels all read these, so retuning a window cannot make the ring lie. */
 // Re-derived from the retuned flight (the CM releases ~5.37 and crosses the
-// bar's plane at ~5.39). Measured margins: q 0.91-1.00 -> +0.19..+0.24 CLEARED,
-// q 0.78-0.85 -> +0.10..+0.13 CLEARED, q 0.70-0.77 -> -0.00..+0.03 graze (bar
-// stays up or comes down by millimetres), q < 0.70 -> -0.13..-0.35 bar down.
-// So GREAT is the first label that promises a clear: everything below it may
+// bar's plane at ~5.39). Measured margins, on the exact bar-plane clearance
+// (the capsule skin at BAR_X, the head included): q 0.91-1.00 -> +0.16..+0.18
+// CLEARED, q 0.78-0.85 -> +0.11..+0.16 CLEARED, q 0.70-0.77 -> +0.03..+0.11
+// CLEARED, q < 0.70 -> -0.00 at the boundary and -0.13..-0.35 bar down. So
+// GREAT is the first label that promises a clear: everything below it may
 // bring the bar down, which is what the ladder has to say.
 export const GRADE_Q = { perfect: 0.9, great: 0.78, good: 0.52, late: 0.28 } as const;
 

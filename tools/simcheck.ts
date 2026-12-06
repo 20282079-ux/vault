@@ -1,4 +1,5 @@
-import { VaultSim, C, bodySegments } from '../src/sim';
+import { VaultSim, C, bodySegments, barPlaneClearance } from '../src/sim';
+import { arcFaults, type ArcSample } from './arcguard';
 
 interface RunOpts {
   swingDelay?: number;
@@ -24,20 +25,19 @@ function attempt(o: RunOpts = {}) {
   // drawn attitude can move it.
   let cmPlane = 0;
   let cmPlaneD = 99;
-  // The drawn clearance, with ONE definition, stated here and used everywhere:
-  // a capsule "can be at the bar's plane" iff its swept x extent (± its own
-  // skin radius) contains BAR_X; then its clearance is the capsule's skin
-  // height at that plane's x, minus the bar's top surface (BAR_H + BAR_R).
-  // Points merely NEAR the plane (0.6 m past it, below the bar's top) are not
-  // at the plane and are not counted: a body already past the bar cannot hit a
-  // 6 cm bar it has left behind.
+  // The drawn clearance, with ONE definition: barPlaneClearance() in src/sim.
+  // A capsule is at the bar's plane only where its skin actually reaches
+  // BAR_X; its clearance is the lowest skin point there minus the bar's top
+  // surface (BAR_H + BAR_R). Capsules merely NEAR the plane (0.6 m past it, or
+  // with their centres outside its radius) are not at it: a body already past
+  // the bar cannot hit a 6 cm bar it has left behind.
   let barClear = 99;
   let worstPt = '';
   let clearT = 0;
   let crossX = 0;
   // the post-crossing arc, on the DRAWN up-vector of every air frame after the
   // head (with its crown) has passed the plane
-  const arcSamples: { y: number; a: number; t: number }[] = [];
+  const arcSamples: ArcSample[] = [];
   let headCrossed = false;
   const trajectory: number[][] = [];
 
@@ -69,14 +69,8 @@ function attempt(o: RunOpts = {}) {
       }
       const f = sim.frame();
       for (const sg of bodySegments(f)) {
-        const x0 = Math.min(sg.a.x - sg.ra, sg.b.x - sg.rb);
-        const x1 = Math.max(sg.a.x + sg.ra, sg.b.x + sg.rb);
-        if (x0 > C.BAR_X || x1 < C.BAR_X) continue;
-        const dx = sg.b.x - sg.a.x;
-        const k = Math.abs(dx) < 1e-9 ? 0 : Math.max(0, Math.min(1, (C.BAR_X - sg.a.x) / dx));
-        const r = sg.ra + (sg.rb - sg.ra) * k;
-        const cy = sg.a.y + (sg.b.y - sg.a.y) * k;
-        const m = cy - r - (C.BAR_H + C.BAR_R);
+        const m = barPlaneClearance(sg);
+        if (m === null) continue;
         if (m < barClear) {
           barClear = m;
           worstPt = sg.key;
@@ -97,38 +91,6 @@ function attempt(o: RunOpts = {}) {
     if (sim.stage === 'done') break;
   }
   return { sim, tTakeoff, tRelease, tLand, airTime: tRelease && tLand ? tLand - tRelease : 0, barCrossMargin: barClear, worstPt, clearT, crossX, cmPeak, cmPlane, arcSamples, trajectory };
-}
-
-/** The post-crossing arc's three facts as a predicate, so the zeroing test can
- *  feed it broken arcs and require the same guard to reject them. `a` is
- *  atan2(up.x, up.y); the drawn roll makes it fall from -CROSS_ANGLE toward
- *  -(FLYAWAY + 2PI), so a positive step is a reversal. Monotonicity is judged
- *  on that angle, not on up.y itself: a somersault through inverted has exactly
- *  one minimum in up.y by construction, so up.y's derivative necessarily
- *  changes sign there; the unwrapped angle is the same fact without a turning
- *  point. */
-const ARC_MAX_Y = 0.35;
-const ARC_MIN_Y = -0.85;
-function arcFaults(samples: { y: number; a: number; t: number }[]): string[] {
-  if (samples.length < 10) return [`the post-crossing arc was not sampled (${samples.length} frames)`];
-  const out: string[] = [];
-  let maxY = -9, minY = 9, maxAt = '', minAt = '', prev: number | null = null, rev = 0, revAt = '';
-  for (const s of samples) {
-    if (s.y > maxY) { maxY = s.y; maxAt = `air@${s.t.toFixed(2)}`; }
-    if (s.y < minY) { minY = s.y; minAt = `air@${s.t.toFixed(2)}`; }
-    if (prev !== null) {
-      const step = Math.atan2(Math.sin(s.a - prev), Math.cos(s.a - prev));
-      if (step > 0.002) {
-        rev++;
-        if (!revAt) revAt = `air@${s.t.toFixed(2)}`;
-      }
-    }
-    prev = s.a;
-  }
-  if (maxY > ARC_MAX_Y) out.push(`the drawn body stands up after the crossing (up.y ${maxY.toFixed(2)} at ${maxAt}; want <= ${ARC_MAX_Y})`);
-  if (minY > ARC_MIN_Y) out.push(`the drawn body never goes inverted (lowest up.y ${minY.toFixed(2)} at ${minAt}; want <= ${ARC_MIN_Y})`);
-  if (rev > 0) out.push(`the drawn somersault reverses (${rev} frames turn back, first at ${revAt})`);
-  return out;
 }
 
 const f = (n: number, d = 2) => n.toFixed(d).padStart(6);
