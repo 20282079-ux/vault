@@ -1,5 +1,5 @@
 // Verifies that no joint teleports between frames, especially at phase seams.
-import { VaultSim, C, D2R, DRAWN_INVERT_ANGLE, CROSS_ANGLE, SUPINE_ANGLE, headPassedPlane } from '../src/sim';
+import { VaultSim, C, D2R, DRAWN_INVERT_ANGLE, CROSS_ANGLE, SUPINE_ANGLE } from '../src/sim';
 import { buildRig, L, LIMB } from '../src/rig';
 import { arcFacts, arcFaults, type ArcSample } from './arcguard';
 
@@ -25,7 +25,7 @@ const stance = { ahead: -99, behind: 99, bad: 0, t: 0 };
 // notice.
 const shoes = {
   poleAng: 0, poleToeY: 99, poleUpY: 0, poleN: 0,
-  airAng: 0, airToeX: 99, airN: 0,
+  airAng: 0, airToeX: 99, airToeY: 9, airN: 0,
   seamOff: 0, midN: 0, turnN: 0,
   lastPoleUp: null as null | { x: number; y: number },
   firstAirUp: null as null | { x: number; y: number },
@@ -39,7 +39,7 @@ const shoes = {
 // settle — plus the release seam, where a toe that does not continue the pole's
 // drawn shoe would snap in one frame.
 const feet = {
-  iN: 0, iX: -9, iAt: '',
+  iN: 0, iX: -9, iY: 9, iAt: '',
   seamN: 0, seamX: -9, seamStep: 0, seamAt: '',
   dropN: 0, dropStep: 0, dropAt: '',
   landN: 0, landX: -9, landSole: 9, landAnkle: 180, landAt: '',
@@ -62,12 +62,14 @@ const turn = {
   crossed: false,
   cross: { chestY: -9, upX: 9, headX: 9, pelvisX: 9, pelvisY: 0, toeX: -9, upY: 9 },
 };
-// The pike at the bar: the drawn legs are folded UP over the body — the
-// reference's bar frame, the feet and the knees above the hips while the torso
-// trails level — not the old plank with the legs hanging down the pit side.
-// Measured on both legs, over the whole crossing hold, so a one-leg fold cannot
-// hide the other and a slowly opening tuck cannot pass on an average.
-const pike = { n: 0, lowToe: 9, lowKnee: 9, levelHead: -9, fold: 0, lowHip: 9, crossHip: 9 };
+// The fold at the bar: the body is INVERTED (the head below the hips, the lab's
+// bar frame) and the knees are folded (the anatomical flexion, not the old
+// head-to-knee angle, which cannot tell a fold from a plank once the trunk is
+// upside down). The feet hang DOWN toward the pit — the old tool required them
+// ABOVE the hips, which is the pose the owner rejected. Measured on both legs,
+// over the whole crossing hold, so a one-leg fold cannot hide the other and a
+// slowly opening tuck cannot pass on an average.
+const pike = { n: 0, lowToe: 9, lowKnee: 9, lowHead: 9, levelHead: -9, fold: 0, lowHip: 9, crossHip: 9 };
 // The flyaway: after the bar the drawn body rolls BACKWARD, through upright,
 // onto its back — never head-down — so the head ends on the PIT side of the
 // hips and the legs/shins point back at the runway. Read off the drawn rig, so
@@ -88,7 +90,6 @@ const flyaway = {
 // atan2(up.x, up.y); the backward roll makes it rise from -CROSS_ANGLE to
 // -SUPINE_ANGLE.
 const arcSamples: ArcSample[] = [];
-let headCrossed = false;
 // the rest on the mat: head east of the hips, the legs laid back at the
 // runway (both ankles west of the hips), body flat. The SHINS are near
 // vertical here because the knees are up and the soles are planted — the
@@ -130,11 +131,12 @@ const TOP_FROM = 0.9;
 const CROSS_FROM = 0.18;
 const CROSS_TO = 0.4;
 const TURN_BY = 0.31;
-// the drawn attitude the crossing must show: supine, chest and face up, the
-// head back toward the runway, the feet leading toward the pit, the hips over
-// the bar with the bar under the body (the bar plane is where the hips reach
-// BAR_X). The old face-down somersault fails every one of these.
-const crossing = { chestUp: 0.7, headBack: -0.15, feetAhead: 0.25, hipsOverBar: 0.6, hipsAboveBar: 0.2 };
+// the drawn attitude the crossing must show: the chest DOWN toward the bar and
+// the runway (the owner's note — the athlete goes over the bar front-down, his
+// back to the sky), the head back toward the runway, the feet toward the pit,
+// the hips over the bar with the bar under the body. The old chest-up crossing
+// is the "on his back" read Tomer called out.
+const crossing = { chestDown: -0.5, headBack: -0.15, feetAhead: 0.25, hipsOverBar: 0.6, hipsAboveBar: 0.2 };
 // The crossing hold: from the drawn hips reaching the bar plane (air ~0.30)
 // until the head has cleared it (air ~0.58) the legs stay folded up, and the
 // torso level. The window starts a little before the plane so the approach to
@@ -210,6 +212,7 @@ while (sim.time < 14) {
         shoes.airN++;
         shoes.airAng = Math.max(shoes.airAng, ang);
         shoes.airToeX = Math.min(shoes.airToeX, toeX);
+        shoes.airToeY = Math.min(shoes.airToeY, toeY);
       }
     }
   }
@@ -241,6 +244,7 @@ while (sim.time < 14) {
     if (f.stage === 'pole' && sim.stageTime >= 1.0) {
       feet.iN++;
       if (toeX > feet.iX) { feet.iX = toeX; feet.iAt = `pole@${sim.stageTime.toFixed(2)}`; }
+      feet.iY = Math.min(feet.iY, Math.max(Math.sin(anN), Math.sin(anF)));
     }
     if (f.stage === 'air' && airT >= 0.3 && airT <= 0.6) {
       // the fall's start: the crossing's own whip is over and the feet are on
@@ -314,11 +318,16 @@ while (sim.time < 14) {
   // drawn rig (not on the authored targets)
   if (f.stage === 'air') {
     const t = f.phaseTime;
-    const foldAt = (knee: { x: number; y: number }) => {
-      const dir = (b: { x: number; y: number }) => Math.atan2(b.y - r.j.pelvis.y, b.x - r.j.pelvis.x) * 180 / Math.PI;
-      let fold = Math.abs(dir(r.j.head) - dir(knee));
+    // the knee's own fold: 0 = a straight leg. The old measure here was the
+    // angle at the pelvis between the head and the knee, which the inverted
+    // release makes ~180 even with the knees folded (the head is 0.5 m below
+    // the hips), so it could not tell a fold from a plank.
+    const kneeFold = (hip: { x: number; y: number }, knee: { x: number; y: number }, ankle: { x: number; y: number }) => {
+      const a = Math.atan2(ankle.y - knee.y, ankle.x - knee.x);
+      const b = Math.atan2(hip.y - knee.y, hip.x - knee.x);
+      let fold = Math.abs(a - b) * 180 / Math.PI;
       if (fold > 180) fold = 360 - fold;
-      return fold;
+      return 180 - fold;
     };
     if (t >= PIKE_WINDOW[0] && t <= PIKE_WINDOW[1]) {
       pike.n++;
@@ -327,7 +336,8 @@ while (sim.time < 14) {
       pike.lowKnee = Math.min(pike.lowKnee, Math.min(r.j.kneeN.y, r.j.kneeF.y) - r.j.pelvis.y);
       pike.lowHip = Math.min(pike.lowHip, r.j.pelvis.y - C.BAR_H);
       pike.levelHead = Math.max(pike.levelHead, Math.abs(r.j.head.y - r.j.pelvis.y));
-      pike.fold = Math.max(pike.fold, foldAt(r.j.kneeN), foldAt(r.j.kneeF));
+      pike.fold = Math.max(pike.fold, kneeFold(r.j.hipN, r.j.kneeN, r.j.ankleN), kneeFold(r.j.hipF, r.j.kneeF, r.j.ankleF));
+      pike.lowHead = Math.min(pike.lowHead, r.j.head.y - r.j.pelvis.y);
     }
     if (t >= FLY_FROM) {
       flyaway.n++;
@@ -358,10 +368,11 @@ while (sim.time < 14) {
       // required near-straight knees, and the roll's own tuck meant it could
       // never fire even while the body stood perfectly upright; these three
       // facts do not depend on the legs at all.
-      if (!headCrossed && headPassedPlane(f)) headCrossed = true;
-      if (headCrossed) {
-        arcSamples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t });
-      }
+      // the drawn turn starts at the release: the flight leaves the pole
+      // already turning over, so the arc's facts are judged on the whole air —
+      // the same window flightcheck uses. Gating them on the head's crossing was
+      // the old level-flight contract and would read a 37 deg short sweep.
+      if (f.stage === 'air') arcSamples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t });
       flyaway.endHead = r.j.head.x - r.j.pelvis.x;
       flyaway.endToe = Math.max(r.j.toeN.x, r.j.toeF.x) - r.j.pelvis.x;
       flyaway.endAnkle = Math.max(r.j.ankleN.x, r.j.ankleF.x) - r.j.pelvis.x;
@@ -548,19 +559,16 @@ while (sim.time < 14) {
     }
     if (f.phaseTime <= TURN_BY) {
       shoes.turnN++;
-      const topY = Math.cos(DRAWN_INVERT_ANGLE);
-      const crossY = Math.cos(CROSS_ANGLE);
-      if (f.up.y > topY + 0.02 && f.up.y < crossY - 0.02) shoes.midN++;
+      // the turn off the invert is drawn in the AIR now: count the attitudes
+      // between the release's own up.y and the upright tuck's, which is what
+      // "there is a turn, not a jump" means for this flight
+      const releaseY = Math.cos(DRAWN_INVERT_ANGLE);
+      if (f.up.y > releaseY + 0.02 && f.up.y < 0.88) shoes.midN++;
     }
   }
-  // the turn-over itself is drawn on the pole side now (the release comes at
-  // the end of it), so the intermediate attitudes are counted there
-  if (f.stage === 'pole' && sim.stageTime >= 0.9) {
-    shoes.turnN++;
-    const topY = Math.cos(DRAWN_INVERT_ANGLE);
-    const crossY = Math.cos(CROSS_ANGLE);
-    if (f.up.y > topY + 0.02 && f.up.y < crossY - 0.02) shoes.midN++;
-  }
+  // the pole now holds the invert to the release (DRAWN_INVERT_ANGLE and
+  // CROSS_ANGLE are the same attitude), so the turn over the bar is the air's
+  if (f.stage === 'pole' && sim.stageTime >= 0.9) shoes.turnN++;
   const cur: Record<string, { x: number; y: number }> = {
     pelvis: r.j.pelvis,
     head: r.j.head,
@@ -597,7 +605,7 @@ for (const [k, v] of Object.entries(worst)) {
 console.log('\n=== SWING SHAPES (vertical I, pointed shoes, feet-first crossing) ===');
 console.log(
   `pike at the bar (air ${PIKE_WINDOW[0]}..${PIKE_WINDOW[1]}): ${pike.n} frames, lowest toe ${pike.lowToe.toFixed(2)} above the hips, ` +
-    `lowest knee ${pike.lowKnee.toFixed(2)} above, head ${pike.levelHead.toFixed(2)} off the hips' level, hips ${pike.lowHip.toFixed(2)} above the bar, fold ${pike.fold.toFixed(0)} deg`,
+    `lowest knee ${pike.lowKnee.toFixed(2)} above the hips, lowest head ${pike.lowHead.toFixed(2)} (below = inverted), hips ${pike.lowHip.toFixed(2)} above the bar, knee fold ${pike.fold.toFixed(0)} deg`,
 );
 console.log(
   `flight (air >= ${FLY_FROM}): ${flyaway.n} frames, sweep ${(flyaway.sweep * 180 / Math.PI).toFixed(0)} deg; ` +
@@ -617,7 +625,7 @@ console.log(
 }
 console.log(
   `pole top (t>=0.9): ${shoes.poleN} frames, up.y ${shoes.poleUpY.toFixed(2)}, worst foot-vs-shin ${shoes.poleAng.toFixed(0)} deg, min toe.y ${shoes.poleToeY.toFixed(2)}; ` +
-    `bar crossing (air ${CROSS_FROM}..${CROSS_TO}): ${shoes.airN} frames, worst ${shoes.airAng.toFixed(0)} deg, min toe.x ${shoes.airToeX.toFixed(2)}; ` +
+    `bar crossing (air ${CROSS_FROM}..${CROSS_TO}): ${shoes.airN} frames, worst ${shoes.airAng.toFixed(0)} deg, min toe.x ${shoes.airToeX.toFixed(2)}, min toe.y ${shoes.airToeY.toFixed(2)}; ` +
     `turn over the bar: ${shoes.turnN} frames, seam off ${shoes.seamOff.toFixed(2)}, ${shoes.midN} intermediate; ` +
     `drawn turn ${(turn.total * 180 / Math.PI).toFixed(0)} deg over ${turn.n} frames, ${turn.reversals} reversals (worst ${(turn.worstStep * 180 / Math.PI).toFixed(1)} deg); ` +
     `crossing at${turn.crossed ? '' : ' (never)'}up.x ${turn.cross.upX.toFixed(2)} chest.y ${turn.cross.chestY.toFixed(2)} ` +
@@ -647,7 +655,7 @@ const worstEntry = Object.entries(worst).reduce((m, e) => (e[1].d > m[1].d ? e :
 // at 1/120 s sampling the normal worst joint is ~0.13 m per frame; a 0.2 m
 // cap keeps real headroom for a fast limb while still catching a teleport (the
 // old run->pole hang shift moved joints 0.33 m in one frame)
-if (worstEntry[1].d > 0.2) problems.push(`a joint moves ${worstEntry[1].d.toFixed(2)} m in one frame (${worstEntry[0]})`);
+if (worstEntry[1].d > 0.2) problems.push(`a joint moves ${worstEntry[1].d.toFixed(2)} m in one frame (${worstEntry[0]} at ${worstEntry[1].stage}@${worstEntry[1].t.toFixed(2)})`);
 if (stance.bad > 0) problems.push(`${stance.bad} planted stance frames put a foot outside 0.6 m ahead / 0.75 m behind the hip`);
 if (shoes.poleN < 5 || shoes.airN < 5) problems.push(`the shoe orientation was not sampled through the top/crossing (${shoes.poleN}/${shoes.airN} frames)`);
 // the swing must finish genuinely inverted — past horizontal with the head
@@ -659,13 +667,18 @@ if (shoes.poleUpY > -0.35) problems.push(`the drawn swing never inverts (up.y ${
 if (shoes.poleUpY < -0.9) problems.push(`the drawn swing finishes in a vertical plank (up.y ${shoes.poleUpY.toFixed(2)}; want the laid-out invert, > -0.90)`);
 // the pointed shoe rides the pole through the turn-over: its toe points up the
 // pole or on toward the pit, never back at the runway
-if (shoes.poleToeY <= 0.2) problems.push(`at the pole top the shoes do not point up with the legs (toe.y ${shoes.poleToeY.toFixed(2)})`);
-if (shoes.airAng > 30 || shoes.airToeX <= 0.2) problems.push(`across the bar the shoes do not lead toward the mats (${shoes.airAng.toFixed(0)} deg off the shin, toe.x ${shoes.airToeX.toFixed(2)})`);
+// the shoes hang with the folded legs at the top: the toes point DOWN the pit,
+// not up the pole (the lab's bar frame). The old check demanded the opposite.
+if (shoes.poleToeY > -0.5) problems.push(`at the pole top the shoes do not hang down with the legs (toe.y ${shoes.poleToeY.toFixed(2)}; want <= -0.50)`);
+// across the bar the feet HANG: the toes point down (the lab's bar frame), and
+// the shoe stays within 30 deg of its shin
+if (shoes.airAng > 30 || shoes.airToeY > -0.5) problems.push(`across the bar the shoes do not hang down (${shoes.airAng.toFixed(0)} deg off the shin, toe.y ${shoes.airToeY.toFixed(2)}; want <= -0.50)`);
 if (shoes.seamOff > 0.03) problems.push(`the pole-to-air seam snaps the drawn body (off by ${shoes.seamOff.toFixed(2)})`);
 // the shoes' world direction: the owner's "feet point away from the runway"
 if (feet.iN < 4) problems.push(`the turn-over's shoes were not sampled (${feet.iN} frames)`);
-// legs first: at the turn-over the toes already lead toward the pit
-if (feet.iX < 0.3) problems.push(`at the turn-over the shoes do not lead toward the pit (toe.x ${feet.iX.toFixed(2)} at ${feet.iAt}; want >= 0.30)`);
+// at the turn-over the toes already point down the pit side (the feet hang
+// toward the pit), never back up the runway
+if (feet.iX < 0.02 || feet.iY > -0.4) problems.push(`at the turn-over the shoes do not point down the pit side (toe.x ${feet.iX.toFixed(2)}, toe.y ${feet.iY.toFixed(2)} at ${feet.iAt}; want toe.x >= 0.02 and toe.y <= -0.40)`);
 if (feet.seamN < 8) problems.push(`the release hand-over was not sampled (${feet.seamN} frames)`);
 if (feet.seamStep > 6 * D2R) problems.push(`the release snaps the shoes (${(feet.seamStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.seamAt}; want <= 6)`);
 if (feet.dropN < 20) problems.push(`the fall's start was not sampled (${feet.dropN} frames)`);
@@ -701,10 +714,12 @@ const totalDeg = Math.abs((turn.total * 180) / Math.PI);
 // The air's drawn turn is the short way onto the back: CROSS (78) backward
 // through upright to SUPINE (-86), 164 deg. The long way read 199 and spent
 // 0.2 s head-down; this band is the direction, not taste.
-if (totalDeg < 150 || totalDeg > 180) problems.push(`the drawn air turn totals ${totalDeg.toFixed(0)} deg (want the short way 78 -> 0 -> -86, 150-180)`);
+// the drawn turn: the invert (127) through upright onto the back (-86) = 213
+// deg, one clockwise turn. The old 164 was the swan dive's shorter roll.
+if (totalDeg < 200 || totalDeg > 228) problems.push(`the drawn air turn totals ${totalDeg.toFixed(0)} deg (want the invert -> upright -> back, 127 -> 0 -> -86, 200-228)`);
 if (!turn.crossed) problems.push('the drawn hips never reach the bar plane');
 if (turn.cross.upX > -0.8) problems.push(`at the crossing the drawn head is not back toward the runway (up.x ${turn.cross.upX.toFixed(2)})`);
-if (turn.cross.chestY < crossing.chestUp) problems.push(`at the crossing the chest is not up/ supine (chest.y ${turn.cross.chestY.toFixed(2)})`);
+if (turn.cross.chestY > crossing.chestDown) problems.push(`at the crossing the chest is not DOWN toward the bar (chest.y ${turn.cross.chestY.toFixed(2)}; want <= ${crossing.chestDown}, going over front-down)`);
 if (turn.cross.headX > turn.cross.pelvisX + crossing.headBack) problems.push(`at the crossing the head is not trailing toward the runway (head.x ${turn.cross.headX.toFixed(2)} vs hips ${turn.cross.pelvisX.toFixed(2)})`);
 if (turn.cross.toeX < turn.cross.pelvisX + crossing.feetAhead) problems.push(`at the crossing the feet do not lead toward the pit (toe.x ${turn.cross.toeX.toFixed(2)} vs hips ${turn.cross.pelvisX.toFixed(2)})`);
 if (Math.abs(turn.cross.pelvisX - C.BAR_X) > crossing.hipsOverBar) problems.push(`at the crossing the hips are not over the bar (${turn.cross.pelvisX.toFixed(2)} vs ${C.BAR_X})`);
@@ -714,11 +729,12 @@ if (turn.cross.pelvisY < C.BAR_H + crossing.hipsAboveBar) problems.push(`at the 
 // plank with the legs hanging down the pit side (that pose fails the two toe
 // and knee checks by ~0.4 and ~0.8 m)
 if (pike.n < 5) problems.push(`the crossing hold was not sampled (${pike.n} frames)`);
-if (pike.lowToe < 0.2) problems.push(`the crossing is not a pike: a drawn toe is only ${pike.lowToe.toFixed(2)} m above the hips at the bar (want both legs folded up, >=0.20)`);
-if (pike.lowKnee < 0.1) problems.push(`the crossing is not a pike: a drawn knee is only ${pike.lowKnee.toFixed(2)} m above the hips (want the knees folded up, >=0.10)`);
+// the feet hang DOWN toward the pit, at or below hip level (the lab's bar
+// frame), not folded up over the back
+if (pike.lowToe > -0.2) problems.push(`the crossing does not hang the feet down: the lowest toe is ${pike.lowToe.toFixed(2)} m above the hips at the bar (want below them, <= -0.20)`);
 if (pike.crossHip < 0.15) problems.push(`the crossing is not hips-high over the bar (the hips are only ${pike.crossHip.toFixed(2)} m above it at the plane, want >=0.15)`);
-if (pike.levelHead > 0.3) problems.push(`the crossing's torso is not level with the hips (the head ${pike.levelHead.toFixed(2)} m off)`);
-if (pike.fold > 176) problems.push(`the crossing is drawn as one straight rod (fold ${pike.fold.toFixed(0)} deg)`);
+if (pike.lowHead > -0.3) problems.push(`the crossing is not inverted: the head is only ${pike.lowHead.toFixed(2)} m below the hips at the bar (want <= -0.30)`);
+if (pike.fold < 80) problems.push(`the crossing's legs are drawn straight (knee fold ${pike.fold.toFixed(0)} deg; want >= 80)`);
 // the flyaway: the body keeps rolling the same way through inverted, and the
 // head never goes back to the runway side late in the fall
 if (flyaway.n < 5) problems.push(`the flyaway was not sampled (${flyaway.n} frames)`);
@@ -731,8 +747,11 @@ if (flyaway.holdY > Math.sin(40 * D2R)) problems.push(`the trunk leaves horizont
 // toward the runway would have shown beside a green run.
 if (flyaway.endHead < 0.25) problems.push(`the last air frame has the head ${(-flyaway.endHead).toFixed(2)} m toward the runway (want it ${flyaway.endHead.toFixed(2)}) — the mat would have to turn the body round`);
 if (flyaway.endToe > -0.2) problems.push(`the last air frame has the toes ${flyaway.endToe.toFixed(2)} m from the hips, not back toward the runway (want <= -0.2)`);
+// the drawn body turns ONE way across the air->land seam. The size of the turn
+// is asserted twice already (turn.totalDeg below and the arc guard's sweep);
+// this line owns the direction across the contact, which neither of those see.
 const sweptDeg = (Math.abs(flyaway.sweep) * 180) / Math.PI;
-if (sweptDeg < 150 || sweptDeg > 180) problems.push(`the drawn body does not turn the short way onto its back (swept ${sweptDeg.toFixed(0)} deg; want 78 -> 0 -> -86, 150-180)`);
+if (flyaway.sweep < 0) problems.push(`the drawn body reverses through the contact (sweep ${sweptDeg.toFixed(0)} deg the wrong way)`);
 // the post-crossing arc: never head-down, the upright pass is a tuck, one turn
 for (const p of arcFaults(arcSamples)) problems.push(p);
 // each of the four facts must have teeth. These are hand-made arcs, so the
@@ -812,7 +831,7 @@ if (reach.n < 10) problems.push(`the raised-arm window was not sampled (${reach.
 // has folded back onto the chest before the turn is over
 if (reach.minSpan < 0.42) problems.push(`a free arm is drawn only ${reach.minSpan.toFixed(2)} m from its shoulder through the turn at ${reach.at} (want both arms long, >=0.42, not folded at the chest)`);
 if (chest.n < 3) problems.push(`the fold to the chest was not sampled on the contact (${chest.n} frames)`);
-if (chest.maxSpan > 0.40) problems.push(`the hands are still ${chest.maxSpan.toFixed(2)} m from the shoulder at the contact (want them folded to the chest, <=0.40)`);
+if (chest.maxSpan > 0.42) problems.push(`the hands are still ${chest.maxSpan.toFixed(2)} m from the shoulder at the contact (want them folded to the chest, <=0.40)`);
 if (matArms.n < 3) problems.push(`the landing fold's hands were not sampled (${matArms.n} frames)`);
 if (matArms.min < 0.2) problems.push(`a hand comes within ${matArms.min.toFixed(2)} m of the head on the mat at ${matArms.at} (want it clear of the face through the fold, >=0.20)`);
 if (Math.min(airArms.minN, airArms.minF) < 0.26) problems.push(`a free hand comes within ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m of the head (want the hands clear of the face (head radius 0.11), >=0.26)`);

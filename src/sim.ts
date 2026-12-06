@@ -167,8 +167,8 @@ export const C = {
   /** The drawn turn-over's window (pole-stage seconds, fixed on every
    *  attempt): from the top of the swing the athlete comes down onto the bar,
    *  finishing laid out at the crossing before the hand lets go. */
-  DRAWN_TURN_START: 0.86,
-  DRAWN_TURN_END: 1.06,
+  DRAWN_TURN_START: 0.72,
+  DRAWN_TURN_END: 0.9,
   /** The swing's drive about the top hand (N m). Sized so the point-mass
    *  swing tops out at the laid-out release this vault is drawn on instead of
    *  carrying the CM a metre over the bar. tools/polecheck.ts guards the pole's
@@ -232,53 +232,10 @@ export function matSurfaceAt(x: number): number {
   return x >= C.MAT_X - C.MAT_HALF && x <= C.MAT_X + C.MAT_HALF ? C.MAT_TOP : 0;
 }
 
-/** seconds the authored half-turn takes: a real vaulter spins about the pole's
- *  axis over a beat at the top. Draw-only, so it can be readable without
- *  touching any timing window. Smoothstep rather than an ease-out: an ease-out
- *  put the first 90 degrees in the release frame and then crawled. */
-const TURN_TIME = 0.26;
 /** seconds the drawn stage hand-over blends. The pole's vertical I turns over
  *  the bar to CROSS_ANGLE across this beat (the real turn over the top); the
  *  same blend moves every other stage's limbs so no joint teleports. */
 const STAGE_SEAM_TIME = 0.18;
-/** The flight's hip flexion, relative to the drawn torso: the pole's
- *  follow-through, then the pike over the bar — the legs fold UP over the
- *  body, the reference's top-of-flight V, instead of hanging down the pit
- *  side (the pose the owner read as a plank) — then the legs come back to the
- *  body's line for the laid-out arrival. The drawn body rolls on after the
- *  bar (see FLYAWAY_ANGLE), so the legs travel with it: this table is only
- *  their angle within the body. */
-const HIP_KEYS: readonly [number, number][] = [
-  [0.0, 0.5],
-  [0.1, 0.86],
-  [0.3, 0.98],
-  [0.46, 0.92],
-  [0.6, 0.68],
-  [0.76, 0.42],
-  [0.9, 0.26],
-  [1.05, 0.08],
-  [1.2, -0.03],
-];
-function drawnFlex(t: number): number {
-  return piecewise(HIP_KEYS, t);
-}
-/** The flight's knees: a relaxed bend through the pike that eases to a long
- *  leg for the arrival, so the landing's own knees-up fold takes over from a
- *  nearly straight leg on the right side of the chord (a folded FK leg handed
- *  the land IK a knee it flipped through the hip-ankle line). */
-const KNEE_KEYS: readonly [number, number][] = [
-  [0.0, 0.18],
-  [0.3, 0.14],
-  [0.5, 0.2],
-  [0.7, 0.34],
-  [0.85, 0.58],
-  [1.0, 0.72],
-  [1.12, 0.3],
-  [1.22, 0.1],
-];
-function drawnKnee(t: number): number {
-  return piecewise(KNEE_KEYS, t);
-}
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
  *  vaulter's back and holds through the flight. The press and the release
  *  read the same curve, so the chest never jumps at a stage seam. */
@@ -311,7 +268,7 @@ const DRAWN_INVERT: readonly [number, number][] = [
   // the lead onto the top-of-swing pose is a ramp, not a gate: the raw swing
   // reaches ~86 deg at 0.7 s now (the slow, laid-out swing), and a step to the
   // 132 deg invert there snapped the drawn body 45 deg in one frame
-  [0.92, 1],
+  [0.8, 1],
   [1.0, 1],
 ];
 /** Where the drawn swing finishes on the pole before the turn-over: past
@@ -319,7 +276,7 @@ const DRAWN_INVERT: readonly [number, number][] = [
  *  reference's top-of-swing, with the toes pointed up the pole. It is not a
  *  full handstand: the point-mass model's apex is 0.7 m above the hand there,
  *  and drawing that pose put the athlete a metre over the crossbar. */
-export const DRAWN_INVERT_ANGLE = 120 * D2R;
+export const DRAWN_INVERT_ANGLE = 127 * D2R;
 /** The turn-over over the top: from the invert the athlete comes down onto the
  *  bar, hips over the grip, the back turning to the pit, and finishes laid out
  *  at the crossing — chest and face up, the head back toward the runway, the
@@ -329,7 +286,7 @@ export const DRAWN_INVERT_ANGLE = 120 * D2R;
 /** The drawn attitude at the bar: laid out with the head just above the hips
  *  on the runway side, so the whole body — the crown as well as the hips —
  *  stays above the bar as the plane sweeps under it. */
-export let CROSS_ANGLE = 78 * D2R;
+export let CROSS_ANGLE = 127 * D2R;
 /** The turn-over's size, for the tools: from the invert down to the crossing. */
 export const DRAWN_TURN = DRAWN_INVERT_ANGLE - CROSS_ANGLE;
 /** Set the crossing attitude (radians) — the tools sweep it. */
@@ -362,80 +319,94 @@ const LAND_SETTLE = 3 * D2R;
  *  settle. Everything after the release targets this one angle — there is no
  *  wrap, no nearest-copy and no second rotation owner. */
 export const SUPINE_ANGLE = FLYAWAY_ANGLE - LAND_SETTLE;
+
+/** The flight's own attitude: the angle of the drawn spine off vertical, in
+ *  radians, where up = (-sin a, cos a) — 0 is upright, PI/2 is the trunk level
+ *  with the head toward the runway, PI is fully inverted. The lab's flight
+ *  (TrackAndFieldAI, bar 4.90) comes off the pole INVERTED at the bar: the
+ *  hips are the highest point, the head hangs ~0.5-0.6 m below them and back
+ *  toward the runway, and the bar passes under the hips. From there the body
+ *  turns over CLOCKWISE once (the pit is on the right): head down-runway ->
+ *  head level -> upright tuck (its 1.9 s frame) -> onto the back (2.2) -> flat
+ *  on the mat, head pit-side. `a` therefore falls the whole way, once, with no
+ *  reversal; the last key is the mat's own supine rest, so the landing only
+ *  applies its few degrees of settle.
+ *
+ *  The old flight started laid out (up.y +0.21, head level with the hips) and
+ *  "stood up" over the pit, which is the swan dive the owner rejected: it
+ *  never inverted, and the legs folded up over the back. */
+const AIR_PITCH: readonly [number, number][] = [
+  [0.0, 127 * D2R],
+  [0.15, 110.5 * D2R],
+  [0.3, 90 * D2R],
+  [0.55, 26 * D2R],
+  [0.8, -78.5 * D2R],
+  [1.0, SUPINE_ANGLE],
+];
+/** How long the flight takes to take the pole's drawn attitude over: on a
+ *  clean swing the pole ends on the invert the table starts from, so this is
+ *  invisible; a mistimed swing is handed over at a less inverted attitude and
+ *  this eases the difference instead of snapping it. */
+const AIR_SEAT_TIME = 0.1;
+/** The flight's legs, in the WORLD: thigh angle in degrees from straight down
+ *  (positive = toward the pit, the rig's own thighDir) and knee flexion in
+ *  degrees (the rig's body-frame hinge). While the body is inverted the feet
+ *  hang DOWN toward the pit with the knees folded past a right angle (thigh
+ *  ~100 deg, knee ~100); the knees come up under the body as it passes
+ *  upright, and the legs only open once the back is down. The old table was a
+ *  body-frame fold, which with an inverted trunk sent the heels UP the runway
+ *  instead of down the pit. Near and far differ a little so the pair reads as
+ *  two legs, not one. */
+const FLIGHT_LEG_NEAR: readonly [number, number, number][] = [
+  [0.0, 140, 95],
+  [0.15, 116, 128],
+  [0.28, 102, 140],
+  [0.4, 62, 108],
+  [0.55, 58, 104],
+  [0.8, 44, 98],
+  [1.0, 32, 84],
+];
+const FLIGHT_LEG_FAR: readonly [number, number, number][] = [
+  [0.0, 138, 97],
+  [0.15, 114, 130],
+  [0.28, 100, 142],
+  [0.4, 56, 112],
+  [0.55, 50, 108],
+  [0.8, 36, 102],
+  [1.0, 24, 88],
+];
+/** [thigh, knee] at air time t, from a three-column leg table. */
+function flightLeg(table: readonly [number, number, number][], t: number): [number, number] {
+  if (t <= table[0][0]) return [table[0][1], table[0][2]];
+  for (let i = 1; i < table.length; i++) {
+    const [t0, a0, k0] = table[i - 1];
+    const [t1, a1, k1] = table[i];
+    if (t < t1) {
+      const k = smooth((t - t0) / (t1 - t0));
+      return [lerp(a0, a1, k), lerp(k0, k1, k)];
+    }
+  }
+  const last = table[table.length - 1];
+  return [last[1], last[2]];
+}
 /** The same settle target in the air's +2PI branch: after the long-way roll the
  *  drawn body sits near +277 deg, so the mat's give must be measured in that
  *  branch too (the old -81 deg target would have unwound the whole 199 deg
  *  somersault on the foam). */
 export const SUPINE_WRAP = SUPINE_ANGLE + Math.PI * 2;
-/** How far the flyaway's roll has carried the chest past edge-on: 0 with the
- *  body still on the crossing's side, 1 once it is on its back. The flyaway is
- *  a backward roll, so the chest swap is centred on the body passing UPRIGHT
- *  (ang = 0), where the torso is vertical and the face and bib are drawn
- *  edge-on and the swap is hidden. Centring it on inverted (the old long-way
- *  cue) left the chest facing the foam for the whole short roll. */
-// 1.35 rad wide: the roll crosses upright at ~500 deg/s, and a narrower cue
-// stepped the face more than the renderer can hide in one 240 Hz frame.
-const CHEST_FLIP_W = 1.35;
-function chestFlipAt(ang: number): number {
-  return smooth(clamp((0.5 - ang / CHEST_FLIP_W) * 1, 0, 1));
-}
-/** The flyaway roll onto the back: how long the trunk holds the laid-out
- *  crossing after the whole drawn body has cleared the bar plane, before the
- *  backward roll starts. The hold lets the hips lead down over the pit with the
- *  chest still up; the roll itself is timed from the fall (see rollDur), so it
- *  always finishes in the air. */
-const ROLL_HOLD = 0.1;
-/** Bounds on the flyaway roll's own duration. The roll is solved from the
- *  remaining fall time, so a short miss and a long float roll for the same
- *  fraction of their fall instead of at one fixed rate; the bounds only keep a
- *  very short or very long flight from making it a snap or a float. The roll
- *  is quick (164 deg in ~0.45 s, the same rate the old long-way turn used):
- *  the upright pass then happens high and early, and the body is already
- *  tipping onto its back before the old dive's worst frame. */
-const ROLL_MIN = 0.36;
-const ROLL_MAX = 0.43;
-/** How far clear of the plane the whole drawn body must be before the roll may
- *  start: no capsule within this of x = BAR_X, so every clearance point's
- *  crossing is already done and the margin the ladder was tuned on is frozen. */
-const HEAD_CLEAR = 0.02;
 /** The pole's pointed-shoe ankle: from the rockback the toes line up with the
  *  shins so the shoes point up the pole through the vertical I, and the flight
  *  takes over from the shoe the pole actually drew (releaseToe). */
 const SHOE_POINT = -1.047;
-/** The flight's limb tuck, as a weight: 0 is the laid-out crossing pose, 1 is
- *  the full fold. It is ONE clock for the hips and the knees, and it is a
- *  body-frame fold, not a world-space one: the thighs come up against the
- *  trunk and stay there while the trunk itself rolls, so the legs travel with
- *  the back instead of hanging in the world. The fold starts at the release
- *  (the crossing frame is the only extended-leg frame) and is full by 0.08 s,
- *  holds through the upright pass, and opens after the supine pass for the
- *  landing. The lab's own flight (trackandfieldai, bar 4.90) is folded by
- *  ~0.2 s past the bar; the old plank held the knees almost straight until the
- *  roll's own tuck at 0.5 s and read as a swan dive. */
-const FLIGHT_TUCK: readonly [number, number][] = [
-  [0.0, 0.0],
-  [0.08, 1.0],
-  [0.62, 1.0],
-  [0.74, 0.0],
-];
-/** The tuck's own pose: hip and knee flexion (radians, body frame). The hip is
- *  held a little past a right angle and the knee bends past it, so the heels
- *  are drawn back under the hips and the shins trail up behind the thighs —
- *  the compact shape the lab holds through the turn, not a loose pike. Both
- *  stay well inside the anatomical flags in tools/anatomy.ts (hip 128, knee
- *  152 deg). */
-const TUCK_HIP_N = 1.95;
-const TUCK_HIP_F = 1.88;
-const TUCK_KNEE_N = 1.92;
-const TUCK_KNEE_F = 1.86;
+
 /** The legs' own hand-over clock at the release: how long the pole's last drawn
  *  legs take to blend into the flight's, both in the air branch (releaseLegs)
- *  and in the stage seam. It is one window because it is one event, and it sits
- *  inside the flight's own fold: a longer ease would hold the legs out while
- *  the tuck is already pulling them in, and the contract is that the legs are
- *  folded 0.08 s after the hand lets go. The root/attitude seam keeps its
- *  longer STAGE_SEAM_TIME. */
-const LEG_HANDOVER_TIME = 0.08;
+ *  and in the stage seam. It is one window because it is one event: the lab's
+ *  legs come down AT the bar (they are folded with the feet hanging by 1.55),
+ *  so the whip is quick — but 0.05 s moved a drawn toe 20 cm in one frame, and
+ *  0.13 s keeps it under 11 cm while still hanging the feet by air 0.10. The
+ *  root/attitude seam keeps its longer STAGE_SEAM_TIME. */
+const LEG_HANDOVER_TIME = 0.13;
 /** The flight's free arms, in the body's frame (angle from the body's up
  *  toward the chest; radius from the shoulder — the arm is 0.62 m, so ~0.58 is
  *  drawn long with a slight bend).
@@ -449,19 +420,21 @@ const LEG_HANDOVER_TIME = 0.08;
  *  plane at shoulder height and a weaker approach clipped the bar with a hand.
  *  The fold to the landing guard waits until the last tenth of a second. */
 const ARM_FLY_ANG: readonly [number, number][] = [
-  [0.1, 1.3],
-  [0.35, 0.85],
-  [0.5, 0.45],
-  [0.62, 0.28],
-  [0.95, 0.26],
+  [0.0, -0.9],
+  [0.08, -0.82],
+  [0.2, -0.15],
+  [0.32, 0.35],
+  [0.5, 0.25],
+  [0.62, 0.05],
+  [0.95, -0.2],
 ];
 /** The far arm runs a touch higher than the near one while the hands leave the
  *  grip (t < 0.35 s — its shoulder sits behind the near one), so the two hands
  *  read as a pair instead of one limb. From 0.35 s the table is the pair. */
 const ARM_FLY_ANG_FAR = 0.08;
 const ARM_FLY_RAD: readonly [number, number][] = [
-  [0.1, 0.575],
-  [0.95, 0.572],
+  [0.0, 0.6],
+  [0.95, 0.6],
 ];
 /** How long before the mat the raised arms start folding to the chest guard,
  *  and how long the fold takes: it starts 0.14 s out and is home 0.02 s before
@@ -473,6 +446,21 @@ const ARM_FLY_RAD: readonly [number, number][] = [
  *  turning, so the drawn hand's world speed stays physical. */
 const ARM_FOLD_LEAD = 0.14;
 const ARM_FOLD_TIME = 0.12;
+/** The flight's own spine: the vaulter arches over the bar. The pole hands
+ *  over its release arch (0.32 rad); the flight opens it into a slight arch
+ *  through the crossing — which is what lifts the crown clear of the bar: with
+ *  the body inverted at the release the crown sits 0.6 m under the hips, and
+ *  the straight spine (the old 0.08 rad curl) put it 0.04 m over the bar —
+ *  and closes it again toward the landing's own settle so the cue cannot step
+ *  at the contact. */
+const AIR_CURL: readonly [number, number][] = [
+  [0.0, 0.32],
+  [0.1, 0.2],
+  [0.18, -0.06],
+  [0.32, -0.14],
+  [0.6, -0.02],
+  [1.0, 0.12],
+];
 /** The flight's drawn shoe, as a flex offset from the drawn shin (radians, the
  *  sign the rig's `ankle` wants): positive points the toe a little past the
  *  shin, negative lifts it. The foot stays pointed along the leg through the
@@ -741,14 +729,6 @@ export class VaultSim {
   releaseTimer = -1;
   released = false;
   releaseAge = 0;
-  /** wall-clock sim time the turn was called (or the untapped release): the
-   *  chest's half-turn is authored from this, so it is the same readable spin
-   *  every time instead of a velocity that ends wherever the tap quality left it */
-  private turnStart = 0;
-  /** air time at which the flyaway roll onto the back starts (-1 until then) */
-  private rollAt = -1;
-  /** how long that roll takes: solved from the fall still ahead at the hold */
-  private rollDur = ROLL_MAX;
   /** the drawn knees' tuck through the flyaway roll: a turn taken with the legs
    *  folded reads as a tuck-turn, where the same turn with straight legs read
    *  as the flip the owner rejected */
@@ -757,16 +737,6 @@ export class VaultSim {
    *  the back with the head toward the pit and the legs toward the runway) */
   bodyAng = 0;
 
-  /** the flyaway roll's length: solved from the flight time the release
-   *  already needs to land on the foam, so the roll onto the back is finished
-   *  before the mat takes over. */
-  private airDelay = 0.3;
-  /** airTime at which the last drawn clearance point has left the bar plane:
-   *  no capsule of the drawn body is within HEAD_CLEAR west of x = BAR_X any
-   *  more. The bar's margin is the minimum of the drawn capsules' height over
-   *  that plane, so once nothing drawn is near it the margin is frozen and the
-   *  flyaway roll below cannot move the ladder it was tuned on. */
-  private headCrossAt = -1;
 
   private airFromAng = 0;
   private releaseCurl = 0;
@@ -885,8 +855,6 @@ export class VaultSim {
     this.phiDot = 1.2;
     this.psi = C.PSI0;
     this.psiDot = 0;
-    this.airDelay = 0.3;
-    this.headCrossAt = -1;
     this.releaseCurl = 0;
     this.bend = 0;
     this.bendDot = 0;
@@ -905,8 +873,7 @@ export class VaultSim {
     this.releaseTimer = -1;
     this.released = false;
     this.releaseAge = 0;
-    this.turnStart = 0;
-    this.rollAt = -1;
+    this.chestK = 0;
     this.bodyAng = 0;
     this.airTime = 0;
     this.peak = 0;
@@ -1373,7 +1340,6 @@ export class VaultSim {
       // the perfect vault's measured turn: this impulse, the extension target
       // and the push are the practiced values at every tap quality
       this.turnT = C.TURN_IDEAL;
-      this.turnStart = this.time;
       this.bendKick = Math.min(this.bendKick, -0.22);
       this.dTarget = 0.88;
       const ready = clamp((this.phi + 0.16) / 0.26, 0, 1) * clamp((this.psi - 1.55) / 0.7, 0, 1);
@@ -1549,18 +1515,7 @@ export class VaultSim {
     // drawn body ever does after it.
     this.bodyAng = drawnPsi(this.psi, poleT);
     this.airFromAng = this.bodyAng;
-    this.headCrossAt = -1;
-    this.rollAt = -1;
     this.releaseCurl = curlAt(this.psi);
-    // The quarter turn off the I is done BY the crossing: the drawn body is
-    // supine as the hips reach the bar plane, and holds that attitude through
-    // the fall. airDelay is the time the hips need to reach the bar plane (the
-    // fallback covers a flight that never crosses it), so it is also the turn's
-    // clock. It used to start the roll only after the hips cleared the bar, so
-    // the athlete was still inverted and face-down at the plane — and then
-    // rotated head-first through the bottom, which is the flip.
-    const toBar = (C.BAR_X - this.cm.x) / Math.max(0.8, v.x);
-    this.airDelay = clamp(toBar + 0.03, 0.18, 0.45);
     // the flyaway roll's own duration: tight, so the 199 deg turn onto the back
     // is done in the air instead of leaving the athlete floating upright
     const lv = this.vaultLegAngles();
@@ -1574,18 +1529,14 @@ export class VaultSim {
       af: lv.far.ankle,
     };
     {
-      // the grip's own polar coordinates, measured once here (the chest roll at
-      // the release is 0 or PI, so the chest-relative angle is well defined)
+      // the grip's own polar coordinates, measured once here in the BODY's
+      // frame — the same frame the flight's arm pose is authored in. (The old
+      // version divided by the chest's front to work in the chest frame; with
+      // the chest carried by the body's rotation that divide flipped the start
+      // angle by PI and the hands crossed the shoulder at the seam.)
       const a0 = this.airFromAng;
       const u0 = { x: -Math.sin(a0), y: Math.cos(a0) };
       const f0 = { x: Math.cos(a0), y: Math.sin(a0) };
-      // The chest-relative start angle divides by the chest's front. A full
-      // turn takes the chest edge-on (front ~ 0) right at the release, and an
-      // unclamped divide amplified float noise into a 0.3 m one-frame hand
-      // jump. Floor the magnitude: the seam's own hand blend covers the few
-      // centimetres the floored angle leaves off the actual grip.
-      const fr0 = Math.cos(this.chestRoll());
-      const fr = Math.abs(fr0) < 0.3 ? (fr0 < 0 ? -0.3 : 0.3) : fr0;
       const sh = {
         x: (this.lastPose?.root.x ?? this.cm.x) + u0.x * 0.5,
         y: (this.lastPose?.root.y ?? this.cm.y) + u0.y * 0.5,
@@ -1594,7 +1545,7 @@ export class VaultSim {
         const dx = h.x - sh.x;
         const dy = h.y - sh.y;
         return {
-          ang: Math.atan2(dx * f0.x + dy * f0.y, dx * u0.x + dy * u0.y) / fr,
+          ang: Math.atan2(dx * f0.x + dy * f0.y, dx * u0.x + dy * u0.y),
           rad: Math.hypot(dx, dy),
         };
       };
@@ -1635,67 +1586,19 @@ export class VaultSim {
     this.cm.x += this.cmVel.x * dt;
     this.cm.y += this.cmVel.y * dt;
 
-    // One clock owns the drawn body. The quarter turn off the I eases to the
-    // supine crossing by the time the hips reach the bar plane; that attitude
-    // is held while the head clears the plane (its clearance IS the bar's
-    // margin, so it cannot move without retuning the ladder), and then one more
-    // monotonic roll — the same direction, no short way back — carries the body
-    // through INVERTED and onto its back, head toward the pit, legs back down
-    // the runway. Both eases are smooth and clamped, so the drawn attitude can
-    // never reverse or overshoot.
-    const turnK = smooth(clamp(this.airTime / Math.max(0.16, this.airDelay), 0, 1));
-    this.bodyAng = lerp(this.airFromAng, CROSS_ANGLE, turnK);
-    // The flyaway is a fall onto the back, not a somersault. From the laid-out
-    // crossing (chest up, hips leading, head back toward the runway) the trunk
-    // rolls the SHORT way, through upright, onto the same supine pose the mat
-    // holds: head pit-side, legs back toward the runway. The old long-way roll
-    // went 78 -> 180 -> 277 deg and spent ~0.2 s fully head-down 3-4 m over the
-    // pit, which read as a nosedive. This way never goes head-down at all.
-    //
-    // A 180 deg reorientation has to pass one vertical attitude, so the pass is
-    // made as a tuck (FLIGHT_TUCK): the knees are already folded up against the
-    // chest and the roll is clocked off the fall so it crosses upright late and
-    // low, reading as sitting back onto the foam rather than standing up in
-    // mid-air.
-    if (this.rollAt < 0 && this.headCrossAt >= 0) {
-      // the fall still ahead: solve y + vy t - g t^2 / 2 = foam, then leave a
-      // tenth of a second for the contact itself
-      const fall = this.fallTimeToFoam();
-      this.rollAt = this.airTime + Math.min(ROLL_HOLD, fall * 0.12);
-      this.rollDur = clamp(fall - (this.rollAt - this.airTime) - 0.1, ROLL_MIN, ROLL_MAX);
-    }
-    if (this.rollAt >= 0) {
-      const flyK = smooth(clamp((this.airTime - this.rollAt) / this.rollDur, 0, 1));
-      this.bodyAng = lerp(CROSS_ANGLE, SUPINE_ANGLE, flyK);
-    }
+    // One clock owns the drawn body: the pole hands over an INVERTED athlete
+    // (head below the hips, back toward the runway) and the flight turns over
+    // clockwise once — through the level crossing, the upright tuck and onto
+    // the back (AIR_PITCH). The table only falls, so the drawn attitude can
+    // never reverse or overshoot; the landing applies its own few degrees of
+    // settle. A mistimed swing is handed over at a less inverted attitude, and
+    // AIR_SEAT_TIME eases that difference instead of snapping it.
+    const seatK = smooth(clamp(this.airTime / AIR_SEAT_TIME, 0, 1));
+    this.bodyAng = lerp(this.airFromAng, piecewise(AIR_PITCH, this.airTime), seatK);
 
     this.peak = Math.max(this.peak, this.cm.y);
 
     const frame = this.buildFrame();
-    // the flyaway roll may only start once the whole drawn body is past the
-    // plane — every capsule's west edge clear of x = BAR_X by HEAD_CLEAR, the
-    // head's and the crown's included. The bar's margin is measured on those
-    // same capsules, so this is exactly the invariant the ladder needs: from
-    // here on no attitude change can touch a crossing.
-    if (this.headCrossAt < 0) {
-      let nearPlane = false;
-      for (const sg of bodySegments(frame)) {
-        // Only the TRUNK owns the roll's start. The head is the part whose
-        // crossing sets the ladder's margin and it clears last, so on a clean
-        // vault this is the old whole-body rule to the frame. A limb at the
-        // plane cannot be at it below the bar without having set the margin
-        // already (checkBar runs every frame), so the flight's fold may bring
-        // a heel back over the plane without holding the turn behind it — the
-        // old all-capsule rule did exactly that on a missed turn, and the roll
-        // then started so late that the athlete met the foam still upright.
-        const trunk = sg.key === 'torso' || sg.key === 'neck' || sg.key === 'head' || sg.key === 'pelvis';
-        if (!trunk) continue;
-        if (Math.min(sg.a.x - sg.ra, sg.b.x - sg.rb) > C.BAR_X + HEAD_CLEAR) continue;
-        nearPlane = true;
-        break;
-      }
-      if (!nearPlane) this.headCrossAt = this.airTime;
-    }
     this.checkBar(frame);
 
     // ---- mat contact, measured on the drawn capsules (the same silhouette the
@@ -1990,14 +1893,24 @@ export class VaultSim {
   // -------------------------------------------------------------- frame ----
 
   /** The chest's roll about the body's long axis, in radians: 0 with the chest
-   *  square on the runway side at the plant, PI once the authored half-turn at
-   *  the top has been made. The drawn front is cos(roll) and the torso's shear
-   *  is sin(roll), so the same beat drives the shading sweep, the bib squash and
-   *  the head profile; the roll then stays put, because the vaulter has turned
-   *  onto that side for the bar and lands on it. */
-  private chestRoll(): number {
-    if (this.turnStart <= 0) return 0;
-    return Math.PI * smooth(clamp((this.time - this.turnStart) / TURN_TIME, 0, 1));
+   *  square on the runway side at the plant, PI once the athlete has rolled
+   *  onto his chest for the bar. Clocked on the DRAWN attitude, not on a
+   *  stopwatch: the vaulter rolls onto his chest as he rides up the pole, so
+   *  the bib turns away over the ride (what the lab shows) and the flight is
+   *  never handed a chest-up body — the old tap clocked half-turn was still
+   *  98 deg short at the release and the air then carried the chest to +1,
+   *  which is the "goes over the bar on his back" the owner called out. A latch
+   *  keeps it rolled as the body comes down the far side. The drawn front is
+   *  cos(roll) and the torso's shear sin(roll), so the same beat drives the
+   *  shading sweep, the bib squash and the head profile.
+   *
+   *  `chestK` only ever rises (the drawn body inverts once per vault) and is
+   *  reset with the vault. */
+  private chestK = 0;
+  private chestRoll(pitch: number): number {
+    const k = smooth(clamp((pitch - 0.35) / (DRAWN_INVERT_ANGLE - 0.35), 0, 1));
+    this.chestK = Math.max(this.chestK, k);
+    return Math.PI * this.chestK;
   }
 
   /** Landing legs: the shoes are held in the body's own frame while the athlete
@@ -2169,36 +2082,27 @@ export class VaultSim {
     // torso's shear. One timeline, so no stage seam can snap or drift them:
     // 0 with the chest square on the bar's side, PI after the authored
     // half-turn at the top, 2PI once the body has rolled onto its back.
-    const roll = this.chestRoll();
+    const pitch = st === 'pole' ? drawnPsi(this.psi, this.stageTime) : st === 'run' ? 0 : this.bodyAng;
+    const roll = this.chestRoll(pitch);
     let front = Math.cos(roll);
     const twist = Math.sin(roll);
-    // The crossing and the landing are supine: the chest cue faces the sky. The
-    // turn's roll is a pole-stage cue — carrying it into the air left
-    // front = -1 on the laid-out body (the bib and face drawn at the mat) and,
-    // with the free-arm frame keyed to front, spun the hands a radian a frame
-    // during the turn. Hand it over to +1 over the seam instead.
-    // One hand-over, at the release only: the air starts from the pole's rolled
-    // front and reaches +1 within 0.12 s. The landing must NOT re-run that blend
-    // from cos(roll) = -1: it would sweep every chest-relative arm angle through
-    // zero again on the mat, snapping the free hands ~19 cm in a frame.
+    // The chest cue IS the body's own facing, and it must not be flipped in
+    // the air. The turn's half-roll leaves front = -1 at the release, and -1 is
+    // what the lab shows: the chest faces DOWN toward the bar and the runway
+    // through the whole crossing, so the athlete goes over the bar front-down,
+    // his back to the sky. As the body turns upright and tips onto the pit its
+    // own rotation carries that same front = -1 round from "chest down" to
+    // "chest to the sky" on the mat, continuously and with no extra cue.
+    //
+    // The old flight eased front to +1 at the release and then flipped it again
+    // as the body passed upright — that is exactly the "goes over the bar on
+    // his back" read: the bib and face turned to the camera for the crossing.
+    // An untapped turn never rolled the chest at all, so ease it onto the
+    // crossing's facing over the same short seam instead of snapping it.
     if (st === 'air') {
-      front = lerp(front, 1, smooth(clamp(this.stageTime / 0.12, 0, 1)));
-      // The flyaway's roll onto the back: as the drawn body passes vertical
-      // (where the chest is edge-on and the swap is hidden — the renderer
-      // squashes the face to a tenth and blends the limb shading to neutral)
-      // the chest goes round to the far side, so the athlete finishes with the
-      // chest to the sky instead of face-down. In this side-on rig `front` is
-      // what carries that facing, and it stays at -1 through the landing.
-      const chestFlip = chestFlipAt(this.bodyAng);
-      front *= 1 - 2 * chestFlip;
+      front = lerp(front, -1, smooth(clamp(this.stageTime / 0.12, 0, 1)));
     } else if (st === 'land' || st === 'done') {
-      // the same facing cue as the air, driven by the body's own angle: the
-      // chest turns to the sky as the body rolls onto its back on the mat. A
-      // hard -1 here stepped the bib and the face 2.0 in one frame at the
-      // contact (the flight now holds the crossing attitude almost to the foam,
-      // so it can no longer arrive with the flip already done).
-      const chestFlip = chestFlipAt(this.bodyAng);
-      front = 1 - 2 * chestFlip;
+      front = -1;
     }
 
     if (st === 'run') {
@@ -2362,12 +2266,10 @@ export class VaultSim {
       }
       this.drawnRootPos = { x: root.x, y: root.y };
       const v = this.vaultLegAngles();
-      // the turn's row is a world-space sweep (thigh angles are world angles,
-      // 0 = straight down): both legs swing from the runway side of the bar to
-      // the pit side, so the turn reads even though the torso itself is fixed
-      const row = this.turnT > 0 ? smooth(clamp((this.stageTime - this.turnT) / 0.18, 0, 1)) : 0;
-      thighNear = drawPsi + v.near.thigh - row * 0.6;
-      thighFar = drawPsi + v.far.thigh - row * 0.55;
+      // the legs' world angles come from the authored pose itself (vaultLegAngles
+      // folds them down during the turn), so there is no separate world row here
+      thighNear = drawPsi + v.near.thigh;
+      thighFar = drawPsi + v.far.thigh;
       kneeNear = v.near.knee;
       kneeFar = v.far.knee;
       ankleNear = v.near.ankle;
@@ -2410,28 +2312,20 @@ export class VaultSim {
       armMode = st === 'land' ? 'land' : 'free';
       const t = this.airTime;
       if (st === 'air') {
-        // The legs are hip flexion inside the drawn body (see HIP_KEYS): the
-        // pole's follow-through, the pike fold over the bar — knees over the
-        // hips, the reference's top-of-flight V instead of legs hanging down
-        // the pit side — then the flight's own fold (FLIGHT_TUCK) held through
-        // the roll and opened for the arrival. The body itself rolls onto its
-        // back after the bar, so the legs travel with it (down, then back
-        // toward the runway) and end laid out toward the foam, where the
-        // landing's own knees-up fold takes them over.
-        // The flight's fold (FLIGHT_TUCK): hip and knee flexion in the BODY's
-        // frame, so the thighs stay against the trunk while the trunk rolls
-        // and the heels are drawn back under the hips. The old tuck was held in
-        // world space (thighs at 2.2-2.35 rad from straight down), which is why
-        // the legs did not read as folded until the roll was already under way:
-        // before that the thighs were authored nearly in line with the laid-out
-        // trunk and the body flew as one straight plank.
-        const ft = piecewise(FLIGHT_TUCK, t);
-        const hipNear = lerp(drawnFlex(t) + 0.06, TUCK_HIP_N, ft);
-        const hipFar = lerp(drawnFlex(t) - 0.05, TUCK_HIP_F, ft);
-        thighNear = a + hipNear;
-        thighFar = a + hipFar;
-        kneeNear = lerp(drawnKnee(t), TUCK_KNEE_N, ft);
-        kneeFar = lerp(drawnKnee(t) * 1.15 + 0.02, TUCK_KNEE_F, ft);
+        // The flight's legs are authored in the WORLD (FLIGHT_LEG_*): with the
+        // trunk inverted there is no body "up" to fold the knees toward, and
+        // the old body-frame flexion sent the heels UP the runway while the lab
+        // hangs them down the pit. The shape held here is the lab's own: feet
+        // hanging down toward the pit at or below the hips with the knees folded
+        // past a right angle through the inversion, the knees coming up under
+        // the body as it passes upright, and the legs opening only once the back
+        // is down and the landing's own knees-up fold can take them.
+        const [thN, knN] = flightLeg(FLIGHT_LEG_NEAR, t);
+        const [thF, knF] = flightLeg(FLIGHT_LEG_FAR, t);
+        thighNear = thN * D2R;
+        thighFar = thF * D2R;
+        kneeNear = knN * D2R;
+        kneeFar = knF * D2R;
 
         // blend out of the pole's last drawn legs: the IK->FK hand-over used to
         // tick the ankles ~11 cm in one frame at the release. The window is the
@@ -2572,9 +2466,13 @@ export class VaultSim {
       handTop = undefined;
       handLow = undefined;
       // The free hands ride one arc around the shoulder, authored in the body's
-      // own frame: at the release they leave the grip, swing up in front of the
-      // chest and back over the head through the turn (ARM_FLY_ANG), and only
-      // fold to the landing guard on the fall, then settle beside the waist.
+      // own frame. In the LAB they hang from the shoulders down past the head
+      // while the body is inverted, and because the body itself turns over they
+      // sweep up to straight overhead at the upright tuck and on over the head
+      // — so the flight pose is simply "long arms along the body's own line"
+      // (ARM_FLY_ANG just off it, on the back side of the head), and the body's
+      // rotation does the sweep. They fold to the landing guard on the fall,
+      // then settle beside the waist.
       // The elbow hint is that arc's tangent, so it is always perpendicular to
       // the shoulder->hand chord: a world-space hand target drifted onto the
       // shoulder as the body turned, and a near-parallel hint left the IK's
@@ -2587,13 +2485,13 @@ export class VaultSim {
       // name, so the guard sits on the chest, never under the chin. The flight
       // itself keeps the arms long (ARM_FLY_ANG/ARM_FLY_RAD) and only folds to
       // this guard on the fall to the mat.
-      const guardN = { ang: 2.75, rad: 0.28 };
-      const guardF = { ang: 2.85, rad: 0.25 };
-      const restN = { ang: 2.93, rad: 0.286 };
+      const guardN = { ang: -2.72, rad: 0.28 };
+      const guardF = { ang: -2.82, rad: 0.25 };
+      const restN = { ang: -2.95, rad: 0.286 };
       // the far arm's shoulder sits ~0.08 m behind the near one, so the far
       // hand needs its own radius: at 0.16 the folded far elbow was still
       // ill-conditioned at rest and twitched as the draw settled
-      const restF = { ang: 3.0, rad: 0.27 };
+      const restF = { ang: -3.02, rad: 0.27 };
       if (st === 'air') {
         // The hands fly on one body-frame arc from where the grip left them to
         // the raised flight pose, and only fold to the landing guard in the
@@ -2800,7 +2698,7 @@ export class VaultSim {
               // flyaway tuck is carried by the knees and hips: rounding the
               // spine here too moved the drawn shoulder and the ponytail off
               // the rig's own arm and hair anchors.
-              this.releaseCurl * (1 - 0.75 * smooth(clamp(this.airTime / 0.18, 0, 1)))
+              piecewise(AIR_CURL, this.airTime)
             : st === 'land'
               ? // the landing picks up the flight's opened spine, not the
                 // release's arch, so the chest does not snap at the contact
@@ -2839,8 +2737,11 @@ export class VaultSim {
     far: { thigh: number; knee: number; ankle: number };
   } {
     const t = this.stageTime;
-    // how far the body has swung up (0 hanging .. 1 inverted)
-    const swingP = clamp((this.psi - 0.1) / (Math.PI - 0.1), 0, 1);
+    // how far the body has swung up (0 hanging .. 1 inverted), on the DRAWN
+    // attitude rather than the raw physics. The raw swing whips through its
+    // last 30 deg in the final tenth, and following it moved a drawn toe 23 cm
+    // in one frame while the drawn trunk was already latched at the invert.
+    const swingP = clamp((drawnPsi(this.psi, t) - 0.1) / (Math.PI - 0.1), 0, 1);
     // the drive knee snaps up over the first beat, as a real takeoff does
     const drive = smooth(clamp(t / 0.22, 0, 1));
     // swing long, invert late: the knees only come to the chest once the pole
@@ -2886,18 +2787,31 @@ export class VaultSim {
     // pointed shoes lead up the pole through the vertical I (the reference
     // swing) and toward the pit at the crossing.
     const point = smooth(clamp((swingP - 0.45) / 0.3, 0, 1));
-    const ankleN = lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point);
-    const ankleF = lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point);
+    let ankleN = lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point);
+    let ankleF = lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point);
 
-    // turn: the vaulter turns over the top, legs straightening as they row
-    // together across the bar toward the pit (the world-space row is added in
-    // buildFrame, where the body's own rotation cannot cancel it)
-    if (this.turnT > 0) {
-      const k = smooth(clamp((t - this.turnT) / 0.18, 0, 1));
-      near = lerp(near, 0.08, k);
-      far = lerp(far, 0.18, k);
-      nearKnee = lerp(nearKnee, 0.1, k);
-      farKnee = lerp(farKnee, 0.16, k);
+    // turn: the vaulter turns over the top — and brings his legs DOWN with him.
+    // The lab's bar frame has the legs folded with the feet hanging down toward
+    // the pit, so the last pole frames ease onto the flight's own first pose
+    // (140 / 138 deg thigh in the world — knees above the hips — knees at 95 / 97, ankle in line) instead of the old
+    // straight-up layout. That layout handed a plank to the flight and made the
+    // hand-over move a drawn toe 20 cm in a frame.
+    // The fold is clocked on the stage, not on the tap: the legs hang down by
+    // the turn-over (the lab's bar frame) whether or not the turn was taken, so
+    // clocking it on the tap would teleport them on the tap's frame.
+    {
+      const k = smooth(clamp((t - 0.76) / 0.26, 0, 1));
+      near = lerp(near, 140 * D2R - CROSS_ANGLE, k);
+      far = lerp(far, 138 * D2R - CROSS_ANGLE, k);
+      nearKnee = lerp(nearKnee, 95 * D2R, k);
+      farKnee = lerp(farKnee, 97 * D2R, k);
+      // the folded shoes tuck in line with the shins (a plantar-flexed tuck):
+      // left pointed they hung the far toe out at the bar's own height
+      // ...and DORSIFLEXED: the toes pull up over the bar while the body is at
+      // the plane (a real vaulter's cue), which is also what keeps the drawn
+      // toe out of the bar's disc at the release
+      ankleN = lerp(ankleN, -Math.PI / 2 + 0.1, k);
+      ankleF = lerp(ankleF, -Math.PI / 2 + 0.1, k);
     }
     return {
       near: { thigh: near, knee: nearKnee, ankle: ankleN },
@@ -3188,9 +3102,8 @@ export function barPlaneClearance(s: BodySeg): number | null {
 }
 
 /** The head and its crown have passed the bar's plane: the arc tools' shared
- *  sampling gate for the post-crossing arc. The sim's own roll clock
- *  (headCrossAt) is the capsule-safe version, which also keeps HEAD_CLEAR of
- *  margin before the roll starts; this is the drawn read the tools assert on. */
+ *  sampling gate for the post-crossing arc. This is the drawn read the tools
+ *  assert on. */
 export function headPassedPlane(f: Frame): boolean {
   const hx = f.root.x + f.up.x * 0.655;
   return hx > C.BAR_X && hx + f.up.x * 0.1 > C.BAR_X;

@@ -1,82 +1,88 @@
-// The flight's limb tuck, measured frame by frame on the DRAWN body.
+// The flight's own contract, measured frame by frame on the DRAWN body.
 //
-// The owner's note on the lab's own flight (trackandfieldai, bar 4.90): the
-// legs fold the moment the feet clear the plane — in c6, ~0.2 s past the bar,
-// the thighs are already up against the trunk with the feet high — and the
-// arms stay long until the back turns under. This tool fails if either
-// regresses:
+// Two things the owner asked for, in his words:
+//   A. INVERT AT THE BAR — "the hips are the highest point, the head is about
+//      0.5 m BELOW them and back toward the runway, the arms hang from the
+//      shoulders down past the head toward the runway side, and the legs are
+//      folded with the feet hanging DOWN toward the pit, at or below hip
+//      level." The old flight was a flat horizontal plank (up.y +0.21, head
+//      level with the hips, feet folded up over the back).
+//   B. ROLL ONTO THE CHEST, LAND ON THE BACK — "through the whole crossing and
+//      the inversion the chest must face DOWN toward the bar and the runway
+//      side ... Then as the body comes upright and tips onto the pit the chest
+//      rolls up and he lands flat on his back, chest to the sky."
 //
-//   legs   hip flexion >= 90 deg and knee flexion >= 80 deg on both legs for
-//          every drawn frame from air 0.10 to 0.62 (release is 0.00; the
-//          crossing itself is the only extended-leg pose), and no frame in that
-//          window may be more extended than the crossing (heel-to-hip).
-//   arms   both arms are long (shoulder-to-hand >= 0.42 m) through the tuck
-//          window, and neither hand is at the face (hand-to-head >= 0.30 m).
-//          The fold to the landing guard is checked by posecheck at the
-//          contact, not here.
+// So this tool prints, for every air frame, the signed head-above-hips height,
+// the signed head-ahead-of-hips distance, the hand height relative to the head
+// and the chest normal's world y (negative = chest down). It fails on any of:
 //
-// Prints, for air 0.10 ... 0.62: hip flexion, knee flexion, heel-to-hip
-// distance and hand-to-head distance (near/far), then the crossing reference
-// and the counts. The drawn foot is one capsule from the ankle to the toe, so
-// its back end IS the ankle joint: heel->hip is measured there (the rig has no
-// separate heel joint to measure). Run with `npm run -s tuckcheck`.
+//   inversion   up.y <= -0.55 at the release (the body comes off the pole
+//               inverted), exactly ONE zero crossing of up.y, the drawn attitude
+//               turning one way only (no reversal), up.y >= 0.85 at air 0.55
+//               (the upright tuck), and the body on its back at the mat
+//               (up.y ~0, the head pit-side).
+//   head        the head is 0.40 m+ BELOW the hips for every air frame up to
+//               0.10 s, and 0.40 m+ AHEAD of them (toward the pit) at the mat.
+//   chest       the chest normal's world y is <= -0.50 for every air frame up
+//               to 0.30 s (chest down over the bar) and >= +0.50 on the mat
+//               (chest to the sky), with no reversal in between.
+//   arms        the hands hang BELOW the head while the body is inverted
+//               (0.08-0.30 s; at the release itself they are still on the grip
+//               above him), both arms long, and never parked at the face.
+//   legs        while inverted (0.10-0.35 s) the drawn feet are at or below
+//               hip level and toward the pit, with the knees folded >= 80 deg;
+//               no frame in that window has a foot above a horizontal trunk.
+//
+// The drawn foot is one capsule from the ankle to the toe, so "feet" is the
+// ankle joint (there is no separate heel joint in the rig). Run with
+// `npm run -s tuckcheck`.
 import { VaultSim } from '../src/sim';
 import { buildRig } from '../src/rig';
 
 const D = Math.PI / 180;
 const dt = 1 / 240;
 
-interface TuckRow {
+interface Row {
   t: number;
-  hipN: number;
-  hipF: number;
-  kneeN: number;
-  kneeF: number;
-  heelN: number;
-  heelF: number;
-  handHeadN: number;
-  handHeadF: number;
-  spanN: number;
-  spanF: number;
+  upY: number;
+  /** unwrapped drawn attitude, atan2(up.x, up.y) in radians */
+  a: number;
+  /** signed head-above-hips height (negative = head below the hips) */
+  headHip: number;
+  /** signed head-ahead-of-hips distance toward the pit (+x) */
+  headX: number;
+  /** lowest hand's height relative to the head (negative = hands below) */
+  handHead: number;
+  /** chest normal's world y: negative = chest faces down */
+  chest: number;
+  /** the chest normal's world facing angle, unwrapped: the roll's own clock
+   *  (it only ever turns one way through a clean flight) */
+  chestAng: number;
+  /** the highest drawn ankle relative to its own hip: <= 0 is at/below hip level */
+  ankleHip: number;
+  /** the highest drawn ankle's distance toward the pit from its hip */
+  ankleX: number;
+  /** the least folded knee */
+  knee: number;
+  /** the shorter arm, shoulder to hand */
+  span: number;
+  /** the hand's distance to the head (the face guard) */
+  handToHead: number;
 }
 
-const dot = (a: { x: number; y: number }, b: { x: number; y: number }) => a.x * b.x + a.y * b.y;
 const sub = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: a.x - b.x, y: a.y - b.y });
 const len = (a: { x: number; y: number }) => Math.hypot(a.x, a.y);
 
-/** Signed hip flexion from the trunk's down axis toward the chest side. */
-function hipFlex(thigh: { x: number; y: number }, fwd: { x: number; y: number }, up: { x: number; y: number }): number {
-  return Math.atan2(dot(thigh, fwd), dot(thigh, { x: -up.x, y: -up.y })) / D;
-}
-
-/** Knee flexion: 0 deg with the shin in line with the thigh. */
 function kneeFlex(thigh: { x: number; y: number }, shin: { x: number; y: number }): number {
   const a = len(thigh) || 1;
   const b = len(shin) || 1;
-  return Math.acos(Math.max(-1, Math.min(1, dot(thigh, shin) / (a * b)))) / D;
+  return Math.acos(Math.max(-1, Math.min(1, (thigh.x * shin.x + thigh.y * shin.y) / (a * b)))) / D;
 }
 
-/** Every failure the tuck contract can produce for a run of drawn frames. */
-function tuckFaults(rows: TuckRow[], crossing: { heelN: number; heelF: number }): string[] {
-  const out: string[] = [];
-  const hipMinN = Math.min(...rows.map((r) => r.hipN));
-  const hipMinF = Math.min(...rows.map((r) => r.hipF));
-  const kneeMinN = Math.min(...rows.map((r) => r.kneeN));
-  const kneeMinF = Math.min(...rows.map((r) => r.kneeF));
-  if (hipMinN < 90) out.push(`the near hip is only ${hipMinN.toFixed(0)} deg flexed at air ${rows.find((r) => r.hipN === hipMinN)?.t.toFixed(2)} (want >= 90 from air 0.10)`);
-  if (hipMinF < 90) out.push(`the far hip is only ${hipMinF.toFixed(0)} deg flexed at air ${rows.find((r) => r.hipF === hipMinF)?.t.toFixed(2)} (want >= 90 from air 0.10)`);
-  if (kneeMinN < 80) out.push(`the near knee is only ${kneeMinN.toFixed(0)} deg flexed at air ${rows.find((r) => r.kneeN === kneeMinN)?.t.toFixed(2)} (want >= 80 from air 0.10)`);
-  if (kneeMinF < 80) out.push(`the far knee is only ${kneeMinF.toFixed(0)} deg flexed at air ${rows.find((r) => r.kneeF === kneeMinF)?.t.toFixed(2)} (want >= 80 from air 0.10)`);
-  const moreN = rows.filter((r) => r.heelN > crossing.heelN + 0.005);
-  const moreF = rows.filter((r) => r.heelF > crossing.heelF + 0.005);
-  if (moreN.length) out.push(`the near leg is more extended than the crossing for ${moreN.length} frames (first at air ${moreN[0].t.toFixed(2)}, heel ${moreN[0].heelN.toFixed(2)} m vs the crossing ${crossing.heelN.toFixed(2)})`);
-  if (moreF.length) out.push(`the far leg is more extended than the crossing for ${moreF.length} frames (first at air ${moreF[0].t.toFixed(2)}, heel ${moreF[0].heelF.toFixed(2)} m vs the crossing ${crossing.heelF.toFixed(2)})`);
-  const face = rows.filter((r) => Math.min(r.handHeadN, r.handHeadF) < 0.3);
-  if (face.length) out.push(`a hand is within ${Math.min(...face.map((r) => Math.min(r.handHeadN, r.handHeadF))).toFixed(2)} m of the head at air ${face[0].t.toFixed(2)} (want the hands off the face, >= 0.30)`);
-  const clamp = rows.filter((r) => Math.min(r.spanN, r.spanF) < 0.42);
-  if (clamp.length) out.push(`an arm is folded to ${Math.min(...clamp.map((r) => Math.min(r.spanN, r.spanF))).toFixed(2)} m from its shoulder at air ${clamp[0].t.toFixed(2)} (want both arms long through the turn, >= 0.42)`);
-  return out;
-}
+const rows: Row[] = [];
+const table = new Map<number, Row>();
+let mat: { chest: number; headX: number; upY: number; t: number } | null = null;
+let lastAir: Row | null = null;
 
 // ---- drive one clean vault, drawn frame by drawn frame ----------------------
 const sim = new VaultSim();
@@ -85,15 +91,12 @@ sim.runQ = 1;
 sim.plantQ = 1;
 let swing = false;
 let turn = false;
-const rows: TuckRow[] = [];
-const table = new Map<number, TuckRow>();
-/** the crossing pose: the drawn frame at the release, the laid-out crossing the
- *  flight is measured against (the feet are already through the plane; this is
- *  the last fully extended leg pose of the vault). */
-let crossing: { heelN: number; heelF: number; t: number } | null = null;
-let airEnd = 0;
+let prevA: number | null = null;
+let unwrapped = 0;
+let prevChest: number | null = null;
+let chestUnwrapped = 0;
 
-while (sim.time < 14) {
+while (sim.time < 16) {
   sim.step(dt);
   if (sim.stage === 'pole') {
     if (!swing && sim.stageTime >= 0.4) {
@@ -106,74 +109,170 @@ while (sim.time < 14) {
     }
   }
   if (sim.stage === 'air') {
-    const f = sim.buildFrame();
+    const f = sim.frame();
     const j = buildRig(f).j;
-    const thighN = sub(j.kneeN, j.hipN);
-    const thighF = sub(j.kneeF, j.hipF);
-    const shinN = sub(j.ankleN, j.kneeN);
-    const shinF = sub(j.ankleF, j.kneeF);
-    const row: TuckRow = {
-      t: sim.stageTime,
-      hipN: hipFlex(thighN, f.fwd, f.up),
-      hipF: hipFlex(thighF, f.fwd, f.up),
-      kneeN: kneeFlex(thighN, shinN),
-      kneeF: kneeFlex(thighF, shinF),
-      // the drawn shoe is the ankle->toe capsule; its heel end is the ankle
-      heelN: len(sub(j.ankleN, j.hipN)),
-      heelF: len(sub(j.ankleF, j.hipF)),
-      handHeadN: len(sub(j.handN, j.head)),
-      handHeadF: len(sub(j.handF, j.head)),
-      spanN: len(sub(j.handN, j.shoulderN)),
-      spanF: len(sub(j.handF, j.shoulderF)),
+    const hipMid = { x: (j.hipN.x + j.hipF.x) / 2, y: (j.hipN.y + j.hipF.y) / 2 };
+    // unwrap the drawn attitude so the turn's direction is the sign of a
+    if (prevA === null) unwrapped = Math.atan2(f.up.x, f.up.y);
+    else {
+      const step = Math.atan2(Math.sin(Math.atan2(f.up.x, f.up.y) - prevA), Math.cos(Math.atan2(f.up.x, f.up.y) - prevA));
+      unwrapped += step;
+    }
+    prevA = Math.atan2(f.up.x, f.up.y);
+    const cny = f.front * f.fwd.y;
+    const cnx = f.front * f.fwd.x;
+    const chestWorld = Math.atan2(cny, cnx);
+    if (prevChest === null) chestUnwrapped = chestWorld;
+    else chestUnwrapped += Math.atan2(Math.sin(chestWorld - prevChest), Math.cos(chestWorld - prevChest));
+    prevChest = chestWorld;
+    const row: Row = {
+      t: sim.airTime,
+      upY: f.up.y,
+      a: unwrapped,
+      headHip: j.head.y - hipMid.y,
+      headX: j.head.x - hipMid.x,
+      handHead: Math.min(j.handN.y, j.handF.y) - j.head.y,
+      chest: cny,
+      chestAng: chestUnwrapped,
+      ankleHip: Math.max(j.ankleN.y - j.hipN.y, j.ankleF.y - j.hipF.y),
+      ankleX: Math.min(j.ankleN.x - j.hipN.x, j.ankleF.x - j.hipF.x),
+      knee: Math.min(
+        kneeFlex(sub(j.kneeN, j.hipN), sub(j.ankleN, j.kneeN)),
+        kneeFlex(sub(j.kneeF, j.hipF), sub(j.ankleF, j.kneeF)),
+      ),
+      span: Math.min(len(sub(j.handN, j.shoulderN)), len(sub(j.handF, j.shoulderF))),
+      handToHead: Math.min(len(sub(j.handN, j.head)), len(sub(j.handF, j.head))),
     };
-    if (!crossing) crossing = { heelN: row.heelN, heelF: row.heelF, t: row.t };
-    airEnd = row.t;
-    if (row.t >= 0.1 - 1e-9 && row.t <= 0.62 + 1e-9) rows.push(row);
-    for (let k = 10; k <= 62; k += 2) {
+    rows.push(row);
+    lastAir = row;
+    for (let k = 0; k <= 90; k += 5) {
       const key = k / 100;
-      if (!table.has(key) && row.t >= key - 1e-9 && row.t < key + 0.02) table.set(key, row);
+      if (!table.has(key) && row.t >= key - 1e-9 && row.t < key + 0.012) table.set(key, row);
     }
   }
-  if (sim.stage === 'land' || sim.stage === 'done') break;
+  if (sim.stage === 'land' || sim.stage === 'done') {
+    if (!mat) {
+      const f = sim.frame();
+      const j = buildRig(f).j;
+      const hipMid = { x: (j.hipN.x + j.hipF.x) / 2, y: (j.hipN.y + j.hipF.y) / 2 };
+      mat = { chest: f.front * f.fwd.y, headX: j.head.x - hipMid.x, upY: f.up.y, t: sim.landT };
+    }
+    if (sim.landT >= 0.3) {
+      const f = sim.frame();
+      const j = buildRig(f).j;
+      const hipMid = { x: (j.hipN.x + j.hipF.x) / 2, y: (j.hipN.y + j.hipF.y) / 2 };
+      mat = { chest: f.front * f.fwd.y, headX: j.head.x - hipMid.x, upY: f.up.y, t: sim.landT };
+      break;
+    }
+  }
 }
 
-const problems: string[] = [];
-if (rows.length < 50) problems.push(`the flight's tuck window was not sampled (${rows.length} frames)`);
-if (!crossing) {
-  problems.push('the crossing frame was never drawn');
-} else {
-  console.log('air s   hip N/F      knee N/F     heel->hip N/F   hand->head N/F   arm span N/F');
-  for (let k = 10; k <= 62; k += 2) {
-    const r = table.get(k / 100);
-    if (!r) continue;
-    console.log(
-      `  ${r.t.toFixed(2)}   ${r.hipN.toFixed(0).padStart(3)}/${r.hipF.toFixed(0).padStart(3)}      ${r.kneeN.toFixed(0).padStart(3)}/${r.kneeF.toFixed(0).padStart(3)}      ` +
-        `${r.heelN.toFixed(2)}/${r.heelF.toFixed(2)}         ${r.handHeadN.toFixed(2)}/${r.handHeadF.toFixed(2)}          ${r.spanN.toFixed(2)}/${r.spanF.toFixed(2)}`,
-    );
-  }
-  console.log(
-    `\ncrossing pose (release, air ${crossing.t.toFixed(2)}): heel->hip ${crossing.heelN.toFixed(2)}/${crossing.heelF.toFixed(2)} m; ` +
-      `leg frames more extended than the crossing: ${rows.filter((r) => r.heelN > crossing!.heelN + 0.005).length}/${rows.filter((r) => r.heelF > crossing!.heelF + 0.005).length} (near/far)`,
-  );
-  console.log(
-    `tuck window ${rows[0].t.toFixed(2)}..${rows[rows.length - 1].t.toFixed(2)} s: hip min ${Math.min(...rows.map((r) => Math.min(r.hipN, r.hipF))).toFixed(0)} deg, ` +
-      `knee min ${Math.min(...rows.map((r) => Math.min(r.kneeN, r.kneeF))).toFixed(0)} deg, heel->hip max ${Math.max(...rows.map((r) => Math.max(r.heelN, r.heelF))).toFixed(2)} m, ` +
-      `closest hand-to-head ${Math.min(...rows.map((r) => Math.min(r.handHeadN, r.handHeadF))).toFixed(2)} m, shortest arm ${Math.min(...rows.map((r) => Math.min(r.spanN, r.spanF))).toFixed(2)} m; mat met at air ${airEnd.toFixed(2)} s`,
-  );
-  problems.push(...tuckFaults(rows, crossing));
+const y = (n: number, d = 2) => n.toFixed(d).padStart(7);
 
-  // ---- the zeroing tests: each fact must be able to fail -------------------
+
+// ---- the facts --------------------------------------------------------------
+function contractFaults(rs: Row[], m: { chest: number; headX: number; upY: number } | null): string[] {
+  const out: string[] = [];
+  if (!rs.length) return ['no air frames were drawn'];
+  const inWin = (a: number, b: number) => rs.filter((r) => r.t >= a - 1e-9 && r.t <= b + 1e-9);
+  const low = inWin(0.0, 0.105);
+  // "while inverted" = past horizontal with the head still below the hips; at
+  // the release itself the hands are still ON the grip above him, so the window
+  // starts once the seam has let go (0.08 s).
+  const inverted = rows.filter((r) => r.t >= 0.08 - 1e-9 && r.upY <= -0.25);
+  const cross = inWin(0.0, 0.305);
+  const legs = inWin(0.1, 0.355);
+  // A. the inversion
+  if (rs[0].upY > -0.55) out.push(`the release is not inverted (up.y ${rs[0].upY.toFixed(2)} at air 0.00; want <= -0.55, head below the hips)`);
+  let zeros = 0;
+  for (let i = 1; i < rs.length; i++) if ((rs[i - 1].upY <= 0) !== (rs[i].upY <= 0)) zeros++;
+  if (zeros !== 1) out.push(`up.y crosses zero ${zeros} times (want exactly one, the body turning over once)`);
+  for (let i = 1; i < rs.length; i++) {
+    if (rs[i].a < rs[i - 1].a - 1e-4) {
+      out.push(`the drawn attitude reverses at air ${rs[i].t.toFixed(2)} (${((rs[i].a - rs[i - 1].a) / D).toFixed(2)} deg against the turn)`);
+      break;
+    }
+  }
+  const tuck = rs.reduce((best, r) => (Math.abs(r.t - 0.55) < Math.abs(best.t - 0.55) ? r : best), rs[0]);
+  if (tuck.upY < 0.85) out.push(`the upright tuck is not upright (up.y ${tuck.upY.toFixed(2)} at air ${tuck.t.toFixed(2)}; want >= 0.85)`);
+  if (!m) out.push('the mat was never reached');
+  else {
+    if (Math.abs(m.upY) > 0.25) out.push(`the mat pose is not flat on the back (up.y ${m.upY.toFixed(2)}; want ~0)`);
+    if (m.headX < 0.4) out.push(`on the mat the head is only ${m.headX.toFixed(2)} m ahead of the hips toward the pit (want >= 0.40)`);
+  }
+  // the head
+  const headLow = low.filter((r) => r.headHip > -0.4);
+  if (headLow.length) out.push(`the head is only ${Math.max(...headLow.map((r) => r.headHip)).toFixed(2)} m below the hips at air ${headLow[0].t.toFixed(2)} (want <= -0.40 through air 0.10)`);
+  const headAhead = lastAir ? lastAir.headX : 0;
+  if (headAhead < 0.4) out.push(`the last air frame has the head only ${headAhead.toFixed(2)} m ahead of the hips (want >= 0.40, head pit-side)`);
+  // B. the chest
+  const chestUp = cross.filter((r) => r.chest > -0.5);
+  if (chestUp.length) out.push(`the chest is not down over the bar (chest.y ${Math.max(...chestUp.map((r) => r.chest)).toFixed(2)} at air ${chestUp[0].t.toFixed(2)}; want <= -0.50 at air 0.00-0.30)`);
+  let chestFlips = 0;
+  for (let i = 1; i < rs.length; i++) if (rs[i].chestAng - rs[i - 1].chestAng > 1e-3) chestFlips++;
+  if (chestFlips > 0)
+    out.push(`the chest rolls back on itself ${chestFlips} times (want one continuous roll onto the back, no flip)`);
+  if (m && m.chest < 0.5) out.push(`on the mat the chest is not to the sky (chest.y ${m.chest.toFixed(2)}; want >= 0.50)`);
+  // the arms
+  const handsHigh = inverted.filter((r) => r.handHead >= 0);
+  if (handsHigh.length) out.push(`a hand is ${Math.max(...handsHigh.map((r) => r.handHead)).toFixed(2)} m ABOVE the head at air ${handsHigh[0].t.toFixed(2)} while inverted (want the hands hanging below the head)`);
+  const face = rs.filter((r) => r.handToHead < 0.26);
+  if (face.length) out.push(`a hand is within ${Math.min(...face.map((r) => r.handToHead)).toFixed(2)} m of the head at air ${face[0].t.toFixed(2)} (want the hands off the face, >= 0.26)`);
+  const shortArm = inverted.filter((r) => r.span < 0.45);
+  if (shortArm.length) out.push(`an arm is only ${Math.min(...shortArm.map((r) => r.span)).toFixed(2)} m from its shoulder at air ${shortArm[0].t.toFixed(2)} (want both arms long through the inversion, >= 0.45)`);
+  // the legs
+  const feetHigh = legs.filter((r) => r.ankleHip > 0.02);
+  if (feetHigh.length) out.push(`a foot is ${Math.max(...feetHigh.map((r) => r.ankleHip)).toFixed(2)} m ABOVE its hip at air ${feetHigh[0].t.toFixed(2)} (want the feet at or below hip level while inverted)`);
+  const feetBack = legs.filter((r) => r.ankleX < 0);
+  if (feetBack.length) out.push(`a foot is ${Math.min(...feetBack.map((r) => r.ankleX)).toFixed(2)} m back toward the runway at air ${feetBack[0].t.toFixed(2)} (want the feet hanging toward the pit)`);
+  const kneeStraight = legs.filter((r) => r.knee < 80);
+  if (kneeStraight.length) out.push(`a knee is only ${Math.min(...kneeStraight.map((r) => r.knee)).toFixed(0)} deg folded at air ${kneeStraight[0].t.toFixed(2)} (want >= 80 while inverted)`);
+  return out;
+}
+
+const problems = contractFaults(rows, mat);
+
+console.log('air s   up.y   body deg  head-hips  head-pit  hand-head  chest.y  ankle-hip  ankle-pit  knee  arm');
+for (let k = 0; k <= 90; k += 5) {
+  const r = table.get(k / 100);
+  if (!r) continue;
+  console.log(
+    `  ${r.t.toFixed(2)}  ${y(r.upY)}  ${y(r.a / D, 1)}   ${y(r.headHip)}  ${y(r.headX)}   ${y(r.handHead)}  ${y(r.chest)}   ${y(r.ankleHip)}   ${y(r.ankleX)}   ${r.knee.toFixed(0).padStart(3)}  ${r.span.toFixed(2)}`,
+  );
+}
+console.log(
+  `\n${rows.length} air frames; release up.y ${rows[0].upY.toFixed(2)}, head ${rows[0].headHip.toFixed(2)} m below the hips; ` +
+    `upright ${table.get(0.55)?.upY.toFixed(2)} at air 0.55; ` +
+    `mat: up.y ${mat ? mat.upY.toFixed(2) : '—'}, chest ${mat ? mat.chest.toFixed(2) : '—'}, head ${mat ? mat.headX.toFixed(2) : '—'} m ahead`,
+);
+
+// ---- the zeroing tests: each fact must be able to fail ----------------------
+{
   const good = rows.map((r) => ({ ...r }));
-  const straight = good.map((r) => ({ ...r, hipN: 24, hipF: 30, kneeN: 6, kneeF: 8, heelN: 0.88, heelF: 0.86 }));
-  const chin = good.map((r) => ({ ...r, handHeadN: 0.12, handHeadF: 0.13, spanN: 0.27, spanF: 0.26 }));
-  if (!tuckFaults(straight, crossing).length) problems.push('the tuck guard accepts a straight-legged flight');
-  if (!tuckFaults(chin, crossing).length) problems.push('the tuck guard accepts the hands parked at the chin');
+  const m = mat ?? { chest: 1, headX: 0.6, upY: 0.1 };
+  const zeroed: [string, Row[], typeof m][] = [
+    ['a flat plank release (the old pose)', good.map((r, i) => (i < 8 ? { ...r, upY: 0.21, headHip: 0.02 } : r)), m],
+    ['a head level with the hips at the bar', good.map((r, i) => (i < 6 ? { ...r, headHip: -0.1 } : r)), m],
+    ['a chest that never faces down', good.map((r, i) => (i < 20 ? { ...r, chest: 0.8 } : r)), m],
+    ['a chest that flips back mid-flight', good.map((r, i) => (i === 30 ? { ...r, chestAng: r.chestAng + 0.5 } : r)), m],
+    ['a landing on the chest', good, { ...m, chest: -0.9 }],
+    ['a head-first mat arrival', good, { ...m, headX: -0.6 }],
+    ['hands parked beside the face', good.map((r, i) => (i > 2 && i < 10 ? { ...r, handHead: 0.3, handToHead: 0.12 } : r)), m],
+    ['the old feet-over-the-back fold', good.map((r, i) => (i > 2 && i < 30 ? { ...r, ankleHip: 0.45, ankleX: -0.2, knee: 40 } : r)), m],
+    ['a turning back on itself', good.map((r, i) => (i > 40 ? { ...r, a: good[good.length - 1 - i].a } : r)), m],
+  ];
+  for (const [label, rs, mm] of zeroed) {
+    if (!contractFaults(rs, mm).length) problems.push(`the contract accepts ${label}`);
+  }
+  if (contractFaults(good, m).length) problems.push(`the contract rejects today's own flight (${contractFaults(good, m)[0]})`);
 }
 
 if (problems.length) {
-  console.log(`\n=== TUCK PROBLEMS (${problems.length}) ===`);
+  console.log(`\n=== FLIGHT CONTRACT PROBLEMS (${problems.length}) ===`);
   for (const p of problems) console.log(' -', p);
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 } else {
-  console.log('\nTUCK OK: legs folded >=90/80 from air 0.10 to 0.62 with no frame as extended as the crossing, arms long and off the face through the turn, folded to the chest only at the mat.');
+  console.log(
+    '\nFLIGHT CONTRACT OK: inverted at the bar (head 0.4+ m below the hips), one monotone turn to the upright tuck and the back, chest down over the bar and to the sky on the mat, head pit-side, hands hanging below the head, feet hanging down the pit with the knees folded.',
+  );
 }

@@ -1,4 +1,4 @@
-import { VaultSim, C, CROSS_ANGLE, SUPINE_ANGLE, bodySegments, barPlaneClearance, headPassedPlane } from '../src/sim';
+import { VaultSim, C, CROSS_ANGLE, SUPINE_ANGLE, bodySegments, barPlaneClearance } from '../src/sim';
 import { arcFacts, arcFaults, type ArcSample } from './arcguard';
 
 interface RunOpts {
@@ -38,7 +38,6 @@ function attempt(o: RunOpts = {}) {
   // the post-crossing arc, on the DRAWN up-vector of every air frame after the
   // head (with its crown) has passed the plane
   const arcSamples: ArcSample[] = [];
-  let headCrossed = false;
   const trajectory: number[][] = [];
 
   while (sim.time < 14) {
@@ -78,9 +77,11 @@ function attempt(o: RunOpts = {}) {
           crossX = f.root.x;
         }
       }
-      // the post-crossing arc: the head and its crown both past the plane
-      if (!headCrossed && headPassedPlane(f)) headCrossed = true;
-      if (headCrossed) arcSamples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t: sim.airTime });
+      // the drawn turn starts at the release (the flight leaves the pole
+      // already turning over), so the arc's facts are judged on the whole air —
+      // the same window flightcheck and posecheck use. Gating on the head's
+      // crossing was the old level-flight contract and reads a short sweep.
+      arcSamples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t: sim.airTime });
     }
     if (sim.stage === 'pole' && Math.floor(sim.stageTime * 10) !== Math.floor((sim.stageTime - dt) * 10)) {
       trajectory.push([sim.stageTime, sim.cm.y, sim.phi, sim.psi, sim.bend, sim.handTop.y, sim.cm.x, sim.phiDot, sim.psiDot]);
