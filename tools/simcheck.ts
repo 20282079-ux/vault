@@ -1,4 +1,4 @@
-import { VaultSim, C, bodySegments, barPlaneClearance } from '../src/sim';
+import { VaultSim, C, bodySegments, barPlaneClearance, headPassedPlane } from '../src/sim';
 import { arcFaults, type ArcSample } from './arcguard';
 
 interface RunOpts {
@@ -79,10 +79,7 @@ function attempt(o: RunOpts = {}) {
         }
       }
       // the post-crossing arc: the head and its crown both past the plane
-      if (!headCrossed) {
-        const hx = f.root.x + f.up.x * 0.655;
-        if (hx > C.BAR_X && hx + f.up.x * 0.1 > C.BAR_X) headCrossed = true;
-      }
+      if (!headCrossed && headPassedPlane(f)) headCrossed = true;
       if (headCrossed) arcSamples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t: sim.airTime });
     }
     if (sim.stage === 'pole' && Math.floor(sim.stageTime * 10) !== Math.floor((sim.stageTime - dt) * 10)) {

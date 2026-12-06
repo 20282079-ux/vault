@@ -1,5 +1,5 @@
 // Verifies that no joint teleports between frames, especially at phase seams.
-import { VaultSim, C, D2R, DRAWN_INVERT_ANGLE, CROSS_ANGLE, FLYAWAY_WRAP } from '../src/sim';
+import { VaultSim, C, D2R, DRAWN_INVERT_ANGLE, CROSS_ANGLE, FLYAWAY_WRAP, headPassedPlane } from '../src/sim';
 import { buildRig, L, LIMB } from '../src/rig';
 import { arcFaults, type ArcSample } from './arcguard';
 
@@ -347,7 +347,7 @@ while (sim.time < 14) {
       // required near-straight knees, and the roll's own tuck meant it could
       // never fire even while the body stood perfectly upright; these three
       // facts do not depend on the legs at all.
-      if (!headCrossed && r.j.head.x > C.BAR_X && r.j.head.x + f.up.x * 0.1 > C.BAR_X) headCrossed = true;
+      if (!headCrossed && headPassedPlane(f)) headCrossed = true;
       if (headCrossed) {
         arcSamples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t });
       }
@@ -693,7 +693,7 @@ if (pike.lowKnee < 0.1) problems.push(`the crossing is not a pike: a drawn knee 
 if (pike.crossHip < 0.15) problems.push(`the crossing is not hips-high over the bar (the hips are only ${pike.crossHip.toFixed(2)} m above it at the plane, want >=0.15)`);
 if (pike.levelHead > 0.3) problems.push(`the crossing's torso is not level with the hips (the head ${pike.levelHead.toFixed(2)} m off)`);
 if (pike.fold > 176) problems.push(`the crossing is drawn as one straight rod (fold ${pike.fold.toFixed(0)} deg)`);
-// the flyaway: the body keeps rolling the same way through vertical, and the
+// the flyaway: the body keeps rolling the same way through inverted, and the
 // head never goes back to the runway side late in the fall
 if (flyaway.n < 5) problems.push(`the flyaway was not sampled (${flyaway.n} frames)`);
 // the flight's shape: laid out and level while there is air under it, no

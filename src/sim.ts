@@ -54,8 +54,10 @@ export const C = {
   // crossing pose, the order or the landing; the box is a hole in the track, so
   // a deeper one is not a new object. THE TRADE IS EXPLICIT: every bar margin
   // drops 4 cm (the ideal goes +0.22 -> +0.18, the card included) and the
-  // bar-plane clearance goes 0.219 -> 0.179 m, still inside 0.12-0.30. The case
-  // ladder's clear/HIT map is unchanged — only its margins are 4 cm tighter.
+  // bar-plane clearance goes 0.219 -> 0.179 m, still inside 0.12-0.30. The named
+  // 3x3 case grid's clear/HIT map is unchanged; on the continuous grade sweep
+  // one 5 ms step at the GOOD/LATE knife edge (turn 1.045) flipped from a +0.07
+  // clear under the old centreline measure to -0.00, the exact one now.
   BOX_Y: -0.24,
 
   GRIP: 5.27, // pole arc length tip -> upper hand
@@ -1675,9 +1677,9 @@ export class VaultSim {
     if (!this.barHit) {
       let closest = Infinity;
       for (const s of segs) {
-        const cross = segAtX(s, C.BAR_X);
-        if (!cross) continue;
-        closest = Math.min(closest, Math.abs(cross.y - C.BAR_H) - cross.r - C.BAR_R);
+        const y = planeSkinY(s);
+        if (y === null) continue;
+        closest = Math.min(closest, Math.abs(y - C.BAR_H) - C.BAR_R);
       }
       if (closest < 0.09 && this.time - this.lastWobbleT > 0.3) {
         this.barWobble = Math.max(this.barWobble, 1 - Math.max(0, closest) / 0.09);
@@ -2956,15 +2958,17 @@ export function segClearance(p: Vec, s: BodySeg): number {
   return Math.hypot(p.x - (s.a.x + abx * t), p.y - (s.a.y + aby * t)) - rad;
 }
 
-/** The drawn skin's clearance over the bar's top surface at the bar's plane:
- *  the ONE definition the arc audits use for "the body at the plane". A
- *  capsule is at the plane only where its skin actually reaches x = BAR_X;
- *  its clearance is the lowest skin point there minus the bar's top surface.
- *  A capsule 0.6 m past the plane is not at it. Null when the capsule cannot
- *  reach the plane at all. The centreline is sampled (17 points) because a
- *  tapered capsule's lowest skin over a plane is not always at its centreline
- *  crossing; at these radii the error is under a millimetre. */
-export function barPlaneClearance(s: BodySeg): number | null {
+/** The lowest point of a capsule's skin at the bar's plane (x = BAR_X), or
+ *  null when the capsule cannot reach the plane. The capsule is the union of
+ *  discs along its centreline, so its skin at the plane is
+ *  y(t) - sqrt(r(t)^2 - (x(t)-BAR_X)^2); a point capsule (the head) is the
+ *  same rule at its centre. A capsule 0.6 m past the plane is not at it. The
+ *  centreline is sampled (17 points) because a tapered capsule's lowest skin
+ *  over a plane is not always at its centreline crossing; at these radii the
+ *  error is under a millimetre. This is the ONE owner of "the body at the
+ *  bar's plane": the card's margin, the arc audits and the bar wobble all read
+ *  it. */
+export function planeSkinY(s: BodySeg): number | null {
   let best: number | null = null;
   const N = 16;
   for (let i = 0; i <= N; i++) {
@@ -2977,16 +2981,23 @@ export function barPlaneClearance(s: BodySeg): number | null {
     const y = cy - Math.sqrt(Math.max(0, r * r - dx * dx));
     if (best === null || y < best) best = y;
   }
-  return best === null ? null : best - (C.BAR_H + C.BAR_R);
+  return best;
 }
 
-/** Where a capsule crosses x, with its thickness there; null if it does not. */
-export function segAtX(s: BodySeg, x: number): { y: number; r: number } | null {
-  const dx = s.b.x - s.a.x;
-  if (Math.abs(dx) < 1e-6) return Math.abs(s.a.x - x) < 1e-6 ? { y: s.a.y, r: s.ra } : null;
-  const t = (x - s.a.x) / dx;
-  if (t < 0 || t > 1) return null;
-  return { y: s.a.y + (s.b.y - s.a.y) * t, r: s.ra + (s.rb - s.ra) * t };
+/** That skin's clearance over the bar's top surface: the card's margin and the
+ *  arc audits' plane clearance. Null when the capsule cannot reach the plane. */
+export function barPlaneClearance(s: BodySeg): number | null {
+  const y = planeSkinY(s);
+  return y === null ? null : y - (C.BAR_H + C.BAR_R);
+}
+
+/** The head and its crown have passed the bar's plane: the arc tools' shared
+ *  sampling gate for the post-crossing arc. The sim's own roll clock
+ *  (headCrossAt) is the capsule-safe version, which also keeps HEAD_CLEAR of
+ *  margin before the roll starts; this is the drawn read the tools assert on. */
+export function headPassedPlane(f: Frame): boolean {
+  const hx = f.root.x + f.up.x * 0.655;
+  return hx > C.BAR_X && hx + f.up.x * 0.1 > C.BAR_X;
 }
 
 
