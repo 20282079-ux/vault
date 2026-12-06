@@ -20,7 +20,7 @@
 //      drive knee (the free leg) up and the takeoff (hanging) leg long, a long
 //      swing before the tuck, a tucked rockback, and the laid-out invert (legs
 //      extended in line with the body) before the turn
-import { VaultSim, C } from '../src/sim';
+import { VaultSim, C, bodySegments, barPlaneClearance } from '../src/sim';
 
 const dt = 1 / 240;
 const SAMPLES = [0.1, 0.2, 0.35, 0.5, 0.57, 0.6, 0.7, 0.9, 1.0, 1.05];
@@ -52,6 +52,12 @@ interface Run {
   peak: number;
   margin: number;
   marginPart: string;
+  /** The lowest drawn skin at the bar's plane while the body is at the bar,
+   *  unclamped: "how low did the body go through the plane", not the card's
+   *  margin. sim's reported margin stops at BAR_GRAZE, so two attempts that
+   *  both pass far under the bar both report -0.60 and the ladder goes flat;
+   *  this is the same measurement without the display clamp. */
+  drawn: number;
   cleared: boolean;
 }
 
@@ -84,10 +90,21 @@ function run(swingAt: number | null, turnAt: number | null, runQ = 1, plantQ = 1
   let lastPole: Pose | null = null;
   let swung = false;
   let turned = false;
+  let drawn = Infinity;
   while (sim.stage !== 'done' && !sim.result) {
     const before = sim.stage;
     if (before === 'pole') lastPole = pose(sim);
     sim.step(dt);
+    // only the flight, and only while the body is at the bar: on the pole the
+    // athlete is still low over the runway (the shoulders cross the plane at
+    // chest height), and a body that crosses the plane again on the mat says
+    // nothing about the bar's clearance
+    if (sim.stage === 'air' && Math.abs(sim.cm.x - C.BAR_X) <= 1.2) {
+      for (const s of bodySegments(sim.frame())) {
+        const c = barPlaneClearance(s);
+        if (c !== null && c < drawn) drawn = c;
+      }
+    }
     if (before === 'pole' && sim.stage !== 'pole' && lastPole) release = lastPole;
     if (sim.stage === 'pole') {
       if (!swung && swingAt !== null && sim.stageTime >= swingAt) {
@@ -102,7 +119,7 @@ function run(swingAt: number | null, turnAt: number | null, runQ = 1, plantQ = 1
     }
   }
   const r = sim.result!;
-  return { frames, release, peak: r.peak, margin: r.margin, marginPart: r.marginPart, cleared: r.cleared };
+  return { frames, release, peak: r.peak, margin: r.margin, marginPart: r.marginPart, drawn, cleared: r.cleared };
 }
 
 function diff(a: Pose, b: Pose): string | null {
@@ -212,7 +229,7 @@ const ladder: Array<{ name: string; r: Run }> = [
 console.log('=== HEIGHT LADDER (same form, launch power only) ===');
 for (const a of ladder) {
   console.log(
-    `${a.name.padEnd(22)} peak ${a.r.peak.toFixed(3)} m  margin ${(a.r.margin >= 0 ? '+' : '') + a.r.margin.toFixed(2)} m (${a.r.marginPart || '—'})  ${a.r.cleared ? 'clear' : 'BAR DOWN'}`,
+    `${a.name.padEnd(22)} peak ${a.r.peak.toFixed(3)} m  margin ${(a.r.margin >= 0 ? '+' : '') + a.r.margin.toFixed(2)} m (${a.r.marginPart || '—'})  plane min ${(a.r.drawn >= 0 ? '+' : '') + a.r.drawn.toFixed(2)} m  ${a.r.cleared ? 'clear' : 'BAR DOWN'}`,
   );
 }
 for (let i = 1; i < ladder.length; i++) {
@@ -227,11 +244,11 @@ for (let i = 1; i < ladder.length; i++) {
   // plane clearance (the head's skin, not its centreline) compressed the two
   // dead attempts from 8 cm apart to 4.5 cm, and 3 cm still demands a real,
   // monotone separation between every rung.
-  if (!(lo.margin < hi.margin - 0.03)) {
-    problems.push(`${ladder[i].name} does not clear lower than ${ladder[i - 1].name} (margin ${lo.margin.toFixed(2)} vs ${hi.margin.toFixed(2)}, peak ${lo.peak.toFixed(3)} vs ${hi.peak.toFixed(3)})`);
+  if (!(lo.drawn < hi.drawn - 0.03)) {
+    problems.push(`${ladder[i].name} does not clear lower than ${ladder[i - 1].name} (drawn ${lo.drawn.toFixed(2)} vs ${hi.drawn.toFixed(2)}, peak ${lo.peak.toFixed(3)} vs ${hi.peak.toFixed(3)})`);
   }
-  if (!(lo.margin < hi.margin + 1e-9)) {
-    problems.push(`${ladder[i].name} is not lower over the bar than ${ladder[i - 1].name} (${lo.margin.toFixed(3)} vs ${hi.margin.toFixed(3)})`);
+  if (!(lo.drawn < hi.drawn + 1e-9)) {
+    problems.push(`${ladder[i].name} is not lower over the bar than ${ladder[i - 1].name} (drawn ${lo.drawn.toFixed(3)} vs ${hi.drawn.toFixed(3)})`);
   }
 }
 const miss = ladder[ladder.length - 1].r;

@@ -109,10 +109,21 @@ const ORDER_POINTS = ['toeN', 'toeF', 'ankleN', 'ankleF', 'kneeN', 'kneeF', 'pel
 // slightly behind the hips, before the body's swing sweeps it up. The drive
 // shin hangs higher, so the two shoes must not bunch at the plant's end.
 const swingStart = { n: 0, nBehind: 0, trailKnee: 0, trailAhead: -9, gap: 99 };
-// the flight's free hands must stay off the face: beside the ribs, not a fist
-// at the chin (the pose the owner called out). Locked by hand-to-head distance.
+// the flight's free hands must stay off the face: not a fist at the chin (the
+// pose the owner called out). Locked by hand-to-head distance.
 const airArms = { n: 0, minN: 9, minF: 9 };
-const ribs = { n: 0, maxSpan: 0, at: '' };
+// ...and they must stay LONG through the turn, the other half of the same
+// owner note: both arms out of the chest clamp until the last tenth of a
+// second. A hand at the ribs sits ~0.28 m from its shoulder; a raised arm
+// 0.45-0.60. The old guard required the opposite (<=0.40 after 0.55 s), which
+// locked in the very clamp the lab's flight does not have.
+const reach = { n: 0, minSpan: 9, at: '' };
+// the last tenth, from the air into the mat: the fold may bring the hands to
+// the chest, never back to the face (the airArms window ends at 0.85 s, and a
+// hand at the jaw for the last 0.15 s would otherwise pass every tool)
+const matArms = { n: 0, min: 9, at: '' };
+// the fold: by the contact the hands have come down to the chest guard.
+const chest = { n: 0, maxSpan: 0, at: '' };
 // the pole's top window, the crossing window, and the beat by which the turn
 // over the bar must be finished (before the bar plane at ~0.31 s)
 const TOP_FROM = 0.9;
@@ -438,15 +449,33 @@ while (sim.time < 14) {
   if (f.stage === 'pole') shoes.lastPoleUp = { x: f.up.x, y: f.up.y };
   // through the turn and the fall only: the landing rolls the arms out for the
   // impact, which is a different pose (the landing stills cover it)
-  if (f.stage === 'air' && f.phaseTime > 0.55) {
-    // the guard itself: both free hands sit beside/behind the ribs, not out on
-    // a straight arm above the shoulders. Joints are read off the drawn rig.
-    ribs.n++;
+  if (f.stage === 'air' && f.phaseTime > 0.12 && f.phaseTime < 0.75) {
+    // the raised-arm window: through the crossing and the turn both free arms
+    // stay out of the chest clamp. The *shorter* arm is the one that would read
+    // as clamped, so that is what this locks. Joints are read off the drawn rig.
+    reach.n++;
+    const sp = Math.min(
+      Math.hypot(r.j.handN.x - r.j.shoulderN.x, r.j.handN.y - r.j.shoulderN.y),
+      Math.hypot(r.j.handF.x - r.j.shoulderF.x, r.j.handF.y - r.j.shoulderF.y),
+    );
+    if (sp < reach.minSpan) { reach.minSpan = sp; reach.at = `${f.stage}@${f.phaseTime.toFixed(2)}`; }
+  }
+  if (f.onMat && sim.landT <= 0.2) {
+    matArms.n++;
+    const hh = Math.min(
+      Math.hypot(r.j.handN.x - r.j.head.x, r.j.handN.y - r.j.head.y),
+      Math.hypot(r.j.handF.x - r.j.head.x, r.j.handF.y - r.j.head.y),
+    );
+    if (hh < matArms.min) { matArms.min = hh; matArms.at = `land@${sim.landT.toFixed(2)}`; }
+  }
+  if (f.onMat && sim.landT <= 0.06) {
+    // the fold has arrived with the contact: both hands are at the chest guard
+    chest.n++;
     const sp = Math.max(
       Math.hypot(r.j.handN.x - r.j.shoulderN.x, r.j.handN.y - r.j.shoulderN.y),
       Math.hypot(r.j.handF.x - r.j.shoulderF.x, r.j.handF.y - r.j.shoulderF.y),
     );
-    if (sp > ribs.maxSpan) { ribs.maxSpan = sp; ribs.at = `${f.stage}@${f.phaseTime.toFixed(2)}`; }
+    if (sp > chest.maxSpan) { chest.maxSpan = sp; chest.at = `land@${sim.landT.toFixed(2)}`; }
   }
   if (f.stage === 'air' && f.phaseTime > 0.05 && f.phaseTime < 0.85) {
     // the whole airborne arc, release to mat approach: the lock exists so a
@@ -595,7 +624,7 @@ console.log(
     `head.x ${turn.cross.headX.toFixed(2)} hips.x ${turn.cross.pelvisX.toFixed(2)} toe.x ${turn.cross.toeX.toFixed(2)}`,
 );
 console.log(
-  `flight arms (air): ${airArms.n} frames, closest hand-to-head ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m; guard span ${ribs.maxSpan.toFixed(2)} m at ${ribs.at} over ${ribs.n} frames`,
+  `flight arms (air): ${airArms.n} frames, closest hand-to-head ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m; at the mat (land 0..0.2) ${matArms.min.toFixed(2)} m at ${matArms.at} over ${matArms.n} frames; shortest arm through the turn ${reach.minSpan.toFixed(2)} m at ${reach.at} over ${reach.n} frames; at the contact both hands ${chest.maxSpan.toFixed(2)} m from the shoulder (${chest.at}, ${chest.n} frames)`,
 );
 console.log(
   `swing start (pole 0.22..0.36): ${swingStart.n} frames, trail knee ${(swingStart.trailKnee * 180 / Math.PI).toFixed(0)} deg, ` +
@@ -778,11 +807,15 @@ if (swingStart.trailKnee > 0.35) problems.push(`the trail knee bends ${(swingSta
 if (swingStart.trailAhead > 0.02) problems.push(`the trail shoe is ${swingStart.trailAhead.toFixed(2)} m ahead of the hip line at the swing start (want it long and low behind the hips)`);
 if (swingStart.gap < 0.28) problems.push(`the shoes bunch at the swing start (drive toe only ${swingStart.gap.toFixed(2)} m above the trail toe; want the drive shin hanging higher)`);
 if (airArms.n < 10) problems.push(`the flight's free arms were not sampled (${airArms.n} air frames)`);
-if (ribs.n < 10) problems.push(`the free-arm guard position was not sampled (${ribs.n} frames)`);
-// a hand at the ribs sits ~0.25-0.35 m from its shoulder; the gate only has to
-// catch a hand that has left the torso (the old pose drew 1.1 m arms there)
-if (ribs.maxSpan > 0.40) problems.push(`a free hand is drawn ${ribs.maxSpan.toFixed(2)} m from its shoulder after the turn (want it beside the ribs, <=0.40)`);
-if (Math.min(airArms.minN, airArms.minF) < 0.26) problems.push(`a free hand comes within ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m of the head (want the hands beside the ribs, clear of the face (head radius 0.11), >=0.26)`);
+if (reach.n < 10) problems.push(`the raised-arm window was not sampled (${reach.n} air frames)`);
+// a raised arm is 0.45-0.60 m from its shoulder; the gate catches a hand that
+// has folded back onto the chest before the turn is over
+if (reach.minSpan < 0.42) problems.push(`a free arm is drawn only ${reach.minSpan.toFixed(2)} m from its shoulder through the turn at ${reach.at} (want both arms long, >=0.42, not folded at the chest)`);
+if (chest.n < 3) problems.push(`the fold to the chest was not sampled on the contact (${chest.n} frames)`);
+if (chest.maxSpan > 0.40) problems.push(`the hands are still ${chest.maxSpan.toFixed(2)} m from the shoulder at the contact (want them folded to the chest, <=0.40)`);
+if (matArms.n < 3) problems.push(`the landing fold's hands were not sampled (${matArms.n} frames)`);
+if (matArms.min < 0.2) problems.push(`a hand comes within ${matArms.min.toFixed(2)} m of the head on the mat at ${matArms.at} (want it clear of the face through the fold, >=0.20)`);
+if (Math.min(airArms.minN, airArms.minF) < 0.26) problems.push(`a free hand comes within ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m of the head (want the hands clear of the face (head radius 0.11), >=0.26)`);
 console.log(`\n=== POSE PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' - ' + p);
 if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
