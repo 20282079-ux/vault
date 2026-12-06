@@ -684,6 +684,9 @@ export class VaultSim {
   /** the drawn knee's side on the mat, held through the frames where the
    *  hip-ankle chord passes the chest normal and no side is well defined */
   private legHints: { n: Vec | null; f: Vec | null } = { n: null, f: null };
+  /** the landT the hints were advanced at: collision builds call buildFrame two
+   *  or three times per step, and only the first may move the knee's side */
+  private hintAt = -1;
   private matDent = 0;
   private boxDent = 0;
   barHit = false;
@@ -1581,6 +1584,7 @@ export class VaultSim {
       // deg round the pelvis with the roll and flipped the leg IK's knee 0.9 m
       // in one frame)
       this.legHints = { n: null, f: null };
+      this.hintAt = -1;
       this.landFeetWorld = {
         n: { x: an?.x ?? frame.root.x, y: an?.y ?? frame.root.y },
         f: { x: af?.x ?? frame.root.x, y: af?.y ?? frame.root.y },
@@ -1900,9 +1904,9 @@ export class VaultSim {
     // roll: a shoe that followed the drawn shin's perpendicular instead turned
     // sole-up while the legs were still long, and the toes stopped pointing
     // back down the runway, which is the read the feet work is judged on.
-    const slab = smooth(clamp(this.landT / 0.16, 0, 1));
-    const angN = lerpAng(pitch.n, Math.PI, slab);
-    const angF = lerpAng(pitch.f, Math.PI, slab);
+    const slapAt = smooth(clamp(this.landT / 0.16, 0, 1));
+    const angN = lerpAng(pitch.n, Math.PI, slapAt);
+    const angF = lerpAng(pitch.f, Math.PI, slapAt);
     // The shoe is still pitched from the flight and rolls flat over the blend;
     // lift the ankle while the toe points down so the shoe cannot go through the
     // foam (a tilted arrival buried the toe 12 cm).
@@ -2270,7 +2274,8 @@ export class VaultSim {
       // the drawn knee's side for the mat: the chest's perpendicular of the
       // hip-ankle chord, held through the frames where that chord passes the
       // chest normal (no side is defined there, and either choice flips the knee)
-      if (st === 'land' || st === 'done') {
+      if ((st === 'land' || st === 'done') && this.landT !== this.hintAt) {
+        this.hintAt = this.landT;
         // The drawn knee's side for the mat. It is the direction of the knee the
         // PREVIOUS frame drew (not a body-relative guess): as the feet come from
         // the pike round to the runway side the hip-ankle chord sweeps through
@@ -2485,8 +2490,8 @@ export class VaultSim {
       ankleNear,
       ankleFar,
       legIK,
-      legHint: st === 'air' ? undefined : this.legHints.n ?? undefined,
-      legHintFar: st === 'air' ? undefined : this.legHints.f ?? undefined,
+      legHint: st === 'land' || st === 'done' ? this.legHints.n ?? undefined : undefined,
+      legHintFar: st === 'land' || st === 'done' ? this.legHints.f ?? undefined : undefined,
       footNear,
       footFar,
       armMode,
