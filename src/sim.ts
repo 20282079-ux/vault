@@ -1,4 +1,4 @@
-import { buildRig, gripShoulders, gripShift, L, legPose, LIMB, rayReach } from './rig';
+import { buildRig, gripShoulders, gripShift, L, legPose, LIMB, rayReach, shinDir, thighDir } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -289,17 +289,38 @@ const LAND_SETTLE = 3 * D2R;
  *  the settle. Everything after the release targets this one angle — there is
  *  no wrap, no nearest-copy and no second rotation owner. */
 export const SUPINE_ANGLE = DRAWN_INVERT_ANGLE - DRAWN_TURN - LAND_SETTLE;
-/** The pointed-shoe ankles through the swing: from the rockback the toes line
- *  up with the shins so the shoes point up the pole through the vertical I,
- *  then lead toward the pit at the crossing. The flight starts from the same
- *  ankles and flexes them as the legs sweep down (SHOE_FLEX_START), because
- *  pointed toes on the descending foot clipped the bar at the tail of the
- *  roll. */
-const SHOE_POINT_NEAR = -1.3;
-const SHOE_POINT_FAR = -1.25;
-/** flight time where the pointed shoes flex for the roll and the landing */
-const SHOE_FLEX_START = 0.55;
-const SHOE_FLEX_TIME = 0.25;
+/** The pole's pointed-shoe ankle: from the rockback the toes line up with the
+ *  shins so the shoes point up the pole through the vertical I, and the flight
+ *  takes over from the shoe the pole actually drew (releaseToe). */
+const SHOE_POINT = -1.047;
+/** The flight's drawn shoe pitch, authored in WORLD space: 0 points the toes at
+ *  the pit, PI back down the runway toward the approach, PI/2 straight up. The
+ *  pole hands over its pointed shoe at the release; the shoe then follows the
+ *  shin through the turn and the crossing (the feet lead over the bar there, so
+ *  a pointed toe is what a leading foot looks like); after the crossing the
+ *  ankle pulls the toes back while the shins sweep down, so the shoe is back of
+ *  vertical — pointing at the approach — by the time the legs reach the mat,
+ *  where it lands flat pointing back the way it came. A fixed ankle off the
+ *  shin instead rolled the shoe through "straight up" and set it flat at the
+ *  pit through the pike and the fall: the owner's feet pointing away. */
+const FLIGHT_SHOE: readonly [number, number][] = [
+  [0, 1.62],
+  [0.1, 1.1],
+  [0.18, 0.31],
+  [0.2, 0.12],
+  [0.25, -0.38],
+  [0.3, -0.63],
+  [0.35, -0.75],
+  [0.4, -0.72],
+  [0.5, -0.18],
+  [0.6, 0.55],
+  [0.7, 1.2],
+  [0.8, 1.86],
+  [0.9, 1.99],
+  [1.0, 2.06],
+  [1.15, 2.04],
+  [1.3, 1.95],
+];
 /** The drawn body's angle from straight down: the physical swing, led toward
  *  upright through the rockback and finished in the vertical I at the top. The
  *  lead is gated by the swing itself (a no-swing or late attempt must not be
@@ -591,6 +612,9 @@ export class VaultSim {
   /** the surface the landing met: the foam or, past the pit, the track */
   private landSurface = C.MAT_TOP;
   private landFootPitch: { n: number; f: number } | null = null;
+  /** the pole's drawn toe pitch on its last frame, so the flight's shoe curve
+   *  starts exactly where the pointed shoe left off */
+  private releaseToe = { n: Math.PI / 2, f: Math.PI / 2 };
   /** the landing feet in the body's own frame (down the body, out of the
    *  chest): a crash can still be head-down at contact, and pinning the feet in
    *  the world while the body pivots folds the legs double */
@@ -1107,7 +1131,11 @@ export class VaultSim {
 
   private stepPole(dt: number): void {
     const t = this.stageTime;
-    this.checkBar(this.buildFrame());
+    const poleFrame = this.buildFrame();
+    this.checkBar(poleFrame);
+    // the pole's own drawn toe pitch, handed to the flight's world-space shoe
+    // curve: the release continues the pointed shoe instead of snapping it
+    this.releaseToe = { n: airFootPitch(poleFrame, 'n'), f: airFootPitch(poleFrame, 'f') };
 
     // ---- pole bend spring
     const target = this.bendTarget();
@@ -1709,12 +1737,22 @@ export class VaultSim {
     };
     const fn = footAt('n', 0.45);
     const ff = footAt('f', 0.32);
-    // The feet end flat on the mat with the toes pointing down toward the pit,
-    // the same way the legs lie, soles down: with the body supine and the head
-    // toward the runway, a zero pitch is already the flat shoe. It used to ease
-    // to a mirrored -PI because the old landing's feet lay toward the runway.
-    const angN = lerpAng(pitch.n, 0, ease);
-    const angF = lerpAng(pitch.f, 0, ease);
+    // The feet end flat on the mat with the toes carried back toward the runway,
+    // soles down — the reference's landing (knees up, shoes pointing back the
+    // way they came). Easing to a zero pitch instead laid the flat shoe pointing
+    // at the pit, away from the approach, which is the direction the owner read
+    // as backwards; the PI pitch with the shoe's mirror keeps the sole on the
+    // foam rather than turning it to the sky.
+    // The shoe rolls flat on the first tenth of the settle, ahead of the legs'
+    // own fold: a landing foot slaps the foam while the leg is still long. At
+    // the legs' fold rate the drawn shin swung under the shoe while the toe
+    // still came the other way, and the shoe lay along the shin for ~6 frames
+    // (a 187 deg ankle). The pitch rolls a hair past PI and rocks back, so the
+    // shoe crosses the shin's line in about a frame instead of resting on it.
+    const slap = smooth(clamp(this.landT / 0.1, 0, 1));
+    const rock = smooth(clamp((this.landT - 0.1) / 0.3, 0, 1));
+    const angN = lerpAng(lerpAng(pitch.n, Math.PI + 0.12, slap), Math.PI, rock);
+    const angF = lerpAng(lerpAng(pitch.f, Math.PI + 0.12, slap), Math.PI, rock);
     // The shoe is still pitched from the flight and rolls flat over the blend;
     // lift the ankle while the toe points down so the shoe cannot go through the
     // foam (a tilted arrival buried the toe 12 cm).
@@ -1991,14 +2029,6 @@ export class VaultSim {
         // knee through the straight line on the first mat frame)
         kneeNear = lerp(0.22, 0.0, fall) + FALL_KNEE * openIn * openOut;
         kneeFar = lerp(0.3, 0.0, fall) + FALL_KNEE * 0.83 * openIn * openOut;
-        // The shoes point through the bar with the feet (the pole layout's
-        // pointed toes), then flex as the legs sweep down on the runway side:
-        // pointed toes on the descending foot clipped the bar at the tail of
-        // the roll. Flexing keeps the crossing foot-first and gives the
-        // landing's fold the flatter pitch it needs.
-        const point = smooth(clamp((t - SHOE_FLEX_START) / SHOE_FLEX_TIME, 0, 1));
-        ankleNear = lerp(SHOE_POINT_NEAR, 0.06, point);
-        ankleFar = lerp(SHOE_POINT_FAR, 0.1, point);
         // blend out of the pole's last drawn legs: the IK->FK hand-over used to
         // tick the ankles ~11 cm in one frame at the release
         if (this.releaseLegs) {
@@ -2007,9 +2037,28 @@ export class VaultSim {
           thighFar = lerp(thighFar, this.releaseLegs.tf, k);
           kneeNear = lerp(kneeNear, this.releaseLegs.kn, k);
           kneeFar = lerp(kneeFar, this.releaseLegs.kf, k);
-          ankleNear = lerp(ankleNear, this.releaseLegs.an, k);
-          ankleFar = lerp(ankleFar, this.releaseLegs.af, k);
         }
+        // ---- the shoes, solved from ONE world-space timeline
+        // The foot is placed by its world pitch (the direction the shoe points),
+        // not by a fixed angle off the shin: the shin swings through ~140 deg as
+        // the legs come down, so a fixed ankle dragged the toes round with it
+        // and left the landing shoe pointing at the pit. The ankle angle the rig
+        // needs for that pitch is derived from the drawn shin, so the joint stays
+        // anatomical while the shoe keeps carrying back toward the runway.
+        const shoeK = smooth(clamp(t / 0.18, 0, 1));
+        const shoe = piecewise(FLIGHT_SHOE, t);
+        const shinN = shinDir(thighDir(thighNear), kneeNear, fwd, up);
+        const shinF = shinDir(thighDir(thighFar), kneeFar, fwd, up);
+        const shinAngN = Math.atan2(shinN.y, shinN.x);
+        const shinAngF = Math.atan2(shinF.y, shinF.x);
+        // each foot hands over from the pole's own drawn shoe, then the far one
+        // carries the near shoe's flex: the pair is one pose in the leg frame (a
+        // constant world offset would bend the far ankle as soon as the two
+        // shins split, which they do at the crossing)
+        const toeNear = lerp(this.releaseToe.n, shoe, shoeK);
+        const toeFar = lerp(this.releaseToe.f, shoe + (shinAngF - shinAngN), shoeK);
+        ankleNear = toeNear - Math.PI / 2 - shinAngN;
+        ankleFar = toeFar - Math.PI / 2 - shinAngF;
       } else {
         const legs = this.landLegs(root, up, fwd, front);
         legIK = true;
@@ -2328,8 +2377,8 @@ export class VaultSim {
     // pointed shoes lead up the pole through the vertical I (the reference
     // swing) and toward the pit at the crossing.
     const point = smooth(clamp((swingP - 0.45) / 0.3, 0, 1));
-    const ankleN = lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT_NEAR, point);
-    const ankleF = lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT_FAR, point);
+    const ankleN = lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point);
+    const ankleF = lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point);
 
     // turn: the vaulter turns over the top, legs straightening as they row
     // together across the bar toward the pit (the world-space row is added in

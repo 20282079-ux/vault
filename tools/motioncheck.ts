@@ -118,16 +118,18 @@ function poseBad(s: Sample): string {
   if (s.pts.ankleN.x < s.pts.pelvis.x + 0.1 || s.pts.ankleF.x < s.pts.pelvis.x + 0.1) return 'feet';
   if (s.pts.head.x > s.pts.pelvis.x - 0.1) return 'head';
   if (s.chestY < 0.6) return 'chest';
-  // the toes point on down the runway, away from the body: the toe is past the
-  // ankle on the pit side (a mirrored shoe pointed them back up the shin)
-  if (s.pts.toeN.x < s.pts.ankleN.x + 0.03 || s.pts.toeF.x < s.pts.ankleF.x + 0.03) return 'toes';
+  // the toes point back toward the runway, the way the landing came from: the
+  // toe is behind the ankle on the approach side. The old check wanted them on
+  // the pit side, which is exactly the owner's "feet pointed away from the
+  // runway" — it locked the bug in instead of catching it.
+  if (s.pts.toeN.x > s.pts.ankleN.x - 0.03 || s.pts.toeF.x > s.pts.ankleF.x - 0.03) return 'toes';
   return '';
 }
 
 function poseMsg(why: string): string {
   return why === 'chest' ? 'lies chest-down instead of on the back' :
     why === 'feet' ? 'lands with the feet back toward the runway instead of on down it' :
-      why === 'toes' ? 'lands with the toes pointing back up the body instead of down the runway' :
+      why === 'toes' ? 'lands with the toes pointing away at the mats instead of back toward the runway' :
         why === 'mat' ? 'is not on the mat' :
           'lands with the head toward the pit instead of back toward the runway';
 }
