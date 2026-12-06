@@ -99,15 +99,6 @@ export function gripInterior(reach: number): number {
 /** Stroke radii of the drawn limbs, start joint -> end joint. The renderer
  *  strokes them with these numbers and the collision shape is built from the
  *  same table, so the bar and the foam are hit by what the player sees. */
-/** The previous frame's drawn knees: the leg IK's only stable knee-side hint
- *  while the landing rolls and the feet sweep under the pelvis. Cleared by the
- *  caller's frame sequence, so a fresh attempt just re-seeds it. */
-let kneePrev: { n: Vec; f: Vec } | null = null;
-/** forget the drawn knee (a new attempt/timeline starts). */
-export function resetRigState(): void {
-  kneePrev = null;
-}
-
 export const LIMB = {
   torso: [0.1, 0.11],
   neck: [0.08, 0.09],
@@ -603,17 +594,27 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
     // stable through the roll, which keeps a clean fold
     // (front-free: the drawn chest's facing now turns over during the landing
     // roll, and keying the hint to it swung the knee across the leg)
-    // The knee's side is taken from the PREVIOUS drawn knee, not from a
-    // body-relative guess: on the mat the feet swing from the pike (east of the
-    // hips) round under the pelvis to the runway side, so the hip-ankle chord
-    // sweeps through every direction and any fixed hint lies along it at some
-    // point — the drawn knee then flips to the other side of the leg in one
-    // frame. A near-degenerate chord resolves to the previous side.
-    const fallbackHint = onMat
-      ? norm(add(add({ x: 0, y: 1 }, { x: -0.7, y: 0 }), mul(fwd, 0.2 * f.front)))
-      : norm(fwd);
-    const hintN = onMat && kneePrev ? norm(sub(kneePrev.n, hipN)) : fallbackHint;
-    const hintF = onMat && kneePrev ? norm(sub(kneePrev.f, hipF)) : hintN;
+    // On the mat the knees fold toward the front of the drawn body (the sky for
+    // the supine landing): the chest normal turns with the body, so the knee
+    // side does too. The hint is pushed up and back down the runway so it is
+    // never parallel to the hip-ankle chord while the feet come down over the
+    // body; the landing's own path keeps the chord off vertical, so this is a
+    // pure function of the frame and no cross-frame state is involved.
+    // ...and it is the CHORD's own perpendicular on the chest side, so the knee's
+    // side turns with the leg as the foot travels from the pike to the rest. That
+    // is continuous and pure: a fixed hint flips where the chord passes it, and a
+    // remembered hint (the earlier fix) made the drawn pose depend on draw order.
+    const chestN = { x: fwd.x * f.front, y: fwd.y * f.front };
+    const kneeSide = (hip: Vec, foot: Vec): Vec => {
+      const dx = foot.x - hip.x;
+      const dy = foot.y - hip.y;
+      const n = { x: -dy, y: dx };
+      return n.x * chestN.x + n.y * chestN.y >= 0 ? norm(n) : norm({ x: -n.x, y: -n.y });
+    };
+    // the sim owns the side (f.legHint*), because only it can remember the last
+    // non-degenerate frame: this rig stays a pure function of the frame
+    const hintN = onMat && f.legHint ? f.legHint : onMat ? kneeSide(hipN, f.footNear) : norm(fwd);
+    const hintF = onMat && f.legHintFar ? f.legHintFar : hintN;
     // a leg cannot fold the foot right onto the hip: clamp the span so a crash
     // landing (the feet captured folded under the body) cannot make the knee
     // snap across the joint between frames
@@ -670,7 +671,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
   const look = f.onMat ? -0.95 * smoothstep((f.phaseTime - 0.12) / 0.42) : 0;
   const headAng = (f.stage === 'run' ? -0.02 : bodyAng) + look;
 
-  kneePrev = { n: kneeN, f: kneeF };
   return {
     j: {
       pelvis,

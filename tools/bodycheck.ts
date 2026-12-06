@@ -106,11 +106,6 @@ function run(a: Attempt): { gaps: Gap[]; frames: number } {
     const j = buildRig(f).j;
     const pts = polePoints(f);
     const handX = f.poleHand.x;
-    // The whole body passes the pole at the turn-over, and the retuned flight
-    // turns over as the pelvis crosses it. Once the pelvis is over the grip the
-    // athlete is going past the pole, which is the one time the body may: the
-    // press/rockback rules still hold right up to that frame.
-
     const gap = (p: { x: number; y: number } | undefined): number => {
       if (!p) return NaN;
       const x = nearX(pts, p.y, handX);

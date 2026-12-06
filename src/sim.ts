@@ -1,4 +1,4 @@
-import { buildRig, gripShoulders, gripShift, L, legPose, LIMB, rayReach, shinDir, thighDir } from './rig';
+import { buildRig, gripShoulders, gripShift, ik2, L, legPose, LIMB, rayReach, shinDir, thighDir } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -507,6 +507,9 @@ export interface Frame {
   ankleFar: number;
 
   legIK: boolean;
+  /** which side the drawn knee folds to on the mat (the sim owns it) */
+  legHint?: Vec;
+  legHintFar?: Vec;
   footNear?: FootTarget;
   footFar?: FootTarget;
 
@@ -678,6 +681,9 @@ export class VaultSim {
    *  the world while the body pivots folds the legs double */
   private landFeetRel: { n: { down: number; chest: number }; f: { down: number; chest: number } } | null = null;
   private landFeetWorld: { n: Vec; f: Vec } | null = null;
+  /** the drawn knee's side on the mat, held through the frames where the
+   *  hip-ankle chord passes the chest normal and no side is well defined */
+  private legHints: { n: Vec | null; f: Vec | null } = { n: null, f: null };
   private matDent = 0;
   private boxDent = 0;
   barHit = false;
@@ -1574,6 +1580,7 @@ export class VaultSim {
       // while the body rolls onto its back (a body-frame hold swung them 160
       // deg round the pelvis with the roll and flipped the leg IK's knee 0.9 m
       // in one frame)
+      this.legHints = { n: null, f: null };
       this.landFeetWorld = {
         n: { x: an?.x ?? frame.root.x, y: an?.y ?? frame.root.y },
         f: { x: af?.x ?? frame.root.x, y: af?.y ?? frame.root.y },
@@ -1851,18 +1858,23 @@ export class VaultSim {
     // whole journey from the pike's east side back down the runway happens
     // relative to the body. A late hand-over compressed that 1.2 m into a few
     // frames and whipped the drawn knee round.
-    const kWorld = smooth(clamp((this.landT - 0.04) / 0.78, 0, 1));
+    const kWorld = smooth(clamp((this.landT - 0.04) / 0.58, 0, 1));
     const footAt = (k: 'n' | 'f', restDown: number): Vec => {
       const r0 = rel[k];
       const down = lerp(r0.down, restDown, ease);
       const chest = lerp(r0.chest, -0.08, ease);
       const body = { x: root.x - up.x * down + chestN.x * chest, y: root.y - up.y * down + chestN.y * chest };
       const w = world[k];
-      // Both ends sit near the foam (the touch is out over the pit, the rest is
-      // back down the runway), so the hand-over is a sweep at mat height rather
-      // than a path through the pelvis. (An arc around the pelvis was tried and
-      // lifted the legs 0.7 m over the body.)
-      return { x: lerp(w.x, body.x, kWorld), y: lerp(w.y, body.y, kWorld) };
+      // The feet come from the pike (out over the pit) to the knees-up rest
+      // (back down the runway). A straight lerp between them sweeps the leg
+      // THROUGH the torso: the shin crosses the chest and face for ~0.4 s. The
+      // legs come down over the front of the body instead, so the path gets a
+      // small lift at its middle — enough for the knee to clear the chest
+      // capsule and no more (an arc around the pelvis lifted the feet 0.7 m).
+      return {
+        x: lerp(w.x, body.x, kWorld),
+        y: lerp(w.y, body.y, kWorld) + 0.22 * Math.sin(Math.PI * kWorld),
+      };
     };
     const fn = footAt('n', 0.52);
     const ff = footAt('f', 0.38);
@@ -1881,10 +1893,16 @@ export class VaultSim {
     // the slap is a hand's-width of roll per frame at most: a 0.16 s roll
     // keeps the drawn shoe's direction under 12 deg/frame at 120 fps even when
     // the flight hands it over pointing down the pit
-    const slap = smooth(clamp(this.landT / 0.16, 0, 1));
-    const rock = smooth(clamp((this.landT - 0.16) / 0.3, 0, 1));
-    const angN = lerpAng(lerpAng(pitch.n, Math.PI + 0.12, slap), Math.PI, rock);
-    const angF = lerpAng(lerpAng(pitch.f, Math.PI + 0.12, slap), Math.PI, rock);
+    // The feet end flat on the mat with the toes carried back toward the
+    // runway, soles down — the owner's landing (knees up, shoes pointing back
+    // the way they came). The shoe rolls flat over the first tenth of the
+    // settle, ahead of the legs' own fold, and holds that pitch through the
+    // roll: a shoe that followed the drawn shin's perpendicular instead turned
+    // sole-up while the legs were still long, and the toes stopped pointing
+    // back down the runway, which is the read the feet work is judged on.
+    const slab = smooth(clamp(this.landT / 0.16, 0, 1));
+    const angN = lerpAng(pitch.n, Math.PI, slab);
+    const angF = lerpAng(pitch.f, Math.PI, slab);
     // The shoe is still pitched from the flight and rolls flat over the blend;
     // lift the ankle while the toe points down so the shoe cannot go through the
     // foam (a tilted arrival buried the toe 12 cm).
@@ -2249,6 +2267,30 @@ export class VaultSim {
         ankleNear = legs.ankleNear;
         ankleFar = legs.ankleFar;
       }
+      // the drawn knee's side for the mat: the chest's perpendicular of the
+      // hip-ankle chord, held through the frames where that chord passes the
+      // chest normal (no side is defined there, and either choice flips the knee)
+      if (st === 'land' || st === 'done') {
+        // The drawn knee's side for the mat. It is the direction of the knee the
+        // PREVIOUS frame drew (not a body-relative guess): as the feet come from
+        // the pike round to the runway side the hip-ankle chord sweeps through
+        // every angle, and any hint derived from the chord alone flips the knee
+        // to the other side of the leg where the chord passes it. The sim owns
+        // this state because it is the only place that steps frames in order, so
+        // buildRig stays a pure function of the Frame it is handed.
+        const side = (k: 'n' | 'f', foot: FootTarget | undefined): void => {
+          if (!foot) return;
+          const hip = { x: root.x + fwd.x * (k === 'n' ? 0.078 : -0.078), y: root.y + fwd.y * (k === 'n' ? 0.078 : -0.078) };
+          const hint = this.legHints[k] ?? { x: 0, y: 1 };
+          const ik = ik2(hip, { x: foot.x, y: foot.y }, L.thigh, L.shin, hint, 0.24);
+          const dx = ik.mid.x - hip.x;
+          const dy = ik.mid.y - hip.y;
+          const l = Math.hypot(dx, dy) || 1;
+          this.legHints[k] = { x: dx / l, y: dy / l };
+        };
+        side('n', footNear);
+        side('f', footFar);
+      }
       tip = { x: C.BOX_X, y: C.BOX_Y };
       // the loaded pole's hand sat at GRIP - bend along the rod; keep that
       // distance so the equipment does not jump on the release frame
@@ -2443,6 +2485,8 @@ export class VaultSim {
       ankleNear,
       ankleFar,
       legIK,
+      legHint: st === 'air' ? undefined : this.legHints.n ?? undefined,
+      legHintFar: st === 'air' ? undefined : this.legHints.f ?? undefined,
       footNear,
       footFar,
       armMode,

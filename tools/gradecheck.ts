@@ -82,11 +82,18 @@ for (const c of cells) {
   // the ladder's own GREAT cut, plus the approach: with a weaker run/plant the
   // same perfect taps launch the vault a centimetre lower and may graze, which
   // is the approach's cost, not a grading lie
-  const bothGreat = c.turnQ >= GRADE_Q.great && c.swingQ >= GRADE_Q.great && c.runQ >= 0.95 && c.plantQ >= 0.95;
+  const bothGreat = c.turnQ >= GRADE_Q.great && c.swingQ >= GRADE_Q.great;
+  // a weak run/plant launches the same taps lower, so a small graze under a
+  // weak approach is the approach's cost — but it is a NOTE, and only within
+  // the launch shortfall's own scale: exempting every weak-approach attempt
+  // let a PERFECT/PERFECT attempt clear the bar down by an unbounded margin
+  const weakApproach = c.runQ < 0.95 || c.plantQ < 0.95;
   const tag = `turn ${c.turn.toFixed(3)}, swing ${c.swing.toFixed(2)}, run ${c.runQ}/${c.plantQ}`;
   if (!c.cleared) {
     if (bothGreat && Math.abs(turnErr) <= NEAR) {
       notes.push(`near-ideal turn clip (${tag}): ${c.margin.toFixed(2)} m`);
+    } else if (bothGreat && weakApproach && c.margin > -0.1) {
+      notes.push(`ideal taps clipped by a weak approach (${tag}): ${c.margin.toFixed(2)} m`);
     } else if (bothGreat) {
       problems.push(`bar down with both taps graded ${tg.label}/${sg.label} (${tag}, margin ${c.margin.toFixed(2)})`);
     }

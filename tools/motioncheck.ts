@@ -264,12 +264,14 @@ for (const [name, p] of PATHS) {
   // landing orientation: on the back (chest up) with the legs toward the
   // runway (ankles on the runway side of the pelvis) and the head toward the
   // pit — the pose the invert turns into, not the reverse of it
-  // from 0.85 s: the feet touch out over the pit in the pike's line and are
-  // handed back down the runway over the first ~0.8 s of the settle, so the
-  // landed pose is only the reference's feet-back pose once that is done
+  // from 0.62 s: the feet touch out over the pit in the pike's line and are
+  // handed back down the runway, arriving at 0.62 s. The window used to be
+  // 0.85 s, which hid a leg drawn through the chest through the hand-over; that
+  // hole is now guarded directly (posecheck's limb-vs-torso check judges every
+  // mat frame), so this window only has to start when the landed pose is due.
   let landBad = '';
   for (const s of samples) {
-    if (!s.onMat || s.st < 0.85) continue;
+    if (!s.onMat || s.st < 0.62) continue;
     landBad = poseBad(s);
     if (landBad) break;
   }

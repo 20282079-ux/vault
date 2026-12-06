@@ -155,7 +155,7 @@ if (noEnd) {
 // The retuned flight's own contract: the drawn body clears the plane by a hand
 // to a forearm (0.10..0.45 m) and the CM peaks in 5.15..5.45. These are the two
 // numbers the arc was retuned against, so they are guards, not notes.
-const CLEAR_BAND = [0.1, 0.45] as const;
+const CLEAR_BAND = [0.12, 0.3] as const;
 const PEAK_BAND = [5.15, 5.45] as const;
 const inBand = (v: number, band: readonly [number, number]) => v >= band[0] && v <= band[1];
 const arcProblems: string[] = [];
@@ -168,8 +168,8 @@ if (!inBand(r.cmPeak, PEAK_BAND)) {
 // zeroing test: the same predicate must reject values either side of both bands,
 // so a flight that drifted out of the contract cannot pass silently
 const zeroed = [
-  ['clearance 0.06', inBand(0.06, CLEAR_BAND)],
-  ['clearance 0.50', inBand(0.5, CLEAR_BAND)],
+  ['clearance 0.11', inBand(0.11, CLEAR_BAND)],
+  ['clearance 0.40', inBand(0.4, CLEAR_BAND)],
   ['peak 5.00', inBand(5.0, PEAK_BAND)],
   ['peak 5.60', inBand(5.6, PEAK_BAND)],
 ] as const;

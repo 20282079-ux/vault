@@ -307,12 +307,12 @@ const invertOk =
   // arm folds tighter on its way off the pole (down to ~24 deg at the deepest
   // frame): the claim is that it never hyperextends past the fold ceiling and
   // never locks straight, which is what the release pose needs.
-  Math.min(...deepBottom) >= 18 &&
+  Math.min(...deepBottom) >= 24 &&
   // ...and it presses out toward full extension through the I (the old flight
   // held the fold, the piked invert presses the lower arm straight as the body
   // rises above the grip). Hyperextension past the limb's own stop is the
   // failure, not the extension.
-  Math.max(...deepBottom) <= 170 &&
+  Math.max(...deepBottom) <= 169 &&
   Math.abs(peakUpY - topUpY) <= 0.05;
 // The press hangs from the grips: the whole torso must sit under the top hand,
 // not just the elbows. These are body design floors like the invert's up.y/pel
@@ -453,7 +453,7 @@ const gradedOk = gradedFold.every((g) =>
   // onto the grip harder, so the top arm folds further on its way out; what
   // must not happen is the old centred hang (the arm folding back toward zero
   // with the torso over the pole)
-  g.topMin >= 55 &&
+  g.topMin >= 62 &&
   g.topMax <= idealTop + 8 &&
   g.bottomMax <= foldCeiling &&
   Math.abs(g.pressTopMin - idealTop) <= topTol &&

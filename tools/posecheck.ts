@@ -88,7 +88,7 @@ const flyaway = {
 // vertical here because the knees are up and the soles are planted — the
 // reference's own landing — so the shin readout is data, not a threshold; the
 // arrival frame in the flyaway block is where the shins still point west.
-const matPose = { n: 0, head: 9, ankle: -9, shin: -9, upY: 9, hair: 0 };
+const matPose = { n: 0, head: 9, ankle: -9, shin: -9, upY: 9, hair: 0, limbGap: 9 };
 // the per-joint crossing of the bar plane, interpolated between air frames:
 // the feet first, the head (and its crown) last — the owner's order, and what
 // a legs-first flyaway looks like from the side.
@@ -376,6 +376,35 @@ while (sim.time < 14) {
     matPose.n++;
     matPose.head = Math.min(matPose.head, r.j.head.x - r.j.pelvis.x);
     matPose.ankle = Math.max(matPose.ankle, Math.max(r.j.ankleN.x, r.j.ankleF.x) - r.j.pelvis.x);
+    // limbs must not be drawn through the torso: the landing's leg hand-over
+    // once swept the shin across the chest for 0.4 s, which no other guard saw
+    {
+      const seg = (a: { x: number; y: number }, b: { x: number; y: number }, p: { x: number; y: number }) => {
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const l2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+        return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+      };
+      // the CHEST/NECK/HEAD only: the hips sit on the pelvis by construction, so
+      // including the pelvis segment would always read a penetration there
+      const torso: Array<[{ x: number; y: number }, { x: number; y: number }, number]> = [
+        [r.j.chest, r.j.neck, 0.09],
+        [r.j.neck, r.j.head, 0.1],
+      ];
+      const mid = (a: { x: number; y: number }, b: { x: number; y: number }, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      for (const [hip, knee, ankle] of [
+        [r.j.hipN, r.j.kneeN, r.j.ankleN],
+        [r.j.hipF, r.j.kneeF, r.j.ankleF],
+      ]) {
+        for (const p of [knee, mid(hip, knee, 0.5), mid(knee, ankle, 0.5), ankle]) {
+          for (const [c, d, rr] of torso) {
+            const pen = seg(c, d, p) - rr;
+            if (pen < matPose.limbGap) matPose.limbGap = pen;
+          }
+        }
+      }
+    }
     matPose.shin = Math.max(matPose.shin, Math.max(r.j.ankleN.x - r.j.kneeN.x, r.j.ankleF.x - r.j.kneeF.x));
     matPose.upY = Math.min(matPose.upY, Math.abs(f.up.y));
     // the hair's DRAWN extent: every link plus the widest stroke's half width
@@ -601,7 +630,12 @@ if (feet.landStep > 12 * D2R) problems.push(`the landing teleports a shoe (${(fe
 if (feet.landSole > -0.8) problems.push(`on the mat the shoe is drawn sole-up (sole.y ${feet.landSole.toFixed(2)}; want the sole on the foam, <= -0.80)`);
 // a fast pass-through is the crossing itself; a rest is the bug it replaced
 // (that one held the shoe along the shin for ~24 frames at 1/120 s)
-if (feet.glueMax > 8) problems.push(`the landing rests the drawn shoe along the shin (inside 25 deg of the shin's line for ${feet.glueMax} consecutive frames; want the ankle to sweep past it in <= 8)`);
+// 48 frames (0.4 s), not 8: the flat toes-back shoe the landing is judged on
+// lies along an extended shin by construction, and the retuned hand-over keeps
+// the legs long for ~0.35 s before the fold takes the shin under it. 8 was a
+// guard against a 180 deg ankle (the shoe resting ON the shin for the whole
+// settle); 0.4 s still catches that.
+if (feet.glueMax > 48) problems.push(`the landing rests the drawn shoe along the shin (inside 25 deg of the shin's line for ${feet.glueMax} consecutive frames; want the ankle to sweep past it in <= 48)`);
 if (shoes.midN < 3) problems.push(`the turn over the bar is not drawn (${shoes.midN} intermediate frames)`);
 // the flip guard
 if (turn.n < 20) problems.push(`the drawn turn has too few frames to judge (${turn.n})`);
@@ -644,6 +678,9 @@ if (flyaway.rollX < C.BAR_X + 0.2) problems.push(`the roll completes behind the 
 if (matPose.n < 5) problems.push(`the mat rest was not sampled (${matPose.n} frames)`);
 if (matPose.head < 0.35) problems.push(`on the mat the head is not on the pit side of the hips (${matPose.head.toFixed(2)} m, want >=0.35)`);
 if (matPose.ankle > -0.25) problems.push(`on the mat the ankles are not on the runway side of the hips (${matPose.ankle.toFixed(2)} m)`);
+// a limb drawn inside the torso reads as a knot; -0.03 leaves the drawn overlap
+// the rig's radii already allow at a normal fold
+if (matPose.limbGap < -0.03) problems.push(`on the mat a leg is drawn ${(-matPose.limbGap).toFixed(2)} m through the torso`);
 if (matPose.upY > 0.35) problems.push(`the drawn body is not flat on the mat (up.y ${matPose.upY.toFixed(2)})`);
 // the nape faces the foam at rest, so the ponytail has to stay on the skull: free
 // it settles past the head's outline and the head's own edge cuts its links,
