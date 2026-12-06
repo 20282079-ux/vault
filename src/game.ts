@@ -174,6 +174,16 @@ export class Game {
   };
 
   constructor(private canvas: HTMLCanvasElement) {
+    // The HUD's keycaps are the one label that has to change with the input
+    // device: on a phone the only control is a tap anywhere on the stage.
+    // A touchscreen laptop with a mouse is still a desktop: only a device with
+    // no hover and a coarse pointer gets the phone UI.
+    const touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
+    document.documentElement.classList.toggle('touch', touch);
+    if (touch) {
+      const kbd = this.el.promptKey.querySelector('.kbd');
+      if (kbd) kbd.textContent = 'TAP';
+    }
     // the help overlay's rows come from the same beat table as the coach lines
     const order = ['rhythm', 'plant', 'swing', 'turn'] as const;
     this.el.helpRows.innerHTML = order
@@ -191,7 +201,19 @@ export class Game {
     this.syncRunHud('attempt');
     this.syncTitle();
     window.addEventListener('resize', () => this.renderer.resize());
-    if (this.auto) setTimeout(() => this.beginAttempt(), 50);
+    if (this.auto) {
+      // Dev still mode: no title, no await, no user gesture. Begin the attempt
+      // synchronously so the very first frame is the vault, then strip the
+      // prompts that belong to play (the HUD's bar/attempt readout stays).
+      this.beginAttempt(false);
+      this.el.hud.classList.add('on');
+      this.el.prompt.classList.remove('on');
+      this.el.cue.classList.remove('on', 'hot', 'swap');
+      this.el.toast.classList.remove('on');
+      this.toastTimer = -1;
+      this.el.tutorial.classList.remove('on');
+      this.hideOverlay(this.el.result);
+    }
     (window as unknown as { __vault: Game }).__vault = this;
     requestAnimationFrame(this.loop);
   }
@@ -348,6 +370,7 @@ export class Game {
   private beginAttempt(playable = true): void {
     this.inspect = false;
     this.inspectPaused = false;
+    this.paused = false;
     this.closeHelp();
     this.el.inspect.classList.remove('on');
     this.el.inspect.setAttribute('aria-hidden', 'true');
@@ -812,8 +835,10 @@ export class Game {
 
   private stepSim(dt: number): void {
     const s = this.sim;
-    // the title screen holds a still scene: never run an attempt behind it
-    if (this.mode === 'title') return;
+    // the title screen holds a still scene: never run an attempt behind it.
+    // The dev still mode is the exception: ?auto begins its attempt before the
+    // first frame, and a stray title state must not freeze it again.
+    if (this.mode === 'title' && !this.auto) return;
     if (this.paused || this.helpOpen) return;
     if (this.auto || this.inspect) {
       if (s.stage === 'run') {
@@ -873,6 +898,11 @@ export class Game {
       if (s.barHit) this.sfx.bar();
     }
     if (before === 'land' && s.stage === 'done') {
+      // dev still mode: hold the landed frame, never record a run or open a card
+      if (this.auto) {
+        this.paused = true;
+        return;
+      }
       // the sim always has a result here, but never strand the run on it
       const cleared = s.result?.cleared ?? false;
       this.sfx.crowd(!s.barHit);

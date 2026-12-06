@@ -6,3 +6,4 @@ audit/
 *.log
 .DS_Store
 /freebuff-sites-build/
+/vaultr-pass-f.zip

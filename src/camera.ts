@@ -31,6 +31,15 @@ export interface CameraOptions {
   inspect?: number;
 }
 
+/** Smallest scale that keeps the drawn athlete's longest side at MIN_SHARE of
+ *  the frame. One formula, used by the goal and by the per-frame catch-up. */
+const MIN_SHARE = 0.18;
+function shotFloor(f: Frame, view: Viewport): number {
+  const b = athleteBounds(f);
+  const span = Math.max(b.maxX - b.minX, b.maxY - b.minY);
+  return Math.min((MIN_SHARE * view.H) / Math.max(0.2, span), view.H / 1.6);
+}
+
 /** world bounding box of the drawn athlete */
 export interface Bounds {
   minX: number;
@@ -43,7 +52,7 @@ export interface Bounds {
 const FOLLOW = 7;
 /** the zoom eases slower than the pan: a zoom change must read as a push, not
  *  a slam, while the pan still follows a running vaulter */
-const FOLLOW_ZOOM = 3.2;
+const FOLLOW_ZOOM = 5;
 /** closest inspection shot: this much of the screen height */
 const INSPECT_CLOSE = 5.2;
 /** gear within this world radius of the athlete is framed with them while the
@@ -248,6 +257,16 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
     minH = lerp(5.2, 6.4, wide);
   }
   const framing = fit(b, view, 0, padX, padY, 0, minH);
+  // The drawn athlete can curl small (a ball in the flight, a body flat on the
+  // foam). Keep its longest side at least MIN_SHARE of the frame so the shot
+  // never reads as "the camera is off the vaulter"; this only tightens shots
+  // that would otherwise be too wide, and the athlete's own bounds still fit.
+  // Only the landing pose needs the floor: the flight's tuck and the crossing
+  // keep the e313d6b framing exactly, and a compact body flat on the foam is
+  // where a shot would otherwise read as the camera being off the vaulter.
+  if (sim.stage === 'land' || sim.stage === 'done') {
+    framing.scale = Math.max(framing.scale, shotFloor(f, view));
+  }
   // The plant's story is the box AND the bar it is setting up. If the fit is
   // a little too short to hold both, widen it just enough and centre between
   // them, eased in over the last second of the run: the bar enters by a drift
@@ -296,8 +315,23 @@ export class Camera {
     this.x += dx + (goal.x - this.x) * k;
     this.y += dy + (goal.y - this.y) * k;
     const kz = 1 - Math.exp(-dt * FOLLOW_ZOOM);
+    const prevScale = this.scale;
     const log = Math.log(this.scale);
     this.scale = Math.exp(log + (Math.log(goal.scale) - log) * kz);
+    // Readability floor: never frame the drawn athlete below MIN_SHARE of the
+    // frame, climbing at most 2% a frame (under the slam limit) so a pose that
+    // curls suddenly still catches up within a couple of frames instead of
+    // waiting out the slow zoom ease.
+    if ((sim.stage === 'land' || sim.stage === 'done') && !(opts.inspect && opts.inspect > 0.001)) {
+      const floor = shotFloor(f, view);
+      if (this.scale < floor) this.scale = Math.min(floor, this.scale * 1.02);
+    }
+    // No single frame may slam the zoom, even when the floor and the goal ease
+    // land on the same frame: cap the whole step at 3.5%.
+    const zoomStep = Math.log(this.scale / prevScale);
+    const zoomCap = Math.log(1.035);
+    if (zoomStep > zoomCap) this.scale = prevScale * 1.035;
+    else if (zoomStep < -zoomCap) this.scale = prevScale / 1.035;
     this.hold(f, view, opts.inspect ?? 0);
   }
 

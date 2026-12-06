@@ -425,10 +425,10 @@ button.ghost .kbd-inline { margin-left: 8px; }
   color: var(--ink);
 }
 .inspect-keys { margin-top: 9px; font-size: 8.5px; line-height: 1.6; letter-spacing: 0.06em; color: rgba(244, 241, 232, 0.38); }
-/* narrow/portrait windows are out of scope (AGENTS.md): this block is a legacy
-   fallback, not tested — leave the athlete at least half the screen */
+/* a phone cannot press the inspector's keys (pause/step/speed), so it is not
+   offered there; the game itself is fully touch-playable */
 @media (max-width: 640px) {
-  .inspect { top: 132px; left: 14px; width: min(214px, 46vw); }
+  .inspect { display: none; }
 }
 
 /* -------------------------------------------------------------- result */
@@ -694,15 +694,117 @@ button.ghost .kbd-inline { margin-left: 8px; }
   .verdict-strip { bottom: 16px; }
 }
 
+/* ------------------------------------------------- phone / small window ---
+   The portrait phone is a real target now: the canvas is the whole control,
+   the HUD is one compact column clear of the three buttons, the cue sits in
+   the empty sky, the prompt sits under the thumb, and the cards size to the
+   visual viewport (dvh, safe areas) without needing a scroll. */
+.touch-only { display: none; }
+.touch .desk-only { display: none; }
+.touch .touch-only { display: inline; }
+.touch .kbd-inline { display: none; }
+.touch #perfect { display: none; }
+.touch .help-keys { display: none; }
+
 @media (max-width: 640px) {
-  .hud { padding: 14px 16px; }
-  .bar-line { font-size: 24px; }
-  .prompt { top: 118px; left: 16px; padding: 8px 14px 8px 10px; }
+  .hud { padding: calc(10px + env(safe-area-inset-top)) 12px 0 12px; }
+  .hud-left { max-width: calc(100vw - 112px); gap: 2px; }
+  .event-mark { font-size: 11px; letter-spacing: 0.17em; }
+  .event-mark span { margin: 0 4px; }
+  .bar-line { font-size: 27px; }
+  .bar-line em { font-size: 13px; margin-right: 7px; }
+  .bar-line i { font-size: 8.5px; letter-spacing: 0.12em; }
+  .run-line { margin-top: 4px; gap: 6px; font-size: 9.5px; letter-spacing: 0.1em; }
+  .run-best::before { margin-right: 5px; }
+  .run-next { font-size: 9.5px; letter-spacing: 0.11em; }
+  .attempt-dots { gap: 3px; }
+  .attempt-dots i { width: 7px; height: 7px; }
+  .hud-right { gap: 6px; }
+  .icon-btn { width: 31px; height: 31px; }
+
+  .cue { top: 12%; gap: 3px; }
+  .cue-kicker { font-size: 9px; letter-spacing: 0.26em; }
+  .cue-action { font-size: clamp(34px, 11.5vw, 44px); }
+  .cue-phase { font-size: 12px; letter-spacing: 0.24em; margin-top: 1px; }
+  .cue-sub { max-width: 86vw; font-size: 10.5px; }
+  .cue::before { inset: -30px -34px; }
+
+  .prompt {
+    top: auto;
+    bottom: calc(22px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translate(-50%, 8px);
+    padding: 8px 15px 8px 8px;
+    gap: 9px;
+  }
+  .prompt.on { transform: translate(-50%, 0); }
+  .prompt.suppressed { transform: translate(-50%, -6px); }
+  .prompt .kbd { font-size: 12px; padding: 9px 12px; }
+  .prompt-text strong { font-size: 15px; letter-spacing: 0.08em; }
   .prompt-text span { display: none; }
-  .prompt-text strong { font-size: 16px; }
-  .prompt-text span { font-size: 10.5px; }
-  .result-card { padding: 20px 18px 16px; }
+
+  .verdict-strip {
+    left: 12px; right: 12px; bottom: calc(92px + env(safe-area-inset-bottom));
+    max-width: none; padding: 8px 12px 9px;
+  }
+  .verdict-head b { font-size: 18px; }
+  .verdict-strip small { font-size: 10.5px; }
+
+  .toast { top: 26%; }
+  .toast span { font-size: 22px; }
+  .toast small { font-size: 9.5px; }
+
+  .title-inner { padding: 16px; }
+  .title-inner h1 { font-size: 72px; }
+  .subtitle { font-size: 15px; letter-spacing: 0.4em; margin-bottom: 16px; }
+  .blurb { font-size: 13px; line-height: 1.55; margin-bottom: 14px; }
+  .title-run { font-size: 10px; margin-bottom: 16px; }
+  .hint { font-size: 10px; letter-spacing: 0.12em; }
+  button.primary { padding: 12px 26px; font-size: 16px; }
+
+  .result-card {
+    width: calc(100vw - 20px);
+    max-height: calc(100dvh - 16px);
+    padding: 18px 16px 16px;
+    border-radius: 14px;
+  }
+  .verdict { font-size: 11px; letter-spacing: 0.26em; margin-bottom: 4px; }
   .result-height { font-size: 54px; }
-  .grades { gap: 4px; }
-  .grade b { font-size: 13px; }
+  .result-height em { font-size: 19px; }
+  .result-sub { font-size: 11.5px; }
+  .result-runline { font-size: 11.5px; margin-top: 7px; }
+  .run-summary { margin-top: 10px; padding-top: 10px; }
+  .run-stats { margin-bottom: 10px; }
+  .run-score { font-size: 15px; margin-bottom: 7px; }
+  .ladder { gap: 3px; margin-bottom: 9px; }
+  .ladder > div { padding: 3px 7px; }
+  .ladder b { font-size: 11.5px; }
+  .grades { margin: 10px 0; gap: 4px; }
+  .grade { padding: 6px 3px; }
+  .grade label { font-size: 7.5px; letter-spacing: 0.12em; }
+  .grade b { font-size: 12px; }
+  .divider { margin-bottom: 9px; }
+  .stat-row { margin-bottom: 12px; }
+  .stat-row b { font-size: 14px; }
+  #retry { padding: 11px 18px; font-size: 15px; }
+
+  .help-card { width: calc(100vw - 20px); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 18px 16px 16px; }
+  .help-card h2 { font-size: 24px; }
+  .help-rows > div { grid-template-columns: 62px 1fr; }
+}
+
+/* A short window (1280x720 and the like): the result card's one button must
+   not sit on the stats' baseline. 768-high and 900-high desktops keep the
+   layout they shipped with. */
+@media (max-height: 760px) {
+  .run-stats { margin-bottom: 10px; }
+}
+
+/* a short landscape phone (844x390): the cue and the HUD share the top, the
+   prompt stays bottom-centre, and the cards scroll only if they must */
+@media (max-height: 470px) and (orientation: landscape) {
+  .hud { padding: 8px 12px; }
+  .prompt { top: auto; bottom: 10px; }
+  .verdict-strip { bottom: 64px; }
+  .title-inner { transform: scale(0.78); }
 }
