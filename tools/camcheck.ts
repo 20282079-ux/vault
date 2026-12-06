@@ -72,6 +72,14 @@ function run(shot: Shot, name: string, view: Viewport): void {
   let maxZoom = 0;
   let zoomAt = '';
   let reported = '';
+  // the play view must keep the equipment it is asking you to time: the plant
+  // box and the crossbar both readable at the plant and through the crossing
+  const SAFE = Math.max(4, Math.min(view.W, view.H) * 0.04);
+  const inSafe = (x: number, y: number) => x >= SAFE && x <= view.W - SAFE && y >= SAFE && y <= view.H - SAFE;
+  let readBad = '';
+  const read = (msg: string) => {
+    if (!readBad) readBad = msg;
+  };
   let lastCentre: { x: number; y: number } | null = null;
   const bad = (msg: string) => {
     if (reported) return;
@@ -153,13 +161,44 @@ function run(shot: Shot, name: string, view: Viewport): void {
       minAt = `at ${sim.stage} t=${sim.stageTime.toFixed(2)} scale ${cam.scale.toFixed(0)}`;
     }
     // the plant cue (ring + TAP) is drawn on the box: it must be on screen for
-    // as long as the window that scores it is open
+    // as long as the window that scores it is open, and the bar it is setting
+    // up must be readable in the same shot
     if (inset === 0 && plantWindow) {
       const boxX = sx(C.BOX_X);
       const boxY = sy(C.BOX_Y);
       if (boxX < 3 || boxX > view.W - 3 || boxY < 3 || boxY > view.H - 3) {
         bad(`plant box is off screen during the plant window (T=${runT.toFixed(2)} at ${boxX.toFixed(0)},${boxY.toFixed(0)})`);
+      } else if (!inSafe(boxX, boxY)) {
+        read(`plant box leaves the safe area during the plant window (T=${runT.toFixed(2)} at ${boxX.toFixed(0)},${boxY.toFixed(0)})`);
       }
+      const barX = sx(C.BAR_X);
+      const barY = sy(C.BAR_H);
+      if (!inSafe(barX, barY)) {
+        read(`crossbar leaves the safe area during the plant window (T=${runT.toFixed(2)} at ${barX.toFixed(0)},${barY.toFixed(0)})`);
+      }
+    }
+    // the plant pose itself (the first frames of the pole stage): the box, the
+    // bar and the athlete all inside the safe area, not just on screen
+    if (inset === 0 && sim.stage === 'pole' && sim.stageTime < 0.15) {
+      const boxX = sx(C.BOX_X);
+      const boxY = sy(C.BOX_Y);
+      const barX = sx(C.BAR_X);
+      const barY = sy(C.BAR_H);
+      if (!inSafe(boxX, boxY)) read(`plant box leaves the safe area at the plant pose (pole ${sim.stageTime.toFixed(2)} at ${boxX.toFixed(0)},${boxY.toFixed(0)})`);
+      if (!inSafe(barX, barY)) read(`crossbar leaves the safe area at the plant pose (pole ${sim.stageTime.toFixed(2)} at ${barX.toFixed(0)},${barY.toFixed(0)})`);
+      if (sx(b.minX) < SAFE || sx(b.maxX) > view.W - SAFE || sy(b.minY) > view.H - SAFE || sy(b.maxY) < SAFE) {
+        read(`vaulter leaves the safe area at the plant pose (pole ${sim.stageTime.toFixed(2)})`);
+      }
+    }
+    // the crossing: the box and the bar both stay in the safe shot as the
+    // athlete passes the plane (the first half-second of the flight)
+    if (inset === 0 && sim.stage === 'air' && sim.stageTime < 0.5) {
+      const boxX = sx(C.BOX_X);
+      const boxY = sy(C.BOX_Y);
+      const barX = sx(C.BAR_X);
+      const barY = sy(C.BAR_H);
+      if (!inSafe(boxX, boxY)) read(`plant box leaves the safe area at the crossing (air ${sim.stageTime.toFixed(2)} at ${boxX.toFixed(0)},${boxY.toFixed(0)})`);
+      if (!inSafe(barX, barY)) read(`crossbar leaves the safe area at the crossing (air ${sim.stageTime.toFixed(2)} at ${barX.toFixed(0)},${barY.toFixed(0)})`);
     }
 
     if (inset === 0) {
@@ -181,27 +220,27 @@ function run(shot: Shot, name: string, view: Viewport): void {
 
   // the vaulter must never shrink to a speck: a shot that reads as "the camera
   // is off the vaulter" is exactly this. Measured on the drawn box's longest
-  // side, so a curled vaulter at the turn is the worst case.
-  // the floor is 11% of the view height, comfortably above a camera that has
-  // lost them
-  const minSize = 0.11;
+  // side, so a curled vaulter at the turn is the worst case. The play view
+  // keeps them at 14% of the frame height or more through the whole vault.
+  const minSize = 0.14;
   if (minHeight < minSize * view.H) {
     problems.push(
       `${shot.name} / ${name}: vaulter is only ${((minHeight / view.H) * 100).toFixed(1)}% of the screen height at some point`,
     );
   }
-  if (minPlant < 0.08 * view.H) {
+  if (minPlant < 0.14 * view.H) {
     problems.push(
       `${shot.name} / ${name}: vaulter is only ${((minPlant / view.H) * 100).toFixed(1)}% of the screen height in the plant shot (${minPlantAt})`,
     );
   }
+  if (readBad) problems.push(`${shot.name} / ${name}: ${readBad}`);
   if (maxZoom > 0.04) {
     problems.push(
       `${shot.name} / ${name}: camera scale steps ${(maxZoom * 100).toFixed(1)}% in one frame (${zoomAt})`,
     );
   }
   notes.push(
-    `${shot.name.padEnd(13)} ${name.padEnd(15)} athlete ${((minHeight / view.H) * 100).toFixed(0)}% H (${minAt}) · pan ${maxPan.toFixed(1)} m/s · zoom ${(maxZoom * 100).toFixed(1)}%/frame (${zoomAt})`,
+    `${shot.name.padEnd(13)} ${name.padEnd(15)} athlete ${((minHeight / view.H) * 100).toFixed(0)}% H (${minAt}) · plant ${((minPlant / view.H) * 100).toFixed(0)}% · pan ${maxPan.toFixed(1)} m/s · zoom ${(maxZoom * 100).toFixed(1)}%/frame (${zoomAt})`,
   );
 }
 

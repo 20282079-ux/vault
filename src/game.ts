@@ -3,12 +3,11 @@ import {
   GRADE_Q,
   VaultSim,
   clamp,
-  grade,
-  timingQuality,
   type Frame,
   type Vec,
 } from './sim';
-import { CORE_OUT, ZONE_IN, ZONE_OUT, beatDriftR, cueCall, plantLiveAt, ringLiveAt, ringR, tapWindowState } from './cues';
+import { BEAT_COPY, CALL, CORE_OUT, ZONE_IN, ZONE_OUT, beatDriftR, cueCall, plantLiveAt, ringLiveAt, ringR, tapWindowState } from './cues';
+import { formatOffset, judge, labelFor, plantErr, runBeatOffset, tapQuality, TUTORIAL_FORGIVE, type Beat, type Tap } from './taps';
 import { Renderer, type Cam, type Ring } from './render';
 import { Camera as CameraRig, type Viewport } from './camera';
 import { buildRig, L } from './rig';
@@ -29,11 +28,11 @@ interface Cue {
 }
 
 const CUES: Record<CueKind, Cue> = {
-  rhythm: { id: 'rhythm', kicker: 'RHYTHM', action: 'TAP', phase: 'ON THE BEAT', sub: 'tap when the ring shrinks into the gold zone', tone: 'run', compact: true },
-  plant: { id: 'plant', kicker: 'SLOW MOTION', action: 'TAP', phase: 'PLANT', sub: 'tap when the ring is in the gold zone', tone: 'plant' },
+  rhythm: { id: 'rhythm', kicker: 'RHYTHM', action: 'TAP', phase: 'ON THE BEAT', sub: 'as the ring closes on gold', tone: 'run', compact: true },
+  plant: { id: 'plant', kicker: 'PLANT', action: 'TAP', phase: 'PLANT', sub: CALL.plantApproach, tone: 'plant' },
   // swing/turn subs are the live call, filled by updateCueSub from cueCall()
-  swing: { id: 'swing', kicker: 'SLOW MOTION', action: 'TAP', phase: 'SWING', tone: 'swing' },
-  turn: { id: 'turn', kicker: 'SLOW MOTION', action: 'TAP', phase: 'TURN', tone: 'turn' },
+  swing: { id: 'swing', kicker: 'SWING', action: 'TAP', phase: 'SWING', tone: 'swing' },
+  turn: { id: 'turn', kicker: 'TURN', action: 'TAP', phase: 'TURN', tone: 'turn' },
 };
 
 // Every cue ring shrinks exactly with the timing quality, so "the ring is in
@@ -58,6 +57,12 @@ export class Game {
   private resultTimer = -1;
   private attempt = 0;
   private muted = false;
+  /** the first attempt of the session is the teaching attempt */
+  private tutorial = false;
+  private verdictTimer = -1;
+  /** which beat the corner verdict belongs to (null when hidden) */
+  private verdictBeat: Beat | null = null;
+  private helpOpen = false;
 
   // perfect vault: the ideal inputs, paused and stepped at will so every phase
   // of the animation and the physics can be inspected up close
@@ -115,6 +120,16 @@ export class Game {
     cueAction: $('#cue-action'),
     cuePhase: $('#cue-phase'),
     cueSub: $('#cue-sub'),
+    cueCoach: $('#cue-coach'),
+    tutorial: $('#tutorial'),
+    verdictStrip: $('#verdict'),
+    verdictLabel: $('#verdict-label'),
+    verdictOffset: $('#verdict-offset'),
+    verdictReason: $('#verdict-reason'),
+    help: $('#help'),
+    helpBtn: $('#help-btn'),
+    helpClose: $('#help-close'),
+    helpRows: $('#help-rows'),
     sound: $('#sound'),
     soundWave: $('#sound-wave'),
     soundMute: $('#sound-mute'),
@@ -131,6 +146,11 @@ export class Game {
   };
 
   constructor(private canvas: HTMLCanvasElement) {
+    // the help overlay's rows come from the same beat table as the coach lines
+    const order = ['rhythm', 'plant', 'swing', 'turn'] as const;
+    this.el.helpRows.innerHTML = order
+      .map((id) => `<div><b>${BEAT_COPY[id].label}</b><span>${BEAT_COPY[id].line}</span><em>${BEAT_COPY[id].role}</em></div>`)
+      .join('');
     this.renderer = new Renderer(canvas);
     this.sim.reset();
     this.bind();
@@ -156,6 +176,15 @@ export class Game {
     $('#retry').addEventListener('click', (e) => {
       e.stopPropagation();
       this.restart();
+    });
+    this.el.helpBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.el.helpBtn.blur();
+      this.toggleHelp();
+    });
+    this.el.helpClose.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeHelp();
     });
     this.el.perfect.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -192,6 +221,20 @@ export class Game {
 
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
+      if (e.code === 'KeyH') {
+        e.preventDefault();
+        this.toggleHelp();
+        return;
+      }
+      if (this.helpOpen) {
+        // the overlay freezes the vault: only closing, or a deliberate restart
+        if (e.code === 'Escape') this.closeHelp();
+        else if (e.code === 'KeyR') {
+          this.closeHelp();
+          this.restart();
+        }
+        return;
+      }
       if (e.code === 'KeyV') {
         e.preventDefault();
         if (this.inspect) this.exitInspect();
@@ -264,12 +307,19 @@ export class Game {
     el.setAttribute('aria-hidden', 'true');
   }
 
-  private beginAttempt(): void {
+  /** `playable` is false for the inspector's dry run: viewing the perfect
+   *  vault must not spend the session's teaching attempt. */
+  private beginAttempt(playable = true): void {
     this.inspect = false;
     this.inspectPaused = false;
+    this.closeHelp();
     this.el.inspect.classList.remove('on');
     this.el.inspect.setAttribute('aria-hidden', 'true');
-    this.attempt++;
+    if (playable) this.attempt++;
+    // the first attempt of the session teaches: same rules, wider windows
+    this.tutorial = playable && this.attempt === 1;
+    this.el.tutorial.classList.toggle('on', this.tutorial);
+    this.hideVerdict();
     this.hideOverlay(this.el.title);
     this.hideOverlay(this.el.result);
     this.el.hud.classList.add('on');
@@ -306,10 +356,10 @@ export class Game {
     this.resultTimer = -1;
     this.barHitSound = false;
     this.snapCamera();
-    this.setPrompt('RUN THE RHYTHM', 'tap when the ring shrinks into the gold zone');
+    this.setPrompt('FIND THE RHYTHM', 'tap as the ring closes on the gold zone');
     this.el.barState.textContent = 'BAR SET';
     this.el.barState.classList.remove('down');
-    this.showToast('ATTEMPT ' + this.attempt, 'bar at ' + C.BAR_H.toFixed(2) + ' m', 'good', 1.6);
+    if (playable) this.showToast('ATTEMPT ' + this.attempt, 'the bar is at ' + C.BAR_H.toFixed(2) + ' m', 'good', 1.6);
   }
 
   private restart(): void {
@@ -322,7 +372,11 @@ export class Game {
   private beginInspect(): void {
     this.sfx.init();
     this.sfx.resume();
-    this.beginAttempt();
+    // a viewer, not an attempt: V must not cost the player the teaching run
+    this.beginAttempt(false);
+    this.tutorial = false;
+    this.el.tutorial.classList.remove('on');
+    this.hideVerdict();
     this.inspect = true;
     this.inspectPaused = false;
     this.inspectStep = 0;
@@ -346,6 +400,9 @@ export class Game {
   private exitInspect(): void {
     this.inspect = false;
     this.inspectPaused = false;
+    this.tutorial = false;
+    this.el.tutorial.classList.remove('on');
+    this.hideVerdict();
     this.el.inspect.classList.remove('on');
     this.el.inspect.setAttribute('aria-hidden', 'true');
     this.el.hud.classList.remove('on');
@@ -364,22 +421,62 @@ export class Game {
     if (k) k.textContent = key;
   }
 
+  private toggleHelp(): void {
+    if (this.helpOpen) this.closeHelp();
+    else this.openHelp();
+  }
+
+  private openHelp(): void {
+    if (this.helpOpen) return;
+    this.helpOpen = true;
+    this.showOverlay(this.el.help);
+  }
+
+  private closeHelp(): void {
+    if (!this.helpOpen) return;
+    this.helpOpen = false;
+    this.hideOverlay(this.el.help);
+  }
+
+  /** First-attempt forgiveness, live only: the windows widen, the table, the
+   *  ladder and the sim never move. */
+  private forgive(): number {
+    return this.tutorial ? TUTORIAL_FORGIVE : 1;
+  }
+
+  /** The per-tap call in the corner: grade, measured offset, consequence. */
+  private showTap(t: Tap): void {
+    this.verdictBeat = t.beat;
+    this.showVerdict(t.beat.toUpperCase(), t.label, formatOffset(t.err), t.reason, t.tone);
+  }
+
+  private showMiss(beat: Beat): void {
+    const reason = beat === 'swing' ? 'the pole holds you low' : 'the vault stays low';
+    this.verdictBeat = beat;
+    this.showVerdict(beat.toUpperCase(), 'MISSED', '', reason, 'bad');
+  }
+
+  private showVerdict(label: string, word: string, offset: string, reason: string, tone: 'perfect' | 'good' | 'bad'): void {
+    this.el.verdictStrip.className = 'verdict-strip on ' + tone;
+    this.el.verdictLabel.textContent = label + ' · ' + word;
+    this.el.verdictOffset.textContent = offset;
+    this.el.verdictReason.textContent = reason;
+    this.el.verdictStrip.setAttribute('aria-hidden', 'false');
+    this.verdictTimer = 1.7;
+  }
+
+  private hideVerdict(): void {
+    this.verdictTimer = -1;
+    this.verdictBeat = null;
+    this.el.verdictStrip.classList.remove('on');
+    this.el.verdictStrip.setAttribute('aria-hidden', 'true');
+  }
+
   private showToast(main: string, sub: string, tone: 'perfect' | 'good' | 'bad', dur = 1.1): void {
     this.el.toast.className = 'toast on ' + tone;
     this.el.toastMain.textContent = main;
     this.el.toastSub.textContent = sub;
     this.toastTimer = dur;
-  }
-
-  /** The grade word for one tap. Early and late are called out by direction. */
-  private tapLabel(q: number, early: boolean): string {
-    if (q >= GRADE_Q.great) return grade(q).label;
-    if (q >= GRADE_Q.good) return 'GOOD';
-    return q > 0 ? (early ? 'EARLY' : 'LATE') : 'MISSED';
-  }
-
-  private tapTone(q: number): 'perfect' | 'good' | 'bad' {
-    return q >= GRADE_Q.great ? 'perfect' : q >= GRADE_Q.good ? 'good' : 'bad';
   }
 
   /** The live call for a swing/turn window, in one place so the prompt and the
@@ -426,38 +523,28 @@ export class Game {
     // plant phase takes over in the last plant window (one plant per attempt)
     if (T < C.PLANT_OPEN) {
       if (this.plantClicked) return;
-      const err = T - C.PLANT_IDEAL;
-      this.plantQ = timingQuality(err, C.PLANT_SD);
-      this.sim.plantQ = Math.max(0.08, this.plantQ);
+      const tap = judge('plant', plantErr(T), this.forgive());
+      this.plantQ = tap.q;
+      this.sim.plantQ = Math.max(0.08, tap.q);
       this.plantClicked = true;
-      this.plantEarly = err < 0;
-      this.showToast(
-        this.tapLabel(this.plantQ, this.plantEarly) + ' PLANT',
-        err < -0.1 ? 'early — plant as the ring reaches gold' : err > 0.1 ? 'late — the box came up on you' : 'ring in the gold zone',
-        this.tapTone(this.plantQ),
-      );
-      if (this.plantQ >= 0.45) this.sfx.plant();
+      this.plantEarly = tap.early;
+      this.showTap(tap);
+      if (tap.q >= 0.45) this.sfx.plant();
       else this.sfx.step(0.6);
       this.flash = 0.25;
       return;
     }
 
-    // rhythm tap: nearest beat
-    const err = this.beatOffset();
-    const q = timingQuality(err, C.BEAT_SD);
-    this.runSum += q;
+    // rhythm tap: the nearest beat. beatOffset is the time *to* the beat, so
+    // the timing error is its negative (a beat still ahead is an early tap).
+    const tap = judge('rhythm', -this.beatOffset(), this.forgive());
+    this.runSum += tap.q;
     this.runCount++;
     this.sim.runQ = clamp(0.22 + 0.78 * (this.runSum / this.runCount), 0, 1);
-    if (q >= 0.9) {
-      this.sfx.tick(true);
-      this.showToast('PERFECT', 'on the beat', 'perfect', 0.55);
-    } else if (q >= 0.45) {
-      this.sfx.tick();
-      this.showToast('GOOD', 'keep the turnover', 'good', 0.5);
-    } else {
-      this.sfx.step(0.5);
-      this.showToast(err < 0 ? 'EARLY' : 'LATE', 'hit the next one', 'bad', 0.55);
-    }
+    if (tap.q >= GRADE_Q.perfect) this.sfx.tick(true);
+    else if (tap.q >= GRADE_Q.good) this.sfx.tick();
+    else this.sfx.step(0.5);
+    this.showTap(tap);
   }
 
   private vaultTap(): void {
@@ -469,12 +556,12 @@ export class Game {
       this.swingClicked = true;
       this.swingEarly = err < 0;
       this.sim.swing();
-      this.swingQ = this.sim.swingQ;
-      this.showToast(
-        this.tapLabel(this.swingQ, this.swingEarly) + ' SWING',
-        err < -0.15 ? 'early — let the ring reach gold' : err > 0.15 ? 'late — the ring had passed' : 'ring in the gold zone',
-        this.tapTone(this.swingQ),
-      );
+      const tap = judge('swing', err, this.forgive());
+      // the tutorial only widens the window the tap is scored against; the
+      // sim's positions and the grade table never move
+      this.sim.swingQ = tap.q;
+      this.swingQ = tap.q;
+      this.showTap(tap);
       this.sfx.swing();
       this.flash = 0.3;
       return;
@@ -485,12 +572,10 @@ export class Game {
       this.turnClicked = true;
       this.turnEarly = err < 0;
       this.sim.turn();
-      this.turnQ = this.sim.turnQ;
-      this.showToast(
-        this.tapLabel(this.turnQ, this.turnEarly) + ' TURN',
-        err < -0.15 ? 'early — the top comes a beat later' : err > 0.05 ? 'late — the top had passed' : 'ring in the gold zone',
-        this.tapTone(this.turnQ),
-      );
+      const tap = judge('turn', err, this.forgive());
+      this.sim.turnQ = tap.q;
+      this.turnQ = tap.q;
+      this.showTap(tap);
       this.sfx.turn();
       this.flash = 0.3;
     }
@@ -554,10 +639,7 @@ export class Game {
 
   /** Sim-seconds to the nearest footfall beat (negative = just past it). */
   private beatOffset(): number {
-    const nb = this.nextBeat();
-    const stepT = (2 * C.STEP_LEN) / Math.max(1, this.sim.speed);
-    const prev = nb.t - stepT;
-    return Math.abs(nb.t) < Math.abs(prev) ? nb.t : prev;
+    return runBeatOffset(this.sim.hipX, this.sim.speed);
   }
 
   /** The decision on screen right now, and how far to slow the world for it. */
@@ -589,6 +671,10 @@ export class Game {
     this.el.cueAction.textContent = cue.action;
     this.el.cuePhase.textContent = cue.phase;
     this.el.cueSub.textContent = cue.sub ?? '';
+    // the one teaching line, first attempt only: the beat's concrete action
+    const coach = this.tutorial ? BEAT_COPY[cue.id].line : '';
+    this.el.cueCoach.textContent = coach;
+    this.el.cueCoach.classList.toggle('on', !!coach);
   }
 
   private updateCue(): void {
@@ -607,6 +693,8 @@ export class Game {
     const hot = cue !== null && (cue.id === 'rhythm' ? Math.abs(this.beatOffset()) < C.BEAT_ARM : slow < 0.9);
     if (cue) {
       if (cue.id !== this.cueId) {
+        // the run's last beat must not leave its verdict in the plant's way
+        if (cue.id === 'plant' && this.verdictBeat === 'rhythm') this.hideVerdict();
         this.cueId = cue.id;
         this.setCueDOM(cue);
         this.el.cue.setAttribute('aria-hidden', 'false');
@@ -618,6 +706,7 @@ export class Game {
       // the prompt is suppressed while the card is up, so the card's sub line
       // is the live call: late but still in the GOOD band keeps offering the tap
       if (cue.id === 'swing' || cue.id === 'turn') this.updateCueSub(cue.id);
+      else if (cue.id === 'plant') this.updatePlantSub();
       this.el.cue.classList.toggle('hot', hot);
     } else if (this.cueId) {
       this.cueId = '';
@@ -627,10 +716,25 @@ export class Game {
     this.el.prompt.classList.toggle('suppressed', !!cue);
   }
 
+  /** The plant reticle's live call: the same gold/late wording as the vault
+   *  rings, driven by the same forgiven window the tap is scored against. */
+  private updatePlantSub(): void {
+    const T = this.timeToTakeoff();
+    const q = tapQuality('plant', plantErr(T), this.forgive());
+    const text = q >= GRADE_Q.great ? CALL.tap : plantErr(T) > 0 ? CALL.late : CALL.plantApproach;
+    if (this.el.cueSub.textContent !== text) this.el.cueSub.textContent = text;
+  }
+
   /** The cue card's sub line as the live call for a swing/turn window. */
   private updateCueSub(kind: 'swing' | 'turn'): void {
-    const text = cueCall(tapWindowState(kind, this.sim.stageTime));
+    const state = tapWindowState(kind, this.sim.stageTime, this.forgive());
+    const text = cueCall(state);
     if (this.el.cueSub.textContent !== text) this.el.cueSub.textContent = text;
+    // the last beat's verdict clears when this beat's tap window goes live:
+    // the corner never competes with the ring the player has to hit
+    if (this.verdictBeat && this.verdictBeat !== kind && (state.phase === 'tap' || state.phase === 'late-ok')) {
+      this.hideVerdict();
+    }
   }
 
   private updateTimeScale(dt: number): void {
@@ -643,7 +747,7 @@ export class Game {
     const s = this.sim;
     // the title screen holds a still scene: never run an attempt behind it
     if (this.mode === 'title') return;
-    if (this.paused) return;
+    if (this.paused || this.helpOpen) return;
     if (this.auto || this.inspect) {
       if (s.stage === 'run') {
         this.plantQ = 1;
@@ -680,8 +784,8 @@ export class Game {
     const before = s.stage;
     s.step(dt);
     if (before === 'run' && s.stage === 'pole') {
-      this.mode = 'vault';
-      this.setPrompt('TIME THE SWING', 'then the turn at the top');
+              this.mode = 'vault';
+      this.setPrompt('SWING, THEN TURN', 'two taps: feet up, then the peak');
       s.plantQ = Math.max(0.08, this.plantQ);
       this.sfx.plant();
       this.cam.shake = 0.25;
@@ -691,7 +795,7 @@ export class Game {
       // called on the transition — the old stage-time check could never fire
       if (!this.turnClicked && !this.turnMissed) {
         this.turnMissed = true;
-        this.showToast('TURN MISSED', 'same form — a lower launch', 'bad', 1);
+        this.showMiss('turn');
       }
       this.sfx.whoosh();
       this.el.prompt.classList.remove('on');
@@ -711,7 +815,7 @@ export class Game {
     // a window that closes untouched still needs to say so
     if (s.stage === 'pole' && !this.swingClicked && !this.swingMissed && s.stageTime >= C.SWING_CLOSE) {
       this.swingMissed = true;
-      this.showToast('SWING MISSED', 'same form — a lower vault', 'bad', 1);
+      this.showMiss('swing');
     }
 
     if (s.barHit && !this.barHitSound) {
@@ -745,9 +849,16 @@ export class Game {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.el.toast.classList.remove('on');
     }
+    if (this.verdictTimer > 0) {
+      this.verdictTimer -= dt;
+      if (this.verdictTimer <= 0) this.hideVerdict();
+    }
     if (this.resultTimer > 0) {
       this.resultTimer -= dt;
-      if (this.resultTimer <= 0) this.showOverlay(this.el.result);
+      if (this.resultTimer <= 0) {
+        this.showOverlay(this.el.result);
+        this.hideVerdict();
+      }
     }
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 2.2);
     if (this.sim.barHit) {
@@ -758,14 +869,17 @@ export class Game {
       // the run cues suppress this prompt, so the visible case is after the
       // plant: never leave RUN THE RHYTHM up once the plant is taken
       const T = this.timeToTakeoff();
-      if (this.plantClicked) this.setPrompt('TAKEOFF', 'the pole takes the load');
-      else if (T < C.PLANT_OPEN) this.setPrompt('PLANT', 'tap when the ring is in the gold zone');
-      else this.setPrompt('RUN THE RHYTHM', 'tap when the ring shrinks into the gold zone');
+      if (this.plantClicked) this.setPrompt('PLANTED', 'the pole takes your weight');
+      else if (T < C.PLANT_OPEN) this.setPrompt('PLANT THE POLE', 'tap as the ring reaches the gold zone');
+      else this.setPrompt('FIND THE RHYTHM', 'tap as the ring closes on the gold zone');
     } else if (this.mode === 'vault' && this.sim.stage === 'pole') {
       // the swing/turn calls live on the cue card; the prompt is only visible
       // in the sliver before the first cue, so it just sets the scene
       const t = this.sim.stageTime;
-      this.setPrompt(t < C.SWING_OPEN && !this.swingClicked ? 'LOAD THE POLE' : 'EXTEND', t < C.SWING_OPEN && !this.swingClicked ? 'the gold zone is coming' : 'ride the recoil');
+      this.setPrompt(
+        t < C.SWING_OPEN && !this.swingClicked ? 'LOAD THE POLE' : 'RIDE THE POLE',
+        t < C.SWING_OPEN && !this.swingClicked ? 'wait for the gold zone' : 'turn at the top',
+      );
     }
     if (this.inspect) this.updateInspect();
   }
@@ -806,11 +920,11 @@ export class Game {
     this.el.resHeight.textContent = cleared ? C.BAR_H.toFixed(2) : '—';
     this.el.resSub.textContent = cleared
       ? near
-        ? `Kissed the bar and it stayed up · ${Math.max(0, r.margin).toFixed(2)} m`
-        : `Clean clearance · ${Math.max(0, r.margin).toFixed(2)} m above the bar`
+        ? `Clipped the bar — it stayed up · ${Math.max(0, r.margin).toFixed(2)} m`
+        : `Clean clearance · ${Math.max(0, r.margin).toFixed(2)} m over the bar`
       : r.barHit
-        ? 'The bar came off the standards'
-        : 'The vault fell short of the bar';
+        ? 'You caught the bar on the way over'
+        : 'Not high enough for the bar';
 
     const grades = [
       { label: 'APPROACH', q: this.runCount ? clamp(this.runSum / this.runCount, 0, 1) : 0, early: false },
@@ -823,7 +937,7 @@ export class Game {
       const q = clamp(g.q, 0, 1);
       // the approach is a rhythm average, not one timed tap: a poor one reads
       // OFF instead of a direction that does not exist
-      const label = g.label === 'APPROACH' && q < GRADE_Q.good ? 'OFF' : this.tapLabel(q, g.early);
+      const label = g.label === 'APPROACH' && q < GRADE_Q.good ? 'SLOW' : labelFor(q, g.early);
       const tone = q >= 0.68 ? '' : q >= 0.45 ? 'warn' : 'bad';
       const d = document.createElement('div');
       d.className = 'grade';
@@ -868,8 +982,8 @@ export class Game {
       const T = this.timeToTakeoff();
       if (plantLiveAt(T, this.plantClicked)) {
         // plant reticle: the ring rides the plant timing window
-        const q = timingQuality(T - C.PLANT_IDEAL, C.PLANT_SD);
-        push('plant', { x: C.BOX_X, y: 0.02 }, { q, inZone: q >= GRADE_Q.great, late: T < C.PLANT_IDEAL }, 'PLANT');
+        const q = tapQuality('plant', plantErr(T), this.forgive());
+        push('plant', { x: C.BOX_X, y: 0.02 }, { q, inZone: q >= GRADE_Q.great, late: plantErr(T) > 0 }, 'PLANT');
       } else {
         // rhythm: the ring closes onto the next foot plant, and it stays
         // visible right up to the plant window so the cue card never points
@@ -880,7 +994,7 @@ export class Game {
             this.lastBeatIdx = nb.index;
             this.sfx.tick();
           }
-          const q = timingQuality(-nb.t, C.BEAT_SD);
+          const q = tapQuality('rhythm', -nb.t, this.forgive());
           if (q > 0) {
             push('run', { x: nb.cycleX + 0.15, y: 0.03 }, { q, inZone: q >= GRADE_Q.great, late: false }, 'BEAT');
           } else {
@@ -888,7 +1002,7 @@ export class Game {
             // beat instead of freezing and then snapping inward at the edge
             rings.push({
               pos: { x: nb.cycleX + 0.15, y: 0.03 },
-              r: beatDriftR(nb.t),
+              r: beatDriftR(nb.t, this.forgive()),
               kind: 'run',
               label: 'BEAT',
               inBand: false,
@@ -903,10 +1017,10 @@ export class Game {
     } else if (s.stage === 'pole') {
       const t = s.stageTime;
       if (ringLiveAt('swing', t, this.swingClicked, this.turnClicked)) {
-        push('swing', { x: s.cm.x, y: s.cm.y - 0.15 }, tapWindowState('swing', t), 'SWING');
+        push('swing', { x: s.cm.x, y: s.cm.y - 0.15 }, tapWindowState('swing', t, this.forgive()), 'SWING');
       }
       if (ringLiveAt('turn', t, this.swingClicked, this.turnClicked)) {
-        push('turn', { x: s.cm.x, y: s.cm.y + 0.25 }, tapWindowState('turn', t), 'TURN');
+        push('turn', { x: s.cm.x, y: s.cm.y + 0.25 }, tapWindowState('turn', t, this.forgive()), 'TURN');
       }
     }
     this.rings = rings;

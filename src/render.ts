@@ -1289,27 +1289,46 @@ export class Renderer {
       const bCore = this.px(ring.coreOut);
       const inBand = ring.inBand;
       const late = ring.late && !inBand;
+      // once the ideal has gone by, the whole zone cools to ember: "too late"
+      // has to be visible before the tap, not a surprise after it
+      const zone = late ? '240,150,120' : inBand ? '159,224,176' : '255,226,150';
       ctx.save();
 
       // the gold zone: tap while the closing ring is inside it. The zone is the
-      // real scoring window (q >= 0.68); the bright core is a perfect tap.
+      // real scoring window (q >= 0.68); the bright core is the PERFECT band.
       ctx.beginPath();
       ctx.arc(x, y, bOut, 0, Math.PI * 2);
       ctx.arc(x, y, bIn, 0, Math.PI * 2, true);
-      ctx.fillStyle = inBand ? 'rgba(159,224,176,0.30)' : 'rgba(255,226,150,0.26)';
+      ctx.fillStyle = `rgba(${zone},${inBand || late ? 0.26 : 0.2})`;
       ctx.fill();
       ctx.beginPath();
       ctx.arc(x, y, bCore, 0, Math.PI * 2);
       ctx.arc(x, y, bIn, 0, Math.PI * 2, true);
-      ctx.fillStyle = inBand ? 'rgba(190,255,205,0.38)' : 'rgba(255,240,190,0.34)';
+      ctx.fillStyle = inBand ? 'rgba(190,255,205,0.42)' : late ? 'rgba(240,150,120,0.28)' : 'rgba(255,240,190,0.3)';
       ctx.fill();
-      ctx.strokeStyle = inBand ? 'rgba(190,255,205,0.98)' : 'rgba(255,226,150,0.92)';
+      ctx.strokeStyle = inBand ? 'rgba(190,255,205,0.98)' : late ? 'rgba(240,150,120,0.9)' : 'rgba(255,226,150,0.92)';
       ctx.lineWidth = Math.max(1.5, this.px(0.012));
       ctx.beginPath();
       ctx.arc(x, y, bOut, 0, Math.PI * 2);
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(x, y, bIn, 0, Math.PI * 2);
+      ctx.stroke();
+      // the PERFECT band's edge, drawn rather than implied: the inner zone is
+      // the tap that scores PERFECT, and the top tick marks its centre line
+      ctx.strokeStyle = inBand ? 'rgba(220,255,230,0.95)' : late ? 'rgba(245,175,150,0.8)' : 'rgba(255,240,190,0.88)';
+      ctx.lineWidth = Math.max(1.2, this.px(0.009));
+      ctx.beginPath();
+      ctx.arc(x, y, bCore, 0, Math.PI * 2);
+      ctx.stroke();
+      const top = -Math.PI / 2;
+      ctx.strokeStyle = inBand ? 'rgba(220,255,230,0.9)' : late ? 'rgba(245,175,150,0.75)' : 'rgba(255,240,190,0.8)';
+      ctx.lineWidth = Math.max(1.2, this.px(0.01));
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(top) * bOut * 1.04, y + Math.sin(top) * bOut * 1.04);
+      ctx.lineTo(x + Math.cos(top) * bOut * 1.2, y + Math.sin(top) * bOut * 1.2);
+      ctx.moveTo(x + Math.cos(top) * bCore * 0.86, y + Math.sin(top) * bCore * 0.86);
+      ctx.lineTo(x + Math.cos(top) * bCore * 1.1, y + Math.sin(top) * bCore * 1.1);
       ctx.stroke();
 
       // the closing ring: gold, green inside the zone, ember once the beat is gone
@@ -1336,7 +1355,7 @@ export class Renderer {
       // four ticks on the zone so the eye finds it at speed
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-        ctx.strokeStyle = inBand ? 'rgba(200,255,214,0.7)' : 'rgba(240,214,130,0.5)';
+        ctx.strokeStyle = inBand ? 'rgba(200,255,214,0.7)' : late ? 'rgba(240,150,120,0.5)' : 'rgba(240,214,130,0.5)';
         ctx.lineWidth = Math.max(1, this.px(0.01));
         ctx.beginPath();
         ctx.moveTo(x + Math.cos(a) * bOut * 1.03, y + Math.sin(a) * bOut * 1.03);

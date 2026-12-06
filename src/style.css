@@ -72,6 +72,25 @@ canvas#stage {
   transform: translateY(-3px);
 }
 .bar-line i.down { color: var(--red); }
+.tutorial-note {
+  margin-top: 7px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--gold);
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+.tutorial-note.on { opacity: 0.92; transform: none; }
+.help-btn {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  padding-bottom: 2px;
+}
 
 .hud-right { display: flex; gap: 8px; pointer-events: auto; }
 .icon-btn {
@@ -195,9 +214,21 @@ canvas#stage {
   border-color: rgba(255, 233, 163, 0.85);
   box-shadow: 0 0 0 5px rgba(232, 201, 106, 0.1);
 }
+/* the teaching line: one concrete sentence per beat, first attempt only */
+.cue-coach {
+  display: none;
+  max-width: 330px;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  color: rgba(232, 201, 106, 0.92);
+}
+.cue-coach.on { display: block; }
 .cue[data-tone='run'] .cue-phase { color: #9fe0b0; }
 .cue[data-tone='run'] .cue-kicker { color: rgba(159, 224, 176, 0.75); }
-.cue.compact .cue-sub { display: none; }
+/* the rhythm card keeps its sub line: it is the only place that says what
+   the closing ring means, and hiding it left only the ambiguous "on the beat" */
 @media (pointer: coarse) {
   .cue-key { display: none; }
 }
@@ -445,6 +476,93 @@ button.ghost .kbd-inline { margin-left: 8px; }
 .toast.good span { color: #e8c96a; }
 .toast.bad span { color: #ff7a68; }
 
+/* ------------------------------------------------------------- verdict -- */
+/* The per-tap call sits in the empty bottom-left corner: never on the athlete,
+   the bar or the box, and it never blocks a click. */
+.verdict-strip {
+  position: absolute;
+  left: 26px;
+  bottom: 26px;
+  z-index: 4;
+  max-width: 330px;
+  padding: 10px 14px 11px;
+  background: rgba(10, 16, 27, 0.8);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.22s ease;
+}
+.verdict-strip.on { opacity: 1; transform: none; }
+.verdict-head { display: flex; align-items: baseline; gap: 10px; }
+.verdict-head b {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+.verdict-head span {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: rgba(244, 241, 232, 0.6);
+}
+.verdict-strip small { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.35; color: rgba(244, 241, 232, 0.72); }
+.verdict-strip.perfect b { color: #9fe0b0; }
+.verdict-strip.good b { color: var(--gold); }
+.verdict-strip.bad b { color: #ff7a68; }
+
+/* ---------------------------------------------------------------- help -- */
+.help { z-index: 7; }
+.help-card {
+  width: min(560px, calc(100vw - 40px));
+  padding: 26px 30px 22px;
+  background: linear-gradient(180deg, rgba(18, 27, 43, 0.98), rgba(11, 17, 28, 0.99));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  text-align: left;
+  animation: cardIn 0.4s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.help-card h2 {
+  margin: 2px 0 8px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.help-kicker { margin-bottom: 0; }
+.help-lead { margin-bottom: 15px; font-size: 13px; line-height: 1.55; color: rgba(244, 241, 232, 0.74); }
+.help-rows { display: grid; gap: 7px; margin-bottom: 14px; }
+.help-rows > div {
+  display: grid;
+  grid-template-columns: 86px 1fr;
+  gap: 1px 12px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.045);
+}
+.help-rows b { font-family: 'Barlow Condensed', sans-serif; font-size: 15px; letter-spacing: 0.12em; font-weight: 600; color: var(--gold); }
+.help-rows span { font-size: 12.5px; color: rgba(244, 241, 232, 0.84); }
+.help-rows em { grid-column: 2; font-style: normal; font-size: 10.5px; letter-spacing: 0.04em; color: rgba(244, 241, 232, 0.45); }
+.help-note { margin-bottom: 14px; font-size: 11.5px; line-height: 1.5; color: rgba(244, 241, 232, 0.58); }
+.help-keys { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 18px; font-size: 11px; color: rgba(244, 241, 232, 0.55); }
+.help-keys b {
+  margin-right: 3px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.09);
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+}
+#help-close { width: 100%; }
+
 @media (min-width: 900px) {
   /* top-right: clear of both the rising athlete and the crossbar */
   .cue { left: 72%; top: 3%; }
@@ -456,6 +574,8 @@ button.ghost .kbd-inline { margin-left: 8px; }
   .cue-action { font-size: clamp(26px, 7vh, 40px); }
   .cue-phase { font-size: 11px; margin-top: 0; }
   .cue-sub { display: none; }
+  .cue-coach { font-size: 10.5px; }
+  .verdict-strip { bottom: 16px; }
 }
 
 @media (max-width: 640px) {
