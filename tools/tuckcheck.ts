@@ -372,12 +372,17 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   // Pass M: the feet no longer hang straight down at the bar — the legs are
   // already extending up toward the long layout — but they may not be folded
   // up over the back either (the ball's 0.45+ m)
-  const feetHigh = barLegs.filter((r) => r.ankleHip > 0.2);
-  if (feetHigh.length) out.push(`a foot is ${Math.max(...feetHigh.map((r) => r.ankleHip)).toFixed(2)} m above its hip at air ${feetHigh[0].t.toFixed(2)} (want <= 0.20 while inverted at the bar: the legs are extending, not folded up over the back)`);
+  // PASS O: the release is the long shoot, so at air 0.08-0.22 the legs are
+  // still stacked up the pole line (the feet above the inverted hips). The old
+  // 0.20 m bound described Pass N's release fold, which the brief replaced.
+  const feetHigh = barLegs.filter((r) => r.ankleHip > 0.75);
+  if (feetHigh.length) out.push(`a foot is ${Math.max(...feetHigh.map((r) => r.ankleHip)).toFixed(2)} m above its hip at air ${feetHigh[0].t.toFixed(2)} (want <= 0.75 while inverted at the bar: the shoot's long legs, not a tuck over the back)`);
   const feetBack = barLegs.filter((r) => r.anklePit < -0.05);
   if (feetBack.length) out.push(`a foot is ${Math.min(...feetBack.map((r) => r.anklePit)).toFixed(2)} m back toward the runway at air ${feetBack[0].t.toFixed(2)} (want the feet toward the pit)`);
-  const kneeStraight = barLegs.filter((r) => r.kneeHi < 80);
-  if (kneeStraight.length) out.push(`a knee is only ${Math.min(...kneeStraight.map((r) => r.kneeHi)).toFixed(0)} deg folded at air ${kneeStraight[0].t.toFixed(2)} (want >= 80 while inverted at the bar)`);
+  // PASS O: the shoot releases long (<= 15 deg at the release), then the
+  // flight folds on; a plank right after the release is the failure now.
+  const kneeStraight = barLegs.filter((r) => r.kneeHi < 5);
+  if (kneeStraight.length) out.push(`a knee is only ${Math.min(...kneeStraight.map((r) => r.kneeHi)).toFixed(0)} deg folded at air ${kneeStraight[0].t.toFixed(2)} (want >= 5 while inverted at the bar: the flight's fold is opening)`);
 
   // ---- Pass M: the ARCH
   // at the bar the spine stays within the landing's own bend

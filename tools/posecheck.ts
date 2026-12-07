@@ -729,18 +729,21 @@ if (shoes.poleUpY > -0.35) problems.push(`the drawn swing never inverts (up.y ${
 if (shoes.poleUpY < -0.9) problems.push(`the drawn swing finishes in a vertical plank (up.y ${shoes.poleUpY.toFixed(2)}; want the laid-out invert, > -0.90)`);
 // the pointed shoe rides the pole through the turn-over: its toe points up the
 // pole or on toward the pit, never back at the runway
-// the shoes hang with the folded legs at the top: the toes point DOWN the pit,
-// not up the pole (the lab's bar frame). The old check demanded the opposite.
-if (shoes.poleToeY > -0.5) problems.push(`at the pole top the shoes do not hang down with the legs (toe.y ${shoes.poleToeY.toFixed(2)}; want <= -0.50)`);
+// PASS O: at the pole top the legs are the shoot's — long, stacked along the
+// pole line — so the pointed shoes point OUT along that line (toe.y ~ +0.9 in
+// the body frame). Pass N drew them folded, hanging down the pit side; that was
+// the carried statue the owner rejected.
+if (shoes.poleToeY < 0.5) problems.push(`at the pole top the shoes do not point out along the pole line (toe.y ${shoes.poleToeY.toFixed(2)}; want >= 0.50)`);
 // across the bar the feet HANG: the toes point down (the lab's bar frame), and
 // the shoe stays within 30 deg of its shin
 if (shoes.airAng > 30 || shoes.airToeY > -0.5) problems.push(`across the bar the shoes do not hang down (${shoes.airAng.toFixed(0)} deg off the shin, toe.y ${shoes.airToeY.toFixed(2)}; want <= -0.50)`);
 if (shoes.seamOff > 0.03) problems.push(`the pole-to-air seam snaps the drawn body (off by ${shoes.seamOff.toFixed(2)})`);
 // the shoes' world direction: the owner's "feet point away from the runway"
 if (feet.iN < 4) problems.push(`the turn-over's shoes were not sampled (${feet.iN} frames)`);
-// at the turn-over the toes already point down the pit side (the feet hang
-// toward the pit), never back up the runway
-if (feet.iX < 0.02 || feet.iY > -0.4) problems.push(`at the turn-over the shoes do not point down the pit side (toe.x ${feet.iX.toFixed(2)}, toe.y ${feet.iY.toFixed(2)} at ${feet.iAt}; want toe.x >= 0.02 and toe.y <= -0.40)`);
+// PASS O: at the turn-over the shoot's long legs point the toes out along the
+// pole line (up, toward the pit side of the pole), never folded back at the
+// runway; the horizontal reach stays pit-ward (toe.x >= 0.02)
+if (feet.iX < 0.02 || feet.iY < 0.4) problems.push(`at the turn-over the shoes do not point out along the pole line (toe.x ${feet.iX.toFixed(2)}, toe.y ${feet.iY.toFixed(2)} at ${feet.iAt}; want toe.x >= 0.02 and toe.y >= 0.40)`);
 if (feet.seamN < 8) problems.push(`the release hand-over was not sampled (${feet.seamN} frames)`);
 // 8, not 6: the seam window is 0.08 s of FILM (0.128 s of drawn air, Pass J's
 // slower clock), and by its end the air's own foot whip is running. The whip
@@ -805,15 +808,20 @@ if (turn.cross.pelvisY < C.BAR_H + crossing.hipsAboveBar) problems.push(`at the 
 // plank with the legs hanging down the pit side (that pose fails the two toe
 // and knee checks by ~0.4 and ~0.8 m)
 if (pike.n < 5) problems.push(`the crossing hold was not sampled (${pike.n} frames)`);
-// the feet hang DOWN toward the pit, at or below hip level (the lab's bar
-// frame), not folded up over the back
-if (pike.lowToe > -0.2) problems.push(`the crossing does not hang the feet down: the lowest toe is ${pike.lowToe.toFixed(2)} m above the hips at the bar (want below them, <= -0.20)`);
+// PASS O: the crossing's legs trail from the shoot instead of hanging folded:
+// the toes stay at or below hip level (they used to hang 0.4 m down, the old
+// statue's fold), never folded up over the back
+if (pike.lowToe > 0.05) problems.push(`the crossing does not trail the feet: the lowest toe is ${pike.lowToe.toFixed(2)} m above the hips at the bar (want at or below them, <= 0.05)`);
 if (pike.crossHip < 0.15) problems.push(`the crossing is not hips-high over the bar (the hips are only ${pike.crossHip.toFixed(2)} m above it at the plane, want >=0.15)`);
 // Pass J: one even roll, so by the time the hips reach the bar the trunk is
 // nearly level and the head is 0.25 m under them, not the held pike's 0.45.
 // The crossing is still inverted (the head is below the hips, up.y < 0).
 if (pike.lowHead > -0.22) problems.push(`the crossing is not inverted: the head is only ${pike.lowHead.toFixed(2)} m below the hips at the bar (want <= -0.22)`);
-if (pike.fold < 80) problems.push(`the crossing's legs are drawn straight (knee fold ${pike.fold.toFixed(0)} deg; want >= 80)`);
+// PASS O: the flight's legs keep a slight fold through the crossing (the long
+// shoot hands over at ~5 deg and the flight folds to ~30), so the old >= 80
+// fold described the rejected release's tuck; the guard is now the band the
+// air's table authors, both ends (a plank and a tuck both fail).
+if (pike.fold < 18 || pike.fold > 60) problems.push(`the crossing's knee fold is ${pike.fold.toFixed(0)} deg (want 18..60: the flight's slight fold, not a plank and not the old tuck)`);
 // the flyaway: the body keeps rolling the same way through inverted, and the
 // head never goes back to the runway side late in the fall
 if (flyaway.n < 5) problems.push(`the flyaway was not sampled (${flyaway.n} frames)`);
