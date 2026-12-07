@@ -431,10 +431,12 @@ const hipFaults: { i: number; before: number; after: number; ratio: number }[] =
 const hipRuled: { i: number; before: number; after: number; ratio: number }[] = [];
 /** The arc's own apex: on the release frame the CM's vertical velocity drops to
  *  the flight's (~0.15 m/s) because the protected arc puts its peak at the
- *  release. That one frame is printed, not gated, but it is BOUNDED — a bigger
- *  one-frame stop than this is a failure, not an apex (the old build's lock-out
- *  was 2.40 m/s, its pop 16.05). */
-const RELEASE_STOP_MAX = 2.5; // m/s
+ *  release, and the drawn pelvis spends the last of its rise over the next
+ *  0.12 s (RELEASE_LEAD in src/sim.ts), so this build has no release stop at
+ *  all. The bound is a regression gate: a bigger one-frame stop than 1.0 m/s at
+ *  the arc's apex is a failure, not an apex (the old build's lock-out was
+ *  2.40 m/s, its pop 16.05). */
+const RELEASE_STOP_MAX = 1.0; // m/s
 for (let j = 1; j < hipVy.length; j++) {
   const h = hipVy[j];
   const q = hipVy[j - 1];

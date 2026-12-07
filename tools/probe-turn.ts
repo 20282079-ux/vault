@@ -125,8 +125,10 @@ const pts: Pt[] = [
   { key: 'toe far', get: (r) => r.toeF },
   { key: 'hand near', get: (r) => r.handN },
   { key: 'hand far', get: (r) => r.handF },
-  { key: 'handTop', get: (r) => r.handTop },
-  { key: 'handLow', get: (r) => r.handLow },
+  // `handTop`/`handLow` are the POLE's grip points, not drawn hands: the frame
+  // hands them back as the root when the arm leaves 'pole', which reads as a
+  // 1 m "hand teleport" in a report about teleports. They are in the pole
+  // table below (where they are real) and not in this scan.
 ];
 
 console.log('\n=== BIGGEST ONE-FRAME MOVE OF EVERY DRAWN POINT ===');
