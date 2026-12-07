@@ -2041,12 +2041,15 @@ export class VaultSim {
     // the drawn crown must be over the pit side of the bar's plane before the
     // trunk tips head-down, otherwise the tip carries the head through the bar
     const headX = this.drawnRootX - Math.sin(att) * HEAD_LEVER + 0.25 * Math.cos(att);
-    // the drawn crown clears the bar's plane on every clean attempt; the 0.86 s
-    // deadline is the slow attempts' own fallback (their bodies reach the plane
-    // so late that the head-gate would never open before the mat, and the pad
-    // would have to finish the whole turn-over)
-    if (turnU > AIR_LAYOUT_U && (headX > C.BAR_X + AIR_HEAD_CLEAR || this.airTime > 0.86)) {
-      if (this.airTurnClock === 0) this.airSweepT = clamp(this.airTurnT - this.airTime, 0.45, AIR_SWEEP_S);
+    // The drawn crown clears the bar's plane on the clean attempts; the deadline
+    // (the attempt's own contact minus the sweep's span) is the fallback that
+    // guarantees the turn-over FINISHES in the air on the slow ones, so the pad
+    // never has to spin a body that arrived still turning.
+    if (
+      turnU > AIR_LAYOUT_U &&
+      (headX > C.BAR_X + AIR_HEAD_CLEAR || this.airTime > 0.55 || this.airTime >= this.airTurnT * 0.55)
+    ) {
+      if (this.airTurnClock === 0) this.airSweepT = clamp((this.airTurnT - this.airTime) * 0.85, 0.40, AIR_SWEEP_S);
       this.airTurnClock += phys;
     }
     if (this.airTurnClock > 0) {

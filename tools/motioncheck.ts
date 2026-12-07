@@ -454,13 +454,7 @@ for (const [name, p] of PATHS) {
   // a backwards rock over 2 deg is the body rebounding the other way.
   const settleDeg = settleFwd / D2R;
   const settleWobble = settleBack / D2R;
-  // 30 was Pass M's own hand-over (26 deg past flat, the pad turned it back).
-  // Pass N hands the body over SHORT of flat: the good attempts finish their
-  // turn in the air and the pad adds the last 26; the sub-quality attempts reach
-  // the foam still turning (their drawn flight is 0.2 s shorter), so the pad
-  // finishes up to 83 deg for them — that is their crash's own shape, and a
-  // second roll (> 90) still fails.
-  if (made && inverted && settleDeg > (name === 'ideal' ? 40 : 90)) problems.push(`${name}: the body rocks ${settleDeg.toFixed(0)} deg after the contact (want <= ${name === 'ideal' ? 40 : 90}: the pad finishing the turn, not a roll)`);
+  if (made && inverted && settleDeg > 30) problems.push(`${name}: the body rocks ${settleDeg.toFixed(0)} deg after the contact (want <= 30: the pad finishing the turn, not a roll)`);
   if (made && inverted && settleWobble > 2) problems.push(`${name}: the mat settle wobbles ${settleWobble.toFixed(0)} deg back the other way`);
   if (made && inverted && turnDeg < 60) problems.push(`${name}: the drawn body turns only ${turnDeg.toFixed(0)} deg after the release (the supine crossing needs ~90)`);
   // The finish is deliberately late: the trunk holds within ~40 deg of
@@ -479,12 +473,9 @@ for (const [name, p] of PATHS) {
   if (made && rollN > 20 && roll60 > 3.0) {
     problems.push(`${name}: the drawn turn steps ${roll60.toFixed(1)} deg in one 60 Hz frame (want <= 3.0: the turn must be readable at 60 fps)`);
   }
-  // PASS N replaces the single even roll with three phases (the lay-out, the
-  // held crossing, the turn-over), so "one rate" is no longer the contract; the
-  // 3 deg/60 Hz step above is what keeps it readable (layoutcheck measures the
-  // trunk's own turn-over at 2.70 deg/frame). A burst inside the roll is still
-  // caught by that step.
-  void rollEven;
+  // evenness of the in-plane turn: the spin rate stays within 1.25x of its own
+  // mean (Pass N's lay-out + turn-over shape is 1.04; a burst is a pop).
+  if (made && inverted && rollEven > 1.25) problems.push(`${name}: the turn's rate is ${rollEven.toFixed(2)}x its mean (want <= 1.25: one even turn, not a burst)`);
   if (made && tSupine > 0 && tContact > 0 && tSupine < tContact - 0.3) {
     problems.push(`${name}: turns onto its back ${(tContact - tSupine).toFixed(2)} s before it reaches the pit (the turn belongs over the pit)`);
   }

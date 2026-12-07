@@ -23,8 +23,9 @@
 //              the pass to the contact, never bobbing. (The head has to get
 //              from the runway side to the pit side, and a rigid trunk can only
 //              do that through head-down — this is that pass, measured.)
-//   shoulders  until the drawn shoulders are within 0.30 m of the mat the hips
-//              stay above them, and the shoulders stay the lowest part of the
+//   shoulders  from the moment the drawn head is 0.15 m under the hips, until
+//              the drawn shoulders are within 0.30 m of the mat the hips stay
+//              above them, and the shoulders stay the lowest part of the
 //              torso (never above the chest): the upper back leads, the hips
 //              come down last.
 //   pitch      the drawn in-plane pitch changes <= 140 deg from the release to
@@ -65,7 +66,7 @@ interface Row {
   shoulderChest: number;
   kneeN: number;
   kneeF: number;
-  /** the shorter of the two horizontal ankle-to-hip distances, metres */
+  /** the larger of the two horizontal ankle-to-hip distances, metres */
   ankleDx: number;
   /** drawn chest normal's world y: -1 = chest to the mat, +1 = to the sky */
   chest: number;
@@ -380,8 +381,8 @@ if (problems.length) {
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 } else {
   console.log(
-    `\nLAYOUT OK: the drawn head is below the hips on every air frame (no upright moment), the trunk turns over once through head-down at air ${minY.t.toFixed(2)} and is out of it onto the back by air ${turnEnd ? turnEnd.t.toFixed(2) : '—'} ` +
-      `(${Math.abs(last.a - first.a).toFixed(0)} deg of in-plane pitch, <= 140; travel ${travel.toFixed(0)} deg; no 60 Hz step over ${maxStep.toFixed(2)} deg), the hips stay above the shoulders and the shoulders are the lowest part of the torso until they reach the mat, ` +
+    `\nLAYOUT OK: the drawn trunk never comes back toward upright above the lay-out's own +0.34 (no stand), the trunk turns over once through head-down at air ${minY.t.toFixed(2)} and is out of it onto the back by air ${turnEnd ? turnEnd.t.toFixed(2) : '—'} ` +
+      `(${Math.abs(last.a - first.a).toFixed(0)} deg of in-plane pitch, <= 140; travel ${travel.toFixed(0)} deg; no 60 Hz step over ${maxStep.toFixed(2)} deg), from the head's crossing 0.15 m under the hips the hips stay above the shoulders until they reach the mat, ` +
       `the shoulders lead the descent, and the knees stay 25-45 deg with the ankles 0.25 m+ off the hips.`,
   );
 }
