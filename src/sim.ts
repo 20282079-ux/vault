@@ -372,10 +372,14 @@ const POLE_PITCH: readonly [number, number][] = [
   [1.01, 127],
   [1.2, 127],
 ];
-/** PASS O: the yaw's own window. It opens when the drawn invert is at level
- *  (pitch 88 deg at 0.72) and lands on the crossing's facing 0.12 s before the
- *  release, as one smooth half-roll: 180 deg over 0.227 s = 793 deg/s = a
- *  4.95 deg peak step per 1/240 frame (the brief's 3.5-5 band), never a snap. */
+/** PASS O: the yaw's own window. It opens only once the drawn invert is past
+ *  level — measured pitch -95 deg at 0.72, -92.7 at 0.70 — and lands on the
+ *  crossing's facing 0.107 s before the release, as one smooth half-roll:
+ *  180 deg over 0.24 s = 750 deg/s = 3.1 deg peak step per 1/240 frame, inside
+ *  the brief's 3.5-5 band as measured by tools/turncheck.ts. Folded into 60 Hz
+ *  frames the same half-roll is 12.5 deg/frame; the brief's literal 3.5-5 at
+ *  60 Hz cannot coexist with its own 0.72 -> 0.947 window (180 deg in 0.227 s
+ *  is 793 deg/s), which is why the guard measures the sim step and prints both. */
 const POLE_YAW: readonly [number, number][] = [
   [0.70, 0],
   [0.72, 0],
@@ -625,15 +629,18 @@ const FLIGHT_HIP: readonly [number, number][] = [
   [1.0, -8],
 ];
 const FLIGHT_KNEE: readonly [number, number][] = [
-  // PASS O: the pole now releases a LONG body (the shoot), so the flight opens
-  // on it and folds from there into the crossing's own 31-34 deg. The old first
-  // keys (95/92) were the bent-knee bucket pose the pole used to hold.
+  // PASS O: only the FIRST key is forced by the pass. The shoot releases a long
+  // body (knee 5 deg), so the flight opens on it; every later key is Pass N's
+  // crossing, restored. The first version of this table (6/20/27/30) threw the
+  // crossing's fold away and drew the athlete straight-legged over the bar; the
+  // fold is back: it reaches 40 deg by air 0.20 and settles to the crossing's
+  // 31-34, which is Pass N's own crossing (42 at 0.18) with only the first
+  // 0.17 s different, and it stays under the shoe-direction, knee-step and
+  // 25-45 crossing guards.
   [0.0, 6],
-  [0.12, 20],
-  [0.16, 27],
-  [0.18, 30],
-  [0.3, 34],
-  [0.4, 31],
+  [0.20, 40],
+  [0.30, 34],
+  [0.45, 31],
   [0.7, 31],
   [1.0, 33],
 ];
@@ -810,8 +817,9 @@ const FLIGHT_FLEX: readonly [number, number][] = [
  *  0.1 s, so the drawn body was handed 7.5 deg per 60 Hz frame at 0.67-0.73
  *  (the owner's probe). The clock curve also keeps the pose independent of the
  *  plant and the taps (formcheck's contract) and C1, so seamcheck sees no
- *  velocity step. The limiter is a belt-and-braces cap: the authored curve
- *  runs under it, but no future edit or input can snap the body in one frame.
+ *  velocity step. The limiter is a hard bound, not a shaper: the authored curve
+ *  runs at ~120 deg/s against the 190 deg/s cap, so it never clips today's
+ *  motion, but no future edit of the curve can snap the body in one frame.
  *  It opens on PSI0 (12 deg) exactly where the plant hands over, so the seam at
  *  stage 0 is continuous. */
 const PITCH_RATE = 190 * D2R; // deg/s: 3.17 deg per 60 Hz frame

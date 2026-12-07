@@ -27,7 +27,6 @@ const R2D = 180 / Math.PI;
 const YAW_START = 0.72;
 const BALL_A = 0.62;
 const BALL_B = 0.78;
-const SHOOT_TO = 1.02;
 /** The brief's thresholds. */
 const YAW_GATE = 5.5; // deg per 1/240 step
 const PITCH_GATE = 3.2; // deg per 60 Hz frame
@@ -176,7 +175,6 @@ for (let i = 0; i < ideal.length; i++) {
   let worst60 = 0;
   let at60 = 0;
   for (let i = 1; i < ideal.length; i++) {
-    const d = Math.abs(ideal[i].front - ideal[i - 1].front);
     // front = cos(roll): the roll's step is d / sin(roll), or the asin form near the ends
     const a0 = Math.acos(Math.max(-1, Math.min(1, ideal[i - 1].front)));
     const a1 = Math.acos(Math.max(-1, Math.min(1, ideal[i].front)));
@@ -185,7 +183,6 @@ for (let i = 0; i < ideal.length; i++) {
       worst = step;
       at = ideal[i].t;
     }
-    void d;
     if (i >= 4) {
       const b0 = Math.acos(Math.max(-1, Math.min(1, ideal[i - 4].front)));
       const b1 = Math.acos(Math.max(-1, Math.min(1, ideal[i].front)));
@@ -273,7 +270,6 @@ for (let i = 0; i < ideal.length; i++) {
   if (shrink < 0.3) problems.push(`the ball is shallow: hip->ankle shrinks ${shrink.toFixed(2)} m (want >= 0.30: the late tuck that stores the rotation)`);
   if (kneePeak < 100) problems.push(`the ball's knee flexion peaks at ${kneePeak.toFixed(0)} deg (want >= 100: knees to the chest, not a half tuck)`);
   if (hipPeak < 90) problems.push(`the ball's hip flexion peaks at ${hipPeak.toFixed(0)} deg (want >= 90: thighs to the chest, not a half tuck)`);
-  void SHOOT_TO;
 }
 // 10. the drawn hips never dip from 0.78 to the release
 {
@@ -293,14 +289,31 @@ for (let i = 0; i < ideal.length; i++) {
 // 11. the release knee
 if (release.knee > 15) problems.push(`the release knee is at ${release.knee.toFixed(0)} deg (want <= 15: the shoot is the extension, not a half-extend)`);
 else lines.push(`release knee: ${release.knee.toFixed(0)} deg`);
-// 12. the release body length is the long value
+// 12. the release body length is the long value — the crown AND the toes. The
+// crown alone cannot tell a long body from a ball (the ball's spine curl keeps
+// it identical: 0.65 in both), so the toe span is the one that discriminates
+// (0.75 tucked -> 1.12 long) and it must be guarded or the fact is vacuous.
 {
   const longWin = ideal.filter((s) => s.t >= 0.4 && s.t <= BALL_A);
-  const lenLong = Math.max(...longWin.map((s) => s.crown));
-  const lenBall = Math.min(...ideal.filter((s) => s.t >= BALL_A && s.t <= BALL_B).map((s) => s.crown));
-  const slack = lenLong - release.crown;
-  lines.push(`length: hips->crown long ${lenLong.toFixed(2)}, ball ${lenBall.toFixed(2)}, release ${release.crown.toFixed(2)} m (${slack >= 0 ? slack.toFixed(2) + ' short of the long value' : (-slack).toFixed(2) + ' past it'})`);
-  if (slack > 0.02) problems.push(`the release body length is ${slack.toFixed(2)} m short of the long value (want the long body at the release, not the ball's)`);
+  const ballWin = ideal.filter((s) => s.t >= BALL_A && s.t <= BALL_B);
+  const crownLong = Math.max(...longWin.map((s) => s.crown));
+  const crownBall = Math.min(...ballWin.map((s) => s.crown));
+  const toeLong = Math.max(...longWin.map((s) => s.toes));
+  const toeBall = Math.min(...ballWin.map((s) => s.toes));
+  const legLong = Math.max(...longWin.map((s) => s.hipAnkle));
+  const legBall = Math.min(...ballWin.map((s) => s.hipAnkle));
+  const slackCrown = crownLong - release.crown;
+  const slackToe = toeLong - release.toes;
+  const slackLeg = legLong - release.hipAnkle;
+  lines.push(
+    `length: hips->crown long ${crownLong.toFixed(2)} / ball ${crownBall.toFixed(2)} / release ${release.crown.toFixed(2)} m; ` +
+      `hips->toe long ${toeLong.toFixed(2)} / ball ${toeBall.toFixed(2)} / release ${release.toes.toFixed(2)} m; ` +
+      `hips->ankle long ${legLong.toFixed(2)} / ball ${legBall.toFixed(2)} / release ${release.hipAnkle.toFixed(2)} m`,
+  );
+  if (slackCrown > 0.02) problems.push(`the release's hips->crown is ${slackCrown.toFixed(2)} m short of the long value (want the long body at the release, not the ball's)`);
+  if (slackToe > 0.02) problems.push(`the release's hips->toe is ${slackToe.toFixed(2)} m short of the long value (want the long body at the release, not the ball's 0.75)`);
+  if (release.toes <= toeBall + 0.02) problems.push(`the release's hips->toe ${release.toes.toFixed(2)} m is still the ball's length (${toeBall.toFixed(2)} m): the shoot did not extend the legs`);
+  if (slackLeg > 0.02) problems.push(`the release's hips->ankle is ${slackLeg.toFixed(2)} m short of the long value`);
 }
 // 13. a carried statue: attitude constant while the root climbs
 {
