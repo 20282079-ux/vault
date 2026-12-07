@@ -15,14 +15,16 @@
 //           to just before the mat, must show the chest going from facing the
 //           mat (<= -0.5) through the trunk level (|up.y| <= 0.25) to facing
 //           the sky (>= +0.7). The tool prints the six times it checks.
-//   long    once the body is 1.2 m past the bar the legs are EXTENDED: both
-//           knees at or under 45 deg, the hip in line or slightly behind the
-//           torso (-20 .. +8 deg, never folded toward the chest), and the
-//           ankle at least 0.80 m from its hip (a soft-bent leg is 0.83 m, the
-//           old tuck 0.31 m). The knee unfolds at <= 6 deg per 60 Hz frame, so
-//           the extension is a real unfold; at the release's own end of the
-//           flight the feet still hang toward the pit with the knee folded
-//           (>= 80 deg) while the body is at the bar.
+//   long    from 0.17 s after the drawn root crosses the plane (air 0.30,
+//           0.38 m past — the time the 6 deg/frame ceiling needs to unfold the
+//           release's 95 deg fold) the legs are EXTENDED: both knees at or
+//           under 45 deg, the hip in line or slightly behind the torso
+//           (-20 .. +8 deg, never folded toward the chest), and the ankle at
+//           least 0.80 m from its hip (a soft-bent leg is 0.83 m, the old tuck
+//           0.31 m). The knee unfolds at <= 6 deg per 60 Hz frame, so the
+//           extension is a real unfold; at the release's own end of the flight
+//           the feet still hang toward the pit with the knee folded (>= 80 deg)
+//           while the body is at the bar.
 //   arch    after the bar the drawn torso is arched, not a slab: the spine is
 //           at least 6 deg off the trunk, the chest trails at least 0.06 m
 //           behind the body line and the head at least 0.04 m, and the arch
@@ -97,9 +99,6 @@ interface Row {
   handHeadHigh: number;
   /** mean hip x (the body's position along the runway/pit axis) */
   hipX: number;
-  /** the pelvis joint's x: the body's centre over the plane, unlike the hip
-   *  joints which lead it by ~0.4 m */
-  pelvisX: number;
   /** the drawn root's x: the body's balance point over the plane (the rig's
    *  pelvis joint leads it by ~0.4 m, so it is not the crossing clock) */
   rootX: number;
@@ -113,6 +112,15 @@ const wrap = (a: number): number => {
   while (x < -Math.PI) x += 2 * Math.PI;
   return x;
 };
+
+// the layout windows, named once: the established layout (1.2 m past the
+// plane), the arms' own wider window (1.4 m), the bar's own window (0.6 m), and
+// the unfold's floor (the 6 deg/frame ceiling needs 0.17 s for the release's
+// fold). The legs' own window is the crossing clock, computed per flight.
+const BODY_CLEAR = C.BAR_X + 1.2;
+const ARM_CLEAR = C.BAR_X + 1.4;
+const BAR_NEAR = C.BAR_X + 0.6;
+const UNFOLD_S = 0.17;
 
 const rows: Row[] = [];
 let mat: { chest: number; headPit: number; upY: number; spine: number; t: number } | null = null;
@@ -198,7 +206,6 @@ while (sim.time < 18) {
       handToHead: Math.min(len(sub(j.handN, j.head)), len(sub(j.handF, j.head))),
       handHeadHigh: Math.max(j.handN.y, j.handF.y) - j.head.y,
       hipX: hipMid.x,
-      pelvisX: j.pelvis.x,
       rootX: f.root.x,
     };
     rows.push(row);
@@ -310,11 +317,11 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   const clearAt = rs.findIndex((r) => r.rootX > C.BAR_X);
   if (clearAt < 0) out.push('the drawn body never crosses the bar, so the long layout cannot be checked');
   const crossT = rs[clearAt]?.t ?? 0;
-  const longLegs = rs.filter((r) => r.t >= crossT + 0.17);
+  const longLegs = rs.filter((r) => r.t >= crossT + UNFOLD_S);
   if (!longLegs.length) out.push('the drawn flight ends before the long layout can be checked');
   const kneeWorst = longLegs.reduce((b, r) => (r.kneeHi > b.kneeHi ? r : b), longLegs[0]);
   if (kneeWorst.kneeHi > 45) {
-    out.push(`a knee is ${kneeWorst.kneeHi.toFixed(0)} deg folded at air ${kneeWorst.t.toFixed(2)} ${(kneeWorst.pelvisX - C.BAR_X).toFixed(2)} m past the bar (want <= 45: the legs are extended after the bar, not tucked)`);
+    out.push(`a knee is ${kneeWorst.kneeHi.toFixed(0)} deg folded at air ${kneeWorst.t.toFixed(2)} ${(kneeWorst.rootX - C.BAR_X).toFixed(2)} m past the bar (want <= 45: the legs are extended after the bar, not tucked)`);
   }
   const hipWorst = longLegs.reduce((b, r) => (Math.max(r.hipN, r.hipF) > Math.max(b.hipN, b.hipF) ? r : b), longLegs[0]);
   if (Math.max(hipWorst.hipN, hipWorst.hipF) > 8) {
@@ -331,7 +338,7 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   // the arch and the arms have their own physics clocks (the shoulder must be
   // clear of the bar before the chest can trail, and the open is shoulder-gated),
   // so they keep their 1.2/1.4 m windows
-  const long = rs.filter((r) => r.hipX > C.BAR_X + 1.2);
+  const long = rs.filter((r) => r.hipX > BODY_CLEAR);
   if (!long.length) out.push('the drawn body never gets 1.2 m past the bar, so the arch cannot be checked');
   // the extension itself: a knee may unfold, but not snap (6 deg per 60 Hz frame)
   let kneeStep = 0;
@@ -359,7 +366,7 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
 
   // ---- Pass M: the ARCH
   // at the bar the spine stays within the landing's own bend
-  const atBar = rs.filter((r) => r.hipX <= C.BAR_X + 0.6);
+  const atBar = rs.filter((r) => r.hipX <= BAR_NEAR);
   const barBend = atBar.reduce((b, r) => (r.spine > b.spine ? r : b), atBar[0] ?? rs[0]);
   if (barBend.spine > land + 0.5) {
     out.push(`the drawn spine bends ${barBend.spine.toFixed(1)} deg off the trunk at air ${barBend.t.toFixed(2)} while at the bar (the landing's own posture is ${land.toFixed(1)} deg; the crossing must be attitude, not a bend)`);
@@ -395,12 +402,12 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   const handsHigh = inverted.filter((r) => r.handHeadHigh >= 0);
   if (handsHigh.length) out.push(`a hand is ${Math.max(...handsHigh.map((r) => r.handHeadHigh)).toFixed(2)} m ABOVE the head at air ${handsHigh[0].t.toFixed(2)} while inverted at the bar (want the hands hanging below the head)`);
   // at the bar the arms stay inside the silhouette
-  const crossing = rs.filter((r) => r.hipX <= C.BAR_X + 0.6);
+  const crossing = rs.filter((r) => r.hipX <= BAR_NEAR);
   const straightBar = crossing.filter((r) => Math.max(r.spanN, r.spanF) > 0.58);
   if (straightBar.length) out.push(`an arm is ${Math.max(...straightBar.map((r) => Math.max(r.spanN, r.spanF))).toFixed(2)} m from the shoulder at air ${straightBar[0].t.toFixed(2)} while at the bar (want <= 0.58: no straight limb out at the crossing)`);
   // after the bar the guard opens: both hands are off the body's axis and the
   // near (side-camera) arm is drawn long and soft
-  const opened = rs.filter((r) => r.hipX > C.BAR_X + 1.4);
+  const opened = rs.filter((r) => r.hipX > ARM_CLEAR);
   const folded = opened.filter((r) => r.spanN < 0.42);
   if (folded.length) out.push(`the near arm is only ${Math.min(...folded.map((r) => r.spanN)).toFixed(2)} m from the shoulder at air ${folded[0].t.toFixed(2)} after the bar (want >= 0.42: the arms come out of the guard, not folded across the chest)`);
   const closeHand = opened.filter((r) => Math.min(r.offN, r.offF) < 0.22);
@@ -435,7 +442,7 @@ const problems = contractFaults(rows, mat, landSpine);
 
 const six = sixStills(rows);
 const s = step60(rows);
-const long = rows.filter((r) => r.hipX > C.BAR_X + 1.2);
+const long = rows.filter((r) => r.hipX > BODY_CLEAR);
 
 console.log('air s   up.y   body deg  head-hips  head-pit  chest  spine  hipN hipF kneeN kneeF legLen  trail headT  spanN spanF hand-head');
 console.log('  spine = the drawn neck off the trunk axis; hip = the thigh off the body line (+ = toward the chest);');
@@ -471,7 +478,7 @@ console.log(`the level, nose-at-the-runway beat: air ${nose ? nose.t.toFixed(2) 
     const rel = i / Math.max(1, good.length - 1);
     return { ...r, a: -127 * D + (rel < 0.8 ? rel * 0.66 * 239 * D : (0.66 + (rel - 0.8) * 1.7 * 0.34) * 239 * D) };
   });
-  const afterBar = (r: Row) => r.hipX > C.BAR_X + 1.2;
+  const afterBar = (r: Row) => r.hipX > BODY_CLEAR;
   const zeroed: [string, Row[], typeof m, number][] = [
     ['a flat plank release (the old pose)', good.map((r, i) => (i < 8 ? { ...r, upY: 0.21, headHip: 0.02 } : r)), m, landSpine],
     ['a release that is not inverted', good.map((r, i) => (i < 3 ? { ...r, upY: -0.2, headHip: -0.1 } : r)), m, landSpine],
@@ -484,7 +491,7 @@ console.log(`the level, nose-at-the-runway beat: air ${nose ? nose.t.toFixed(2) 
     ['a leg folded back past the arch', good.map((r) => (afterBar(r) ? { ...r, hipN: -40 } : r)), m, landSpine],
     ['a knee snapping straight in one frame', good.map((r, i) => (i === 40 ? { ...r, kneeHi: r.kneeHi + 30, kneeN: r.kneeN + 30 } : r)), m, landSpine],
     ['hands folded to the chest past the bar', good.map((r) => (afterBar(r) ? { ...r, spanN: 0.3, spanF: 0.28, offN: 0.12, offF: 0.12 } : r)), m, landSpine],
-    ['hands pinned on the body axis', good.map((r) => (r.hipX > C.BAR_X + 1.4 ? { ...r, offN: 0.1, offF: 0.1 } : r)), m, landSpine],
+    ['hands pinned on the body axis', good.map((r) => (r.hipX > ARM_CLEAR ? { ...r, offN: 0.1, offF: 0.1 } : r)), m, landSpine],
     ['a straight arm out of the body in the dive', good.map((r) => (afterBar(r) ? { ...r, spanN: 0.62 } : r)), m, landSpine],
     ['a held tail after the turn', good.map((r) => (r.t > 1.2 ? { ...r, a: good[good.length - 1].a } : r)), m, landSpine],
     ['a chest that never faces the mat', good.map((r, i) => (i < 20 ? { ...r, chest: 0.8 } : r)), m, landSpine],
