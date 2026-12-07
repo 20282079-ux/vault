@@ -512,35 +512,53 @@ function atP(table: readonly [number, number][], p: number): number {
 // Keyed on the turn's progress `p` (Pass J), not on air time: the legs hang,
 // tuck and open WITH the roll, so the drawn body cannot knot against itself
 // when the turn's rate changes.
+// Pass M: the flight is a LONG vaulter, not a tuck. Pass L's table folded the
+// knees to 126-162 deg and swung the thighs on to the chest (the hip angle ran
+// from +10 to almost 180 deg): from the release to the mat the drawn body was a
+// seated ball. That is not the shape after the turn. The owner's brief: "hips
+// lead over the bar, legs stay extended up and slightly behind ... the legs
+// only relax to a soft bend as the back reaches the mat — knees never come to
+// the chest".
+//
+// So the legs leave the release's fold ONCE and never fold again. From p 0.10
+// (the drawn hip joints are past the bar's plane at p ~0.09; the pelvis centre
+// crosses at p 0.28) the knee opens 96 -> 30/32 by p 0.28 and holds a soft 26-33
+// deg bend to the mat, while the thigh tracks the
+// body's own line minus a few degrees: the legs stay extended in line and just
+// behind the torso, instead of rotating on to the chest as the body tips back.
+// The extension is 3-4 deg of knee per drawn frame — a real unfold, not a snap
+// — and it is over well before the body is upright, so the whole fall reads as
+// one long silhouette. The old keys' knee never fell below 112 before the last
+// tenth, so the change cannot be mistaken for a tolerance.
 const FLIGHT_LEG_NEAR: readonly [number, number, number][] = [
   [0.0, 140, 95],
-  [0.07, 120, 118],
-  [0.13, 106, 134],
-  [0.22, 90, 146],
-  [0.32, 72, 140],
-  [0.43, 64, 128],
-  [0.53, 64, 126],
-  [0.64, 76, 136],
-  [0.74, 104, 152],
-  [0.82, 136, 160],
-  [0.9, 164, 158],
-  [0.95, 182, 112],
-  [1.0, 196, 50],
+  [0.05, 124, 100],
+  [0.1, 110, 96],
+  [0.16, 93, 64],
+  [0.22, 77, 34],
+  [0.28, 61, 30],
+  [0.36, 38, 33],
+  [0.48, 6, 28],
+  [0.6, -24, 26],
+  [0.72, -53, 26],
+  [0.84, -82, 27],
+  [0.94, -106, 30],
+  [1.0, -120, 33],
 ];
 const FLIGHT_LEG_FAR: readonly [number, number, number][] = [
   [0.0, 138, 97],
-  [0.07, 118, 120],
-  [0.13, 104, 136],
-  [0.22, 88, 148],
-  [0.32, 70, 142],
-  [0.43, 58, 130],
-  [0.53, 58, 130],
-  [0.64, 72, 140],
-  [0.74, 98, 154],
-  [0.82, 132, 162],
-  [0.9, 160, 160],
-  [0.95, 178, 118],
-  [1.0, 192, 55],
+  [0.05, 122, 102],
+  [0.1, 108, 98],
+  [0.16, 91, 66],
+  [0.22, 75, 36],
+  [0.28, 59, 32],
+  [0.36, 36, 35],
+  [0.48, 4, 30],
+  [0.6, -26, 28],
+  [0.72, -55, 28],
+  [0.84, -84, 29],
+  [0.94, -108, 32],
+  [1.0, -122, 35],
 ];
 /** [thigh, knee] at the turn's progress p, from a three-column leg table. */
 function flightLeg(table: readonly [number, number, number][], p: number): [number, number] {
@@ -623,12 +641,39 @@ const ARM_FLY_RAD: readonly [number, number][] = [
 /** The flight's fold to the chest guard, on the turn's own progress. It starts
  *  as early as the crossbar allows — p 0.22, where the shoulders are still at
  *  the bar's plane and the hands are up along the trunk to clear it — and is
- *  home by p 0.34 (air ~0.51 s), so the hands are at the chest for the whole
- *  upright-to-dive half. The fold runs the long way round the chest (the guard
- *  + 2PI): from the trunk-up sweep the short path would pass straight over the
- *  head. The landing starts from this same guard. */
+ *  home by p 0.34 (air ~0.51 s), so the hands are at the chest through the
+ *  turn's upright beat, until the air-curve opens them from 0.55. The fold runs
+ *  the long way round the chest (the guard + 2PI): from the trunk-up sweep the
+ *  short path would pass straight over the head. The landing starts from the
+ *  open pose, not this guard. */
 const ARM_FOLD_FROM = 0.22;
 const ARM_FOLD_SPAN = 0.12;
+/** Pass M: the guard is a bar-crossing pose, not the fall's. The hands clear the
+ *  bar's plane at p ~0.25; once they are past it (p 0.38) the arms keep going
+ *  the way the fold was already taking them, and RELAX into an open pose: the
+ *  near hand comes over the crown and down to the front of the hip, the far arm
+ *  is carried up behind the shoulder as the body tips onto its back. They hold
+ *  that pose through the dive (the old guard-until-the-mat was the tucked read),
+ *  and the landing settles them beside the waist from here. */
+// Pass M: the open starts once the drawn shoulder is 0.40 m past the plane,
+// not 0.65: the near hand sweeps over the crown (face clearance 0.32 m, above
+// the 0.26 gate) and is down at the hip by the time the dive is half over,
+// instead of riding the bar-crossing guard through it.
+const ARM_OPEN_PAST = 0.4;
+const ARM_OPEN_RUN = 0.32;
+// Pass M: the near arm comes out of the guard the short way round — up over the
+// crown and down the front to the hip; the far arm opens up/back for balance.
+// Both are clear of the bar by ARM_OPEN_PAST. ang is measured from the body's
+// up toward its BACK normal, so 3.64 rad leaves the near hand at the front of
+// the hip (0.23 m off the trunk's centreline, 0.42 m down it): out of the
+// guard, on the sky side, never under the back.
+const ARM_OPEN_N = { ang: 3.64, rad: 0.48 };
+const ARM_OPEN_F = { ang: 5.06, rad: 0.45 };
+/** The mat's rest. ARM_OPEN_N (3.64) and this (3.33) are in the same
+ *  revolution, so the settle from the open hip pose to beside the waist is a
+ *  short move down the front, not a sweep round the body. */
+const ARM_REST_N = { ang: -2.95 + Math.PI * 2, rad: 0.286 };
+const ARM_REST_F = { ang: -3.02 + Math.PI * 2, rad: 0.27 };
 /** The flight's own spine: the vaulter arches over the bar. The pole hands
  *  over its release arch (0.32 rad); the flight opens it into a slight arch
  *  through the crossing — which is what lifts the crown clear of the bar: with
@@ -641,7 +686,30 @@ const ARM_FOLD_SPAN = 0.12;
 // inside the landing's own posture — the spine is never drawn further off the
 // trunk's axis than the body lies at the mat (tuckcheck's spine gate). The
 // turn is carried by the attitude alone.
+// Pass M: after the bar the torso is ARCHED, with the shoulders trailing the
+// hips. The release's own arch is kept through the crossing (the plane margin
+// is measured on exactly these keys), and only once the chest is past the bar
+// does the arch grow — to 0.20 rad through the dive, trailing the shoulders
+// 0.10 m behind the body line, and then easing onto the landing's own release
+// arch (releaseCurl * 0.38) at the contact. The old table went to zero at p
+// 0.25 and stayed there: an upright slab on the way down.
 const AIR_CURL: readonly [number, number][] = [
+  [0.0, 0.16],
+  [0.1, 0.08],
+  [0.25, 0.0],
+  [0.42, 0.2],
+  [0.88, 0.2],
+  [1.0, 0.06],
+];
+/** The pre-Pass-M table: the release's arch through the crossing, and nothing
+ *  after it. The flight draws this shape exactly, plus the Pass M arch growth
+ *  once the drawn shoulders have physically left the bar's neighbourhood (see
+ *  the air branch). On a weaker attempt the body reaches the plane later, so a
+ *  p-keyed arch put the trailing shoulder through the bar (missed-swing and
+ *  late-turn measured -0.07 m at air 0.63); gating the GROWTH on the shoulder's
+ *  own distance past the bar removes that without touching the crossing keys
+ *  the plane margin is measured on. */
+const AIR_CURL_BASE: readonly [number, number][] = [
   [0.0, 0.16],
   [0.1, 0.08],
   [0.25, 0.0],
@@ -2501,6 +2569,9 @@ export class VaultSim {
     let poleHand = this.handTop;
     let bend = this.bend;
     let hang: Vec = { x: 0, y: 0 };
+    // Pass M: the flight's arch, resolved in the air branch from the drawn
+    // shoulder's own position (see AIR_CURL_BASE)
+    let curlAir = 0;
     // The chest's whole roll owns both turn cues: cos(roll) is the drawn front
     // (the head's profile, the bib, the near/far shading) and sin(roll) the
     // torso's shear. One timeline, so no stage seam can snap or drift them:
@@ -2762,9 +2833,17 @@ export class VaultSim {
       if (this.turnWall >= 0) root = { x: root.x, y: root.y + monoCubic(RELEASE_LEAD, this.time - this.turnWall) };
       armMode = st === 'land' ? 'land' : 'free';
       const t = this.airTime;
+      // the DRAWN shoulder's base position: the one world reference both the
+      // arch and the arm opening are gated on (see ARM_OPEN_PAST)
+      const shoulderX = root.x + up.x * 0.5;
       // Pass J: the flight's limbs and spine follow the TURN, not a second
       // time table, so they stay attached to the body's attitude at any rate.
       const p = turnProgress(a);
+      // Pass M: the arch grows only once the drawn shoulders are clear of the
+      // bar (0.45 m past the plane, the same kind of gate as the arms'). The
+      // release's own arch (AIR_CURL_BASE) is drawn exactly on every attempt.
+      const archGate = smooth(clamp((shoulderX - (C.BAR_X + 0.45)) / 0.45, 0, 1));
+      curlAir = atP(AIR_CURL_BASE, p) + (atP(AIR_CURL, p) - atP(AIR_CURL_BASE, p)) * archGate;
       if (st === 'air') {
         // The flight's legs are authored in the WORLD (FLIGHT_LEG_*): with the
         // trunk inverted there is no body "up" to fold the knees toward, and
@@ -2942,11 +3021,6 @@ export class VaultSim {
       // they stay through the dive to the contact.
       const guardN = { ang: -2.72, rad: 0.28 };
       const guardF = { ang: -2.82, rad: 0.25 };
-      const restN = { ang: -2.95, rad: 0.286 };
-      // the far arm's shoulder sits ~0.08 m behind the near one, so the far
-      // hand needs its own radius: at 0.16 the folded far elbow was still
-      // ill-conditioned at rest and twitched as the draw settled
-      const restF = { ang: -3.02, rad: 0.27 };
       if (st === 'air') {
         // The hands fly on one body-frame arc from where the grip left them, up
         // along the trunk for the crossing, and then fold to the landing guard
@@ -2958,9 +3032,17 @@ export class VaultSim {
         // interpolating a world angle against the rotating guard flipped the
         // hand across the shoulder when the guard crossed the antipode.
         const raise = smooth(clamp(t / 0.1, 0, 1));
-        // the fold is clocked on the TURN (p), so the hands are at the chest
-        // before the body tips into the dive and stay there to the contact
+        // the fold is clocked on the TURN (p): the hands are at the chest for
+        // the crossing, then Pass M opens them again once the bar is past.
+        // The open is gated on the DRAWN SHOULDER's distance past the bar, not
+        // on p: the open sweep carries the hand up the back and behind the
+        // shoulder, so on a weaker attempt (whose body is later over the plane)
+        // a p-keyed open put the forearm through the bar at air 0.61 — measured
+        // -0.20 m on the missed-swing and late-turn runs. 0.65 m of shoulder
+        // past the plane leaves 0.15 m for a hand carried half a metre behind
+        // it, and the gate is monotone on every attempt.
         const fold = smooth(clamp((p - ARM_FOLD_FROM) / ARM_FOLD_SPAN, 0, 1));
+        const open = smooth(clamp((shoulderX - (C.BAR_X + ARM_OPEN_PAST)) / ARM_OPEN_RUN, 0, 1));
         // ...and the hands come DOWN THE FRONT to the chest guard: from the
         // trunk-up line (0 rad) to the guard (-2.72) the short path would swing
         // down through the body's line and take the hand under the crossbar
@@ -2975,10 +3057,14 @@ export class VaultSim {
         const flyRad = atP(ARM_FLY_RAD, p);
         // a miss can release with the body already well past the grip; cap the
         // start at the arm's reach so the flight never draws a two-metre arm
-        armAngN = lerp(lerp(sN.ang, atP(ARM_FLY_ANG, p), raise), guardAirN, fold);
-        armAngF = lerp(lerp(sF.ang, atP(ARM_FLY_ANG, p) + ARM_FLY_ANG_FAR, raise), guardAirF, fold);
-        armRadN = lerp(lerp(Math.min(sN.rad, reach), flyRad, raise), guardN.rad, fold);
-        armRadF = lerp(lerp(Math.min(sF.rad, reach), flyRad, raise), guardF.rad, fold);
+        // the near arm opens the short way round from the guard, up over the
+        // crown and down to the front of the hip: the down-the-front path
+        // (same revolution) swept the hand across the face at 0.21 m and snapped
+        // the elbow, so the cleared path is the one over the head.
+        armAngN = lerp(lerp(lerp(sN.ang, atP(ARM_FLY_ANG, p), raise), guardAirN, fold), ARM_OPEN_N.ang, open);
+        armAngF = lerp(lerp(lerp(sF.ang, atP(ARM_FLY_ANG, p) + ARM_FLY_ANG_FAR, raise), guardAirF, fold), ARM_OPEN_F.ang, open);
+        armRadN = lerp(lerp(lerp(Math.min(sN.rad, reach), flyRad, raise), guardN.rad, fold), ARM_OPEN_N.rad, open);
+        armRadF = lerp(lerp(lerp(Math.min(sF.rad, reach), flyRad, raise), guardF.rad, fold), ARM_OPEN_F.rad, open);
         armFree = true;
       } else {
         // on the mat the hands come down onto the foam, then settle beside the
@@ -2986,10 +3072,14 @@ export class VaultSim {
         // flat after contact carries the arms with the chest instead of
         // pinning them to the world.
         const settle = smooth(clamp((this.landT - 0.3) / 0.45, 0, 1));
-        armAngN = lerp(guardN.ang, restN.ang, settle);
-        armAngF = lerp(guardF.ang, restF.ang, settle);
-        armRadN = lerp(guardN.rad, restN.rad, settle);
-        armRadF = lerp(guardF.rad, restF.rad, settle);
+        // Pass M: the flight hands over the OPEN pose (near hand at the front
+        // of the hip, far arm up/behind the shoulder), not the bar-crossing
+        // guard. The mat then relaxes them down beside the waist — the same
+        // rest as before.
+        armAngN = lerp(ARM_OPEN_N.ang, ARM_REST_N.ang, settle);
+        armAngF = lerp(ARM_OPEN_F.ang, ARM_REST_F.ang, settle);
+        armRadN = lerp(ARM_OPEN_N.rad, ARM_REST_N.rad, settle);
+        armRadF = lerp(ARM_OPEN_F.rad, ARM_REST_F.rad, settle);
         armFree = true;
       }
     }
@@ -3170,13 +3260,9 @@ export class VaultSim {
         st === 'pole'
           ? curlAt(this.psi, this.stageTime)
           : st === 'air'
-            ? // the athlete straightens out of the arch as they come over the
-              // bar: the curl opens over the first tenth of the flight, so the
-              // crown clears instead of hanging 0.16 m under the spine. The
-              // flyaway tuck is carried by the knees and hips: rounding the
-              // spine here too moved the drawn shoulder and the ponytail off
-              // the rig's own arm and hair anchors.
-              atP(AIR_CURL, turnProgress(this.bodyAng))
+            ? // Pass M: the release's arch through the crossing, then the arch
+              // growth once the shoulders are past the bar (curlAir)
+              curlAir
             : st === 'land'
               ? // the landing picks up the flight's opened spine, not the
                 // release's arch, so the chest does not snap at the contact

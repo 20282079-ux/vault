@@ -252,7 +252,16 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
     // draws the air AIR_DRAW times longer, so the beat is scaled with it — the
     // box must leave the shot at the same point in the FALL, or the framing
     // jumps while the athlete is still beside the bar.
-    if (sim.stage === 'air' && sim.stageTime < 0.5 * AIR_DRAW) grow(b, C.BOX_X, C.BOX_Y, 0.22);
+    // ...and it leaves by sliding its framing point onto the bar over the last
+    // 0.15 s (0.65 -> 0.80) instead of dropping out at one frame: a point
+    // removed from the box yanked the goal ~2 m sideways as the athlete passed
+    // 0.8 s, which the pan measured as a 0.2 m camera jump on the early/late
+    // attempts. The box is still gone at 0.80 s, so the reference framings do
+    // not move; only the slide that gets there is new.
+    if (sim.stage === 'air' && sim.stageTime < 0.5 * AIR_DRAW) {
+      const boxK = smooth(clamp((0.5 * AIR_DRAW - sim.stageTime) / 0.15, 0, 1));
+      grow(b, lerp(C.BAR_X, C.BOX_X, boxK), lerp(C.BAR_H, C.BOX_Y, boxK), 0.22 * boxK);
+    }
     // flight and landing pull back a little on wide screens: hold the bar and
     // the mat around the body, not a close-up of the foam. Pass J put the
     // flight's arms at the chest, which makes the drawn box shorter in the dive

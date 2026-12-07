@@ -87,7 +87,11 @@ const flyaway = {
   holdY: 0, holdAt: '', holdN: 0,
   // the roll's last 60%: highest drawn point and pelvis x while it happens
   rollFrom: -1, rollHigh: 0, rollX: 9, rollN: 0,
-  endHead: -9, endToe: 9, endShin: 9, endAnkle: 9, endKnee: -9, endAnkleX: 9,
+  endHead: -9, endToe: 9, endShin: 9, endAnkle: 9, endKnee: -9,
+  // Pass M: the last air frame's legs are LONG — the ankles up over the hips
+  // and trailing back at the runway — so the old feet-tucked-under-the-hips
+  // distance is replaced by those two signed facts.
+  endAnkleBehind: -9, endAnkleUp: -9,
   sweep: 0, prevUp: null as number | null,
 };
 // The post-crossing arc, sampled on the drawn up-vector of every air frame
@@ -133,10 +137,13 @@ const REACH_TO = 0.32;
 // the chest, never back to the face (the airArms window ends at 0.85 s, and a
 // hand at the jaw for the last 0.15 s would otherwise pass every tool)
 const matArms = { n: 0, min: 9, at: '' };
-// the fold: by the contact the hands have come down to the chest guard (the
-// first frames still hold the bar, which bulges the span), and by 0.2 s they
-// are folded against the chest — that is the gate that says the arms arrive.
-const chest = { n: 0, maxSpan: 0, at: '' };
+// Pass M: at the contact the arms are OPEN — out of the bar-crossing guard —
+// and they relax to the waist over the settle; the shorter arm is the one that
+// would read as clamped, so the contact gate locks the minimum.
+const chest = { n: 0, minSpan: 9, at: '' };
+// Pass M: the arms arrive on the mat OPEN (out of the bar-crossing guard) and
+// relax to the waist over the settle, so the old "folded by 0.2 s" gate becomes
+// "beside the body by land 0.8", with the contact gate above owning the open.
 const fold = { n: 0, maxSpan: 0, at: '' };
 // the pole's top window, the crossing window, and the beat by which the turn
 // over the bar must be finished (before the bar plane at ~0.31 s)
@@ -411,7 +418,8 @@ while (sim.time < 14) {
       flyaway.endToe = Math.max(r.j.toeN.x, r.j.toeF.x) - r.j.pelvis.x;
       flyaway.endAnkle = Math.max(r.j.ankleN.x, r.j.ankleF.x) - r.j.pelvis.x;
       flyaway.endKnee = Math.min(r.j.kneeN.y, r.j.kneeF.y) - r.j.pelvis.y;
-      flyaway.endAnkleX = Math.max(Math.abs(r.j.ankleN.x - r.j.pelvis.x), Math.abs(r.j.ankleF.x - r.j.pelvis.x));
+      flyaway.endAnkleBehind = Math.max(flyaway.endAnkleBehind, -(Math.min(r.j.ankleN.x, r.j.ankleF.x) - r.j.pelvis.x));
+      flyaway.endAnkleUp = Math.max(flyaway.endAnkleUp, Math.max(r.j.ankleN.y, r.j.ankleF.y) - r.j.pelvis.y);
       flyaway.endShin = Math.max(r.j.ankleN.x - r.j.kneeN.x, r.j.ankleF.x - r.j.kneeF.x);
     }
   }
@@ -522,15 +530,16 @@ while (sim.time < 14) {
     if (hh < matArms.min) { matArms.min = hh; matArms.at = `land@${sim.landT.toFixed(2)}`; }
   }
   if (f.onMat && sim.landT <= 0.06) {
-    // the fold has arrived with the contact: both hands are at the chest guard
+    // Pass M: the contact arrives from the open flight pose — both hands out,
+    // not folded to the chest (the old tuck's contact pose)
     chest.n++;
-    const sp = Math.max(
+    const sp = Math.min(
       Math.hypot(r.j.handN.x - r.j.shoulderN.x, r.j.handN.y - r.j.shoulderN.y),
       Math.hypot(r.j.handF.x - r.j.shoulderF.x, r.j.handF.y - r.j.shoulderF.y),
     );
-    if (sp > chest.maxSpan) { chest.maxSpan = sp; chest.at = `land@${sim.landT.toFixed(2)}`; }
+    if (sp < chest.minSpan) { chest.minSpan = sp; chest.at = `land@${sim.landT.toFixed(2)}`; }
   }
-  if (f.onMat && sim.landT >= 0.2 && sim.landT <= 0.4) {
+  if (f.onMat && sim.landT >= 0.8 && sim.landT <= 1.0) {
     fold.n++;
     const sp = Math.max(
       Math.hypot(r.j.handN.x - r.j.shoulderN.x, r.j.handN.y - r.j.shoulderN.y),
@@ -685,7 +694,7 @@ console.log(
     `head.x ${turn.cross.headX.toFixed(2)} hips.x ${turn.cross.pelvisX.toFixed(2)} toe.x ${turn.cross.toeX.toFixed(2)}`,
 );
 console.log(
-  `flight arms (air): ${airArms.n} frames, closest hand-to-head ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m; at the mat (land 0..0.2) ${matArms.min.toFixed(2)} m at ${matArms.at} over ${matArms.n} frames; shortest arm over the bar ${reach.minSpan.toFixed(2)} m at ${reach.at} over ${reach.n} frames; at the contact both hands ${chest.maxSpan.toFixed(2)} m from the shoulder (${chest.at}, ${chest.n} frames)`,
+  `flight arms (air): ${airArms.n} frames, closest hand-to-head ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m; at the mat (land 0..0.2) ${matArms.min.toFixed(2)} m at ${matArms.at} over ${matArms.n} frames; shortest arm over the bar ${reach.minSpan.toFixed(2)} m at ${reach.at} over ${reach.n} frames; at the contact the shorter arm ${chest.minSpan.toFixed(2)} m (${chest.at}, ${chest.n} frames); beside the body by the settle ${fold.maxSpan.toFixed(2)} m`,
 );
 console.log(
   `swing start (pole 0.22..0.36): ${swingStart.n} frames, trail knee ${(swingStart.trailKnee * 180 / Math.PI).toFixed(0)} deg, ` +
@@ -812,7 +821,10 @@ if (flyaway.endHead < 0.25) problems.push(`the last air frame has the head ${(-f
 // The old gate wanted the toes folded back toward the runway, which is the
 // pose that read as a hover once the trunk stopped tilting.
 if (flyaway.endKnee < 0.2) problems.push(`the last air frame has the knees only ${flyaway.endKnee.toFixed(2)} m above the hips (want the knees up, >= 0.2)`);
-if (flyaway.endAnkleX > 0.35) problems.push(`the last air frame has a foot ${flyaway.endAnkleX.toFixed(2)} m from the hips' line (want the feet tucked under the hips, <= 0.35)`);
+// Pass M: the legs arrive LONG, extended up over the hips and trailing back at
+// the runway — not folded under the hips (the ball's 0.11-0.16 m).
+if (flyaway.endAnkleUp < 0.3) problems.push(`the last air frame's ankles are only ${flyaway.endAnkleUp.toFixed(2)} m above the hips (want the legs extended up, >= 0.30)`);
+if (flyaway.endAnkleBehind < 0.3) problems.push(`the last air frame's ankles trail only ${flyaway.endAnkleBehind.toFixed(2)} m back at the runway (want the legs extended behind the torso line, >= 0.30)`);
 // the pad's contact: the head/shoulder region reaches the foam first, the hips
 // follow, the back flattens.
 if (pad.t >= 0) {
@@ -933,9 +945,11 @@ if (chest.n < 3) problems.push(`the fold to the chest was not sampled on the con
 // lifted 0.14 m by the drawn toe's hold-out, which shortened this reach). An
 // arm is 0.52 m long, so 0.46 is the bar hold, not a folded arm. The fold
 // itself is judged by the 0.2 s gate below, where it is home.
-if (chest.maxSpan > 0.48) problems.push(`the hands are still ${chest.maxSpan.toFixed(2)} m from the shoulder at the contact (want them folded to the chest, <=0.46)`);
+// the bar-crossing guard measures 0.24-0.30 m at the drawn rig; 0.34 is clear
+// of it, and still admits the impact's small sag from the open flight pose
+if (chest.minSpan < 0.34) problems.push(`a hand is only ${chest.minSpan.toFixed(2)} m from its shoulder at the contact (want both arms out of the guard, >=0.34)`);
 if (fold.n < 5) problems.push(`the landing's arm fold was not sampled (${fold.n} frames)`);
-if (fold.maxSpan > 0.3) problems.push(`the hands are still ${fold.maxSpan.toFixed(2)} m from the shoulder at ${fold.at} (want them folded to the chest by 0.2 s, <=0.30)`);
+if (fold.maxSpan > 0.32) problems.push(`the hands are still ${fold.maxSpan.toFixed(2)} m from the shoulder at ${fold.at} (want them relaxed beside the body by the settle, <=0.32)`);
 if (matArms.n < 3) problems.push(`the landing fold's hands were not sampled (${matArms.n} frames)`);
 if (matArms.min < 0.2) problems.push(`a hand comes within ${matArms.min.toFixed(2)} m of the head on the mat at ${matArms.at} (want it clear of the face through the fold, >=0.20)`);
 if (Math.min(airArms.minN, airArms.minF) < 0.26) problems.push(`a free hand comes within ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m of the head (want the hands clear of the face (head radius 0.11), >=0.26)`);
