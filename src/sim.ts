@@ -482,24 +482,25 @@ const LEG_HANDOVER_TIME = 0.13;
 // Pass J: keyed on the turn's progress. The owner's note was that the arms
 // "stick straight up out of an inverted, folded body". Two constraints make
 // the arms' window narrow:
-//  * the crossbar: while the body is over it, a hand that hangs below the
-//    shoulders is through the bar's plane (simcheck's clearance gate). So the
-//    hands leave the pole hanging below the head (the lab's invert), sweep up
-//    along the trunk as the hips come over the bar (the only place the bar
-//    leaves them), and only then fold in.
-//  * the silhouette: once the body is upright and off the bar, a limb in line
-//    with the trunk IS the limb straight up out of the body. So from p 0.35 the
-//    fold takes the hands DOWN THE FRONT to the chest guard, and they stay
-//    tucked through the dive to the landing (tuckcheck gates 'no hand above the
-//    head' and 'arm folded, not extended' per air frame from p 0.45 on).
+//  * the crossbar: while the body is at its plane, a hand that hangs below the
+//    shoulders is through it (simcheck's clearance gate caught a chest tuck
+//    during the crossing: the hand 0.027 m under the plane at air 0.35). So the
+//    hands leave the pole hanging below the head (the lab's invert) and sweep
+//    up along the trunk for exactly the window the bar is in the way.
+//  * the silhouette: an arm in line with the trunk IS the limb the owner called
+//    out, so the fold starts as early as the bar allows (p 0.22, while the
+//    body's shoulders are at the plane) and takes the hands DOWN THE FRONT to
+//    the chest guard in 0.12 of the turn — home by p 0.34, air ~0.51 s — where
+//    they stay through the dive to the landing. tuckcheck gates the hand's
+//    height against the bar's plane per air frame and the arm's fold from
+//    p 0.40 on.
 const ARM_FLY_ANG: readonly [number, number][] = [
   [0.0, -0.85],
   [0.06, -0.62],
   [0.12, -0.38],
-  [0.2, -0.06],
-  [0.28, 0.25],
-  [0.35, 0.4],
-  [1.0, 0.4],
+  [0.18, -0.12],
+  [0.22, 0.0],
+  [1.0, 0.0],
 ];
 /** The far arm runs a touch higher than the near one while the hands leave the
  *  grip (its shoulder sits behind the near one), so the two hands read as a
@@ -512,17 +513,15 @@ const ARM_FLY_RAD: readonly [number, number][] = [
   [0.75, 0.5],
   [1.0, 0.44],
 ];
-/** The flight's fold to the chest guard, on the turn's own progress: it starts
- *  at p 0.10 (the hands just off the pole) and is home by p 0.35, so the arms
- *  are tucked at the chest from the upright on. Pass J moved this from the last
- *  0.14 s of the fall: with the turn now drawn slowly, holding the arms out
- *  through the upright put the hands a third of a metre above the crown for
- *  half a second — exactly the silhouette the owner called a limb sticking out
- *  of the body. The hang and the guard are on the SAME side of the trunk, so
- *  the fold runs the short way (no revolution, no pass over the head), and the
- *  landing starts from this same guard. */
-const ARM_FOLD_FROM = 0.35;
-const ARM_FOLD_SPAN = 0.15;
+/** The flight's fold to the chest guard, on the turn's own progress. It starts
+ *  as early as the crossbar allows — p 0.22, where the shoulders are still at
+ *  the bar's plane and the hands are up along the trunk to clear it — and is
+ *  home by p 0.34 (air ~0.51 s), so the hands are at the chest for the whole
+ *  upright-to-dive half. The fold runs the long way round the chest (the guard
+ *  + 2PI): from the trunk-up sweep the short path would pass straight over the
+ *  head. The landing starts from this same guard. */
+const ARM_FOLD_FROM = 0.22;
+const ARM_FOLD_SPAN = 0.12;
 /** The flight's own spine: the vaulter arches over the bar. The pole hands
  *  over its release arch (0.32 rad); the flight opens it into a slight arch
  *  through the crossing — which is what lifts the crown clear of the bar: with

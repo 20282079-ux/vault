@@ -260,9 +260,9 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
     // screen height — below camcheck's 14% floor — so the air's frame is
     // tightened to keep the tucked body readable, while still holding the bar
     // at the crossing (the frame is ~5.2 m tall, the bar to the foam is 4.35).
-    padX = lerp(0.5, 1.2, wide);
-    padY = lerp(0.5, 0.95, wide);
-    minH = lerp(4.4, 5.2, wide);
+    padX = lerp(0.45, 1.0, wide);
+    padY = lerp(0.35, 0.7, wide);
+    minH = lerp(4.2, 5.0, wide);
   }
   const framing = fit(b, view, 0, padX, padY, 0, minH);
   // The drawn athlete can curl small (a ball in the flight, a body flat on the

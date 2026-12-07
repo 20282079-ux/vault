@@ -123,12 +123,12 @@ const airArms = { n: 0, minN: 9, minF: 9 };
 // ...and they must stay LONG through the bar, the other half of the same
 // owner note: both arms out of the chest clamp until the hips are over the
 // crossbar. A hand at the ribs sits ~0.28 m from its shoulder; a raised arm
-// 0.45-0.60. The window ends where Pass J's fold starts (p 0.35 = air 0.53):
+// 0.45-0.60. The window ends where Pass J's fold starts (p 0.22 = air 0.33):
 // after the bar the hands come DOWN to the chest on purpose (tuckcheck's span
 // gate owns that half), because a long arm in line with an upright trunk is
 // the 'limb straight up out of the body' the owner called out.
 const reach = { n: 0, minSpan: 9, at: '' };
-const REACH_TO = 0.52;
+const REACH_TO = 0.32;
 // the last tenth, from the air into the mat: the fold may bring the hands to
 // the chest, never back to the face (the airArms window ends at 0.85 s, and a
 // hand at the jaw for the last 0.15 s would otherwise pass every tool)
@@ -685,7 +685,7 @@ console.log(
     `head.x ${turn.cross.headX.toFixed(2)} hips.x ${turn.cross.pelvisX.toFixed(2)} toe.x ${turn.cross.toeX.toFixed(2)}`,
 );
 console.log(
-  `flight arms (air): ${airArms.n} frames, closest hand-to-head ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m; at the mat (land 0..0.2) ${matArms.min.toFixed(2)} m at ${matArms.at} over ${matArms.n} frames; shortest arm through the turn ${reach.minSpan.toFixed(2)} m at ${reach.at} over ${reach.n} frames; at the contact both hands ${chest.maxSpan.toFixed(2)} m from the shoulder (${chest.at}, ${chest.n} frames)`,
+  `flight arms (air): ${airArms.n} frames, closest hand-to-head ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m; at the mat (land 0..0.2) ${matArms.min.toFixed(2)} m at ${matArms.at} over ${matArms.n} frames; shortest arm over the bar ${reach.minSpan.toFixed(2)} m at ${reach.at} over ${reach.n} frames; at the contact both hands ${chest.maxSpan.toFixed(2)} m from the shoulder (${chest.at}, ${chest.n} frames)`,
 );
 console.log(
   `swing start (pole 0.22..0.36): ${swingStart.n} frames, trail knee ${(swingStart.trailKnee * 180 / Math.PI).toFixed(0)} deg, ` +

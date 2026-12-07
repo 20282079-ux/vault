@@ -17,12 +17,13 @@
 //           body lies at the mat (the landing's own posture). The old flight
 //           handed over 18 deg of arch from the pole and carried a pike through
 //           the crossing; the turn is carried by the ATTITUDE, never by a bend.
-//   arms    no limb sticks straight out of an inverted, folded body during the
-//           dive: from the upright onward, both drawn arms are at least 18 deg
-//           off the trunk axis and both hands are at or below their shoulders
-//           (reaching toward the mat, the lab's late-flight pose). While the
-//           body is still inverted at the bar, the hands also hang below the
-//           head (Pass I's own read, kept).
+//   arms    no limb sticks straight out of the body. While the body is still
+//           inverted at the bar the hands hang below the head; after the pole's
+//           hand-over a hand may be above the head ONLY at the bar's plane (the
+//           only reason for the arms to be up is the crossbar). Once the fold
+//           is home (p 0.40) the arm is folded to the chest — shoulder->hand
+//           <= 0.35 m, a straight arm is 0.55 — so nothing reads as a limb out
+//           of the tucked dive body, and the hands stay clear of the face.
 //
 // The rest of the flight is Pass I's, unchanged: the release is inverted (head
 // 0.40 m+ below the hips), the chest faces down over the bar and up on the mat,
@@ -32,7 +33,7 @@
 // The drawn foot is one capsule from the ankle to the toe, so "feet" is the
 // ankle joint (there is no separate heel joint in the rig). Run with
 // `npm run -s tuckcheck`.
-import { VaultSim } from '../src/sim';
+import { C, VaultSim } from '../src/sim';
 import { buildRig } from '../src/rig';
 
 const D = Math.PI / 180;
@@ -59,6 +60,14 @@ interface Row {
   handHead: number;
   /** the HIGHER hand's height relative to the head (the worst hand) */
   handHeadHigh: number;
+  /** the higher hand's world x: the bar's plane is the only place a hand may
+   *  be up over the head after the release, so the gate needs it */
+  handHiX: number;
+  /** mean hip x (the body's position along the runway/pit axis) */
+  hipX: number;
+  /** head height above the chest: positive while the body is upright or level,
+   *  negative once it is diving head-first at the mat */
+  headUp: number;
   /** the highest drawn ankle relative to its own hip: <= 0 is at/below hip level */
   ankleHip: number;
   /** the highest drawn ankle's distance toward the pit from its hip */
@@ -96,10 +105,13 @@ let prevA: number | null = null;
 let unwrapped = 0;
 const posture = (f: ReturnType<typeof sim.frame>, j: ReturnType<typeof buildRig>['j']) => {
   const hipMid = { x: (j.hipN.x + j.hipF.x) / 2, y: (j.hipN.y + j.hipF.y) / 2 };
-  const spine = Math.atan2(
-    Math.abs((j.neck.x - j.pelvis.x) * f.up.y - (j.neck.y - j.pelvis.y) * f.up.x),
-    Math.abs((j.neck.x - j.pelvis.x) * f.up.x + (j.neck.y - j.pelvis.y) * f.up.y),
-  ) / D;
+  // the true unsigned bend: atan2(|cross|, dot), NOT |dot| — reflecting an
+  // obtuse bend with abs() would read a body folded to 170 deg as 10 deg
+  const spine =
+    Math.atan2(
+      Math.abs((j.neck.x - j.pelvis.x) * f.up.y - (j.neck.y - j.pelvis.y) * f.up.x),
+      (j.neck.x - j.pelvis.x) * f.up.x + (j.neck.y - j.pelvis.y) * f.up.y,
+    ) / D;
   const arm = (sh: { x: number; y: number }, hd: { x: number; y: number }) =>
     Math.atan2(
       Math.abs((hd.x - sh.x) * f.up.y - (hd.y - sh.y) * f.up.x),
@@ -142,6 +154,9 @@ while (sim.time < 18) {
       handShoulder: Math.max(j.handN.y - j.shoulderN.y, j.handF.y - j.shoulderF.y),
       handHead: Math.min(j.handN.y, j.handF.y) - j.head.y,
       handHeadHigh: Math.max(j.handN.y, j.handF.y) - j.head.y,
+      handHiX: j.handN.y >= j.handF.y ? j.handN.x : j.handF.x,
+      hipX: hipMid.x,
+      headUp: j.head.y - j.chest.y,
       ankleHip: Math.max(j.ankleN.y - j.hipN.y, j.ankleF.y - j.hipF.y),
       anklePit: Math.min(j.ankleN.x - j.hipN.x, j.ankleF.x - j.hipF.x),
       knee: Math.min(
@@ -261,25 +276,43 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   if (handsHigh.length) out.push(`a hand is ${Math.max(...handsHigh.map((r) => r.handHead)).toFixed(2)} m ABOVE the head at air ${handsHigh[0].t.toFixed(2)} while inverted at the bar (want the hands hanging below the head)`);
   const face = rs.filter((r) => r.handToHead < 0.26);
   if (face.length) out.push(`a hand is within ${Math.min(...face.map((r) => r.handToHead)).toFixed(2)} m of the head at air ${face[0].t.toFixed(2)} (want the hands off the face, >= 0.26)`);
-  // THE ARMS, per phase. p is the turn's own progress: 0 at the release, 1 at
-  // the mat.
-  //  * from the upright through the dive (p >= 0.45, trunk still up): no hand
-  //    above the head. THIS is the owner's frames: air 0.74-0.86 sit at p
-  //    0.49-0.57, so a future pass that put the hands back over the crown there
-  //    fails. (The window stops where the trunk goes below the horizontal: from
-  //    there the head is the body's lowest point and a hand at the chest is
-  //    necessarily above it in world y — that is the landing pose, not a limb.)
-  //    The bar is what forces the arms along the trunk until p 0.35 (above);
-  //    the fold needs another 0.1 of p to get the hands past the horizontal.
-  //  * in the dive the arm is FOLDED to the chest (the landing's own guard), so
-  //    the shoulder->hand vector lies along the trunk by construction; an
-  //    'off the trunk' angle would read a folded arm as a straight one. The
-  //    span is what says 'not a limb sticking out': a straight arm is 0.55 m.
+  // THE ARMS. p is the turn's own progress: 0 at the release, 1 at the mat.
+  // A hand may only be above the head while it is AT THE BAR'S PLANE — the one
+  // reason for the arms to be up after the release is the crossbar they are
+  // clearing (the fold then runs over the top precisely because the short way
+  // through the body would take the hand under the bar: measured 0.045 m
+  // clearance, under the 0.12 floor). So the gate is the physical permission,
+  // not a chosen p: after the pole's hand-over, while the trunk is still up
+  // (below that the head is the body's lowest point and a hand at the chest is
+  // necessarily above it — that is the landing pose, not a limb), any hand
+  // above the head must be within the bar's own neighbourhood. The owner's
+  // frames (the old air 0.74-0.86) are past the fold now: they fail this.
+  const barSide = 0.6; // the hand's reach plus the bar's own drawn span
   const p = (r: Row) => (r.a / D + 127) / 239;
-  const upright = rs.filter((r) => p(r) >= 0.45 && r.upY >= 0.15);
-  const overhead = upright.filter((r) => r.handHeadHigh > 0.05);
-  if (overhead.length) out.push(`a hand is ${Math.max(...overhead.map((r) => r.handHeadHigh)).toFixed(2)} m ABOVE the head at air ${overhead[0].t.toFixed(2)} in the dive (want the hands at or below the head from the upright on)`);
-  const guard = rs.filter((r) => p(r) >= 0.45 && p(r) <= 0.97);
+  // ...the body has left the bar's neighbourhood, and the head is still the
+  // top of it (once the dive starts the head is the lowest point and the chest
+  // guard's hand is above it by geometry, which is the landing pose, not a limb).
+  // 0.15 m of slack: as the body lies back the guard's hand ends a hand's width
+  // above the head (drawn max 0.10) and that is not a limb; the ones the owner
+  // called out were 0.4-0.6 m out and in line with the trunk.
+  const overhead = rs.filter(
+    (r) =>
+      r.t >= 0.08 - 1e-9 &&
+      r.headUp >= 0 &&
+      r.hipX > C.BAR_X + barSide &&
+      r.handHeadHigh > 0.15 &&
+      Math.abs(r.handHiX - C.BAR_X) > barSide,
+  );
+  if (overhead.length) {
+    const worst = overhead.reduce((b, r) => (r.handHeadHigh > b.handHeadHigh ? r : b), overhead[0]);
+    out.push(`a hand is ${worst.handHeadHigh.toFixed(2)} m above the head at air ${worst.t.toFixed(2)}, ${(worst.hipX - C.BAR_X).toFixed(2)} m past the bar with the hand ${Math.abs(worst.handHiX - C.BAR_X).toFixed(2)} m clear of it (want no hand over the head once the body has left the bar)`);
+  }
+  // ...and once the fold is home (p 0.40) the arm is FOLDED to the chest (the
+  // landing's own guard), so the shoulder->hand vector lies along the trunk by
+  // construction; an 'off the trunk' angle would read a folded arm as a
+  // straight one. The span is what says 'not a limb sticking out': 0.55 m is a
+  // straight arm, 0.24-0.32 the chest guard.
+  const guard = rs.filter((r) => p(r) >= 0.4 && p(r) <= 0.97);
   const straight = guard.filter((r) => r.span > 0.35);
   if (straight.length) out.push(`an arm is extended ${Math.max(...straight.map((r) => r.span)).toFixed(2)} m from the shoulder at air ${straight[0].t.toFixed(2)} in the dive (want it folded to the chest, <= 0.35)`);
   // the turn has to occupy the drawn flight: it may not finish early and leave
@@ -360,7 +393,7 @@ console.log(`the level, nose-at-the-runway beat: air ${nose ? nose.t.toFixed(2) 
     ['the turn bursting at the end of the dive', burst, m, landSpine],
     ['a turn back on itself', good.map((r, i) => (i > 40 ? { ...r, a: good[good.length - 1 - i].a } : r)), m, landSpine],
     ['a spine arched through the dive', good.map((r) => (r.t > 0.5 && r.t < 1.2 ? { ...r, spine: 22 } : r)), m, landSpine],
-    ['hands above the crown in the dive', good.map((r) => (r.t > 0.8 && r.upY >= 0.15 ? { ...r, handHeadHigh: 0.4 } : r)), m, landSpine],
+    ['hands above the crown past the bar', good.map((r) => (r.t > 0.8 && r.upY >= 0.15 ? { ...r, handHeadHigh: 0.4, handHiX: 3.2 } : r)), m, landSpine],
     ['a straight arm out of the body in the dive', good.map((r) => (r.t > 1.0 ? { ...r, span: 0.55 } : r)), m, landSpine],
     ['a held tail after the turn', good.map((r) => (r.t > 1.2 ? { ...r, a: good[good.length - 1].a } : r)), m, landSpine],
     ['a chest that never faces the mat', good.map((r, i) => (i < 20 ? { ...r, chest: 0.8 } : r)), m, landSpine],
@@ -383,6 +416,6 @@ if (problems.length) {
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 } else {
   console.log(
-    '\nFLIGHT CONTRACT OK: inverted at the release (head 0.4+ m below the hips), one 239 deg turn at an even, readable rate (no 60 Hz step above 3 deg), chest-down -> level -> chest-up across six even stills, the drawn spine never past the landing posture, the arms off the trunk through the dive, and the flight on its back, chest to the sky, head pit-side.',
+    '\nFLIGHT CONTRACT OK: inverted at the release (head 0.4+ m below the hips), one 239 deg turn at an even, readable rate (no 60 Hz step above 3 deg), chest-down -> level -> chest-up across six even stills, the drawn spine never past the landing posture, the arms folded to the chest through the dive (a hand above the head only at the bar), and the flight on its back, chest to the sky, head pit-side.',
   );
 }
