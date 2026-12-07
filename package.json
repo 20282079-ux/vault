@@ -25,7 +25,9 @@
     "formcheck": "tsx tools/formcheck.ts",
     "cuecheck": "tsx tools/cuecheck.ts",
     "playcheck": "tsx tools/playcheck.ts",
-    "runloop": "tsx tools/runloop.ts"
+    "runloop": "tsx tools/runloop.ts",
+    "seamcheck": "tsx tools/seamcheck.ts",
+    "checks": "npm run -s simcheck && npm run -s tuckcheck && npm run -s posecheck && npm run -s armcheck && npm run -s runcheck && npm run -s seamcheck"
   },
   "devDependencies": {
     "tsx": "^4.19.2",
