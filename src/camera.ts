@@ -11,7 +11,7 @@
 // framing a couple of metres, and the drift takes the camera there instead of
 // cutting.
 
-import { C, clamp, lerp, smooth, type Frame, type Vec, type VaultSim } from './sim';
+import { AIR_DRAW, C, clamp, lerp, smooth, type Frame, type Vec, type VaultSim } from './sim';
 import { buildRig, LIMB, L } from './rig';
 
 export interface Viewport {
@@ -248,13 +248,21 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
     const fall = smooth(clamp((C.BAR_H - 0.9 - sim.cm.y) / 1.6, 0, 1));
     grow(b, lerp(C.BAR_X, C.MAT_X, fall), lerp(C.BAR_H, C.MAT_TOP, fall), 0.22);
     // at the crossing the plant box is still the reference point the vault
-    // came from: hold it in the shot for the first beat of the flight
-    if (sim.stage === 'air' && sim.stageTime < 0.5) grow(b, C.BOX_X, C.BOX_Y, 0.22);
+    // came from: hold it in the shot for the first beat of the flight. Pass J
+    // draws the air AIR_DRAW times longer, so the beat is scaled with it — the
+    // box must leave the shot at the same point in the FALL, or the framing
+    // jumps while the athlete is still beside the bar.
+    if (sim.stage === 'air' && sim.stageTime < 0.5 * AIR_DRAW) grow(b, C.BOX_X, C.BOX_Y, 0.22);
     // flight and landing pull back a little on wide screens: hold the bar and
-    // the mat around the body, not a close-up of the foam
-    padX = lerp(0.5, 1.2, wide);
-    padY = lerp(0.5, 0.95, wide);
-    minH = lerp(5.2, 6.4, wide);
+    // the mat around the body, not a close-up of the foam. Pass J put the
+    // flight's arms at the chest, which makes the drawn box shorter in the dive
+    // (0.84 m, not 1.3): at the old 6.4 m frame the vaulter read at 13% of the
+    // screen height — below camcheck's 14% floor — so the air's frame is
+    // tightened to keep the tucked body readable, while still holding the bar
+    // at the crossing (the frame is ~5.2 m tall, the bar to the foam is 4.35).
+    padX = lerp(0.45, 1.0, wide);
+    padY = lerp(0.35, 0.7, wide);
+    minH = lerp(4.2, 5.0, wide);
   }
   const framing = fit(b, view, 0, padX, padY, 0, minH);
   // The drawn athlete can curl small (a ball in the flight, a body flat on the

@@ -30,15 +30,18 @@ export const ARC_HEAD_DOWN = -0.68;
 /** Within this of vertical counts as an upright trunk (up.y > 0.98, ~11 deg). */
 export const ARC_UPRIGHT = 0.98;
 /** Longest the trunk may hold the STRICT vertical band (up.y > 0.98, within
- *  ~11 deg): the authored pass holds 0.90+, and only a part of it is this
- *  close to vertical. Pass I's own table sits inside 0.98 for 0.07 s; a stand
- *  that parked the trunk at dead vertical would sit there far longer. */
-export const ARC_UPRIGHT_MAX = 0.12;
-/** Pass I's authored upright pass: up.y >= 0.90 (within ~26 deg of vertical)
- *  held for this long — the lab's 1.9 is a tall vertical line, not a beat. The
- *  flight's own table enters that band at air ~0.44 and leaves it at ~0.59. */
+ *  ~11 deg). Pass J draws ONE even roll at ~167 deg/s, so the 22 deg the band
+ *  spans take ~0.13 s and the measured pass is 0.15 s (Pass I's burst crossed it
+ *  in 0.07 s, which was the thing the owner could not read). 0.22 s still fails
+ *  a stand that parked the trunk at dead vertical. */
+export const ARC_UPRIGHT_MAX = 0.22;
+/** The authored upright pass: up.y >= 0.90 (within ~26 deg of vertical) held for
+ *  this long — the lab's 1.9 is a tall vertical line, not a beat. One even roll
+ *  at 167 deg/s spends 2 x 26 / 167 = 0.31 s in this band (measured 0.32); the
+ *  old burst spent 0.09. A draw that parked the trunk upright would sit here far
+ *  longer, which is what the ceiling still catches. */
 export const ARC_VERTICAL = 0.9;
-export const ARC_VERTICAL_BAND = [0.1, 0.3] as const;
+export const ARC_VERTICAL_BAND = [0.12, 0.42] as const;
 /** The flight's sweep: 127 -> 0 -> -112 deg = 239 deg, one clockwise turn.
  *  The floor leaves room for the sampling clock: flightcheck samples the
  *  release itself and reads 237, posecheck's 120 Hz loop reads the first air

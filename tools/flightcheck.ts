@@ -47,7 +47,10 @@ while (sim.time < 14) {
     if (f.up.y < ARC_HEAD_DOWN && !headDownAt) headDownAt = sim.airTime;
     if (prevY !== null && (prevY <= 0) !== (f.up.y <= 0)) zeroCross++;
     prevY = f.up.y;
-    if (!tuck && Math.abs(sim.airTime - 0.55) < dt * 0.51) tuck = { upY: f.up.y, t: sim.airTime };
+    // the upright tuck: sampled where the trunk IS most upright in the drawn
+    // flight, not at a fixed air time — Pass J draws the air 1.6x longer, so
+    // the vertical crossing moved from ~0.55 to ~0.76.
+    if (!tuck || f.up.y > tuck.upY) tuck = { upY: f.up.y, t: sim.airTime };
     last = {
       upY: f.up.y,
       headPel: (j.head.x + j.neck.x) / 2 - hip.x,
@@ -98,7 +101,9 @@ for (const p of arcFaults(samples)) if (!problems.includes(p)) problems.push(p);
   const zeroed: [string, ArcSample[]][] = [
     ['a flat arc that never turns onto the back', good.map((s) => ({ ...s, y: 0.1, a: good[0].a }))],
     ['a frame past the release invert', good.map((s) => ({ ...s, y: -0.95 }))],
-    ['a held upright trunk', good.map((s, i) => (i > 20 && i < 70 ? { ...s, y: 1 } : s))],
+    // 0.58 s parked at dead vertical — clearly a stand, not Pass J's 0.15 s
+    // crossing of the strict band
+    ['a held upright trunk', good.map((s, i) => (i > 20 && i < 160 ? { ...s, y: 1 } : s))],
     ['a reversal', good.map((s, i) => ({ ...s, a: i < good.length / 2 ? s.a : good[good.length - 1 - i].a }))],
     ['a turn that never reaches the back', good.map((s) => ({ ...s, y: -0.6, a: good[0].a }))],
   ];
