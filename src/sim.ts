@@ -2035,16 +2035,12 @@ export class VaultSim {
     // the drawn crown must be over the pit side of the bar's plane before the
     // trunk tips head-down, otherwise the tip carries the head through the bar
     const headX = this.drawnRootX - Math.sin(att) * HEAD_LEVER + 0.25 * Math.cos(att);
-    // The pace floor: by 0.55 s of air the drawn crown is 0.8 m above the bar's
-    // top on every attempt in the ladder (simcheck prints it), so the tip can
-    // never meet the bar from here on; the head-plane test is the stricter
-    // version of the same guarantee and is kept for the frame it does fire on
-    // (a very slow fall). Together they make the turn-over FINISH in the air,
-    // so the pad never spins a body that arrived still turning.
-    if (
-      turnU > AIR_LAYOUT_U &&
-      (headX > C.BAR_X + AIR_HEAD_CLEAR || this.airTime > 0.55 || this.airTime >= this.airTurnT * 0.55)
-    ) {
+    // The drawn crown has to be past the bar's plane before the turn-over may
+    // start: tipping while the head is still above the bar drives it through
+    // (the no-swing ladder attempt measures it). This one condition is the whole
+    // gate; a slow attempt that never clears it late enough simply finishes its
+    // turn on the pad, which motioncheck reports.
+    if (turnU > AIR_LAYOUT_U && headX > C.BAR_X + AIR_HEAD_CLEAR) {
       if (this.airTurnClock === 0) this.airSweepT = clamp((this.airTurnT - this.airTime) * 0.85, 0.40, AIR_SWEEP_S);
       this.airTurnClock += phys;
     }
