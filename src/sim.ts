@@ -273,8 +273,81 @@ function runLeanAt(speedRatio: number): number {
  *  drawn angle (not the physics) draws the athlete up into the vertical I at
  *  the top; the air's seam then turns the body over the bar to the crossing
  *  angle. Neither moves the simulated mass or the vault. */
+/**
+ * Pass L: the release's vertical lead, in seconds after the turn and metres.
+ *
+ * The protected arc puts the CM's apex at the release, so the drawn pelvis's
+ * vertical speed collapses on that one frame (2.73 -> 0.39 m/s): the CM itself
+ * goes 2.57 -> 0.15, and the drawing follows it. The owner reads that as the
+ * hips stopping dead. The mass cannot be moved (the arc, the peak and the
+ * clearance are fixed), but the DRAWN pelvis can spend the last of its rise
+ * over the following 0.12 s: this is that lead, a monotone cubic (Fritsch-
+ * Carlson) through the measured offsets, 3.2 cm at its peak and exactly zero by
+ * 0.117 s — 0.13 s and 26 cm of travel before the bar's plane, so the bar sees
+ * the untouched flight path. Drawn only: the CM, the arc, the peak and the
+ * clearance keep their numbers.
+ */
+const RELEASE_LEAD: readonly [number, number][] = [
+  [-0.05, 0],
+  [0, 0],
+  [0.017, 0.0193],
+  [0.034, 0.0289],
+  [0.05, 0.0316],
+  [0.067, 0.027],
+  [0.084, 0.0133],
+  [0.1, 0.004],
+  [0.117, 0],
+  [0.2, 0],
+];
+/** Fritsch-Carlson monotone cubic through [t, v] keys: C1, and its slope is
+ *  zero where two adjacent keys are equal, so the lead leaves and rejoins the
+ *  solve's own path without a step in position or speed. */
+function monoCubic(keys: readonly [number, number][], t: number): number {
+  const n = keys.length;
+  if (t <= keys[0][0] || t >= keys[n - 1][0]) return keys[t <= keys[0][0] ? 0 : n - 1][1];
+  const d: number[] = [];
+  for (let i = 0; i < n - 1; i++) d.push((keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0]));
+  const m: number[] = new Array(n);
+  m[0] = d[0];
+  m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) {
+      m[i] = 0;
+      m[i + 1] = 0;
+      continue;
+    }
+    const a = m[i] / d[i];
+    const b = m[i + 1] / d[i];
+    const s = a * a + b * b;
+    if (s > 9) {
+      const tau = 3 / Math.sqrt(s);
+      m[i] = tau * a * d[i];
+      m[i + 1] = tau * b * d[i];
+    }
+  }
+  let i = 0;
+  while (i < n - 2 && t > keys[i + 1][0]) i++;
+  const h = keys[i + 1][0] - keys[i][0];
+  const u = (t - keys[i][0]) / h;
+  const u2 = u * u;
+  const u3 = u2 * u;
+  return (
+    (2 * u3 - 3 * u2 + 1) * keys[i][1] +
+    (u3 - 2 * u2 + u) * h * m[i] +
+    (-2 * u3 + 3 * u2) * keys[i + 1][1] +
+    (u3 - u2) * h * m[i + 1]
+  );
+}
+
 const DRAWN_INVERT: readonly [number, number][] = [
-  [L.gripSwingStart, 0],
+  // Pass L: the lead starts 0.06 s before the swing window rather than on it.
+  // Starting at 0.70 (a zero-slope smoothstep) put the whole of the drawn
+  // body's turn-over acceleration into one frame — the pelvis went 6.6 -> 10.1
+  // m/s between two frames at stageTime 0.73, which the owner reads as a kick.
+  // Spread over 0.16 s the same lead is gentler and the pelvis has one
+  // continuous acceleration through the turn.
+  [L.gripSwingStart - 0.06, 0],
   // the lead onto the top-of-swing pose is a ramp, not a gate: the raw swing
   // reaches ~86 deg at 0.7 s now (the slow, laid-out swing), and a step to the
   // 132 deg invert there snapped the drawn body 45 deg in one frame
@@ -634,9 +707,6 @@ const D_KEYS: readonly [number, number][] = [
 /** seconds the takeoff foot blend takes to move the running feet into the
  *  plant stance; long enough that no foot has to whip across in a few frames */
 const TAKEOFF_BLEND = 0.18;
-/** pole-stage time after which the drawn root may ease from the pressed body to
- *  the turn body; before it the arms are doing the press and the feet are planted */
-const DRAWN_ROOT_BLEND = 0.55;
 
 /** foot pitch through the run swing: toed down at toe-off, hanging, toes up for
  *  the reach; flat (0) at both ends so the stance and the swing join cleanly */
@@ -848,6 +918,9 @@ export class VaultSim {
   swingT = -1;
   turnT = -1;
   releaseTimer = -1;
+  /** Pass L: the attempt clock at the turn, so the release's vertical lead
+   *  (RELEASE_LEAD) is keyed to the turn and not to wall time. */
+  private turnWall = -1;
   released = false;
   releaseAge = 0;
   /** the drawn knees' tuck through the flyaway roll: a turn taken with the legs
@@ -938,7 +1011,6 @@ export class VaultSim {
    *  continuous through the end of the swing */
   private gripBranch: Vec | null = null;
   /** last drawn body root, so the drawn body cannot jump between frames */
-  private drawnRootPos: Vec | null = null;
   /** Pass K: the run's last drawn pelvis, carried into the plant so the plant's
    *  own placement cannot snap the body down/forward on the first pole frame. */
   private seamRoot: Vec | null = null;
@@ -1012,6 +1084,7 @@ export class VaultSim {
     this.swingT = -1;
     this.turnT = -1;
     this.releaseTimer = -1;
+    this.turnWall = -1;
     this.released = false;
     this.releaseAge = 0;
     this.chestK = 0;
@@ -1043,7 +1116,6 @@ export class VaultSim {
     this.blendFrom = null;
     this.lastPose = null;
     this.gripBranch = null;
-    this.drawnRootPos = null;
     this.seamRoot = null;
     this.seamRootV = null;
     this.seamLive = 0;
@@ -1506,6 +1578,7 @@ export class VaultSim {
       // the perfect vault's measured turn: this impulse, the extension target
       // and the push are the practiced values at every tap quality
       this.turnT = C.TURN_IDEAL;
+      this.turnWall = this.time;
       this.bendKick = Math.min(this.bendKick, -0.22);
       this.dTarget = 0.88;
       const ready = clamp((this.phi + 0.16) / 0.26, 0, 1) * clamp((this.psi - 1.55) / 0.7, 0, 1);
@@ -1747,8 +1820,19 @@ export class VaultSim {
       // drawn one step after the pole's last, at the speed the pole drew
       const lastR = this.lastPose?.root;
       const vD = this.drawRootV;
-      this.seamRoot = lastR ? { x: lastR.x + vD.x * Math.max(1e-4, this.stepDt), y: lastR.y + vD.y * Math.max(1e-4, this.stepDt) } : null;
-      this.seamRootV = { ...vD };
+      // Pass L: the hand-over is captured from the SOLVE's own path, without
+      // the release's vertical lead (RELEASE_LEAD is added on top of both
+      // branches after the seam). Handing the flight a led velocity would make
+      // seamOffset correct a lead that is already zero by the time its window
+      // ends, which stepped the drawn root at the window's last frame.
+      const dt = Math.max(1e-4, this.stepDt);
+      const lead = this.turnWall >= 0 ? monoCubic(RELEASE_LEAD, this.time - this.turnWall) : 0;
+      const leadPrev = this.turnWall >= 0 ? monoCubic(RELEASE_LEAD, this.time - dt - this.turnWall) : 0;
+      const vLead = (lead - leadPrev) / dt;
+      this.seamRoot = lastR
+        ? { x: lastR.x + vD.x * dt, y: lastR.y - lead + (vD.y - vLead) * dt }
+        : null;
+      this.seamRootV = { x: vD.x, y: vD.y - vLead };
       this.seamLive = 0.09;
       this.seamFree = true;
     }
@@ -2587,7 +2671,11 @@ export class VaultSim {
       // clock itself (releaseTimer), not on a fixed stageTime, so it is exactly
       // zero when the pole lets go for every attempt, and it fades over 0.12 s
       // with a constant slope instead of a smoothstep's burst.
-      const seamK = this.releaseTimer < 0 ? 1 : clamp(this.releaseTimer / 0.12, 0, 1);
+      // Pass K: the drawn shift is handed off on the pole's own clock, so its
+      // fade starts when the turn is taken (stageTime TURN_IDEAL) and reaches
+      // zero at the release. Reading the releaseTimer directly stepped the
+      // shift by dt/RELEASE_DELAY on the frame the timer was armed.
+      const seamK = clamp((C.TURN_IDEAL + C.RELEASE_DELAY - this.stageTime) / C.RELEASE_DELAY, 0, 1);
       hang = {
         x: lerp(twoHang.shift.x, one.x, gripTurn) * seamK,
         y: lerp(twoHang.shift.y, one.y, gripTurn) * seamK,
@@ -2614,22 +2702,15 @@ export class VaultSim {
       // draw offset only: the physical stance, the grip and the arc are the
       // pole's own, and it is gone before the swing starts.
       root = this.seamOffset(root, this.cmVel);
-      // Through the press to the invert the body swings around the top hand on
-      // a smooth arc (gripShift); the 2 cm/frame safety clamp would lag that arc
-      // and leave the top arm short of its target, so it yields while the swing
-      // is under way. It still guards the frames either side of the arc.
-      const swingFrom = L.gripSwingStart - L.gripSwingPad;
-      const swingTo = L.gripSwingStart + L.gripSwingLen + L.gripSwingPad;
-      const swing = this.stageTime > swingFrom && this.stageTime < swingTo;
-      if (this.stageTime > DRAWN_ROOT_BLEND && this.drawnRootPos && !swing) {
-        const step = 0.02;
-        const d = Math.hypot(root.x - this.drawnRootPos.x, root.y - this.drawnRootPos.y);
-        if (d > step) {
-          const k = step / d;
-          root = { x: this.drawnRootPos.x + (root.x - this.drawnRootPos.x) * k, y: this.drawnRootPos.y + (root.y - this.drawnRootPos.y) * k };
-        }
-      }
-      this.drawnRootPos = { x: root.x, y: root.y };
+      if (this.turnWall >= 0) root = { x: root.x, y: root.y + monoCubic(RELEASE_LEAD, this.time - this.turnWall) };
+      // Pass K: no drawn-root rate limiter. The old 2 cm-per-build clamp held
+      // the pelvis behind the grip solve for the whole press and released that
+      // lag in one frame when the swing window opened: a 0.38 m teleport at
+      // stageTime 0.70 (the owner's probe), and a second hard stop where the
+      // clamp re-armed at the release. The solve is continuous on its own (the
+      // hand-over is a monotone cubic, and the arms are pinned to the grips);
+      // a drawn root that chases its own previous frame is the bug, not the
+      // guard.
       const v = this.vaultLegAngles();
       // the legs' world angles come from the authored pose itself (vaultLegAngles
       // folds them down during the turn), so there is no separate world row here
@@ -2678,6 +2759,7 @@ export class VaultSim {
       // and speed (see seamOffset): the flight's own root is the CM's, and the
       // pole's last drawn root is wherever its grip solve left it.
       root = this.seamOffset(root, this.cmVel);
+      if (this.turnWall >= 0) root = { x: root.x, y: root.y + monoCubic(RELEASE_LEAD, this.time - this.turnWall) };
       armMode = st === 'land' ? 'land' : 'free';
       const t = this.airTime;
       // Pass J: the flight's limbs and spine follow the TURN, not a second
