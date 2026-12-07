@@ -274,7 +274,13 @@ function runLeanAt(speedRatio: number): number {
  *  the top; the air's seam then turns the body over the bar to the crossing
  *  angle. Neither moves the simulated mass or the vault. */
 const DRAWN_INVERT: readonly [number, number][] = [
-  [L.gripSwingStart, 0],
+  // Pass K: the lead starts a tenth of a second before the swing window rather
+  // than on it. Starting at 0.70 (a zero-slope smoothstep) put the whole of
+  // the drawn body's turn-over acceleration into one frame — the pelvis went
+  // 6.6 -> 10.1 m/s between two frames at stageTime 0.73, which the owner reads
+  // as a kick. Spread over 0.16 s the same lead is 25% gentler and the pelvis
+  // has one continuous acceleration through the turn.
+  [L.gripSwingStart - 0.06, 0],
   // the lead onto the top-of-swing pose is a ramp, not a gate: the raw swing
   // reaches ~86 deg at 0.7 s now (the slow, laid-out swing), and a step to the
   // 132 deg invert there snapped the drawn body 45 deg in one frame
@@ -634,9 +640,6 @@ const D_KEYS: readonly [number, number][] = [
 /** seconds the takeoff foot blend takes to move the running feet into the
  *  plant stance; long enough that no foot has to whip across in a few frames */
 const TAKEOFF_BLEND = 0.18;
-/** pole-stage time after which the drawn root may ease from the pressed body to
- *  the turn body; before it the arms are doing the press and the feet are planted */
-const DRAWN_ROOT_BLEND = 0.55;
 
 /** foot pitch through the run swing: toed down at toe-off, hanging, toes up for
  *  the reach; flat (0) at both ends so the stance and the swing join cleanly */
@@ -938,7 +941,6 @@ export class VaultSim {
    *  continuous through the end of the swing */
   private gripBranch: Vec | null = null;
   /** last drawn body root, so the drawn body cannot jump between frames */
-  private drawnRootPos: Vec | null = null;
   /** Pass K: the run's last drawn pelvis, carried into the plant so the plant's
    *  own placement cannot snap the body down/forward on the first pole frame. */
   private seamRoot: Vec | null = null;
@@ -1043,7 +1045,6 @@ export class VaultSim {
     this.blendFrom = null;
     this.lastPose = null;
     this.gripBranch = null;
-    this.drawnRootPos = null;
     this.seamRoot = null;
     this.seamRootV = null;
     this.seamLive = 0;
@@ -2587,7 +2588,11 @@ export class VaultSim {
       // clock itself (releaseTimer), not on a fixed stageTime, so it is exactly
       // zero when the pole lets go for every attempt, and it fades over 0.12 s
       // with a constant slope instead of a smoothstep's burst.
-      const seamK = this.releaseTimer < 0 ? 1 : clamp(this.releaseTimer / 0.12, 0, 1);
+      // Pass K: the drawn shift is handed off on the pole's own clock, so its
+      // fade starts when the turn is taken (stageTime TURN_IDEAL) and reaches
+      // zero at the release. Reading the releaseTimer directly stepped the
+      // shift by dt/RELEASE_DELAY on the frame the timer was armed.
+      const seamK = clamp((C.TURN_IDEAL + C.RELEASE_DELAY - this.stageTime) / C.RELEASE_DELAY, 0, 1);
       hang = {
         x: lerp(twoHang.shift.x, one.x, gripTurn) * seamK,
         y: lerp(twoHang.shift.y, one.y, gripTurn) * seamK,
@@ -2614,22 +2619,14 @@ export class VaultSim {
       // draw offset only: the physical stance, the grip and the arc are the
       // pole's own, and it is gone before the swing starts.
       root = this.seamOffset(root, this.cmVel);
-      // Through the press to the invert the body swings around the top hand on
-      // a smooth arc (gripShift); the 2 cm/frame safety clamp would lag that arc
-      // and leave the top arm short of its target, so it yields while the swing
-      // is under way. It still guards the frames either side of the arc.
-      const swingFrom = L.gripSwingStart - L.gripSwingPad;
-      const swingTo = L.gripSwingStart + L.gripSwingLen + L.gripSwingPad;
-      const swing = this.stageTime > swingFrom && this.stageTime < swingTo;
-      if (this.stageTime > DRAWN_ROOT_BLEND && this.drawnRootPos && !swing) {
-        const step = 0.02;
-        const d = Math.hypot(root.x - this.drawnRootPos.x, root.y - this.drawnRootPos.y);
-        if (d > step) {
-          const k = step / d;
-          root = { x: this.drawnRootPos.x + (root.x - this.drawnRootPos.x) * k, y: this.drawnRootPos.y + (root.y - this.drawnRootPos.y) * k };
-        }
-      }
-      this.drawnRootPos = { x: root.x, y: root.y };
+      // Pass K: no drawn-root rate limiter. The old 2 cm-per-build clamp held
+      // the pelvis behind the grip solve for the whole press and released that
+      // lag in one frame when the swing window opened: a 0.38 m teleport at
+      // stageTime 0.70 (the owner's probe), and a second hard stop where the
+      // clamp re-armed at the release. The solve is continuous on its own (the
+      // hand-over is a monotone cubic, and the arms are pinned to the grips);
+      // a drawn root that chases its own previous frame is the bug, not the
+      // guard.
       const v = this.vaultLegAngles();
       // the legs' world angles come from the authored pose itself (vaultLegAngles
       // folds them down during the turn), so there is no separate world row here

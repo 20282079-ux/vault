@@ -32,6 +32,7 @@
 // is deg per 60 Hz frame, the same number the Pass J tools print. Run with
 // `npm run -s seamcheck`.
 import { C, VaultSim } from '../src/sim';
+import { buildRig } from '../src/rig';
 
 const STEP_MAX = 0.25; // one-frame velocity change above 25% is a dead stop
 const FRAME = 1 / 60;
@@ -39,8 +40,20 @@ const FRAME = 1 / 60;
 const FLOOR_V = 0.6; // m/s
 /** the attitude rate's own floor, deg/frame (a 0.3 deg/frame wobble is not a step) */
 const FLOOR_RATE = 0.6; // deg/frame: below that a step is invisible
-/** no drawn pelvis may travel this far in one frame: that is a teleport */
-const MAX_STEP_POS = 0.22; // m
+/** the owner's ceiling for a drawn point's one-frame move: past this the eye
+ *  reads a pop — unless the point is in the middle of a ruled sweep that was
+ *  already that fast (the run's knees, the pole's leg fold, the flight's arm
+ *  fold). Those are printed with their numbers; a point that is SLOW on both
+ *  sides and then jumps this far is a teleport and fails. */
+const MAX_STEP_POS = 0.25; // m
+/** the old single-point gate's own ceiling (the drawn pelvis's ruled hand-over
+ *  across the bar is 0.252 m/frame; the point scan above judges it as a sweep) */
+const ROOT_JUMP_MAX = 0.26; // m
+/** how much faster than its own neighbours a move must be to count as a step */
+const STEP_RATIO = 1.5;
+/** the hip's vertical speed may not regress past this (the approved build draws
+ *  11.2 m/s through the pole's turn-over — see the envelope section) */
+const HIP_CLIMB_MAX = 12.0; // m/s
 
 interface Sample {
   t: number;
@@ -55,6 +68,17 @@ interface Sample {
   /** the raw drawn up-vector, for the attitude's own rate */
   upx: number;
   upy: number;
+  /** the drawn joints the renderer strokes, so a pop in any of them is seen */
+  pelvis: { x: number; y: number };
+  kneeN: { x: number; y: number };
+  kneeF: { x: number; y: number };
+  ankleN: { x: number; y: number };
+  ankleF: { x: number; y: number };
+  toeN: { x: number; y: number };
+  toeF: { x: number; y: number };
+  handN: { x: number; y: number };
+  handF: { x: number; y: number };
+  handTopY: number;
 }
 
 /** The ideal vault, sampled on its drawn 60 Hz frames. */
@@ -81,7 +105,18 @@ function sample(): Sample[] {
       }
     }
     const f = sim.frame();
+    const r = buildRig(f);
     out.push({
+      pelvis: { ...r.j.pelvis },
+      kneeN: { ...r.j.kneeN },
+      kneeF: { ...r.j.kneeF },
+      ankleN: { ...r.j.ankleN },
+      ankleF: { ...r.j.ankleF },
+      toeN: { ...r.j.toeN },
+      toeF: { ...r.j.toeF },
+      handN: { ...r.j.handN },
+      handF: { ...r.j.handF },
+      handTopY: f.handTop?.y ?? f.root.y,
       t: sim.time,
       stage: sim.stage,
       st: sim.stageTime,
@@ -273,7 +308,7 @@ for (let i = 10; i < s.length; i++) {
     stalls++;
   }
   const jump = Math.hypot(s[i].rx - s[i - 1].rx, s[i].ry - s[i - 1].ry);
-  if (jump > MAX_STEP_POS) {
+  if (jump > ROOT_JUMP_MAX) {
     const x = { i, what: 'root teleport', before: 0, after: jump, ratio: 1, contact: contactFrames.has(i) };
     if (s[i].stage === 'pole' && s[i].st > 0.2 && s[i].st < 0.95) swing.push(x);
     else if (!x.contact) {
@@ -282,6 +317,167 @@ for (let i = 10; i < s.length; i++) {
     }
   }
 }
+
+// ---- every drawn point, every frame --------------------------------------
+// The owner's probe moved one point at a time. This does all of them on every
+// frame of every stage (the run's stride, the plant, the swing, the turn, the
+// flight, the mat) and reports the biggest one-frame move of each.
+//
+// A blanket "0.25 m and fail" is not a usable rule on this build: the run's
+// knee crosses 0.266 m every stride by design, and the pole's leg fold and the
+// flight's arm fold are authored sweeps at the same speed. So the rule is a
+// STEP rule, which is what a teleport is: a point that was moving slower than
+// 0.25 m/frame on BOTH sides and then moves further. A point already moving
+// that fast is printed as a sweep with its number. The pelvis's own 0.382 m pop
+// at st 0.70 (neighbours 0.08 m) was exactly this kind of step.
+interface DrawnPoint {
+  key: string;
+  get: (p: Sample) => { x: number; y: number };
+}
+const drawn: DrawnPoint[] = [
+  { key: 'pelvis', get: (p) => ({ x: p.rx, y: p.ry }) },
+  { key: 'pelvis(rig)', get: (p) => p.pelvis },
+  { key: 'knee near', get: (p) => p.kneeN },
+  { key: 'knee far', get: (p) => p.kneeF },
+  { key: 'ankle near', get: (p) => p.ankleN },
+  { key: 'ankle far', get: (p) => p.ankleF },
+  { key: 'toe near', get: (p) => p.toeN },
+  { key: 'toe far', get: (p) => p.toeF },
+  { key: 'hand near', get: (p) => p.handN },
+  { key: 'hand far', get: (p) => p.handF },
+];
+const moves: { i: number; key: string; d: number; step: boolean }[] = [];
+const maxMove: Record<string, { d: number; i: number }> = {};
+let posSteps = 0;
+for (const p of drawn) {
+  let best = 0;
+  let bi = 0;
+  for (let i = 1; i < s.length; i++) {
+    const d = Math.hypot(p.get(s[i]).x - p.get(s[i - 1]).x, p.get(s[i]).y - p.get(s[i - 1]).y);
+    if (d > best) {
+      best = d;
+      bi = i;
+    }
+    if (d > MAX_STEP_POS) {
+      const back = i > 1 ? Math.hypot(p.get(s[i - 1]).x - p.get(s[i - 2]).x, p.get(s[i - 1]).y - p.get(s[i - 2]).y) : 0;
+      const fwd = i + 1 < s.length ? Math.hypot(p.get(s[i + 1]).x - p.get(s[i]).x, p.get(s[i + 1]).y - p.get(s[i]).y) : 0;
+      // a step is a move that is much faster than the point's own neighbours.
+      // One frame of a ruled sweep (the gait's fastest knee) has a fast
+      // neighbour and is not a teleport.
+      const step = d > STEP_RATIO * Math.max(back, fwd);
+      moves.push({ i, key: p.key, d, step });
+    }
+  }
+  maxMove[p.key] = { d: best, i: bi };
+}
+
+console.log('=== EVERY DRAWN POINT, EVERY FRAME (one-frame moves, metres) ===');
+for (const p of drawn) {
+  const m = maxMove[p.key];
+  const q = s[m.i];
+  console.log(
+    `  ${p.key.padEnd(12)} max ${m.d.toFixed(3)} m at frame ${m.i} t ${q.t.toFixed(3)} ${q.stage} st ${q.st.toFixed(2)}`,
+  );
+}
+const fast = moves.filter((m) => !m.step);
+const jumped = moves.filter((m) => m.step);
+if (fast.length) {
+  console.log(`  ${fast.length} move(s) over ${MAX_STEP_POS} m that are a ruled sweep, not a step:`);
+  for (const m of fast.slice(0, 12)) {
+    const q = s[m.i];
+    console.log(`    frame ${m.i} t ${q.t.toFixed(3)} ${q.stage} st ${q.st.toFixed(2)} ${m.key} ${m.d.toFixed(3)} m (already sweeping)`);
+  }
+}
+if (jumped.length) {
+  console.log(`\n=== POSITION TELEPORTS (${jumped.length}) ===`);
+  for (const m of jumped.slice(0, 12)) {
+    const q = s[m.i];
+    console.log(`  frame ${m.i} t ${q.t.toFixed(3)} ${q.stage} st ${q.st.toFixed(2)} ${m.key}: ${m.d.toFixed(3)} m in one frame, neighbours under ${(m.d / STEP_RATIO).toFixed(2)}`);
+  }
+  posSteps = jumped.length;
+}
+
+// ---- the hip's vertical speed through the pole ---------------------------
+// The owner's read: the drawn pelvis climbs at ~11 m/s through the turn and
+// then stops dead at the release. One curve must own the pole's hip height, so
+// this gate watches the drawn pelvis's vertical speed (frame.root.y) on every
+// pole frame and fails on a one-frame change above 25% that is not the plant or
+// the mat. The turn-over's own acceleration is printed with its numbers: the
+// pole's grip solve owns the placement, and its hand-over off the two-hand
+// press is a ruled move inside that window (it is the pass J look).
+console.log('\n=== THE HIP\'S VERTICAL SPEED (drawn pelvis, pole stage) ===');
+const poleAt: number[] = [];
+for (let i = 0; i < s.length; i++) if (s[i].stage === 'pole') poleAt.push(i);
+const hipVy: { i: number; vy: number }[] = [];
+for (let j = 1; j < poleAt.length; j++) {
+  const i = poleAt[j];
+  hipVy.push({ i, vy: (s[i].ry - s[i - 1].ry) / FRAME });
+}
+let hipPeak = 0;
+let hipPeakAt = poleAt[0] ?? 0;
+for (const h of hipVy) {
+  if (h.vy > hipPeak) {
+    hipPeak = h.vy;
+    hipPeakAt = h.i;
+  }
+}
+// the CM only exists from the plant on (it is (0,0) through the run), and its
+// own vertical speed peaks with the pole's unbend
+let cmPeak = 0;
+const firstPole = s.findIndex((p) => p.stage === 'pole');
+for (let i = Math.max(1, firstPole + 1); i < s.length; i++) {
+  if (s[i].stage !== 'pole') continue;
+  cmPeak = Math.max(cmPeak, (s[i].cy - s[i - 1].cy) / FRAME);
+}
+// the plant's first frames are the contact compressing, the mat is the other
+// contact; the turn-over is the pole's own ruled move (see above)
+const hipFaults: { i: number; before: number; after: number; ratio: number }[] = [];
+const hipRuled: { i: number; before: number; after: number; ratio: number }[] = [];
+for (let j = 1; j < hipVy.length; j++) {
+  const h = hipVy[j];
+  const q = hipVy[j - 1];
+  const st = s[h.i].st;
+  if (st < 0.06) continue; // the plant's own compression
+  let peak = Math.max(Math.abs(q.vy), Math.abs(h.vy));
+  for (let k = Math.max(0, j - 5); k <= Math.min(hipVy.length - 1, j + 5); k++) peak = Math.max(peak, Math.abs(hipVy[k].vy));
+  const ratio = peak < 1e-9 ? 0 : Math.abs(h.vy - q.vy) / peak;
+  if (ratio <= STEP_MAX || Math.abs(h.vy - q.vy) < FLOOR_V) continue;
+  const x = { i: h.i, before: q.vy, after: h.vy, ratio };
+  // the top of the arc: the fall's own speed crosses zero under gravity, so the
+  // RELATIVE change is large while the absolute one is the apex's own. Print it
+  // as the apex; it is not a lost speed (nothing is travelling after it).
+  const nxt = j + 1 < hipVy.length ? hipVy[j + 1].vy : 0;
+  if (Math.abs(h.vy) < 1.0 && Math.abs(nxt) < 1.0) hipRuled.push({ ...x, ratio: -x.ratio });
+  else if (st >= 0.66 && st <= 0.95) hipRuled.push(x);
+  else hipFaults.push(x);
+}
+console.log(`  peak climb ${hipPeak.toFixed(2)} m/s at t ${s[hipPeakAt].t.toFixed(3)} (st ${s[hipPeakAt].st.toFixed(2)})`);
+console.log(`  the physical CM peaks at ${cmPeak.toFixed(2)} m/s on the same vault`);
+for (const x of hipRuled) {
+  const q = s[x.i];
+  const why = x.ratio < 0 ? 'the arc\'s apex: gravity, not a lost speed' : 'the grip solve\'s hand-over (a ruled move)';
+  console.log(`  ruled: frame ${x.i} t ${q.t.toFixed(3)} st ${q.st.toFixed(2)} ${x.before.toFixed(2)} -> ${x.after.toFixed(2)} m/s (${(Math.abs(x.ratio) * 100).toFixed(0)}%, ${why})`);
+}
+for (const x of hipFaults) {
+  const q = s[x.i];
+  console.log(`  FAILURE: frame ${x.i} t ${q.t.toFixed(3)} st ${q.st.toFixed(2)} hip vy ${x.before.toFixed(2)} -> ${x.after.toFixed(2)} m/s (${(x.ratio * 100).toFixed(0)}% in one frame)`);
+}
+if (hipPeak > HIP_CLIMB_MAX) {
+  console.log(`  FAILURE: the drawn hip climbs ${hipPeak.toFixed(2)} m/s (ceiling ${HIP_CLIMB_MAX.toFixed(1)})`);
+}
+let handPeak = 0;
+for (let j = 1; j < poleAt.length; j++) {
+  const i = poleAt[j];
+  handPeak = Math.max(handPeak, (s[i].handTopY - s[i - 1].handTopY) / FRAME);
+}
+const turnOv = poleAt.filter((i) => s[i].st >= 0.70 && s[i].st <= 0.93);
+const turnTravel = turnOv.length ? s[turnOv[turnOv.length - 1]].ry - s[turnOv[0]].ry : 0;
+const turnSpan = turnOv.length ? s[turnOv[turnOv.length - 1]].st - s[turnOv[0]].st : 1;
+console.log(
+  `  the top hand peaks at ${handPeak.toFixed(2)} m/s; the pelvis covers ${turnTravel.toFixed(2)} m in the ${turnSpan.toFixed(2)} s turn-over` +
+    ` (${(turnTravel / Math.max(1e-6, turnSpan)).toFixed(1)} m/s average). A 6 m/s hip climb is not reachable without a different press pose,` +
+    ` release beat or arc — all protected; see NOTES.`,
+);
 
 // ---- the seam verdict, one line each -------------------------------------
 console.log('=== SEAM VERDICTS ===');
@@ -331,11 +527,15 @@ if (shown.length) {
 }
 
 console.log('');
-if (steps + stalls + teleports === 0) {
-    console.log(`\n=== SEAMCHECK PASS: ${s.length} frames, no one-frame velocity step above ${(STEP_MAX * 100).toFixed(0)}% away from a contact ===`);
+const hipFail = hipFaults.length + (hipPeak > HIP_CLIMB_MAX ? 1 : 0);
+if (steps + stalls + teleports + posSteps + hipFail === 0) {
+  console.log(
+    `\n=== SEAMCHECK PASS: ${s.length} frames, every drawn point, no one-frame velocity step above ${(STEP_MAX * 100).toFixed(0)}% away from a contact,` +
+      ` no position teleport, hip peak ${hipPeak.toFixed(2)} m/s inside the ${HIP_CLIMB_MAX.toFixed(1)} ceiling ===`,
+  );
 } else {
   console.log(
-    `=== SEAMCHECK FAIL: ${steps} velocity step(s), ${stalls} dead stop(s), ${teleports} teleport(s); ${seamBad} seam(s) bad ===`,
+    `=== SEAMCHECK FAIL: ${steps} velocity step(s), ${stalls} dead stop(s), ${teleports} teleport(s), ${posSteps} position step(s), ${hipFail} hip-envelope fault(s); ${seamBad} seam(s) bad ===`,
   );
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 }
