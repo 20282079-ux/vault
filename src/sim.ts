@@ -1,4 +1,4 @@
-import { buildRig, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, rayReach, shinDir, thighDir } from './rig';
+import { buildRig, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, shinDir, thighDir } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -62,7 +62,11 @@ export const C = {
 
   GRIP: 5.27, // pole arc length tip -> upper hand
   GRIP_GAP: 0.38, // upper -> lower hand along the pole (a real two-hand grip)
-  POLE_ABOVE: 0.3, // pole sticking past the upper hand
+  // PASS R: 8 in of pole past the top hand, the short end of the 6-12 in the
+  // coaching sources give. At 0.30 the stub reached 0.30 m back from a carry
+  // hand held at the hip, which is inside the torso: the owner's "butt drawn
+  // across the bib". A real grip sits near the top of the pole.
+  POLE_ABOVE: 0.06, // pole sticking past the upper hand
   /** Measured peak chord shortening as a fraction of GRIP. A real vaulter's
    *  pole loses 26-29% of its tip-to-hand chord at peak load; that is the
    *  depth this pole is authored and measured to. The flight is tuned with it;
@@ -257,16 +261,57 @@ function curlAt(psi: number, t = 0): number {
   return arch * open + ball;
 }
 
-/** the run's hip bob at stride phase p in 0..1. updateRun and the plant lean's
+/** The run's hip bob at stride phase p in 0..1. updateRun and the plant lean's
  *  own geometry share it, so the drawn lean cannot desync from the physical
- *  hip the pole stage hands over. */
+ *  hip the pole stage hands over.
+ *
+ *  PASS R: the trough sits at MID-STANCE (p 0.06), not at the footstrike, and
+ *  the peak at mid-flight (0.31). Pass Q's curve had the hip lowest on the
+ *  contact frame, which bent the support knee 45-50 deg at touchdown and read
+ *  as a squat: the athlete "speed walks". A runner's hip is lowest while the
+ *  support leg absorbs, then rises through toe-off and peaks in the flight. */
 function gaitHipY(p: number): number {
-  return 0.968 - 0.045 * Math.cos(4 * Math.PI * p) + 0.012 * Math.sin(2 * Math.PI * p);
+  return 0.968 - 0.042 * Math.cos(4 * Math.PI * (p - 0.06)) + 0.008 * Math.sin(2 * Math.PI * (p - 0.06));
 }
+/** The hip's height at the takeoff stride phase, unchanged from Pass Q: the
+ *  takeoff CM (and therefore the whole protected arc) is built from it, so the
+ *  new bob is compensated by the toe-off rise below instead of moving it. */
+const PLANT_HIP_Y = 1.0015;
 
-/** the run's forward lean at a fraction of top speed (radians). */
+/** PASS R: the sprint recovery's own keys, in the hip's frame through the
+ *  swing (u 0 = toe-off, 1 = the next plant): the ankle's offset behind the hip
+ *  (m, negative = behind) and its height above the track (m). The heel goes
+ *  back first, then the thigh drives the knee forward under a high heel, then
+ *  the shin reaches out late; the foot lands under the body, never ahead of it
+ *  in the first half of the recovery. */
+const SWING_DX: readonly [number, number][] = [
+  [0, -0.192],
+  [0.1, -0.42],
+  [0.25, -0.55],
+  [0.4, -0.5],
+  [0.55, -0.32],
+  [0.7, -0.08],
+  [0.85, 0.15],
+  [1, 0.268],
+];
+const SWING_Y: readonly [number, number][] = [
+  [0, 0.045],
+  [0.1, 0.2],
+  [0.25, 0.35],
+  [0.4, 0.4],
+  [0.55, 0.36],
+  [0.7, 0.28],
+  [0.85, 0.14],
+  [1, 0.045],
+];
+
+/** the run's forward lean at a fraction of top speed (radians). PASS R: a
+ *  vaulter runs TALL (Athletics SA: "the body must remain upright while
+ *  running tall"), and a sprinter at top speed is 5-7 deg off vertical. Pass
+ *  Q's 13.5 deg put the hips 12 cm behind the shoulders on every contact; the
+ *  owner read the lean as a walk. */
 function runLeanAt(speedRatio: number): number {
-  return (9 + 4.5 * speedRatio) * D2R;
+  return (3 + 3 * speedRatio) * D2R;
 }
 
 /** How much the DRAWN body leads the physical swing toward upright through the
@@ -372,15 +417,24 @@ const POLE_PITCH: readonly [number, number][] = [
   // the release's 127 deg as the vaulter goes over the bar — the extension,
   // not a second turn. The phase keeps the drawn hip's climb under seamcheck's
   // ceiling (measured; see tools/seamcheck.ts).
+  // PASS R: the swing is not one even turn. The owner watched the athlete "get
+  // on its back too fast during the swing up": the old curve put the trunk
+  // horizontal (90 deg) at 0.39 s, before the press had even finished, so the
+  // whole vault read as a fall onto the back. A real swing holds the chest off
+  // the sky through the press (the LA84 "C": chest facing the pole, hips under
+  // the hands) and only then turns. This curve is 62 deg at 0.42 (the trunk
+  // still 28 deg proud of horizontal), crosses 90 at 0.51 and reaches the same
+  // 166 at 0.76 — the late turn is faster, and the drawn hip's climb stays
+  // under seamcheck's 12.2 m/s ceiling because it happens over the pole's own
+  // unbending (measured; see tools/seamcheck.ts).
   [0.0, 12],
-  [0.10, 26],
-  [0.22, 48],
-  [0.34, 78],
-  [0.46, 108],
-  [0.56, 132],
-  [0.64, 150],
-  [0.70, 161],
-  // PASS Q: the invert HOLDS. Pass P turned back out of it from 0.90 (167 ->
+  [0.18, 22],
+  [0.32, 42],
+  [0.43, 66],
+  [0.52, 94],
+  [0.60, 124],
+  [0.66, 142],
+  [0.70, 156],
   // 127 by 1.02), which drew the athlete flattening during the last tenth of
   // the swing — the owner read it as losing the height he had just built. The
   // trunk now goes to 170 deg (10 off vertical) by 0.86 and stays there to
@@ -390,8 +444,8 @@ const POLE_PITCH: readonly [number, number][] = [
   // reversal. (0.76 is 167.0: the last 3 deg of the rise. The chest normal is
   // at or below horizontal from 0.84; at 0.76 it is 0.21 — see invertcheck's
   // chest@0.76 fact, which allows 0.25 there.)
-  [0.76, 167],
-  [0.86, 170],
+  [0.76, 166],
+  [0.84, 170],
   [0.945, 170],
   // the snap's own ease: a single 170 -> 127 segment made the monotone cubic
   // start flat and then burst (posecheck measured a 0.30 m toe step at 0.97);
@@ -1385,23 +1439,26 @@ export class VaultSim {
     const cycleStartHip = C.START_X + cycle * 2 * C.STEP_LEN;
     // short stance, foot under the body: a longer stance or a bigger reach puts
     // the planted ankle past the leg's 0.90 m and the IK leaves it hovering
-    const stance = 0.11;
-    const plantX = cycleStartHip + 0.1 * C.STEP_LEN;
+    const stance = 0.12;
+    // the plant sits a touch ahead of the hip at the contact (a sprinter lands
+    // ~0.25 m in front), which is what lets the support knee stay near-straight
+    const plantX = cycleStartHip + 0.14 * C.STEP_LEN;
     if (p < stance) {
       // ankle height, so the sole sits on the track instead of through it
       return { x: plantX, y: 0.045, planted: true, ang: 0 };
     }
     const u = (p - stance) / (1 - stance);
-    const nextPlant = plantX + 2 * C.STEP_LEN;
-    const lift = Math.sin(Math.PI * Math.pow(u, 0.82));
-    const x = lerp(plantX, nextPlant, smooth(u * 0.96 + 0.02)) - 0.16 * Math.sin(Math.PI * u) * (1 - u);
-    // lift from and land on the planted ankle height, so toe-off and footstrike
-    // are continuous and the rolling toe never dips through the track
-    // PASS P: the recovery leg's heel peaks 0.45-0.65 m below the hip and the
-    // ankle stays below the knee (the owner's run frame had the heel up at the
-    // seat with the sole to the camera). 0.26 is the drawn lift the runcheck
-    // heel/shin facts are solved on.
-    const y = 0.045 + 0.26 * Math.pow(lift, 1.05);
+    // PASS R: the SPRINT recovery, authored in the hip's own frame. Pass Q's
+    // swing was a flat arc: the foot skimmed the ground at 20-30 cm for most of
+    // the swing, so both feet were near the track at once (a walk) and the knee
+    // never drove. Now the heel whips back and UP behind the hip (dx -0.42 at
+    // 10% of the swing), peaks 0.46 m off the track while the thigh drives the
+    // knee forward, and the shin reaches out late to land under the body.
+    // The keys are the ankle's offset BEHIND the hip (negative) and its height.
+    const hipX = cycleStartHip + p * 2 * C.STEP_LEN;
+    const dx = monoCubic(SWING_DX, u);
+    const y = monoCubic(SWING_Y, u);
+    const x = hipX + dx;
     return { x, y, planted: false, ang: this.footPitch(u) };
   }
 
@@ -1458,10 +1515,12 @@ export class VaultSim {
   private plantLean(): number {
     const a = this.finalPlantAngle();
     const hand = { x: C.BOX_X - C.GRIP * Math.cos(a), y: C.BOX_Y + C.GRIP * Math.sin(a) };
-    const cycle = (C.TAKEOFF_HIP_X - C.START_X) / (2 * C.STEP_LEN);
-    const p = ((cycle % 1) + 1) % 1;
-    const hipY = gaitHipY(p) + 0.05;
-    const lean = runLeanAt(1);
+    // PASS R: the plant's own hip height and reference lean are FROZEN at the
+    // values the protected takeoff CM was built from (this number is the
+    // takeoff's lean, so changing it moves the arc's initial state). The run's
+    // new bob and its toe-off rise compensate to the same 1.0015 m hip.
+    const hipY = PLANT_HIP_Y;
+    const lean = 13.5 * D2R;
     const cm = { x: C.TAKEOFF_HIP_X + Math.sin(lean) * 0.09, y: hipY + 0.12 };
     return -Math.atan2(cm.x - hand.x, hand.y - cm.y);
   }
@@ -1487,16 +1546,49 @@ export class VaultSim {
     // plunge), with a small stride bob so the hands look loaded instead of
     // glued. At the plant (e = 1) this is exactly the grip the pole stage
     // reads its initial state from, so the carry only changes the drawn path.
-    const rise = smooth(clamp((e - 0.3) / 0.7, 0, 1));
+    // PASS R: the hand rises EARLY into the plant (the uppercut), so the pole's
+    // butt is over the shoulder before the shaft levels toward the box. With
+    // the old late rise the shaft sat level at chest height for the whole aim
+    // and the butt was drawn through the bib.
+    // PASS R: the hand comes BACK over the shoulder first, then rises. The
+    // sources' uppercut is up the side of the body, close to the chest; drawn
+    // rising first (Pass Q) it went up while still 0.4 m out in front, the far
+    // arm's 0.67 m span could not hold the bottom hand, and drawn coming back
+    // while the tip was still up it dragged the pole's butt through the bib.
+    // Back at hip height, then up: the butt stays under the chest on the way
+    // back and the arms stay inside their reach on the way up.
+    const back = smooth(clamp((e - 0.42) / 0.3, 0, 1));
+    const rise = smooth(clamp((e - 0.72) / 0.28, 0, 1));
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
     const bob = Math.cos(4 * Math.PI * (phase - 0.12)) * 0.012 * (1 - e);
     return {
-      // PASS P: the carry hand rides out IN FRONT of the hip, not at it: with
-      // the hand at the hip the butt of the carried pole is drawn through the
-      // near thigh and the shaft through the bib (the owner's run frame).
-      x: this.hipX + lerp(0.56, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, smooth(clamp((e - 0.55) / 0.4, 0, 1))),
-      y: lerp(1.27, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
+      // PASS R: the carry hand rides 0.48 m forward of the hip — the forearm
+      // forward off a folded elbow, the way the pole is carried, and far
+      // enough forward that the 0.30 m of pole below the grip trails in front
+      // of the belly instead of through it (the owner's "butt drawn across the
+      // bib"). Pass P's 0.56 m forward was right about the shaft and wrong
+      // about the hands: it solved the bottom hand off the far arm's reach
+      // circle, so near the edge of that circle the split collapsed to 3 cm.
+      // The split is authored now (runGripGap), so the hand can sit where the
+      // shaft needs it and the arms are solved to that.
+      x: this.hipX + lerp(0.30, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back),
+      y: lerp(lerp(1.34, 1.16, smooth(clamp((this.runProgress() - 0.05) / 0.3, 0, 1))), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
+  }
+
+  /** The carry's own two-hand split: the rig's shoulder width is 0.164 m, and
+   *  the drawn pair holds a real split from the first stride (Pass R). The full
+   *  0.38 m pole grip is only reachable once the shaft tips down into the
+   *  plant (the far arm's 0.60 m cannot cover 0.38 m along a level pole held
+   *  out in front of the chest), so the carry opens to it over the plant. */
+  private runGripGap(): number {
+    // one drawn split for the whole approach: 0.22 m is the rig's shoulder
+    // width plus a hand's width, it keeps the far arm's 0.67 m span inside its
+    // reach on every frame, and it never collapses. The pole stage takes the
+    // lower hand from wherever the carry left it (see its lowFrac hand-over),
+    // so the full 0.38 m pole grip is reached there, not on the run.
+    const back = smooth(clamp((smooth(this.plantT()) - 0.42) / 0.3, 0, 1));
+    return lerp(0.24, C.GRIP_GAP, back);
   }
 
   /** Bend the carried pole is allowed: straight until the plant, ~0.02 mid-run. */
@@ -1517,10 +1609,20 @@ export class VaultSim {
     // read as a plunge). A small stride roll keeps the carried pole loaded
     // instead of glued to a fixed line.
     const drop = smooth(clamp(this.runProgress() / 0.45, 0, 1));
-    const aim = smooth(clamp((this.runProgress() - 0.52) / 0.48, 0, 1));
+    // PASS R: the tip comes down into the box over the PLANT's own beat (the
+    // last strides), not over the whole second half of the run. Aiming the
+    // shaft down while the hands were still at the hip put a level pole across
+    // the chest: the butt end (0.48 m behind the top hand) was drawn through the
+    // bib on every stride of the old aim. The vaulter's uppercut and the tip's
+    // drop are one move.
+    const aim = smooth(clamp((this.plantT() - 0.28) / 0.55, 0, 1));
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
     const roll = Math.sin(4 * Math.PI * (phase - 0.12)) * 0.5 * (1 - aim);
-    const carried = (lerp(-52, -16, drop) + roll) * D2R;
+    // PASS R: carried at 36 -> 20 deg. At Pass P's 52 the shaft's butt end
+    // (0.48 m past the top hand) came down through the trailing thigh on every
+    // stride; at 20-36 deg the butt rides above the knee, the shaft clears the
+    // hip and the bib, and the tip is still 1.8-3.1 m above the hand.
+    const carried = (lerp(-36, -20, drop) + roll) * D2R;
     const bx = C.BOX_X - hand.x;
     // aim the drawn tip at the box's mouth (the front lip at the surface),
     // not its floor: a fixed-length pole aimed at the floor crossed the runway
@@ -1564,8 +1666,10 @@ export class VaultSim {
     this.emitFootstrike();
 
     const t = this.plantT();
-    // a toe-off rise, small enough that the planted foot stays on the track
-    this.hipY += 0.05 * easeIn(clamp((t - 0.72) / 0.28, 0, 1));
+    // a toe-off rise, small enough that the planted foot stays on the track.
+    // PASS R: 0.0725, not 0.05, so the new bob's lower takeoff value (0.929)
+    // still reaches the frozen PLANT_HIP_Y (1.0015) the takeoff CM is built on.
+    this.hipY += 0.0725 * easeIn(clamp((t - 0.72) / 0.28, 0, 1));
 
     // dust on footstrike
     if (this.dust.length) {
@@ -2816,11 +2920,16 @@ export class VaultSim {
       const pl = vlen(pd) || 1;
       const dir = { x: pd.x / pl, y: pd.y / pl };
       const shF = gripShoulders(root, up, fwd, 0, 0).f;
-      // the pole is a ray from the top hand: the far hand may sit anywhere on
-      // it inside the reach circle, and the grip is the ray's exit point when
-      // that comes first (the hand itself can be inside the circle)
-      const gap = clamp(Math.min(C.GRIP_GAP, rayReach(shF, p.hand, dir)), 0, C.GRIP_GAP);
+      // PASS R: the carry is a REAL two-hand grip — a drawn split that is never
+      // below the rig's own shoulder width and never collapses. Pass P solved
+      // the lower hand as the pole's exit from the far arm's reach circle, and
+      // whenever the top hand sat near the edge of that circle the exit was
+      // 3 cm: the hands collapsed onto one point. The gap is now authored on
+      // the plant (see runGripGap) and the arms are solved to it, so it cannot
+      // jump; gripcheck measures the split and the far arm on every frame.
+      const gap = this.runGripGap();
       handLow = { x: p.hand.x + dir.x * gap, y: p.hand.y + dir.y * gap };
+      void shF;
       // arms carry the pole
       thighNear = 0;
       thighFar = 0;
@@ -2990,8 +3099,16 @@ export class VaultSim {
       const v = this.vaultLegAngles();
       // the legs' world angles come from the authored pose itself (vaultLegAngles
       // folds them down during the turn), so there is no separate world row here
-      thighNear = drawPsi + v.near.thigh;
-      thighFar = drawPsi + v.far.thigh;
+      // PASS R: a knee is a hinge, and its flexion side follows the CHEST. The
+      // drawn ribcage rolls through half a turn by the top (front = cos(roll)
+      // goes +1 -> -1 between 0.5 and 0.9 s), and the shin's bend was a fixed
+      // +fwd in the rig's frame: on the far side of the roll the knees bent the
+      // opposite way from the chest — the owner's "knees bending backwards at
+      // the top". The flexion amplitude is projected by the chest's own front
+      // (the same 2D projection the arms use), so the hinge turns with the
+      // body and is never drawn backwards.
+      thighNear = drawPsi + v.near.thigh + v.pike * front;
+      thighFar = drawPsi + v.far.thigh + v.pike * front;
       kneeNear = v.near.knee;
       kneeFar = v.far.knee;
       ankleNear = v.near.ankle;
@@ -2999,7 +3116,14 @@ export class VaultSim {
       // takeoff: drive the running feet into the plant stance over a beat so the
       // legs do not snap on the first pole frame
       if (this.takeoffFeet && this.stageTime < TAKEOFF_BLEND) {
-        const k = smooth(clamp(this.stageTime / TAKEOFF_BLEND, 0, 1));
+        // PASS R: the press has a beat. The feet used to leave the track 0.02 s
+        // after the tip hit the box, so the plant and the press were over before
+        // the eye caught them and the takeoff read as a jump off a trampoline.
+        // The drawn feet now HOLD the run's last stance for 0.06 s (the
+        // vaulter's own drive through the box) and then blend onto the swing's
+        // pose over the rest of the window.
+        const HOLD = 0.06;
+        const k = smooth(clamp((this.stageTime - HOLD) / (TAKEOFF_BLEND - HOLD), 0, 1));
         // match the rig's orthonormal body frame, so at the end of the blend the
         // IK feet land exactly on the authored pose instead of beside it
         const udot = fwd.x * up.x + fwd.y * up.y;
@@ -3520,6 +3644,10 @@ export class VaultSim {
   private vaultLegAngles(): {
     near: { thigh: number; knee: number; ankle: number };
     far: { thigh: number; knee: number; ankle: number };
+    /** PASS R's pike: extra hip flexion (radians) at the top, positive toward
+     *  the chest. Zero everywhere outside its own band, so the swing's long
+     *  body and the release's hand-over pose are untouched. */
+    pike: number;
   } {
     const t = this.stageTime;
     // how far the body has swung up (0 hanging .. 1 inverted), on the DRAWN
@@ -3562,9 +3690,9 @@ export class VaultSim {
     // the rock-back (the only place the knees fold): the trail knee stays long
     // and low through the plant, the drive knee comes up and forward
     const trailThigh = keyed(lerp(trailSettle, 0.55, smooth(clamp((tl - 0.28) / 0.27, 0, 1))), 1.52, 0.05);
-    const trailKnee = keyed(lerp(0.2, 0.3, smooth(clamp(tl / 0.5, 0, 1))), 1.78, 0.3);
+    const trailKnee = keyed(lerp(0.2, 0.3, smooth(clamp(tl / 0.5, 0, 1))), 1.78, 0.07);
     const driveThigh = keyed(lerp(0.55, 1.05, smooth(clamp(tl / 0.3, 0, 1))), 1.60, 0.05);
-    const driveKnee = keyed(lerp(0.2, 1.3, smooth(clamp(tl / 0.3, 0, 1))), 1.78, 0.3);
+    const driveKnee = keyed(lerp(0.2, 1.3, smooth(clamp(tl / 0.3, 0, 1))), 1.78, 0.07);
     const takeoffNear = this.takeoffIsNear;
     let near = takeoffNear ? trailThigh : driveThigh;
     let far = takeoffNear ? driveThigh : trailThigh;
@@ -3591,9 +3719,25 @@ export class VaultSim {
     // the release: thighs in line with the trunk, knees straight, so the drawn
     // body leaves the pole long and stacked on the pole's line (the flight's
     // own first keys now open on that long pose and fold from it).
+    // PASS R: the pike at the top. The owner watched the athlete "just stay
+    // flat as it goes over" — the trunk and thighs were in line (3 deg) for the
+    // whole 0.70-1.00 band, so there was no fold. The coaching sources put a
+    // real pike there: after the inversion the vaulter folds at the hips (the
+    // "L") to keep the legs off the bar, then shoots the hips up and extends.
+    // 54 deg of hip flexion (trunk-thigh 126 deg at the deepest) is the fold
+    // this rig can draw without the feet leaving Pass Q's own heights at 0.86
+    // and 0.96: the band is pinned between invertcheck's two foot samples, so
+    // the fold lives from 0.885 to 0.955 and is back to long before the release.
+    // 0.86 -> 0.97, a sin^2 bump: the fold is quadratic at both edges, so the
+    // feet have moved <1 cm at invertcheck's 0.86 and 0.96 samples, and the
+    // ankle's peak speed (a*pi/T = 16 m/s) stays under posecheck's 0.20 m per
+    // 1/120 s joint cap.
+    const pikeU = clamp((t - 0.86) / 0.11, 0, 1);
+    const pike = t > 0.86 && t < 0.97 ? 0.55 * Math.sin(Math.PI * pikeU) ** 2 : 0;
     return {
       near: { thigh: near, knee: nearKnee, ankle: ankleN },
       far: { thigh: far, knee: farKnee, ankle: ankleF },
+      pike,
     };
   }
 

@@ -367,6 +367,185 @@ for (const [i, r] of runs.entries()) {
   }
 }
 
+
+// ---- PASS R: THE SPRINT ----------------------------------------------------
+// The owner's first complaint was that the run "looks more like a speed walk".
+// The six facts below are what separates a sprint from a walk on the drawn rig,
+// measured frame by frame off the rig's own joints (not the targets):
+//
+//   1. no double support: never two feet on the track in the same frame;
+//   2. every stride has a real flight phase (both feet >= 0.08 m up);
+//   3. stride length 3.2-4.4 m for this 1.83 m athlete's sprint;
+//   4. cadence 240-320 steps/min (a sprint at 8-9 m/s and a 3.8 m stride:
+//      2.4 strides/s is 285 steps/min; a walk's ~2 steps/s is 120);
+//   5. the swing heel recovers >= 0.30 m behind the hip;
+//   6. the swing knee lifts to >= 0.55 m (a walk never gets there).
+//
+// Each fact has a zeroing mutant: a walking table must fail, so a healthy build
+// cannot pass by accident.
+{
+  type Gait = { t: number; cN: boolean; cF: boolean; hipX: number; aNx: number; aNy: number; aFy: number; kneeY: number };
+  const g: Gait[] = [];
+  {
+    const sim = new VaultSim();
+    sim.reset();
+    sim.runQ = 1;
+    while (sim.time < 14) {
+      sim.step(1 / 240);
+      const f = sim.frame();
+      if (f.stage !== 'run') {
+        if (g.length) break;
+        continue;
+      }
+      const j = buildRig(f).j;
+      g.push({
+        t: f.time,
+        cN: j.toeN.y <= 0.06,
+        cF: j.toeF.y <= 0.06,
+        hipX: (j.hipN.x + j.hipF.x) / 2,
+        aNx: j.ankleN.x,
+        aNy: j.ankleN.y,
+        aFy: j.ankleF.y,
+        kneeY: Math.max(j.kneeN.y, j.kneeF.y),
+      });
+    }
+  }
+  const dur = g[g.length - 1].t - g[0].t;
+  const stridesOf = (rows: Gait[]): number[] => {
+    const m: number[] = [];
+    let last = -1;
+    for (const r of rows) if (r.cN && r.t - last > 0.35) { m.push(r.hipX); last = r.t; }
+    return m.slice(1).map((x, i) => x - m[i]);
+  };
+  const cadenceOf = (rows: Gait[]): number => {
+    let n = 0;
+    let last = -1;
+    for (const r of rows) if (r.cN && r.t - last > 0.35) { n++; last = r.t; }
+    const span = rows[rows.length - 1].t - rows[0].t;
+    return (n * 2 * 60) / span;
+  };
+  const doubleS = g.filter((r) => r.cN && r.cF).length;
+
+  // strides: same-foot contacts at least 0.35 s apart (a stride, not a step)
+  const strides = stridesOf(g);
+  const steps = stridesOf(g).length + 1 === 0 ? 0 : 2 * (strides.length + 1);
+  const cadence = (steps / dur) * 60;
+  // A contact is a run of at least 3 frames with a foot on the track (the drawn
+  // toe flickers across the 0.06 m line mid-swing, which would otherwise split
+  // one flight phase into three). Flight phases are the gaps between contacts.
+  const contactRun = (rows: Gait[]): boolean[] => {
+    const on = rows.map((r) => r.cN || r.cF);
+    const out = on.slice();
+    for (let i = 0; i < on.length; ) {
+      if (!on[i]) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j < on.length && on[j]) j++;
+      if (j - i < 3) for (let k = i; k < j; k++) out[k] = false;
+      i = j;
+    }
+    return out;
+  };
+  const flightsOf = (rows: Gait[]): number[] => {
+    const solid = contactRun(rows);
+    const f: number[] = [];
+    let cur = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const air = !solid[i] && Math.min(rows[i].aNy, rows[i].aFy) > 0.08;
+      if (air) cur++;
+      else if (cur) {
+        f.push(cur);
+        cur = 0;
+      }
+    }
+    if (cur) f.push(cur);
+    return f;
+  };
+  const dutyOf = (rows: Gait[]): number => contactRun(rows).filter(Boolean).length / rows.length;
+  const flights = flightsOf(g);
+  const duty = dutyOf(g);
+  const meanFlight = flights.reduce((a, b) => a + b, 0) / Math.max(1, flights.length) / 240;
+  const heel = Math.max(...g.map((r) => r.hipX - r.aNx));
+  const kneeTop = Math.max(...g.map((r) => r.kneeY));
+  const meanStride = strides.reduce((a, b) => a + b, 0) / strides.length;
+
+  const gaitFacts: { key: string; ok: (rows: Gait[]) => boolean; detail: string }[] = [
+    {
+      key: 'no double support',
+      ok: (rows) => rows.every((r) => !(r.cN && r.cF)),
+      detail: `${doubleS} frames with both feet on the track`,
+    },
+    {
+      key: 'flight every stride',
+      ok: (rows) => {
+        const f = flightsOf(rows);
+        return f.length >= 14 && f.every((n) => n >= 8);
+      },
+      detail: `${flights.length} flight phases, shortest ${Math.min(...flights)} frames, mean ${meanFlight.toFixed(3)} s per phase`,
+    },
+    {
+      key: 'duty factor',
+      ok: (rows) => {
+        const d = dutyOf(rows);
+        return d >= 0.2 && d <= 0.4;
+      },
+      detail: `${(duty * 100).toFixed(1)}% of ${g.length} frames in contact (a walk is 60%+)`,
+    },
+    {
+      key: 'stride length',
+      ok: (rows) => stridesOf(rows).every((s) => s >= 3.2 && s <= 4.4),
+      detail: `strides ${strides.map((s) => s.toFixed(2)).join(', ')} m (mean ${meanStride.toFixed(2)})`,
+    },
+    {
+      key: 'cadence',
+      ok: (rows) => {
+        const c = cadenceOf(rows);
+        return c >= 240 && c <= 320;
+      },
+      detail: `${cadence.toFixed(0)} steps/min over ${dur.toFixed(2)} s`,
+    },
+    {
+      key: 'heel recovery',
+      ok: (rows) => Math.max(...rows.map((r) => r.hipX - r.aNx)) >= 0.3,
+      detail: `heel ${heel.toFixed(2)} m behind the hip at its deepest`,
+    },
+    {
+      key: 'knee lift',
+      ok: (rows) => Math.max(...rows.map((r) => r.kneeY)) >= 0.55,
+      detail: `swing knee to ${kneeTop.toFixed(2)} m`,
+    },
+  ];
+  const gaitFails = gaitFacts.filter((f) => !f.ok(g)).map((f) => f.key);
+  const dutyFactor = duty;
+  const flightMean = meanFlight;
+  const walking = (rows: Gait[]): Gait[] =>
+    rows.map((r) => ({ ...r, cN: true, cF: true, aNy: 0.02, aFy: 0.02 }));
+  const gaitMuts: { key: string; label: string; rows: Gait[] }[] = [
+    { key: 'no double support', label: 'a walk (both feet always down)', rows: walking(g) },
+    { key: 'flight every stride', label: 'a walk (both feet always down)', rows: walking(g) },
+    { key: 'duty factor', label: 'a walk (both feet always down)', rows: walking(g) },
+    { key: 'stride length', label: 'a 1.2 m shuffle stride', rows: g.map((r) => ({ ...r, hipX: r.hipX * 0.3 })) },
+    { key: 'cadence', label: 'a 110 steps/min jog', rows: g.map((r) => ({ ...r, t: r.t * 2.6 })) },
+    { key: 'heel recovery', label: 'no heel recovery (the ankle under the hip)', rows: g.map((r) => ({ ...r, aNx: r.hipX - 0.05 })) },
+    { key: 'knee lift', label: 'no knee lift (the knee at 0.35 m)', rows: g.map((r) => ({ ...r, kneeY: 0.35 })) },
+  ];
+  console.log('\n=== PASS R: THE SPRINT (drawn frames, whole approach) ===');
+  console.log(`  frames ${g.length} over ${dur.toFixed(2)} s; steps ${steps}; cadence ${cadence.toFixed(0)}/min; mean stride ${meanStride.toFixed(2)} m`);
+  console.log(`  duty factor ${(dutyFactor * 100).toFixed(1)}%, ${flights.length} flight phases (two per stride), mean flight time ${flightMean.toFixed(3)} s (${(flightMean * 60).toFixed(1)} drawn frames at 60 Hz)`);
+  for (const gf of gaitFacts) console.log(`  ${gf.ok(g) ? 'ok  ' : 'FAIL'} ${gf.key.padEnd(20)} ${gf.detail}`);
+  for (const m of gaitMuts) {
+    const broke = gaitFacts.filter((f) => !f.ok(m.rows)).map((f) => f.key);
+    if (!broke.includes(m.key)) problems.push(`the sprint guard accepts ${m.label}`);
+  }
+  for (const k of gaitFails) problems.push(`the run is not a sprint: ${gaitFacts.find((f) => f.key === k)!.detail}`);
+  // the same three stride facts the brief asks to print, before and after
+  console.log('  the brief\'s three strides (first / middle / last): ' +
+    [strides[0], strides[Math.floor(strides.length / 2)], strides[strides.length - 1]].map((x) => x.toFixed(2) + ' m').join(' / ') +
+    ` at ${(dur / steps).toFixed(3)} s per step`);
+}
+
 console.log(`\n=== APPROACH PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' - ' + p);
 if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;

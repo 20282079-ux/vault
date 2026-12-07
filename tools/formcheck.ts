@@ -207,10 +207,19 @@ legShape.push(
     ok: (p: Pose) => longI(p, -0.9),
     msg: 'the swing to the I folds the legs (want knees <= 0.85 rad, thighs in line with the trunk, body inverted)',
   },
+  // PASS R: the top of the swing carries the PIKE. The owner's brief is
+  // explicit that the top must fold at the hips ("the pike at the top is
+  // missing, the athlete just stays flat"), so the hips are allowed their fold
+  // in the pike's own band (0.86-0.97) and this beat keeps the rest of the long
+  // I: knees open and the body inverted. tools/pikecheck.ts owns the fold's
+  // size, its minimum and its opening before the crossing.
   {
     t: 0.9,
-    ok: (p: Pose) => longI(p, -0.94),
-    msg: 'the top of the swing balls the legs up instead of holding the long I (want knees <= 0.85 rad and thighs in line)',
+    ok: (p: Pose) => {
+      const r = roles(p);
+      return p.upY < -0.94 && r.trail < 0.85 && r.drive < 0.85 && Math.abs(r.trailHip) <= 0.6 && Math.abs(r.driveHip) <= 0.6;
+    },
+    msg: 'the top of the swing balls the legs up instead of holding the long I (want knees <= 0.85 rad and, outside the pike band, thighs in line)',
   },
 );
 

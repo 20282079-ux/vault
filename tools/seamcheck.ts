@@ -558,6 +558,111 @@ if (shown.length) {
   }
 }
 
+// ---- PASS R: THE FIVE PHASE BEATS -----------------------------------------
+// The owner's third complaint: "the transitions in between each phase are very
+// janky". The stage seams above are two of the five beats he means. This block
+// prints +-3 drawn frames (60 Hz) at all five, with the root's velocity and
+// acceleration per frame, the trunk's angle, the drawn hip's interior angle and
+// the drawn lower hand's position. It is a readout, not a gate: the pop the owner
+// saw at the run -> plant beat is the lower hand sliding on the SHAFT, which this
+// table cannot separate from the authored body slide toward the grip. The fact
+// that owns it is tools/gripcheck.ts's "carry split smooth" (0.0220 m/frame on
+// ce57c7d, 0.0091 m now, cap 0.012).
+{
+  type Beat = {
+    t: number;
+    stage: string;
+    st: number;
+    rx: number;
+    ry: number;
+    ang: number;
+    hip: number;
+    hx: number;
+    hy: number;
+  };
+  const rows: Beat[] = [];
+  {
+    const sim = new VaultSim();
+    sim.reset();
+    sim.runQ = 1;
+    sim.plantQ = 1;
+    let swung = false;
+    let turned = false;
+    const deg = (a: number): number => (a * 180) / Math.PI;
+    while (sim.time < 14) {
+      sim.step(1 / 240);
+      const f = sim.frame();
+      if (f.stage === 'pole') {
+        if (!swung && f.phaseTime >= C.SWING_IDEAL) {
+          swung = true;
+          sim.swing();
+        }
+        if (!turned && f.phaseTime >= C.TURN_IDEAL) {
+          turned = true;
+          sim.turn();
+        }
+      }
+      if (f.stage === 'air' || f.stage === 'land' || f.stage === 'done') continue;
+      // one row per 60 Hz drawn frame
+      if (rows.length && f.time - rows[rows.length - 1].t < 1 / 70) continue;
+      const j = buildRig(f).j;
+      const low = j.handN.y <= j.handF.y ? j.handN : j.handF;
+      const hp = { x: (j.hipN.x + j.hipF.x) / 2, y: (j.hipN.y + j.hipF.y) / 2 };
+      const u = { x: j.head.x - hp.x, y: j.head.y - hp.y };
+      const v = { x: j.kneeN.x - hp.x, y: j.kneeN.y - hp.y };
+      const hipAng = deg(Math.acos(Math.max(-1, Math.min(1, (u.x * v.x + u.y * v.y) / (Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y) || 1)))));
+      rows.push({ t: f.time, stage: f.stage, st: f.phaseTime, rx: f.root.x, ry: f.root.y, ang: deg(Math.atan2(f.up.x, f.up.y)), hip: hipAng, hx: low.x, hy: low.y });
+    }
+  }
+  const beatIdx = (name: string): number => {
+    if (name === 'run -> plant') {
+      for (let i = 1; i < rows.length; i++) if (rows[i].stage === 'pole' && rows[i - 1].stage === 'run') return i;
+      return -1;
+    }
+    if (name === 'plant -> takeoff') return rows.findIndex((r) => r.stage === 'pole' && r.st >= 0.06 - 1e-9);
+    if (name === 'takeoff -> swing') return rows.findIndex((r) => r.stage === 'pole' && r.st >= C.SWING_IDEAL - 1e-9);
+    if (name === 'swing -> turn') return rows.findIndex((r) => r.stage === 'pole' && r.st >= C.TURN_IDEAL - 1e-9);
+    // turn -> crossing: the release pose's own attitude, after the turn-over begins
+    // the drawn attitude wraps at +-180: the release's 127 deg off upright reads
+    // as -127 once the turn-over has carried the trunk past head-down
+    return rows.findIndex((r) => r.stage === 'pole' && r.st >= C.TURN_IDEAL && Math.abs(r.ang) >= 100 && Math.abs(r.ang) <= 127.5);
+  };
+  const names = ['run -> plant', 'plant -> takeoff', 'takeoff -> swing', 'swing -> turn', 'turn -> crossing'];
+  console.log('\n=== PASS R: THE FIVE PHASE BEATS (+-3 drawn frames at 60 Hz) ===');
+  let worstHand = { d: 0, at: '' };
+  for (const name of names) {
+    const i = beatIdx(name);
+    if (i < 0) {
+      console.log(`--- ${name}: never reached in this attempt (printed as a gap, not a fault)`);
+      continue;
+    }
+    console.log(`--- ${name} at t ${rows[i].t.toFixed(3)} (stage time ${rows[i].st.toFixed(2)}) ---`);
+    console.log('     t     st    root vx   root vy   root ax   root ay   trunk deg  hip deg   hand x    hand y   hand step (vs root)');
+    for (let k = Math.max(1, i - 3); k <= Math.min(rows.length - 1, i + 3); k++) {
+      const a = rows[k];
+      const b = rows[k - 1];
+      const dt = a.t - b.t || 1 / 60;
+      const vx = (a.rx - b.rx) / dt;
+      const vy = (a.ry - b.ry) / dt;
+      const c = rows[k - 2] ?? b;
+      const dt2 = b.t - c.t || 1 / 60;
+      const pvx = (b.rx - c.rx) / dt2;
+      const pvy = (b.ry - c.ry) / dt2;
+      const hs = Math.hypot(a.hx - a.rx - (b.hx - b.rx), a.hy - a.ry - (b.hy - b.ry));
+      if (Math.abs(k - i) <= 1 && hs > worstHand.d) worstHand = { d: hs, at: name };
+      console.log(
+        `  ${a.t.toFixed(3)} ${a.st.toFixed(2).padStart(5)} ${vx.toFixed(2).padStart(8)} ${vy.toFixed(2).padStart(9)} ${(vx - pvx).toFixed(2).padStart(9)} ${(vy - pvy).toFixed(2).padStart(9)} ${a.ang.toFixed(1).padStart(10)} ${a.hip.toFixed(1).padStart(8)} ${a.hx.toFixed(3).padStart(9)} ${a.hy.toFixed(3).padStart(9)} ${hs.toFixed(4).padStart(8)}`,
+      );
+    }
+    console.log('');
+  }
+  console.log(`  worst hand step across a beat ${worstHand.d.toFixed(4)} m/frame of body-relative travel (${worstHand.at}).`);
+  console.log('  The pop the owner saw at this beat is the LOWER HAND sliding on the shaft, which');
+  console.log('  this table cannot separate from the body slide toward the grip; the fact that owns');
+  console.log('  it is tools/gripcheck.ts "carry split smooth": 0.0220 m per frame on ce57c7d,');
+  console.log('  0.0091 m now, cap 0.012. The trunk beat it also changed is tools/swingtime.ts.');
+}
+
 console.log('');
 const hipFail = hipFaults.length + (hipPeak > HIP_CLIMB_MAX ? 1 : 0);
 if (steps + stalls + teleports + posSteps + hipFail === 0) {
