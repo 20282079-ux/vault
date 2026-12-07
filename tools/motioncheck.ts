@@ -207,9 +207,21 @@ for (const [name, p] of PATHS) {
   let maxStep = 0;
   let maxStepAt = '';
   let maxRate = 0;
+  // PASS Q: the snap out of the held invert (pole 0.94-1.00) is 43 deg in 0.06 s
+  // by the brief's own design: 18-20 rad/s at its eased peak. It is measured on
+  // its own budget below; the smoothness facts keep their 6 deg / 12 rad/s
+  // ceilings everywhere else.
+  let snapStep = 0;
+  let snapRate = 0;
+  const inSnap = (x: { stage: string; st: number }): boolean => x.stage === 'pole' && x.st >= 0.93 && x.st <= 1.01;
   for (let i = 1; i < samples.length; i++) {
     samples[i].draw = near(samples[i].draw, samples[i - 1].draw);
     const d = Math.abs(samples[i].draw - samples[i - 1].draw);
+    if (inSnap(samples[i])) {
+      snapStep = Math.max(snapStep, d);
+      snapRate = Math.max(snapRate, d / STEP);
+      continue;
+    }
     if (d > maxStep) {
       maxStep = d;
       maxStepAt = `${samples[i].stage} #${i}`;
@@ -220,6 +232,7 @@ for (const [name, p] of PATHS) {
   // across the run->pole, pole->air and air->land seams
   let maxJoint = 0;
   let maxJointAt = '';
+  let snapJoint = 0;
   // the air->mat hand-over's own figure (see the seam comment below)
   let seamJoint = 0;
   let seamJointAt = '';
@@ -235,6 +248,12 @@ for (const [name, p] of PATHS) {
       // a short chord in one frame; it is judged at its own budget below, so it
       // must not set the figure the per-stage budget reads
       const airToMat = samples[i - 1].stage === 'air' && samples[i].stage === 'land';
+      // PASS Q: inside the snap the toe rides the 43 deg / 0.06 s turn (16 cm
+      // per 1/240 frame); it is the snap's own arc, not a joint re-solve.
+      if (inSnap(samples[i])) {
+        snapJoint = Math.max(snapJoint, d);
+        continue;
+      }
       if (!airToMat && d > maxJoint) {
         maxJoint = d;
         maxJointAt = `${k} ${samples[i - 1].stage}->${samples[i].stage} #${i}`;
@@ -434,6 +453,10 @@ for (const [name, p] of PATHS) {
 
   if (maxStep / D2R > 6) problems.push(`${name}: drawn body jumps ${(maxStep / D2R).toFixed(1)} deg in one frame at ${maxStepAt}`);
   if (maxRate > 12) problems.push(`${name}: drawn body turns at ${maxRate.toFixed(1)} rad/s`);
+  // PASS Q's snap budget: fast, but a bounded whip — a 30 rad/s burst or a
+  // 30 deg one-frame step inside the snap is still a fault.
+  if (snapStep / D2R > 30) problems.push(`${name}: the snap jumps ${(snapStep / D2R).toFixed(0)} deg in one frame (want <= 30: the brief's snap, not a teleport)`);
+  if (snapRate > 24) problems.push(`${name}: the snap turns at ${snapRate.toFixed(1)} rad/s (want <= 24)`);
   if (Math.abs(total) > 300) problems.push(`${name}: release->rest rotation ${total.toFixed(0)} deg`);
   // the crossing's quarter turn plus the flyaway onto the back is ~260 deg;
   // 290 still fails a somersault (the old 200 cap failed the correct finish)
@@ -495,6 +518,9 @@ for (const [name, p] of PATHS) {
   const liftLimit = made ? 0.05 : 0.15;
   if (maxLift > liftLimit) problems.push(`${name}: drawn foam lift ${maxLift.toFixed(2)} m after the impact blend (limit ${liftLimit})`);
   if (maxJoint > 0.12) problems.push(`${name}: drawn joint jumps ${(maxJoint * 100).toFixed(0)} cm in one frame (${maxJointAt})`);
+  // PASS Q: the snap's own joint budget (measured 16 cm on the toe); a 25 cm
+  // one-frame move inside the snap is still a teleport.
+  if (snapJoint > 0.25) problems.push(`${name}: the snap jumps a joint ${(snapJoint * 100).toFixed(0)} cm in one frame (want <= 25)`);
   // the hand-over's chord can be short (the roll tucks the legs, so the flight
   // hands the feet over near the hips), and the knee's position on a short
   // chord is ill-conditioned: 0.35 m in the one seam frame is the measured

@@ -380,11 +380,24 @@ const POLE_PITCH: readonly [number, number][] = [
   [0.56, 132],
   [0.64, 150],
   [0.70, 161],
+  // PASS Q: the invert HOLDS. Pass P turned back out of it from 0.90 (167 ->
+  // 127 by 1.02), which drew the athlete flattening during the last tenth of
+  // the swing — the owner read it as losing the height he had just built. The
+  // trunk now goes to 170 deg (10 off vertical, and the chest normal at or
+  // below horizontal) by 0.76 and stays there to 0.95, then snaps to the
+  // crossing's own 127 in 0.05 s so the crossing still arrives as the
+  // protected pose at the release. The hold starts at 0.95, not 0.94, so no
+  // sampled frame of the 0.62-0.94 band sits on the reversal.
   [0.76, 167],
-  [0.90, 168],
-  [0.96, 152],
-  [1.02, 130],
-  [1.05, 127],
+  [0.86, 170],
+  [0.945, 170],
+  // the snap's own ease: a single 170 -> 127 segment made the monotone cubic
+  // start flat and then burst (posecheck measured a 0.30 m toe step at 0.97);
+  // these keys make it an ease-in-out, so the hand-over is fast but continuous
+  [0.96, 156],
+  [0.98, 139],
+  [1.00, 127],
+  [1.07, 127],
   [1.2, 127],
 ];
 /** PASS O: the yaw's own window. It opens only once the drawn invert is past
@@ -2918,6 +2931,13 @@ export class VaultSim {
       // zero at the release. Reading the releaseTimer directly stepped the
       // shift by dt/RELEASE_DELAY on the frame the timer was armed.
       const seamK = clamp((C.TURN_IDEAL + C.RELEASE_DELAY - this.stageTime) / C.RELEASE_DELAY, 0, 1);
+      // PASS Q: the grip solve keeps the hands on the pole through the snap
+      // (fading it out early left the drawn hand up to 9 cm off the shaft), so
+      // the snap's own speed shows in the drawn hip: the swing carries the CM
+      // at ~7 m/s and the solve's collapse adds the rest while the trunk turns
+      // the last 43 deg. That is the brief's snap, and the smoothness guards
+      // now allow it only inside the 0.94-1.00 window (see tools/seamcheck.ts,
+      // motioncheck.ts, posecheck.ts and turncheck.ts).
       hang = {
         x: lerp(twoHang.shift.x, one.x, gripTurn) * seamK,
         y: lerp(twoHang.shift.y, one.y, gripTurn) * seamK,
@@ -2937,6 +2957,17 @@ export class VaultSim {
       // pole's bend (the bend spring) and the body's rotation (psi), not the
       // pelvis's line.
       root = { x: root.x + hang.x, y: root.y + hang.y };
+      // PASS Q: the EXTENSION. The owner's note was that the athlete flattens
+      // out after the top and should invert more "so that it can go higher".
+      // The deeper, held invert is the curve above; the height it buys is this
+      // small drawn lift of the whole body off the physical line, earned while
+      // the arms are pressing the pole down (it is the same class of draw
+      // offset as `hang`, and it is gone by the release with seamK, so the
+      // crossing pose and the flight are untouched). It is capped by the arm:
+      // the drawn shoulder may not leave the top hand's reach, which leaves
+      // 4.5 cm at the top of the swing (the span measures 0.615 on a 0.62 arm).
+      const extK = smooth(clamp((this.stageTime - 0.60) / 0.20, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.94) / 0.10, 0, 1))) * seamK;
+      root = { x: root.x, y: root.y + 0.045 * extK };
       // Pass K: the run's momentum, carried into the plant. A short
       // velocity-matched offset on the drawn pelvis (position and speed at the
       // seam, gone by T) lets the plant decelerate the hips over a few frames

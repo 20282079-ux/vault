@@ -41,6 +41,9 @@ const YAW_GATE = 5.5; // deg per 1/240 step
  *  own neighbourhood, not a fast stretch of a smooth curve. */
 const PITCH_MAX = 7.5; // deg per 60 Hz frame
 const PITCH_SPIKE = 2.0; // a step over 2x its own +-0.1 s mean is a kick
+/** PASS Q: the snap window's own step cap, deg per 60 Hz frame. 43 deg in 0.06 s
+ *  with an ease-in-out peaks at ~18.1 deg/frame (measured); 22 is the margin. */
+const SNAP_MAX = 22;
 /** The two stretches of the swing that MUST move: into the I and out of it.
  *  The top itself (0.76..0.90) is authored near-flat on purpose (167 -> 168),
  *  so the no-freeze floor is applied to these, not to the top. */
@@ -257,31 +260,53 @@ const swingFacts = (s: S[]): Fired[] => {
     }
     prevDir = dir;
   }
-  // the only allowed change of direction is at the top itself (the two frames
-  // that straddle it); count separately so a real step back is named
-  const revNotTop = reversals > 1 || (reversals === 1 && Math.abs(revAt - top.t) > 0.08);
+  // PASS Q: the one allowed change of direction is the SNAP out of the held
+  // invert (0.94 -> 1.00). Pass P turned back out of the invert across 0.90-1.02
+  // and the owner read that as the athlete flattening out; the reversal now
+  // starts no earlier than 0.94. A reversal anywhere before it is still a step
+  // back, and a second reversal is still a second turn.
+  const inSnapT = (t: number): boolean => t >= 0.93 && t <= 1.005;
+  const revNotTop = reversals > 1 || (reversals === 1 && !inSnapT(revAt));
   if (revNotTop) {
     out.push({ key: 'reversal', msg: `the pitch reverses ${reversals} time(s), at air ${revAt.toFixed(2)} (want only the one turn at the top, ${top.t.toFixed(2)})` });
   }
 
   // (b) no kick: the 60 Hz ceiling and the local spike ratio
   let worst = 0;
-  let at = 0;
   const steps: { t: number; d: number }[] = [];
   for (let i = 4; i < s.length; i++) {
     const d = s[i].pitch - s[i - 4].pitch;
     steps.push({ t: s[i].t, d });
-    if (Math.abs(d) > worst) {
-      worst = Math.abs(d);
-      at = s[i].t;
+    if (Math.abs(d) > worst) worst = Math.abs(d);
+  }
+  // PASS Q: the ceiling and the spike are the smooth-turn facts, so they are
+  // judged OUTSIDE the snap window; the snap has its own cap below.
+  const outsideSnap = (t: number): boolean => !inSnapT(t);
+  let worstOut = 0;
+  let atOut = 0;
+  let worstSnap = 0;
+  let atSnap = 0;
+  for (const st of steps) {
+    if (inSnapT(st.t)) {
+      if (Math.abs(st.d) > worstSnap) {
+        worstSnap = Math.abs(st.d);
+        atSnap = st.t;
+      }
+    } else if (Math.abs(st.d) > worstOut) {
+      worstOut = Math.abs(st.d);
+      atOut = st.t;
     }
   }
-  if (worst > PITCH_MAX) {
-    out.push({ key: 'ceiling', msg: `the pitch steps ${worst.toFixed(1)} deg in one 60 Hz frame at air ${at.toFixed(3)} (want <= ${PITCH_MAX}: a turn, not a whip)` });
+  if (worstOut > PITCH_MAX) {
+    out.push({ key: 'ceiling', msg: `the pitch steps ${worstOut.toFixed(1)} deg in one 60 Hz frame at air ${atOut.toFixed(3)} (want <= ${PITCH_MAX} outside the snap: a turn, not a whip)` });
+  }
+  if (worstSnap > SNAP_MAX) {
+    out.push({ key: 'snap-ceiling', msg: `the snap steps ${worstSnap.toFixed(1)} deg in one 60 Hz frame at air ${atSnap.toFixed(3)} (want <= ${SNAP_MAX}: the brief's 43 deg in 0.06 s)` });
   }
   let spike = 0;
   let spikeAt = 0;
   for (const st of steps) {
+    if (!outsideSnap(st.t)) continue;
     const near = steps.filter((x) => Math.abs(x.t - st.t) <= 0.1).map((x) => Math.abs(x.d));
     const mean = near.reduce((a, b) => a + b, 0) / Math.max(1, near.length);
     const r = mean > 0.05 ? Math.abs(st.d) / mean : 1;
@@ -352,7 +377,7 @@ for (const f of fired) problems.push(f.msg);
   }
   {
     const m = clone();
-    const i = at(m, 0.996);
+    const i = at(m, 0.90);
     m[i].pitch = m[i - 4].pitch + 9;
     mutants.push(['ceiling', 'a 9 deg kick at the release', m]);
   }

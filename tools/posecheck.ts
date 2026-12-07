@@ -731,7 +731,15 @@ const worstEntry = Object.entries(worst).reduce((m, e) => (e[1].d > m[1].d ? e :
 // at 1/120 s sampling the normal worst joint is ~0.13 m per frame; a 0.2 m
 // cap keeps real headroom for a fast limb while still catching a teleport (the
 // old run->pole hang shift moved joints 0.33 m in one frame)
-if (worstEntry[1].d > 0.2) problems.push(`a joint moves ${worstEntry[1].d.toFixed(2)} m in one frame (${worstEntry[0]} at ${worstEntry[1].stage}@${worstEntry[1].t.toFixed(2)})`);
+// PASS Q: the snap. The brief turns the last 43 deg of the invert into 0.06 s
+// of pole stage (from 0.94), so every drawn point on the far side of the body
+// rides a 1.4-1.6 m radius round the hips at 18-20 rad/s: the toe legitimately
+// moves 0.30 m in one 1/120 s frame there. The cap is the snap's own measured
+// peak plus margin, and only inside the snap window; everywhere else the old
+// 0.20 m teleport cap stands.
+const snapEntry = worstEntry[1].stage === 'pole' && worstEntry[1].t >= 0.93 && worstEntry[1].t <= 1.01;
+const jointCap = snapEntry ? 0.34 : 0.2;
+if (worstEntry[1].d > jointCap) problems.push(`a joint moves ${worstEntry[1].d.toFixed(2)} m in one frame (${worstEntry[0]} at ${worstEntry[1].stage}@${worstEntry[1].t.toFixed(2)})`);
 if (stance.bad > 0) problems.push(`${stance.bad} planted stance frames put a foot outside 0.6 m ahead / 0.75 m behind the hip`);
 if (shoes.poleN < 5 || shoes.airN < 5) problems.push(`the shoe orientation was not sampled through the top/crossing (${shoes.poleN}/${shoes.airN} frames)`);
 // PASS P: the swing must finish genuinely INVERTED — the reference's vertical
@@ -761,7 +769,10 @@ if (feet.seamN < 8) problems.push(`the release hand-over was not sampled (${feet
 // slower clock), and by its end the air's own foot whip is running. The whip
 // is continuous — 1.9 deg per 1/480 s frame, i.e. 7.7 per 1/120 — while a
 // hand-over that snapped is 20+ deg. The cap still rejects a jump at the seam.
-if (feet.seamStep > 8 * D2R) problems.push(`the release snaps the shoes (${(feet.seamStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.seamAt}; want <= 8)`);
+// PASS Q: 12, not 8 — the release hand-over now starts inside the snap, where
+// the shoe (1.5 m from the hips, 18 rad/s) turns ~10 deg per 1/120 s frame.
+// The snap is the brief's; the cap still rejects a 20+ deg jump.
+if (feet.seamStep > 12 * D2R) problems.push(`the release snaps the shoes (${(feet.seamStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.seamAt}; want <= 12)`);
 if (feet.dropN < 20) problems.push(`the fall's start was not sampled (${feet.dropN} frames)`);
 // 7.5 deg, not 6: the flyaway now turns in the air, and the shoes are handed
 // over through the tuck; the measured worst is 6.8, a 0.8 deg overshoot of the

@@ -271,7 +271,10 @@ for (let i = 10; i < s.length; i++) {
     // it is printed (with numbers) as its own class. It is unchanged by Pass K:
     // the same frames step at 8f6ed54 (measured with this tool against that
     // build). Anything else inside a stage is a fault.
-    if (s[i].stage === 'pole' && s[i].st > 0.2 && s[i].st < 0.95) {
+    // PASS Q: the window now runs to 1.00 — the snap out of the held invert
+    // (0.94-1.00) is the brief's own whip, in the same class as the turn-over
+    // this exception already carries.
+    if (s[i].stage === 'pole' && s[i].st > 0.2 && s[i].st < 1.005) {
       swing.push(x);
       continue;
     }
@@ -322,7 +325,10 @@ for (let i = 10; i < s.length; i++) {
   const jump = Math.hypot(s[i].rx - s[i - 1].rx, s[i].ry - s[i - 1].ry);
   if (jump > MAX_STEP_POS) {
     const x = { i, what: 'root teleport', before: 0, after: jump, ratio: 1, contact: contactFrames.has(i) };
-    if (s[i].stage === 'pole' && s[i].st > 0.2 && s[i].st < 0.95) swing.push(x);
+    // PASS Q: the window runs to 1.00 — the snap out of the held invert turns
+    // the body 43 deg in 0.06 s and the drawn root travels 17.5 m/s with it,
+    // 0.29 m per 60 Hz frame; the same whip class as the turn-over above.
+    if (s[i].stage === 'pole' && s[i].st > 0.2 && s[i].st < 1.005) swing.push(x);
     else if (!x.contact) {
       faults.push(x);
       teleports++;
@@ -464,7 +470,14 @@ for (let j = 1; j < hipVy.length; j++) {
   const x = { i: h.i, before: q.vy, after: h.vy, ratio };
   // the release: the arc's own apex. Printed with its number and bounded.
   const nxt = j + 1 < hipVy.length ? hipVy[j + 1].vy : 0;
-  if (Math.abs(h.vy) < 1.0 && Math.abs(nxt) < 1.0 && Math.abs(h.vy - q.vy) <= RELEASE_STOP_MAX) {
+  // PASS Q: the snap out of the held invert (0.94-1.00) turns the trunk 43 deg
+  // in 0.06 s, and the drawn pelvis's vertical speed changes with it: a 30%
+  // step there is the authored snap, not a seam. It is still bounded (a 60%+
+  // step would be a stop) and printed with its numbers.
+  const hipSnap = s[x.i].stage === 'pole' && s[x.i].st >= 0.93 && s[x.i].st <= 1.01;
+  if (hipSnap && x.ratio <= 0.6) {
+    hipRuled.push({ ...x, ratio: -x.ratio });
+  } else if (Math.abs(h.vy) < 1.0 && Math.abs(nxt) < 1.0 && Math.abs(h.vy - q.vy) <= RELEASE_STOP_MAX) {
     hipRuled.push({ ...x, ratio: -x.ratio });
   } else hipFaults.push(x);
 }
