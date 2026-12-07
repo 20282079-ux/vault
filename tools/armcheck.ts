@@ -280,7 +280,9 @@ const pressing = pressWindow(ideal.polePoses);
 // the press-out instead of holding the straight press pose. That close is the
 // flight's own grip close (C.GRIP_CLOSE_START), not an arm failure.
 const armHoldEnd = C.GRIP_CLOSE_START + 0.04;
-const invert = ideal.polePoses.filter((p) => p.stt >= pressEnd && p.stt <= armHoldEnd);
+// PASS Q: the invert band starts where the press band ends (0.62), so no pole
+// frame between the settled press and the turn release is without an arm fact
+const invert = ideal.polePoses.filter((p) => p.stt >= Math.min(pressEnd, 0.62) && p.stt <= armHoldEnd);
 // The invert itself: the drawn body finishes the swing in the vertical I,
 // head down with the pointed toes up the pole. It must reach the authored top
 // tilt (up.y = cos(DRAWN_INVERT_ANGLE), asserted below) with the hips just

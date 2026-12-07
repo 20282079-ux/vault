@@ -277,11 +277,15 @@ const factDetail = (key: string): string => {
 };
 
 // ---- zeroing mutants: each fact must fail when its own figure is broken ---
-const mutants: { key: string; label: string; caught: boolean }[] = [];
+const mutants: { key: string; label: string; caught: boolean; broke: string[] }[] = [];
 const mutate = (key: string, label: string, f: (r: Row[]) => void): void => {
   const m = rows.map((r) => ({ ...r }));
   f(m);
-  mutants.push({ key, label, caught: !evalFact(m, key) });
+  // every fact the mutation breaks, so "one mutant per fact" is checkable: the
+  // mutant must break its own fact, and the print names anything else it took
+  // with it (a row inside a band can legitimately break a band fact too)
+  const broke = KEYS.filter((k) => !evalFact(m, k));
+  mutants.push({ key, label, caught: broke.includes(key), broke });
 };
 
 mutate('monotone', 'a dip back toward level at 0.80', (m) => {
@@ -375,6 +379,13 @@ for (let i = 0; i <= 20; i++) {
 console.log('\n  (the before hands-pole column is n/a: Pass P was never measured against');
 console.log('   the drawn pole path, so PASS Q\'s own fact is absolute (<= 0.02 m).)');
 
+console.log('\n=== THE BRIEF\'S THREE FRAMES: CROWN, PELVIS, FEET ABOVE THE FOAM (m) ===');
+console.log('   t      crown            pelvis           feet');
+for (const st of [0.76, 0.86, 0.96]) {
+  const r = nearest(rows, st);
+  const b = before(st);
+  console.log(`  ${st.toFixed(2)}   ${f2(b.crown)}->${f2(r.crown)}    ${f2(b.pel)}->${f2(r.pel)}    ${f2(b.feet)}->${f2(r.feet)}`);
+}
 console.log('\n=== PHYSICAL LIMIT: THE BRIEF\'S 1.25 m ===');
 console.log(`  the drawn crown sits ${deep.toFixed(2)} m under the pelvis (this rig's torso ~0.70 m).`);
 console.log("  1.25 m is 68% of the athlete's 1.83 m; his hip->crown span is ~0.85 m.");
@@ -386,7 +397,10 @@ console.log('\n=== PASS Q FACTS ===');
 const facts = KEYS.map((key) => ({ key, ok: evalFact(rows, key), detail: factDetail(key) }));
 for (const f of facts) console.log(`  ${f.ok ? 'ok  ' : 'FAIL'} ${f.key.padEnd(20)} ${f.detail}`);
 console.log('\n=== ZEROING MUTANTS ===');
-for (const m of mutants) console.log(`  ${m.caught ? 'caught ' : 'ESCAPED'} ${m.key.padEnd(20)} ${m.label}`);
+for (const m of mutants) {
+  const also = m.broke.filter((k) => k !== m.key);
+  console.log(`  ${m.caught ? 'caught ' : 'ESCAPED'} ${m.key.padEnd(20)} ${m.label}${also.length ? `  [also breaks: ${also.join(', ')}]` : ''}`);
+}
 
 const problems = [
   ...facts.filter((f) => !f.ok).map((f) => `${f.key}: ${f.detail}`),
