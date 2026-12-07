@@ -375,8 +375,8 @@ const POLE_PITCH: readonly [number, number][] = [
 /** PASS O: the yaw's own window. It opens only once the drawn invert is past
  *  level — measured pitch -95 deg at 0.72, -92.7 at 0.70 — and lands on the
  *  crossing's facing 0.107 s before the release, as one smooth half-roll:
- *  180 deg over 0.24 s = 750 deg/s = 3.1 deg peak step per 1/240 frame, inside
- *  the brief's 3.5-5 band as measured by tools/turncheck.ts. Folded into 60 Hz
+ *  180 deg over 0.24 s = 750 deg/s = 4.7 deg MEASURED peak step per 1/240
+ *  frame (tools/turncheck.ts prints it), inside the brief's 3.5-5 band. Folded into 60 Hz
  *  frames the same half-roll is 12.5 deg/frame; the brief's literal 3.5-5 at
  *  60 Hz cannot coexist with its own 0.72 -> 0.947 window (180 deg in 0.227 s
  *  is 793 deg/s), which is why the guard measures the sim step and prints both. */
@@ -635,7 +635,7 @@ const FLIGHT_KNEE: readonly [number, number][] = [
   // crossing's fold away and drew the athlete straight-legged over the bar; the
   // fold is back: it reaches 40 deg by air 0.20 and settles to the crossing's
   // 31-34, which is Pass N's own crossing (42 at 0.18) with only the first
-  // 0.17 s different, and it stays under the shoe-direction, knee-step and
+  // 0.20 s different, and it stays under the shoe-direction, knee-step and
   // 25-45 crossing guards.
   [0.0, 6],
   [0.20, 40],
@@ -811,23 +811,13 @@ const FLIGHT_FLEX: readonly [number, number][] = [
  *  is not handed the vertical I for free on its way up), while the pole stage
  *  always arrives at CROSS_ANGLE by GRIP_CLOSE_END: the flight's table opens
  *  on that pose, so the last frame of the pole must be it. */
-/** PASS O: the drawn pitch follows ONE smooth clock curve (POLE_PITCH), not a
- *  blend with the physical swing. The old version lerped toward an invert on a
- *  time key while following psi's rise; the raw swing's last 30 deg arrives in
- *  0.1 s, so the drawn body was handed 7.5 deg per 60 Hz frame at 0.67-0.73
- *  (the owner's probe). The clock curve also keeps the pose independent of the
- *  plant and the taps (formcheck's contract) and C1, so seamcheck sees no
- *  velocity step. The limiter is a hard bound, not a shaper: the authored curve
- *  runs at ~120 deg/s against the 190 deg/s cap, so it never clips today's
- *  motion, but no future edit of the curve can snap the body in one frame.
- *  It opens on PSI0 (12 deg) exactly where the plant hands over, so the seam at
- *  stage 0 is continuous. */
-const PITCH_RATE = 190 * D2R; // deg/s: 3.17 deg per 60 Hz frame
-function drawnPsiStep(cur: number, t: number, dt: number): number {
-  const target = monoCubic(POLE_PITCH, t) * D2R;
-  const maxStep = PITCH_RATE * dt;
-  return cur + clamp(target - cur, -maxStep, maxStep);
-}
+/* PASS O: the drawn pitch IS the clock curve. The old version lerped toward an
+ *  invert on a time key while following psi's rise; the raw swing's last 30 deg
+ *  arrives in 0.1 s, so the drawn body was handed 7.5 deg per 60 Hz frame at
+ *  0.67-0.73 (the owner's probe). The clock curve keeps the pose independent of
+ *  the plant and the taps (formcheck's contract), opens on PSI0 (12 deg) exactly
+ *  where the plant hands over, and runs at ~120 deg/s, so the step is smooth by
+ *  construction; tools/turncheck.ts guards it at 3.2 deg per 60 Hz frame. */
 
 /** A smoothstep-interpolated key table: the value eases between adjacent
  *  [time, value] keys and holds the end values. */
@@ -1823,7 +1813,7 @@ export class VaultSim {
     this.psi += this.psiDot * dt;
     // the drawn attitude: one rate-limited follow, stepped once per sim step
     // (buildFrame only reads it, so a second build cannot advance it)
-    this.drawnPitch = drawnPsiStep(this.drawnPitch, t, dt);
+    this.drawnPitch = monoCubic(POLE_PITCH, t) * D2R;
 
     // don't let the athlete rotate through the pole's plane
     if (this.psi > 3.32) {

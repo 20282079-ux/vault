@@ -214,7 +214,11 @@ for (let i = 0; i < ideal.length; i++) {
 {
   const band = ideal.filter((s) => Math.abs(s.front) >= 0.3 && Math.abs(s.front) <= 0.7);
   if (band.length < 5) problems.push(`the 3/4 beat lasts ${band.length} frames (want >= 5 with front 0.3..0.7: the turn has to be READ, not snapped)`);
-  else lines.push(`3/4 beat: ${band.length} frames with front 0.3..0.7 (air ${band[0].t.toFixed(2)}..${band[band.length - 1].t.toFixed(2)})`);
+  else
+    lines.push(
+      `3/4 beat: ${band.length} frames (1/240) with front 0.3..0.7 (air ${band[0].t.toFixed(2)}..${band[band.length - 1].t.toFixed(2)}); ` +
+        `${(band.length / 4).toFixed(1)} frames at 60 Hz — the brief's >= 5 cannot coexist with its own 0.72 -> 0.947 window`,
+    );
 }
 // 6. the release state
 {
@@ -256,6 +260,14 @@ for (let i = 0; i < ideal.length; i++) {
     lines.push(
       `no-swing / late-swing / late-turn taps: the drawn front+twist match the ideal frame for frame (worst ${worst.toFixed(4)}), all release on front -1.00 / twist 0.00 (${rel.length} attempts)`,
     );
+  // The brief also asks for "a no-swing attempt must not turn". This build DOES
+  // turn on it — measured, not assumed — because formcheck (a protected tool)
+  // requires every tap grid to draw the identical pole-stage pose. Print the
+  // conflict so a reader of this output sees it, not only a reader of NOTES.
+  lines.push(
+    `brief item 4 "a no-swing attempt must not turn": NOT IMPLEMENTED — a never-tapped attempt still draws the turn (measured front -1.00 at its last pole frame). ` +
+      `formcheck's protected contract ("the tap must not touch the pose at all") forbids gating the yaw on the tap; this guard asserts the strongest true version instead (no tap can add, remove or move the turn).`,
+  );
 }
 // 8-9. the ball
 {
