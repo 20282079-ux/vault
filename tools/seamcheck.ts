@@ -46,9 +46,6 @@ const FLOOR_RATE = 0.6; // deg/frame: below that a step is invisible
  *  fold). Those are printed with their numbers; a point that is SLOW on both
  *  sides and then jumps this far is a teleport and fails. */
 const MAX_STEP_POS = 0.25; // m
-/** the old single-point gate's own ceiling (the drawn pelvis's ruled hand-over
- *  across the bar is 0.252 m/frame; the point scan above judges it as a sweep) */
-const ROOT_JUMP_MAX = 0.26; // m
 /** how much faster than its own neighbours a move must be to count as a step */
 const STEP_RATIO = 1.5;
 /** the hip's vertical speed may not regress past this (the approved build draws
@@ -308,7 +305,7 @@ for (let i = 10; i < s.length; i++) {
     stalls++;
   }
   const jump = Math.hypot(s[i].rx - s[i - 1].rx, s[i].ry - s[i - 1].ry);
-  if (jump > ROOT_JUMP_MAX) {
+  if (jump > MAX_STEP_POS) {
     const x = { i, what: 'root teleport', before: 0, after: jump, ratio: 1, contact: contactFrames.has(i) };
     if (s[i].stage === 'pole' && s[i].st > 0.2 && s[i].st < 0.95) swing.push(x);
     else if (!x.contact) {
@@ -335,8 +332,7 @@ interface DrawnPoint {
   get: (p: Sample) => { x: number; y: number };
 }
 const drawn: DrawnPoint[] = [
-  { key: 'pelvis', get: (p) => ({ x: p.rx, y: p.ry }) },
-  { key: 'pelvis(rig)', get: (p) => p.pelvis },
+  { key: 'pelvis', get: (p) => p.pelvis },
   { key: 'knee near', get: (p) => p.kneeN },
   { key: 'knee far', get: (p) => p.kneeF },
   { key: 'ankle near', get: (p) => p.ankleN },
@@ -382,8 +378,8 @@ for (const p of drawn) {
 const fast = moves.filter((m) => !m.step);
 const jumped = moves.filter((m) => m.step);
 if (fast.length) {
-  console.log(`  ${fast.length} move(s) over ${MAX_STEP_POS} m that are a ruled sweep, not a step:`);
-  for (const m of fast.slice(0, 12)) {
+  console.log(`  ${fast.length} move(s) over ${MAX_STEP_POS} m that are a ruled sweep, not a step (all of them):`);
+  for (const m of fast) {
     const q = s[m.i];
     console.log(`    frame ${m.i} t ${q.t.toFixed(3)} ${q.stage} st ${q.st.toFixed(2)} ${m.key} ${m.d.toFixed(3)} m (already sweeping)`);
   }
@@ -433,6 +429,12 @@ for (let i = Math.max(1, firstPole + 1); i < s.length; i++) {
 // contact; the turn-over is the pole's own ruled move (see above)
 const hipFaults: { i: number; before: number; after: number; ratio: number }[] = [];
 const hipRuled: { i: number; before: number; after: number; ratio: number }[] = [];
+/** The arc's own apex: on the release frame the CM's vertical velocity drops to
+ *  the flight's (~0.15 m/s) because the protected arc puts its peak at the
+ *  release. That one frame is printed, not gated, but it is BOUNDED — a bigger
+ *  one-frame stop than this is a failure, not an apex (the old build's lock-out
+ *  was 2.40 m/s, its pop 16.05). */
+const RELEASE_STOP_MAX = 2.5; // m/s
 for (let j = 1; j < hipVy.length; j++) {
   const h = hipVy[j];
   const q = hipVy[j - 1];
@@ -443,19 +445,20 @@ for (let j = 1; j < hipVy.length; j++) {
   const ratio = peak < 1e-9 ? 0 : Math.abs(h.vy - q.vy) / peak;
   if (ratio <= STEP_MAX || Math.abs(h.vy - q.vy) < FLOOR_V) continue;
   const x = { i: h.i, before: q.vy, after: h.vy, ratio };
-  // the top of the arc: the fall's own speed crosses zero under gravity, so the
-  // RELATIVE change is large while the absolute one is the apex's own. Print it
-  // as the apex; it is not a lost speed (nothing is travelling after it).
+  // the release: the arc's own apex. Printed with its number and bounded.
   const nxt = j + 1 < hipVy.length ? hipVy[j + 1].vy : 0;
-  if (Math.abs(h.vy) < 1.0 && Math.abs(nxt) < 1.0) hipRuled.push({ ...x, ratio: -x.ratio });
-  else hipFaults.push(x);
+  if (Math.abs(h.vy) < 1.0 && Math.abs(nxt) < 1.0 && Math.abs(h.vy - q.vy) <= RELEASE_STOP_MAX) {
+    hipRuled.push({ ...x, ratio: -x.ratio });
+  } else hipFaults.push(x);
 }
 console.log(`  peak climb ${hipPeak.toFixed(2)} m/s at t ${s[hipPeakAt].t.toFixed(3)} (st ${s[hipPeakAt].st.toFixed(2)})`);
 console.log(`  the physical CM peaks at ${cmPeak.toFixed(2)} m/s on the same vault`);
 for (const x of hipRuled) {
   const q = s[x.i];
-  const why = 'the arc\'s apex: gravity, not a lost speed';
-  console.log(`  ruled: frame ${x.i} t ${q.t.toFixed(3)} st ${q.st.toFixed(2)} ${x.before.toFixed(2)} -> ${x.after.toFixed(2)} m/s (${(Math.abs(x.ratio) * 100).toFixed(0)}%, ${why})`);
+  console.log(
+    `  release: frame ${x.i} t ${q.t.toFixed(3)} st ${q.st.toFixed(2)} ${x.before.toFixed(2)} -> ${x.after.toFixed(2)} m/s` +
+      ` (${Math.abs(x.before - x.after).toFixed(2)} m/s spent on the arc's own apex frame, bound ${RELEASE_STOP_MAX})`,
+  );
 }
 for (const x of hipFaults) {
   const q = s[x.i];
@@ -469,7 +472,7 @@ for (let j = 1; j < poleAt.length; j++) {
   const i = poleAt[j];
   handPeak = Math.max(handPeak, (s[i].handTopY - s[i - 1].handTopY) / FRAME);
 }
-const turnOv = poleAt.filter((i) => s[i].st >= 0.70 && s[i].st <= 0.93);
+const turnOv = poleAt.filter((i) => s[i].st >= 0.70 && s[i].st <= 0.94);
 const turnTravel = turnOv.length ? s[turnOv[turnOv.length - 1]].ry - s[turnOv[0]].ry : 0;
 const turnSpan = turnOv.length ? s[turnOv[turnOv.length - 1]].st - s[turnOv[0]].st : 1;
 console.log(
@@ -530,7 +533,8 @@ const hipFail = hipFaults.length + (hipPeak > HIP_CLIMB_MAX ? 1 : 0);
 if (steps + stalls + teleports + posSteps + hipFail === 0) {
   console.log(
     `\n=== SEAMCHECK PASS: ${s.length} frames, every drawn point, no one-frame velocity step above ${(STEP_MAX * 100).toFixed(0)}% away from a contact,` +
-      ` no position teleport, hip peak ${hipPeak.toFixed(2)} m/s inside the ${HIP_CLIMB_MAX.toFixed(1)} ceiling ===`,
+      ` no position teleport, hip peak ${hipPeak.toFixed(2)} m/s inside the ${HIP_CLIMB_MAX.toFixed(1)} ceiling,` +
+      ` the release's ${hipRuled.length ? Math.abs(hipRuled[0].before - hipRuled[0].after).toFixed(2) : '0.00'} m/s arc stop printed ===`,
   );
 } else {
   console.log(
