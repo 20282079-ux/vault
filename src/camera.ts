@@ -11,7 +11,7 @@
 // framing a couple of metres, and the drift takes the camera there instead of
 // cutting.
 
-import { C, clamp, lerp, smooth, type Frame, type Vec, type VaultSim } from './sim';
+import { AIR_DRAW, C, clamp, lerp, smooth, type Frame, type Vec, type VaultSim } from './sim';
 import { buildRig, LIMB, L } from './rig';
 
 export interface Viewport {
@@ -248,8 +248,11 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
     const fall = smooth(clamp((C.BAR_H - 0.9 - sim.cm.y) / 1.6, 0, 1));
     grow(b, lerp(C.BAR_X, C.MAT_X, fall), lerp(C.BAR_H, C.MAT_TOP, fall), 0.22);
     // at the crossing the plant box is still the reference point the vault
-    // came from: hold it in the shot for the first beat of the flight
-    if (sim.stage === 'air' && sim.stageTime < 0.5) grow(b, C.BOX_X, C.BOX_Y, 0.22);
+    // came from: hold it in the shot for the first beat of the flight. Pass J
+    // draws the air AIR_DRAW times longer, so the beat is scaled with it — the
+    // box must leave the shot at the same point in the FALL, or the framing
+    // jumps while the athlete is still beside the bar.
+    if (sim.stage === 'air' && sim.stageTime < 0.5 * AIR_DRAW) grow(b, C.BOX_X, C.BOX_Y, 0.22);
     // flight and landing pull back a little on wide screens: hold the bar and
     // the mat around the body, not a close-up of the foam
     padX = lerp(0.5, 1.2, wide);

@@ -399,10 +399,30 @@ for (const [name, p] of PATHS) {
     }
   }
 
+  // the drawn turn's rate over the roll proper (Pass J, see the gates below)
+  let rollMax = 0;
+  let rollSum = 0;
+  let rollN = 0;
+  if (made && tQuarter > 0 && tSupine > tQuarter) {
+    const i0 = Math.round(tQuarter / STEP);
+    const i1 = Math.min(samples.length - 1, Math.round(tSupine / STEP));
+    for (let i = Math.max(1, i0); i <= i1; i++) {
+      const d = Math.abs(samples[i].draw - samples[i - 1].draw);
+      if (d < 0.05 * D2R) continue; // the drawn hold, not part of the rate
+      rollMax = Math.max(rollMax, d);
+      rollSum += d;
+      rollN++;
+    }
+  }
+  // rad per 1/240 s -> deg per 60 Hz frame
+  const roll60 = (rollMax / (60 * STEP)) / D2R;
+  const rollEven = rollN > 20 ? (rollMax * rollN) / rollSum : 0;
+
   rows.push(
     `${name.padEnd(16)} step ${(maxStep / D2R).toFixed(1)} deg @${maxStepAt.padEnd(10)} rate ${maxRate.toFixed(1)} rad/s  ` +
       `turn ${turnDeg.toFixed(0)} deg (${total >= 0 ? '+' : '-'})  flip ${againstDeg.toFixed(1)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
-      `roll ${tQuarter > 0 && crossPelvis > 0 ? '+' + (tQuarter - crossPelvis).toFixed(2) + 's' : '—'}  ` +
+      `roll ${tQuarter > 0 && crossPelvis > 0 ? '+' + (tQuarter - crossPelvis).toFixed(2) + 's' : '—'} ` +
+      `60Hz ${rollN > 20 ? roll60.toFixed(1) : '—'}deg even ${rollN > 20 ? rollEven.toFixed(2) : '—'}  ` +
       `cross ${(orderOk ? 'ok' : 'BAD').padEnd(3)}  land ${(landBad || 'ok').padEnd(5)}  rest ${(restBad || 'ok').padEnd(5)}  headbal ${headBalanced.toFixed(2)}s  ` +
       `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  settle ${(settleBack / D2R).toFixed(0)} deg  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
   );
@@ -429,12 +449,17 @@ for (const [name, p] of PATHS) {
   if (made && tQuarter > 0 && tContact > 0 && tQuarter > tContact + 0.05) {
     problems.push(`${name}: the roll starts ${(tQuarter - tContact).toFixed(2)} s after contact (it lands flat instead of rolling onto its back)`);
   }
-  // The spec's attitude table is deliberately slow in its tail (+0.9 at 0.55,
-  // +0.2 at 0.80, level on the mat): the last quarter of the roll is the
-  // landing's own fold, ~20 deg of rotation over the fall, not a somersault.
-  // 0.75 s still fails the old 1.4 s drift.
-  if (made && tQuarter > 0 && tSupine > 0 && tSupine - tQuarter > 0.75) {
-    problems.push(`${name}: the last quarter of the roll takes ${(tSupine - tQuarter).toFixed(2)} s (a slow somersault, not a tight finish)`);
+  // Pass J: the air turn is ONE constant rate, drawn ~1.6x slower than the
+  // fall so the owner can read chest-down -> chest-up. The old gate demanded
+  // the last quarter finish inside 0.75 s, which is exactly the burst he could
+  // not see; the turn is now judged on being even and readable at 60 fps
+  // instead, over the span between the quarter turn and the body reaching its
+  // back (the drawn hold after that is not part of the rate).
+  if (made && rollN > 20 && roll60 > 3.0) {
+    problems.push(`${name}: the drawn turn steps ${roll60.toFixed(1)} deg in one 60 Hz frame (want <= 3.0: the turn must be readable at 60 fps)`);
+  }
+  if (made && rollN > 20 && rollEven > 1.25) {
+    problems.push(`${name}: the drawn turn's rate is uneven (max step ${rollEven.toFixed(2)}x the mean; want <= 1.25: one readable rate, not a burst)`);
   }
   if (made && tSupine > 0 && tContact > 0 && tSupine < tContact - 0.3) {
     problems.push(`${name}: turns onto its back ${(tContact - tSupine).toFixed(2)} s before it reaches the pit (the turn belongs over the pit)`);
