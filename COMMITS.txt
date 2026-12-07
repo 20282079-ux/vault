@@ -1,0 +1,13 @@
+baedfb2 Pass M review: the leg gate's witness is the root's distance
+f7c51ce Pass M: the vaulter comes out of the tuck long, and auto hides the cue
+613a18b Pass L review 3: the notes' three claims are the measured ones
+ce31597 Pass L: the drawn hips finish their rise instead of stopping on the release
+616e6fa Pass L review 2: the release is printed as the arc's apex, and bounded
+9c03d20 Pass L review: the hip envelope has no turn-over exemption
+addbcd6 Pass L: the turn keeps one hip curve
+9a20f62 Pass K: every phase seam is velocity-continuous
+8f6ed54 Pass J review 3: the air arm route reads as written
+d73bc49d5bc53b6c90c17bcef17ecac8c4af3a2d Pass N: gate the turn-over on the crown's clearance only.
+ccfbec0aadc5da2e3e7f1011046fa3f317ecad0e Pass O: turn at the invert, and a ball -> shoot instead of the carried statue
+201aa25 Pass O audit 1: guard the release's toe span, restore the crossing's fold
+92003c3 Pass O audit 2: delete the pitch limiter that never clipped, print the no-swing conflict

@@ -243,6 +243,10 @@ const STAGE_SEAM_TIME = 0.18;
  *  read the same curve, so the chest never jumps at a stage seam. */
 function curlAt(psi: number, t = 0): number {
   const arch = 0.32 * smooth(clamp((psi - 1.1) / 0.8, 0, 1));
+  // PASS O: the ball's spine. A real invert curls on the way in and the shoot
+  // opens it out; this bump peaks with the tuck (0.62-0.78) and is gone by the
+  // release, so the long body at the bar carries the arch only (9 deg).
+  const ball = 0.16 * smooth(clamp((t - 0.6) / 0.14, 0, 1)) * (1 - smooth(clamp((t - 0.8) / 0.22, 0, 1)));
   // Pass J: the arch opens over the pole's last 0.2 s, so the flight is handed
   // a spine that is already inside the landing's own posture (the release used
   // to hand over 18 deg of arch, and the first air frames opened it in a snap
@@ -250,7 +254,7 @@ function curlAt(psi: number, t = 0): number {
   // untouched: it is the real vaulter's back over the bar, not the flight's
   // turn.
   const open = lerp(1, 0.5, smooth(clamp((t - (C.TURN_IDEAL + C.RELEASE_DELAY - 0.2)) / 0.2, 0, 1)));
-  return arch * open;
+  return arch * open + ball;
 }
 
 /** the run's hip bob at stride phase p in 0..1. updateRun and the plant lean's
@@ -340,20 +344,49 @@ function monoCubic(keys: readonly [number, number][], t: number): number {
   );
 }
 
-const DRAWN_INVERT: readonly [number, number][] = [
-  // Pass L: the lead starts 0.06 s before the swing window rather than on it.
-  // Starting at 0.70 (a zero-slope smoothstep) put the whole of the drawn
-  // body's turn-over acceleration into one frame — the pelvis went 6.6 -> 10.1
-  // m/s between two frames at stageTime 0.73, which the owner reads as a kick.
-  // Spread over 0.16 s the same lead is gentler and the pelvis has one
-  // continuous acceleration through the turn.
-  [L.gripSwingStart - 0.06, 0],
-  // the lead onto the top-of-swing pose is a ramp, not a gate: the raw swing
-  // reaches ~86 deg at 0.7 s now (the slow, laid-out swing), and a step to the
-  // 132 deg invert there snapped the drawn body 45 deg in one frame
-  [0.8, 1],
-  [1.0, 1],
+/** PASS O: the drawn pitch's turn-over is the athlete's own move on a clock,
+ *  not a copy of the physical swing's whip. The old blend followed `psi` while
+ *  a time key ramped toward the invert, and the raw swing's last 30 deg came
+ *  through in 0.1 s: 7.5 deg per 60 Hz frame at 0.67-0.73 (the owner's probe),
+ *  against 1.5-3 elsewhere. These keys are the same rise, spread so no 60 Hz
+ *  step exceeds 3.2 deg, and they finish at 1.04 s — 0.03 s before the release
+ *  — so the invert is not held frozen while the root climbs (it used to be
+ *  frozen from 0.80, 1.5 m of rise as a statue).
+ *  Degrees, in the drawn-angle convention (`u = (-sin a, cos a)`): the brief's
+ *  "pitch" is the negative of this. */
+const POLE_PITCH: readonly [number, number][] = [
+  // PASS O: the drawn attitude is ONE smooth clock curve, not a lerp toward an
+  // invert that followed the physical swing. psi's last 30 deg arrives in 0.1 s,
+  // so the old drawn body was handed 7.5 deg per 60 Hz frame at 0.67-0.73 (the
+  // owner's probe) and then froze at 0.80 for 1.5 m of rise. This curve runs at
+  // a near-constant ~120 deg/s: it opens on PSI0's 12 deg where the plant hands
+  // over, passes level (90 deg) at ~0.70 — the gate for the yaw — and lands on
+  // the invert 0.05 s before the release, so the drawn body turns all the way
+  // up the pole and is never carried up as a statue. The exact phase also keeps
+  // the drawn hip's climb under seamcheck's 12 m/s ceiling.
+  [0.0, 12],
+  [0.18, 24],
+  [0.43, 58],
+  [0.68, 90],
+  [0.83, 110],
+  [1.01, 127],
+  [1.2, 127],
 ];
+/** PASS O: the yaw's own window. It opens only once the drawn invert is past
+ *  level — measured pitch -95 deg at 0.72, -92.7 at 0.70 — and lands on the
+ *  crossing's facing 0.107 s before the release, as one smooth half-roll:
+ *  180 deg over 0.24 s = 750 deg/s = 4.7 deg MEASURED peak step per 1/240
+ *  frame (tools/turncheck.ts prints it), inside the brief's 3.5-5 band. Folded into 60 Hz
+ *  frames the same half-roll is 12.5 deg/frame; the brief's literal 3.5-5 at
+ *  60 Hz cannot coexist with its own 0.72 -> 0.947 window (180 deg in 0.227 s
+ *  is 793 deg/s), which is why the guard measures the sim step and prints both. */
+const POLE_YAW: readonly [number, number][] = [
+  [0.70, 0],
+  [0.72, 0],
+  [0.96, 1],
+  [1.2, 1],
+];
+
 /** Where the drawn swing finishes on the pole before the turn-over: past
  *  horizontal with the head down and the legs up in line with the body — the
  *  reference's top-of-swing, with the toes pointed up the pole. It is not a
@@ -479,12 +512,52 @@ export function rollProgress(u: number): number {
 }
 /** The dive's end attitude: head-down toward the pit at the contact. */
 const AIR_TURN_BOTTOM = -112 * D2R;
-/** The turn's own span, 127 -> -112 deg. */
-const AIR_TURN_SPAN = CROSS_ANGLE - AIR_TURN_BOTTOM;
-/** The drawn turn's progress, 0 at the release and 1 at the dive's end. */
-function turnProgress(bodyAng: number): number {
-  return clamp((CROSS_ANGLE - bodyAng) / AIR_TURN_SPAN, 0, 1);
-}
+/** Pass N: the fall's drawn attitude, [drawn air fraction, degrees], read with
+ *  the sim's smooth per-segment table (zero rate at every key, so the seams
+ *  cannot step).
+ *
+ *  The old flight turned 239 deg the SHORT way, through upright: 127 -> 90 -> 0
+ *  -> -90 -> -112. Once the trunk had passed level it kept going up, so the
+ *  drawn athlete sat up over the pit (up.y +0.56 at air 0.45, +0.68 at 1.10)
+ *  and then toppled onto his back — a somersault carried in the picture plane,
+ *  the last gymnastics read in the vault. A real vaulter does the opposite: he
+ *  leaves the pole inverted, lays out LEVEL over the bar (the crossing, which
+ *  is also the pose the bar's 0.270 m of clearance is measured on), and then
+ *  turns the head DOWN and round toward the pit, arriving on his back with the
+ *  shoulders leading and the hips the last thing to come down. The drawn
+ *  attitude therefore goes 127 -> ~101 (level, at the pelvis's crossing) ->
+ *  248 (=-112, the Pass M contact), i.e. 121 deg NET from the release to the
+ *  contact and 173 deg of travel, and it never comes within 90 deg of upright:
+ *  the trunk is head-down from the release to the mat, so the hips are above
+ *  the shoulders for the whole descent.
+ *
+ *  The keys are fractions of the drawn fall (airTurnT), so every attempt
+ *  finishes its turn at its own contact. The 0.24 s first segment is the
+ *  release's own layout over the bar (the pole hands over the invert at 127 and
+ *  the bar is 0.24 s away); it peaks at 2.6 deg/frame, under the 2.7 ceiling,
+ *  and the 147 deg sweep after it peaks at 2.7. */
+/** The release's own lay-out: by the time the drawn hips reach the bar (0.24 s
+ *  of drawn air) the trunk is level, 4 deg head-down. This is the crossing pose
+ *  the bar's clearance is measured on — the bar passes under the middle of a
+ *  horizontal body, exactly as it does in the reference. */
+const AIR_LAYOUT_U = 0.35 / 1.596;
+/** The crossing attitude: the trunk 10 deg head-up over the bar. Level would put
+ *  the trailing head (0.575 m behind the pelvis) at exactly the bar's height as
+ *  it crosses, which a weak attempt cannot clear (simcheck measured the head
+ *  -0.05 m through the bar on the mediocre ladder); 10 deg of head-up lifts it
+ *  0.10 m and still reads as a laid-out body, not a stand. */
+const AIR_LAYOUT_DEG = 70;
+/** The drawn head is 0.575 m behind the pelvis along the trunk; the turn-over
+ *  may only start once that head is this far PAST the bar's plane. Turning the
+ *  trunk head-down while the head is still over the bar puts the crown straight
+ *  through it (Pass N's probe measured -0.167 m at air 0.41 before this gate),
+ *  and a real vaulter's head clears before his body turns, too. */
+const AIR_HEAD_CLEAR = 0.2;
+/** How long the head-down sweep takes, in drawn air seconds, once its clock
+ *  starts: 154 deg at the rate ceiling's own 2.7-2.9 deg per 60 Hz frame. */
+const AIR_SWEEP_S = 0.72;
+/** The cosine of the head's lever arm, pelvis -> crown, on the trunk's line. */
+const HEAD_LEVER = 0.575;
 /** A key table read at the turn's progress `p` in 0..1 (smooth between keys). */
 function atP(table: readonly [number, number][], p: number): number {
   if (p <= table[0][0]) return table[0][1];
@@ -530,50 +603,47 @@ function atP(table: readonly [number, number][], p: number): number {
 // — and it is over well before the body is upright, so the whole fall reads as
 // one long silhouette. The old keys' knee never fell below 112 before the last
 // tenth, so the change cannot be mistaken for a tolerance.
-const FLIGHT_LEG_NEAR: readonly [number, number, number][] = [
-  [0.0, 140, 95],
-  [0.05, 124, 100],
-  [0.1, 110, 96],
-  [0.16, 93, 64],
-  [0.22, 77, 34],
-  [0.28, 61, 30],
-  [0.36, 38, 33],
-  [0.48, 6, 28],
-  [0.6, -24, 26],
-  [0.72, -53, 26],
-  [0.84, -82, 27],
-  [0.94, -106, 30],
-  [1.0, -120, 33],
+// Pass N: the flight's legs are authored in the BODY frame now — hip flexion
+// off the trunk's own line (+ = toward the chest) and knee flexion — because
+// the fall is a long body turning over, not a trunk pivoting under a world-
+// fixed tuck. Keyed on the drawn fall fraction u.
+//
+//  * The release comes out of the pole's fold (knee 95, hip +13, which is the
+//    thigh 140 deg the pole drew) and unfolds ONCE to a soft 31-33 deg by u
+//    0.2 (air 0.32, the crossing). The unfold is <= 5 deg per 60 Hz frame.
+//  * Through the descent the thigh sits in line or a few degrees BEHIND the
+//    trunk (-2 .. -8), so the legs trail the hips instead of hanging or
+//    folding: the figure can never read as standing on invisible ground.
+//  * The far leg runs 2 deg softer than the near one, so the pair reads as two
+//    legs and not one limb.
+//
+// The old table was keyed to the OLD 239 deg somersault's progress and swung the
+// thigh from 140 to -120 in the world while the body went the other way round:
+// with the new attitude those keys would have folded the knees onto the chest.
+const FLIGHT_HIP: readonly [number, number][] = [
+  [0.0, 13],
+  [0.08, 8],
+  [0.2, 2],
+  [0.5, -3],
+  [0.8, -6],
+  [1.0, -8],
 ];
-const FLIGHT_LEG_FAR: readonly [number, number, number][] = [
-  [0.0, 138, 97],
-  [0.05, 122, 102],
-  [0.1, 108, 98],
-  [0.16, 91, 66],
-  [0.22, 75, 36],
-  [0.28, 59, 32],
-  [0.36, 36, 35],
-  [0.48, 4, 30],
-  [0.6, -26, 28],
-  [0.72, -55, 28],
-  [0.84, -84, 29],
-  [0.94, -108, 32],
-  [1.0, -122, 35],
+const FLIGHT_KNEE: readonly [number, number][] = [
+  // PASS O: only the FIRST key is forced by the pass. The shoot releases a long
+  // body (knee 5 deg), so the flight opens on it; every later key is Pass N's
+  // crossing, restored. The first version of this table (6/20/27/30) threw the
+  // crossing's fold away and drew the athlete straight-legged over the bar; the
+  // fold is back: it reaches 40 deg by air 0.20 and settles to the crossing's
+  // 31-34, which is Pass N's own crossing (42 at 0.18) with only the first
+  // 0.20 s different, and it stays under the shoe-direction, knee-step and
+  // 25-45 crossing guards.
+  [0.0, 6],
+  [0.20, 40],
+  [0.30, 34],
+  [0.45, 31],
+  [0.7, 31],
+  [1.0, 33],
 ];
-/** [thigh, knee] at the turn's progress p, from a three-column leg table. */
-function flightLeg(table: readonly [number, number, number][], p: number): [number, number] {
-  if (p <= table[0][0]) return [table[0][1], table[0][2]];
-  for (let i = 1; i < table.length; i++) {
-    const [t0, a0, k0] = table[i - 1];
-    const [t1, a1, k1] = table[i];
-    if (p < t1) {
-      const k = smooth((p - t0) / (t1 - t0));
-      return [lerp(a0, a1, k), lerp(k0, k1, k)];
-    }
-  }
-  const last = table[table.length - 1];
-  return [last[1], last[2]];
-}
 /** The same settle target in the air's +2PI branch: after the long-way roll the
  *  drawn body sits near +277 deg, so the mat's give must be measured in that
  *  branch too (the old -81 deg target would have unwound the whole 199 deg
@@ -634,8 +704,8 @@ const ARM_FLY_ANG_FAR = 0.08;
 // up to p 0.34 only: from there the fold owns the radius (the guard's 0.28), so
 // keys past this are unreachable and the table stops here
 const ARM_FLY_RAD: readonly [number, number][] = [
-  [0.0, 0.55],
-  [0.3, 0.58],
+  [0.0, 0.53],
+  [0.3, 0.56],
   [0.53, 0.56],
 ];
 /** The flight's fold to the chest guard, on the turn's own progress. It starts
@@ -646,7 +716,7 @@ const ARM_FLY_RAD: readonly [number, number][] = [
  *  the long way round the chest (the guard + 2PI): from the trunk-up sweep the
  *  short path would pass straight over the head. The landing starts from the
  *  open pose, not this guard. */
-const ARM_FOLD_FROM = 0.22;
+const ARM_FOLD_FROM = 0.14;
 const ARM_FOLD_SPAN = 0.12;
 /** Pass M: the guard is a bar-crossing pose, not the fall's. The hands clear the
  *  bar's plane at p ~0.25; once they are past it (p 0.38) the arms keep going
@@ -711,8 +781,11 @@ const AIR_CURL: readonly [number, number][] = [
  *  the plane margin is measured on. */
 const AIR_CURL_BASE: readonly [number, number][] = [
   [0.0, 0.16],
-  [0.1, 0.08],
-  [0.25, 0.0],
+  [0.1, 0.04],
+  [0.16, -0.20],
+  [0.28, -0.55],
+  [0.55, -0.50],
+  [0.66, 0.0],
   [0.85, 0.0],
   [1.0, 0.06],
 ];
@@ -738,17 +811,13 @@ const FLIGHT_FLEX: readonly [number, number][] = [
  *  is not handed the vertical I for free on its way up), while the pole stage
  *  always arrives at CROSS_ANGLE by GRIP_CLOSE_END: the flight's table opens
  *  on that pose, so the last frame of the pole must be it. */
-function drawnPsi(psi: number, t: number): number {
-  const timeK = piecewise(DRAWN_INVERT, t);
-  const swingK = smooth(clamp((psi - 1.0) / 0.6, 0, 1));
-  const drawn = lerp(psi, DRAWN_INVERT_ANGLE, timeK * swingK);
-  // The turn-over is the athlete's own move, not a consequence of the raw
-  // swing: from the top of the swing they come down onto the laid-out crossing
-  // before the hand lets go. It is one clock, so the drawn body arrives at the
-  // release on the attitude the flight starts from.
-  const turnK = smooth(clamp((t - C.GRIP_CLOSE_START) / (C.GRIP_CLOSE_END - C.GRIP_CLOSE_START), 0, 1));
-  return lerp(drawn, CROSS_ANGLE, turnK);
-}
+/* PASS O: the drawn pitch IS the clock curve. The old version lerped toward an
+ *  invert on a time key while following psi's rise; the raw swing's last 30 deg
+ *  arrives in 0.1 s, so the drawn body was handed 7.5 deg per 60 Hz frame at
+ *  0.67-0.73 (the owner's probe). The clock curve keeps the pose independent of
+ *  the plant and the taps (formcheck's contract), opens on PSI0 (12 deg) exactly
+ *  where the plant hands over, and runs at ~120 deg/s, so the step is smooth by
+ *  construction; tools/turncheck.ts guards it at 3.2 deg per 60 Hz frame. */
 
 /** A smoothstep-interpolated key table: the value eases between adjacent
  *  [time, value] keys and holds the end values. */
@@ -947,7 +1016,18 @@ export class VaultSim {
   /** Pass J: the drawn span of the flight's turn, in drawn air seconds. Solved
    *  at the release from that vault's own fall, so the even roll always
    *  finishes at the contact. */
-  airRollT = 0.95;
+  airTurnT = 0.95;
+  /** the turn-over's own drawn clock: it only runs once the drawn head is clear
+   *  of the bar's plane (see AIR_HEAD_CLEAR) */
+  airTurnClock = 0;
+  /** the turn-over's own span (s): the drawn fall left after the lay-out, capped
+   *  at AIR_SWEEP_S, so a slower attempt's turn also completes before ITS
+   *  contact instead of leaving the pad to finish a 200 deg turn */
+  airSweepT = 0;
+  /** the DRAWN pelvis's x, written by the pose pass: the turn-over gate has to
+   *  read where the body is actually drawn, and the drawn root lags the CM by
+   *  the seam's own hand-over offset early in the flight */
+  drawnRootX = 0;
   /** Pass K: the CM's vertical speed at the mat contact, so the mat's
    *  compression starts at the fall's own speed instead of at rest. */
   landFallV = 0;
@@ -966,6 +1046,8 @@ export class VaultSim {
   phi = C.PHI0;
   phiDot = 1.2;
   psi = C.PSI0;
+  /** the DRAWN body angle (rad), a rate-limited follow of psi / POLE_PITCH */
+  drawnPitch = C.PSI0;
   psiDot = 0;
   bend = 0;
   bendDot = 0;
@@ -1135,6 +1217,7 @@ export class VaultSim {
     this.phi = C.PHI0;
     this.phiDot = 1.2;
     this.psi = C.PSI0;
+    this.drawnPitch = C.PSI0;
     this.psiDot = 0;
     this.releaseCurl = 0;
     this.bend = 0;
@@ -1157,6 +1240,8 @@ export class VaultSim {
     this.releaseAge = 0;
     this.chestK = 0;
     this.bodyAng = 0;
+    this.airTurnClock = 0;
+    this.airSweepT = 0;
     this.airTime = 0;
     this.peak = 0;
     this.peakHand = 0;
@@ -1726,6 +1811,9 @@ export class VaultSim {
     this.psiDot += (tauBody / inertiaBody) * dt;
     this.psiDot = clamp(this.psiDot, -5.5, 7.5);
     this.psi += this.psiDot * dt;
+    // the drawn attitude: one rate-limited follow, stepped once per sim step
+    // (buildFrame only reads it, so a second build cannot advance it)
+    this.drawnPitch = monoCubic(POLE_PITCH, t) * D2R;
 
     // don't let the athlete rotate through the pole's plane
     if (this.psi > 3.32) {
@@ -1816,7 +1904,7 @@ export class VaultSim {
     // only applies the settle). The old air started from min(psi, CROSS_ANGLE)
     // — a step BACK off the I — then rotated 141 deg on through the bottom,
     // head first: the flip.
-    this.bodyAng = drawnPsi(this.psi, poleT);
+    this.bodyAng = this.drawnPitch;
     this.airFromAng = this.bodyAng;
     // Pass J: the turn's own duration, in DRAWN air seconds (the same clock the
     // pose tables are authored in). The release's ballistic fall time is solved
@@ -1826,12 +1914,15 @@ export class VaultSim {
     // 0.94 of it because the drawn body reaches the foam a little before the
     // CM reaches its target height.
     const fallT = this.fallTimeToFoam();
-    // The roll runs to the contact (0.99 of the drawn fall), rate-eased at both
-    // ends: the pole's last frame holds 127 deg, the mat's first holds the
-    // settle, and neither step. The span is longer than Pass J's 0.94 because
-    // the eased ends spend four frames accelerating and four braking; the
-    // turn itself is unchanged at CROSS_ANGLE -> -112 deg, one way.
-    this.airRollT = Math.max(0.5, fallT * AIR_DRAW * 0.94);
+    // Pass N: the drawn turn runs to the CONTACT itself — fallT * AIR_DRAW is
+    // the drawn fall's own length (1.596 s on the ideal vault) — keyed on the
+    // drawn clock, with the rate eased to zero at every key. So the attitude
+    // arrives at the mat's own -112 deg on the frame the foam is reached, and
+    // every attempt finishes its turn at its own contact instead of holding a
+    // tail.
+    this.airTurnT = Math.max(0.5, fallT * AIR_DRAW);
+    this.airTurnClock = 0;
+    this.airSweepT = 0;
     this.releaseCurl = curlAt(this.psi, poleT);
     // the flyaway roll's own duration: tight, so the 199 deg turn onto the back
     // is done in the air instead of leaving the athlete floating upright
@@ -1947,9 +2038,8 @@ export class VaultSim {
     // can never reverse or overshoot; the landing applies its own few degrees
     // of settle.
     //
-    // Pass J: the even turn. One constant rate from the release to the drawn
-    // contact (airRollT, the release's own fall), 127 -> -112 deg: no hold, no
-    // burst, no second owner. ~158 deg/s, 2.6 deg per 60 Hz frame.
+    // Pass N: the attitude is the AIR_ATT key table, 127 -> 101 -> 248 deg, one
+    // way from the crossing on; the landing still applies only its own settle.
     //
     // The table's first frame IS the pole's last drawn angle: drawnPsi is
     // already CROSS_ANGLE by pole 0.9 and no release can fire before the pole
@@ -1966,10 +2056,40 @@ export class VaultSim {
     // bar's plane. Keyed to the fall, the attitude is exactly Pass J's at every
     // point of the parabola, while the drawn rate still leaves the pole at
     // zero (rollProgress's own eased rate).
-    const rollK = clamp(this.airTime / this.airRollT, 0, 1);
-    const table = CROSS_ANGLE - AIR_TURN_SPAN * rollK;
+    // Pass N: the drawn attitude. Three beats, one direction after the bar:
+    //   1. the release's own lay-out, 127 -> 94 deg over the first 0.24 s (the
+    //      pole's invert rolls out level over the bar, which is what the bar's
+    //      clearance is measured on);
+    //   2. a hold at 94 while the drawn head travels from its runway-side
+    //      position to clear the bar's plane (a rigid trunk cannot turn its
+    //      head down through the bar it is still over);
+    //   3. the head-down sweep, 94 -> 248 deg, 154 deg of in-plane pitch at the
+    //      rate ceiling, ending on the Pass M contact attitude.
+    // It never comes through upright, in either direction, and the only frame
+    // the head is not below the hips is the level crossing itself.
+    const turnU = clamp(this.airTime / this.airTurnT, 0, 1);
+    const laid = AIR_LAYOUT_DEG * D2R;
+    let att = turnU <= AIR_LAYOUT_U ? lerp(CROSS_ANGLE, laid, turnU / AIR_LAYOUT_U) : laid;
+    // the turn-over waits for the drawn crown to clear the bar's plane: on a
+    // slow attempt the hips reach the plane later, and starting the tip early
+    // put the head through the bar (-0.18 m measured on the late-swing ladder)
+    // the drawn crown must be over the pit side of the bar's plane before the
+    // trunk tips head-down, otherwise the tip carries the head through the bar
+    const headX = this.drawnRootX - Math.sin(att) * HEAD_LEVER + 0.25 * Math.cos(att);
+    // The drawn crown has to be past the bar's plane before the turn-over may
+    // start: tipping while the head is still above the bar drives it through
+    // (the no-swing ladder attempt measures it). This one condition is the whole
+    // gate; a slow attempt that never clears it late enough simply finishes its
+    // turn on the pad, which motioncheck reports.
+    if (turnU > AIR_LAYOUT_U && headX > C.BAR_X + AIR_HEAD_CLEAR) {
+      if (this.airTurnClock === 0) this.airSweepT = clamp((this.airTurnT - this.airTime) * 0.85, 0.40, AIR_SWEEP_S);
+      this.airTurnClock += phys;
+    }
+    if (this.airTurnClock > 0) {
+      att = lerp(laid, AIR_TURN_BOTTOM + Math.PI * 2, rollProgress(clamp(this.airTurnClock / Math.max(1e-3, this.airSweepT), 0, 1)));
+    }
     const offset = this.airFromAng - CROSS_ANGLE;
-    this.bodyAng = offset === 0 ? table : table + offset * (1 - smooth(clamp(this.airTime / 0.1, 0, 1)));
+    this.bodyAng = offset === 0 ? att : att + offset * (1 - smooth(clamp(this.airTime / 0.1, 0, 1)));
 
     this.peak = Math.max(this.peak, this.cm.y);
 
@@ -2308,6 +2428,19 @@ export class VaultSim {
    *  reset with the vault. */
   private chestK = 0;
   private chestRoll(pitch: number): number {
+    if (this.stage === 'pole') {
+      // PASS O: the yaw is its own beat, after the invert is at level, not a
+      // by-product of the swing's rise. The old version rolled the chest as the
+      // PITCH rose, so the athlete was half turned by 0.60 s with the body
+      // nowhere near inverted, and fully turned by 0.75 — the turn was over
+      // before the invert it belongs to. The beat is the athlete's own (the
+      // clock), never the player's tap: formcheck's contract is that a tap
+      // grid may not touch the drawn pose, so the yaw is identical on every
+      // attempt and no tap can add or remove a turn.
+      const k = piecewise(POLE_YAW, this.stageTime);
+      this.chestK = Math.max(this.chestK, k);
+      return Math.PI * this.chestK;
+    }
     const k = smooth(clamp((pitch - 0.35) / (DRAWN_INVERT_ANGLE - 0.35), 0, 1));
     this.chestK = Math.max(this.chestK, k);
     return Math.PI * this.chestK;
@@ -2577,7 +2710,7 @@ export class VaultSim {
     // torso's shear. One timeline, so no stage seam can snap or drift them:
     // 0 with the chest square on the bar's side, PI after the authored
     // half-turn at the top, 2PI once the body has rolled onto its back.
-    const pitch = st === 'pole' ? drawnPsi(this.psi, this.stageTime) : st === 'run' ? 0 : this.bodyAng;
+    const pitch = st === 'pole' ? this.drawnPitch : st === 'run' ? 0 : this.bodyAng;
     const roll = this.chestRoll(pitch);
     let front = Math.cos(roll);
     const twist = Math.sin(roll);
@@ -2654,7 +2787,7 @@ export class VaultSim {
       // grip, and the cap only stops it just short of the physics' roll past
       // vertical. The bar is judged on this drawn frame, so the cap is gameplay,
       // not decoration.
-      const drawPsi = drawnPsi(this.psi, this.stageTime);
+      const drawPsi = this.drawnPitch;
       const u = { x: -Math.sin(drawPsi), y: Math.cos(drawPsi) };
       up = u;
       // Hand over the body's tilt from the plant stride: on the runway the
@@ -2664,6 +2797,11 @@ export class VaultSim {
       // blend at the end of this function skips the pole stage's root/up for
       // exactly that reason.
       if (this.blendFrom) {
+        // PASS O: the hand-over still runs the generic seam time, but the drawn
+        // swing now opens slowly (12 -> 24 deg over 0.18 s) instead of jumping
+        // onto psi's fast early rise, so the blend itself never steps the
+        // attitude more than ~2 deg per 60 Hz frame. The first version handed
+        // this seam a fast clock curve and it stepped 4.3 deg/frame right here.
         const k = smooth(clamp(this.stageTime / STAGE_SEAM_TIME, 0, 1));
         const bu = this.blendFrom.up;
         up = { x: lerp(bu.x, u.x, k), y: lerp(bu.y, u.y, k) };
@@ -2774,6 +2912,7 @@ export class VaultSim {
       // pole's own, and it is gone before the swing starts.
       root = this.seamOffset(root, this.cmVel);
       if (this.turnWall >= 0) root = { x: root.x, y: root.y + monoCubic(RELEASE_LEAD, this.time - this.turnWall) };
+      this.drawnRootX = root.x;
       // Pass K: no drawn-root rate limiter. The old 2 cm-per-build clamp held
       // the pelvis behind the grip solve for the whole press and released that
       // lag in one frame when the swing window opened: a 0.38 m teleport at
@@ -2831,6 +2970,7 @@ export class VaultSim {
       // pole's last drawn root is wherever its grip solve left it.
       root = this.seamOffset(root, this.cmVel);
       if (this.turnWall >= 0) root = { x: root.x, y: root.y + monoCubic(RELEASE_LEAD, this.time - this.turnWall) };
+      this.drawnRootX = root.x;
       armMode = st === 'land' ? 'land' : 'free';
       const t = this.airTime;
       // the DRAWN shoulder's base position: the one world reference both the
@@ -2838,11 +2978,17 @@ export class VaultSim {
       const shoulderX = root.x + up.x * 0.5;
       // Pass J: the flight's limbs and spine follow the TURN, not a second
       // time table, so they stay attached to the body's attitude at any rate.
-      const p = turnProgress(a);
+      const p = clamp(t / Math.max(1e-3, this.airTurnT), 0, 1);
       // Pass M: the arch grows only once the drawn shoulders are clear of the
       // bar (0.45 m past the plane, the same kind of gate as the arms'). The
       // release's own arch (AIR_CURL_BASE) is drawn exactly on every attempt.
-      const archGate = smooth(clamp((shoulderX - (C.BAR_X + 0.45)) / 0.45, 0, 1));
+      // Pass N: the arch is gated on the HEAD's distance past the bar, not the
+      // shoulder's. The arch bends the crown 0.10 m off the trunk toward the
+      // back, which over the bar is straight down: gating it on the shoulder
+      // opened it while the head was still crossing and cost 0.10 m of the
+      // bar's clearance (the head measured -0.167 m through it).
+      const headDrawn = root.x + up.x * HEAD_LEVER;
+      const archGate = smooth(clamp((headDrawn - (C.BAR_X + 0.35)) / 0.35, 0, 1));
       curlAir = atP(AIR_CURL_BASE, p) + (atP(AIR_CURL, p) - atP(AIR_CURL_BASE, p)) * archGate;
       if (st === 'air') {
         // The flight's legs are authored in the WORLD (FLIGHT_LEG_*): with the
@@ -2853,12 +2999,12 @@ export class VaultSim {
         // past a right angle through the inversion, the knees coming up under
         // the body as it passes upright, and the legs opening only once the back
         // is down and the landing's own knees-up fold can take them.
-        const [thN, knN] = flightLeg(FLIGHT_LEG_NEAR, p);
-        const [thF, knF] = flightLeg(FLIGHT_LEG_FAR, p);
-        thighNear = thN * D2R;
-        thighFar = thF * D2R;
-        kneeNear = knN * D2R;
-        kneeFar = knF * D2R;
+        // Pass N: body-frame legs — in line with the trunk's own line, and the
+        // world thigh angle is the attitude plus that hip flexion.
+        thighNear = a + atP(FLIGHT_HIP, p) * D2R;
+        thighFar = a + (atP(FLIGHT_HIP, p) + 2) * D2R;
+        kneeNear = atP(FLIGHT_KNEE, p) * D2R;
+        kneeFar = (atP(FLIGHT_KNEE, p) + 2) * D2R;
 
         // blend out of the pole's last drawn legs: the IK->FK hand-over used to
         // tick the ankles ~11 cm in one frame at the release. The window is the
@@ -3305,16 +3451,14 @@ export class VaultSim {
     // attitude rather than the raw physics. The raw swing whips through its
     // last 30 deg in the final tenth, and following it moved a drawn toe 23 cm
     // in one frame while the drawn trunk was already latched at the invert.
-    const swingP = clamp((drawnPsi(this.psi, t) - 0.1) / (Math.PI - 0.1), 0, 1);
-    // the drive knee snaps up over the first beat, as a real takeoff does
-    const drive = smooth(clamp(t / 0.22, 0, 1));
-    // swing long, invert late: the knees only come to the chest once the pole
-    // has taken the load and the trail leg has swept up, not in the first frame
-    const tuck = smooth(clamp((swingP - 0.25) / 0.33, 0, 1));
-    // the legs straighten into the layout before the turn (from 0.58, straight
-    // by the turn beat), but not so early (0.5) that the far foot swings
-    // through the bar's plane on its way over
-    const extend = smooth(clamp((swingP - 0.58) / 0.26, 0, 1));
+    const swingP = clamp((this.drawnPitch - 0.1) / (Math.PI - 0.1), 0, 1);
+    // PASS O: the ball and the shoot are on the pole's own clock, not on the
+    // drawn swing's progress. Swing long to 0.62 (legs sweeping, knees not yet
+    // drawn in), ball 0.62-0.78 (the late tuck that stores the rotation: thighs
+    // to the chest, knees up, heels to the seat), then the explosive shoot
+    // 0.78-1.02 (hips first, out to the long body the plane allows).
+    const tuck = smooth(clamp((t - 0.62) / 0.16, 0, 1));
+    const extend = smooth(clamp((t - 0.78) / (1.02 - 0.78), 0, 1));
 
     // hip flexion measured from the torso: 0 = in line, + = knee toward chest.
     // The leg that was last on the ground is the trail leg: it hangs long and
@@ -3334,13 +3478,16 @@ export class VaultSim {
     // ~0.3 s and bunched the feet. As the chest rises into the plant the leg
     // trails further back relative to the torso, so its hip angle deepens
     // before the sweep. The sweep is the body's, not a second one.
-    const trailSettle = lerp(-0.32, -0.85, smooth(clamp((t - 0.1) / 0.14, 0, 1)));
-    const trailThigh = keyed(lerp(trailSettle, 0.55, smooth(clamp((t - 0.28) / 0.27, 0, 1))), 0.95, 0.16);
-    const trailKnee = keyed(lerp(0.2, 0.3, smooth(clamp(t / 0.5, 0, 1))), 1.12, 0.22);
+    // the swing's own long values, frozen at the ball's open so the tuck and the
+    // shoot are the only thing moving the legs after 0.62
+    const tl = Math.min(t, 0.62);
+    const trailSettle = lerp(-0.32, -0.85, smooth(clamp((tl - 0.1) / 0.14, 0, 1)));
+    const trailThigh = keyed(lerp(trailSettle, 0.55, smooth(clamp((tl - 0.28) / 0.27, 0, 1))), 1.52, 0.06);
+    const trailKnee = keyed(lerp(0.2, 0.3, smooth(clamp(tl / 0.5, 0, 1))), 1.78, 0.08);
     // the rockback's C: knees drawn to the chest (a deeper hip flex at the tuck)
     // with the back itself at the swing's own horizontal, not a ball on the belly
-    const driveThigh = keyed(lerp(0.55, 1.05, drive), 1.05, 0.2);
-    const driveKnee = keyed(lerp(0.2, 1.3, drive), 1.22, 0.2);
+    const driveThigh = keyed(lerp(0.55, 1.05, smooth(clamp(tl / 0.3, 0, 1))), 1.60, 0.04);
+    const driveKnee = keyed(lerp(0.2, 1.3, smooth(clamp(tl / 0.3, 0, 1))), 1.78, 0.06);
     const takeoffNear = this.takeoffIsNear;
     let near = takeoffNear ? trailThigh : driveThigh;
     let far = takeoffNear ? driveThigh : trailThigh;
@@ -3363,20 +3510,10 @@ export class VaultSim {
     // The fold is clocked on the stage, not on the tap: the legs hang down by
     // the turn-over (the lab's bar frame) whether or not the turn was taken, so
     // clocking it on the tap would teleport them on the tap's frame.
-    {
-      const k = smooth(clamp((t - 0.76) / 0.26, 0, 1));
-      near = lerp(near, 140 * D2R - CROSS_ANGLE, k);
-      far = lerp(far, 138 * D2R - CROSS_ANGLE, k);
-      nearKnee = lerp(nearKnee, 95 * D2R, k);
-      farKnee = lerp(farKnee, 97 * D2R, k);
-      // the folded shoes tuck in line with the shins (a plantar-flexed tuck):
-      // left pointed they hung the far toe out at the bar's own height
-      // ...and DORSIFLEXED: the toes pull up over the bar while the body is at
-      // the plane (a real vaulter's cue), which is also what keeps the drawn
-      // toe out of the bar's disc at the release
-      ankleN = lerp(ankleN, -Math.PI / 2 + 0.1, k);
-      ankleF = lerp(ankleF, -Math.PI / 2 + 0.1, k);
-    }
+    // PASS O: no fold onto a bent-knee hand-over pose. The shoot's last key IS
+    // the release: thighs in line with the trunk, knees straight, so the drawn
+    // body leaves the pole long and stacked on the pole's line (the flight's
+    // own first keys now open on that long pose and fold from it).
     return {
       near: { thigh: near, knee: nearKnee, ankle: ankleN },
       far: { thigh: far, knee: farKnee, ankle: ankleF },

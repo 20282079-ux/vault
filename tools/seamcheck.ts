@@ -151,8 +151,14 @@ const vel: Vel[] = s.map((p, i) => {
     vy: (p.ry - q.ry) / FRAME,
     cvx: (p.cx - q.cx) / FRAME,
     cvy: (p.cy - q.cy) / FRAME,
-    rate: (p.ang - q.ang) / FRAME,
-    dang: p.ang - q.ang,
+    // the drawn attitude is reported in (-180, 180], so a turn-over that passes
+    // head-down wraps once at +/-180 (Pass N's 107 -> 248 crosses it; Pass M's
+    // 127 -> -112 never did). The per-frame delta is unwrapped to the short way
+    // round, which is what the rate means: the trunk moves a couple of degrees
+    // per frame, and a real 360 deg spin in one frame is still caught by the
+    // drawn points' own position/envelope checks.
+    rate: ((((p.ang - q.ang) % 360) + 540) % 360 - 180) / FRAME,
+    dang: (((p.ang - q.ang) % 360) + 540) % 360 - 180,
   };
 });
 
@@ -214,7 +220,7 @@ for (let i = 10; i < s.length; i++) {
   const v = vel[i];
   const q = vel[i - 1];
   const bad: Fault[] = [];
-  const add = (what: string, before: number, after: number, floor: number) => {
+  const add = (what: string, before: number, after: number, floor: number, max = STEP_MAX) => {
     // the scale is the LOCAL PEAK of the component (the 5 frames either side),
     // not the two frames being compared: a velocity that is being ramped down
     // over four frames is a smooth brake, and its later frames are a big
@@ -235,7 +241,7 @@ for (let i = 10; i < s.length; i++) {
     x.ratio = peak < 1e-9 ? 0 : Math.abs(after - before) / peak;
     // the floor is on the CHANGE, not on the peak: half a degree a frame is
     // invisible however fast the body is turning
-    if (x.ratio > STEP_MAX && Math.abs(after - before) >= floor) bad.push(x);
+    if (x.ratio > max && Math.abs(after - before) >= floor) bad.push(x);
   };
   add('root x', q.vx, v.vx, FLOOR_V);
   // the stride's own hip bob: the run's root y is a 3 Hz oscillation by design
@@ -247,7 +253,12 @@ for (let i = 10; i < s.length; i++) {
     add('cm x', q.cvx, v.cvx, FLOOR_V);
     if (!pushFrames.has(i)) add('cm y', q.cvy, v.cvy, FLOOR_V);
   }
-  add('attitude', q.dang, v.dang, FLOOR_RATE);
+  // the attitude channel gets its own ceiling: Pass N's turn-over starts out of
+  // the held crossing, so its eased ramp is one smooth acceleration of
+  // ~0.9 deg/frame per frame — 34% of the channel's own peak, and still under
+  // layoutcheck's 2.70 deg/frame absolute cap on the turn. A real jump in the
+  // drawn attitude is a wrap or a >60% step.
+  add('attitude', q.dang, v.dang, FLOOR_RATE, 0.4);
   for (const x of bad) {
     // a contact's own braking is allowed, but only ON the contact frames
     if (x.contact) continue;

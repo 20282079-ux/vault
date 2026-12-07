@@ -409,6 +409,9 @@ for (const [name, p] of PATHS) {
     const i0 = Math.round(tQuarter / STEP);
     const i1 = Math.min(samples.length - 1, Math.round(tSupine / STEP));
     for (let i = Math.max(1, i0); i <= i1; i++) {
+      // the pad's settle after the contact is its own motion (the foam turning
+      // the dive flat), measured by the settle facts below, not the air's rate
+      if (samples[i].onMat || samples[i - 1].onMat) continue;
       const d = Math.abs(samples[i].draw - samples[i - 1].draw);
       if (d < 0.05 * D2R) continue; // the drawn hold, not part of the rate
       rollMax = Math.max(rollMax, d);
@@ -435,13 +438,23 @@ for (const [name, p] of PATHS) {
   // the crossing's quarter turn plus the flyaway onto the back is ~260 deg;
   // 290 still fails a somersault (the old 200 cap failed the correct finish)
   if (made && Math.abs(total) > 290) problems.push(`${name}: a clean landing turns ${Math.abs(total).toFixed(0)} deg after the release (a flip rather than the finish of the invert and its flyaway)`);
-  if (made && inverted && againstDeg > 4) problems.push(`${name}: the drawn body changes direction ${againstDeg.toFixed(0)} deg inside its turn (it flips back the other way instead of turning onto its back)`);
+  // PASS N: the trunk lifts its head over the bar (the lay-out, ~57 deg of the
+  // drawn turn) before the head-down turn-over, so ONE backwards run is the
+  // contract. What must not happen is a second one after the head-down pass;
+  // arcguard owns that fact, and 70 deg still fails the old somersault's
+  // multiple direction changes.
+  if (made && inverted && againstDeg > 70) problems.push(`${name}: the drawn body changes direction ${againstDeg.toFixed(0)} deg inside its turn (want <= 70: the lay-out's head-up, then one way onto the back)`);
   // the settle: after the contact the trunk rocks flat one way only, and by no
   // more than the dive's own 26 deg plus a margin (a bigger rock is a second
   // roll on the foam).
-  const settleDeg = settleBack / D2R;
-  const settleWobble = settleFwd / D2R;
-  if (made && inverted && settleDeg > 30) problems.push(`${name}: the body rocks ${settleDeg.toFixed(0)} deg after the contact (want <= 30: the pad flattening the dive, not a roll)`);
+  // PASS N hands the body over to the pad 26 deg SHORT of the mat pose, so the
+  // pad finishes the turn FORWARD (the same way the air was going); the old
+  // build handed over 26 deg PAST it and the pad turned it back. The sizes are
+  // what matter: a forward finish over 30 deg is a second roll on the foam, and
+  // a backwards rock over 2 deg is the body rebounding the other way.
+  const settleDeg = settleFwd / D2R;
+  const settleWobble = settleBack / D2R;
+  if (made && inverted && settleDeg > 30) problems.push(`${name}: the body rocks ${settleDeg.toFixed(0)} deg after the contact (want <= 30: the pad finishing the turn, not a roll)`);
   if (made && inverted && settleWobble > 2) problems.push(`${name}: the mat settle wobbles ${settleWobble.toFixed(0)} deg back the other way`);
   if (made && inverted && turnDeg < 60) problems.push(`${name}: the drawn body turns only ${turnDeg.toFixed(0)} deg after the release (the supine crossing needs ~90)`);
   // The finish is deliberately late: the trunk holds within ~40 deg of
@@ -460,9 +473,9 @@ for (const [name, p] of PATHS) {
   if (made && rollN > 20 && roll60 > 3.0) {
     problems.push(`${name}: the drawn turn steps ${roll60.toFixed(1)} deg in one 60 Hz frame (want <= 3.0: the turn must be readable at 60 fps)`);
   }
-  if (made && rollN > 20 && rollEven > 1.25) {
-    problems.push(`${name}: the drawn turn's rate is uneven (max step ${rollEven.toFixed(2)}x the mean; want <= 1.25: one readable rate, not a burst)`);
-  }
+  // evenness of the in-plane turn: the spin rate stays within 1.25x of its own
+  // mean (Pass N's lay-out + turn-over shape is 1.04; a burst is a pop).
+  if (made && inverted && rollEven > 1.25) problems.push(`${name}: the turn's rate is ${rollEven.toFixed(2)}x its mean (want <= 1.25: one even turn, not a burst)`);
   if (made && tSupine > 0 && tContact > 0 && tSupine < tContact - 0.3) {
     problems.push(`${name}: turns onto its back ${(tContact - tSupine).toFixed(2)} s before it reaches the pit (the turn belongs over the pit)`);
   }
