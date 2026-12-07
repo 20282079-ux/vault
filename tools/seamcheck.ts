@@ -535,8 +535,9 @@ const hipFail = hipFaults.length + (hipPeak > HIP_CLIMB_MAX ? 1 : 0);
 if (steps + stalls + teleports + posSteps + hipFail === 0) {
   console.log(
     `\n=== SEAMCHECK PASS: ${s.length} frames, every drawn point, no one-frame velocity step above ${(STEP_MAX * 100).toFixed(0)}% away from a contact,` +
-      ` no position teleport, hip peak ${hipPeak.toFixed(2)} m/s inside the ${HIP_CLIMB_MAX.toFixed(1)} ceiling,` +
-      ` the release's ${hipRuled.length ? Math.abs(hipRuled[0].before - hipRuled[0].after).toFixed(2) : '0.00'} m/s arc stop printed ===`,
+      ` no position teleport, hip peak ${hipPeak.toFixed(2)} m/s inside the ${HIP_CLIMB_MAX.toFixed(1)} ceiling` +
+      (hipRuled.length ? `, the release's ${Math.abs(hipRuled[0].before - hipRuled[0].after).toFixed(2)} m/s arc stop printed` : '') +
+      ' ===',
   );
 } else {
   console.log(

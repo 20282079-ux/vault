@@ -341,12 +341,12 @@ function monoCubic(keys: readonly [number, number][], t: number): number {
 }
 
 const DRAWN_INVERT: readonly [number, number][] = [
-  // Pass K: the lead starts a tenth of a second before the swing window rather
-  // than on it. Starting at 0.70 (a zero-slope smoothstep) put the whole of
-  // the drawn body's turn-over acceleration into one frame — the pelvis went
-  // 6.6 -> 10.1 m/s between two frames at stageTime 0.73, which the owner reads
-  // as a kick. Spread over 0.16 s the same lead is 25% gentler and the pelvis
-  // has one continuous acceleration through the turn.
+  // Pass L: the lead starts 0.06 s before the swing window rather than on it.
+  // Starting at 0.70 (a zero-slope smoothstep) put the whole of the drawn
+  // body's turn-over acceleration into one frame — the pelvis went 6.6 -> 10.1
+  // m/s between two frames at stageTime 0.73, which the owner reads as a kick.
+  // Spread over 0.16 s the same lead is gentler and the pelvis has one
+  // continuous acceleration through the turn.
   [L.gripSwingStart - 0.06, 0],
   // the lead onto the top-of-swing pose is a ramp, not a gate: the raw swing
   // reaches ~86 deg at 0.7 s now (the slow, laid-out swing), and a step to the
