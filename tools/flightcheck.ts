@@ -1,9 +1,10 @@
-// The flyaway's two ends, measured on the drawn body at 240 Hz: it LEAVES the
-// bar inverted — the lab's bar frame, hips the highest point, head ~0.55 m
-// below and back toward the runway, chest down toward the bar — turns over
-// once (invert -> upright crossing -> onto the back, no reversal), and arrives
-// flat on the back with the head on the pit side, the chest to the sky and the
-// legs LONG, extended up and back at the runway (Pass M).
+// The flyaway's two ends, measured on the drawn body at 240 Hz, as PASS P
+// draws them: the body LEAVES the bar inverted (hips the highest point, head
+// ~0.5 m below and back toward the runway, chest down), lays out over the bar,
+// then turns BACKWARDS once — through upright, onto the back — and arrives on
+// the mat with the head on the pit side, the chest to the sky, the knees bent
+// and the feet raised. The old contract here wanted a head-down arrival (the
+// crown leading), which is the front flip the owner rejected.
 //
 // The old contract here was the opposite (a chest-up, laid-out release), which
 // is the swan dive the owner rejected: this tool would have kept it. The
@@ -11,7 +12,7 @@
 // owns the ends and the arc, and the arc's shared facts live in arcguard.ts.
 import { VaultSim } from '../src/sim';
 import { buildRig } from '../src/rig';
-import { arcFacts, arcFaults, ARC_NO_UPRIGHT, type ArcSample } from './arcguard';
+import { arcFacts, arcFaults, ARC_END_Y_MAX, ARC_END_Y_MIN, ARC_UPRIGHT_MIN, type ArcSample } from './arcguard';
 
 const sim = new VaultSim();
 sim.reset();
@@ -74,25 +75,32 @@ if (!release || !last) {
   if (release.headDown > -0.4) problems.push(`the head is only ${release.headDown.toFixed(2)} m below the hips at the release (want <= -0.40)`);
   if (release.headBack > -0.25) problems.push(`the head is ${release.headBack.toFixed(2)} m off the hips toward the pit at the release (want <= -0.25, back toward the runway)`);
   if (release.chest > -0.5) problems.push(`the release is not chest-down (chest.y ${release.chest.toFixed(2)}; want <= -0.50)`);
-  // B. and it lands on the back, chest to the sky
-  // Pass I: the air arrives INCLINED head-down toward the pit (the lab's 2.2),
-  // the shoulders leading and the hips still up; the pad's own settle turns the
-  // body flat onto the back (posecheck's mat-rest gate), so the dive -- not a
-  // flat back -- is what the last air frame must show.
-  if (last.upY < -0.58 || last.upY > -0.26) problems.push(`the last air frame is not inclined head-down toward the pit (up.y ${last.upY.toFixed(2)}; want -0.26..-0.58, the shoulders leading)`);
+  // B. and it lands on the BACK, chest to the sky (PASS P)
+  // The air arrives ON the back: the trunk 11.5-20 deg above level with the
+  // head on the pit side, the chest to the sky, the knees bent and the feet
+  // raised. The old contract wanted the last air frame inclined HEAD-DOWN
+  // (up.y -0.26..-0.58, the shoulders leading): that is the crown-first dive
+  // the owner rejected, and the pad then had to add 30 deg of its own to get
+  // the athlete onto his back.
+  if (last.upY < ARC_END_Y_MIN || last.upY > ARC_END_Y_MAX) problems.push(`the last air frame is not on the back (up.y ${last.upY.toFixed(2)}; want ${ARC_END_Y_MIN}..${ARC_END_Y_MAX}, 0-30 deg above level with the head pit-side)`);
   if (last.headPel < 0.4) problems.push(`the last air frame has the head ${last.headPel.toFixed(2)} m east of the hips (want the head on the pit side, >= 0.40)`);
-  // Pass M: the legs arrive LONG — the knees at/above the hips, the ankles
-  // extended up over them and trailing back at the runway — not the ball's
-  // knees-to-the-chest with the feet tucked under the hips.
-  if (last.kneeUp < 0.15) problems.push(`the last air frame has the knees ${last.kneeUp.toFixed(2)} m above the hips (want the knees at/above hip level, >= 0.15)`);
-  if (last.ankleUp < 0.3) problems.push(`the last air frame's ankles are only ${last.ankleUp.toFixed(2)} m above the hips (want the legs extended up, >= 0.30)`);
+  // the knees arrive bent (the brief's 20-45 deg) with the feet raised: the
+  // knees near hip level, the ankles above them and trailing at the runway.
+  if (last.kneeUp < -0.15) problems.push(`the last air frame has the knees ${last.kneeUp.toFixed(2)} m above the hips (want the knees near hip level, >= -0.15: the feet are raised at the contact)`);
+  // PASS P: the drawn ankle sits ~0.19 m above the pelvis at the contact while
+  // the FEET are 0.44 m above the foam (the brief's own 0.25-0.60 fact, owned by
+  // tools/flightpathcheck.ts); this line is the drawn ankle vs the hips.
+  if (last.ankleUp < 0.12) problems.push(`the last air frame's ankles are only ${last.ankleUp.toFixed(2)} m above the hips (want the feet raised at the contact, >= 0.12)`);
   if (last.ankleBehind < 0.3) problems.push(`the last air frame's ankles trail only ${last.ankleBehind.toFixed(2)} m back at the runway (want the legs extended behind the torso line, >= 0.30)`);
   if (last.chest < 0.6) problems.push(`the last air frame is not chest-up on the back (chest.y ${last.chest.toFixed(2)}; want >= 0.60)`);
 }
-if (zeroCross !== 2) problems.push(`up.y crosses zero ${zeroCross} times (want exactly two: over the bar, then the dive into the pad)`);
-// PASS N: the trunk lays out over the bar and never comes back up toward
-// upright again (the old upright tuck at up.y >= 0.85 was the stand-up).
-if (tuck && tuck.upY > ARC_NO_UPRIGHT) problems.push(`the drawn trunk comes back up toward upright (up.y ${tuck.upY.toFixed(2)} at air ${tuck.t.toFixed(2)}; want <= ${ARC_NO_UPRIGHT}: laid out over the bar, never a stand)`);
+// PASS P: the trunk crosses level ONCE — the lay-out over the bar — and then
+// stays on the upright/back side of level for the rest of the backward turn.
+if (zeroCross !== 1) problems.push(`up.y crosses zero ${zeroCross} times (want exactly one: the lay-out over the bar)`);
+// PASS P: the trunk must come through upright (the backward half-turn). The
+// old guard forbade exactly this pass, because the old upright was the
+// stand-up somersault; in Pass P it is the turn itself.
+if (tuck && tuck.upY < ARC_UPRIGHT_MIN) problems.push(`the drawn trunk never comes through upright (up.y peaks at ${tuck.upY.toFixed(2)} at air ${tuck.t.toFixed(2)}; want >= ${ARC_UPRIGHT_MIN}: the backward half-turn onto the back)`);
 for (const p of arcFaults(samples)) if (!problems.includes(p)) problems.push(p);
 
 // the zeroing tests: each fact must be able to fail
@@ -101,9 +109,9 @@ for (const p of arcFaults(samples)) if (!problems.includes(p)) problems.push(p);
   const zeroed: [string, ArcSample[]][] = [
     ['a flat arc that never turns onto the back', good.map((s) => ({ ...s, y: 0.1, a: good[0].a }))],
     ['a frame past the release invert', good.map((s) => ({ ...s, y: -0.95 }))],
-    // 0.58 s parked at dead vertical — clearly a stand, not Pass J's 0.15 s
-    // crossing of the strict band
-    ['a held upright trunk', good.map((s, i) => (i > 20 && i < 160 ? { ...s, y: 1 } : s))],
+    // PASS P: the flight legitimately comes through upright, so the mutant is
+    // the old front flip — the crown leading, head-down mid-flight
+    ['a front flip (head-down over the pit)', good.map((s, i) => (i > 20 && i < 160 ? { ...s, y: -1 } : s))],
     ['a reversal', good.map((s, i) => ({ ...s, a: i < good.length / 2 ? s.a : good[good.length - 1 - i].a }))],
     ['a turn that never reaches the back', good.map((s) => ({ ...s, y: -0.6, a: good[0].a }))],
   ];

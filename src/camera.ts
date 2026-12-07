@@ -53,6 +53,11 @@ const FOLLOW = 7;
 /** the zoom eases slower than the pan: a zoom change must read as a push, not
  *  a slam, while the pan still follows a running vaulter */
 const FOLLOW_ZOOM = 5;
+/** PASS P (Fix 4): the fall is one continuous shot. Over any 0.1 s of frames the
+ *  scale may change by at most this factor, so no beat of the flight can read as
+ *  a cut or a hard zoom. Applied as a RATE (per step) rather than a per-frame
+ *  cap, so it holds at 60 and 240 Hz alike. */
+const ZOOM_PER_100MS = 1.8;
 /** closest inspection shot: this much of the screen height */
 const INSPECT_CLOSE = 5.2;
 /** gear within this world radius of the athlete is framed with them while the
@@ -242,6 +247,11 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
     // the flight and the landing: the same gear point as the top of the pole
     // (the bar), then the pit as the vaulter falls toward the foam, so the
     // release is continuous and the landing follows the whole fall
+    // PASS P (Fix 4): the crossbar is the reference the fall is read against.
+    // From the release to the contact its drawn half-width stays in the shot,
+    // so the body is never a figure hanging in empty space; the bar is only
+    // released at the contact, when the athlete is on the foam.
+    if (sim.stage === 'air') grow(b, C.BAR_X, C.BAR_H, C.STAND_W + 0.08);
     // Pan toward the pit only once the vaulter is clearly below the bar: a
     // release that happens a little low used to start the pan on its first air
     // frame, which the eye reads as a jump just as the bar is passed.
@@ -344,11 +354,13 @@ export class Camera {
       if (this.scale < floor) this.scale = Math.min(floor, this.scale * 1.02);
     }
     // No single frame may slam the zoom, even when the floor and the goal ease
-    // land on the same frame: cap the whole step at 3.5%.
+    // land on the same frame: cap the whole step at 3.5%, and at the PASS P
+    // 1.8x-per-0.1 s rate on top of it (the rate cap is the tighter one at
+    // 240 Hz, where 24 steps at 3.5% would be 2.3x).
     const zoomStep = Math.log(this.scale / prevScale);
-    const zoomCap = Math.log(1.035);
-    if (zoomStep > zoomCap) this.scale = prevScale * 1.035;
-    else if (zoomStep < -zoomCap) this.scale = prevScale / 1.035;
+    const zoomCap = Math.min(Math.log(1.035), (Math.log(ZOOM_PER_100MS) * dt) / 0.1);
+    if (zoomStep > zoomCap) this.scale = prevScale * Math.exp(zoomCap);
+    else if (zoomStep < -zoomCap) this.scale = prevScale * Math.exp(-zoomCap);
     this.hold(f, view, opts.inspect ?? 0);
   }
 

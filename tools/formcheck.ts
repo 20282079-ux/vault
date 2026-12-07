@@ -18,8 +18,10 @@
 //      lower than the perfect vault
 //   5. the pole-stage shape follows the coaching model: a tall takeoff with the
 //      drive knee (the free leg) up and the takeoff (hanging) leg long, a long
-//      swing before the tuck, a tucked rockback, and the laid-out invert (legs
-//      extended in line with the body) before the turn
+//      swing, and then PASS P's inverted I — legs long and in line with the
+//      trunk, feet up the pole — held through the top of the swing before the
+//      turn. There is no ball, no pike fold and no shoot in the drawn form:
+//      the knees open once by 0.64 s and stay open.
 import { VaultSim, C, bodySegments, barPlaneClearance } from '../src/sim';
 
 const dt = 1 / 240;
@@ -180,14 +182,37 @@ const legShape = [
   { t: 0.1, ok: (p: Pose) => { const r = roles(p); return r.trail < 0.4 && Math.abs(r.trailHip) < 0.45 && r.driveHip > 0.15; }, msg: 'the plant is not tall: the takeoff leg should hang long and the drive knee come up' },
   { t: 0.2, ok: (p: Pose) => { const r = roles(p); return p.upY > 0.55 && r.drive > 0.9 && r.trail < 0.6 && r.driveHip > 0.6 && r.trailHip < 0.35; }, msg: 'the takeoff is not tall with the drive knee up and the trail leg long' },
   { t: 0.5, ok: (p: Pose) => { const r = roles(p); return r.trail < 0.7 && r.drive > 1.0 && r.driveHip > 0.6 && r.trailHip > 0.3; }, msg: 'the swing tucks the hanging leg too early (swing it long first)' },
-  // The retuned flight draws the rockback a touch shallower (the near knee
-  // folds to ~0.88 rad, not 1.0) and holds the pike's fold through the invert
-  // instead of opening into a layout: the owner's "legs first, then torso, like
-  // the pike" is a folded invert, so the old "knees under 0.6 rad" layout rule
-  // would fail the very shape the flight is meant to draw.
-  { t: 0.7, ok: (p: Pose) => p.knF > 0.85 && p.knN > 0.85 && p.thF - p.drawAng > 0.55 && p.thN - p.drawAng > 0.55, msg: 'the rockback does not draw the legs in' },
-  { t: 0.9, ok: (p: Pose) => p.knN < 1.35 && p.knF < 1.35 && p.knN > 0.5 && p.knF > 0.5 && Math.abs(p.thN - p.drawAng) < 1.25 && Math.abs(p.thF - p.drawAng) < 1.25, msg: 'the invert balls the legs up instead of holding the pike fold' },
+  // PASS P: ONE continuous swing, no ball and no shoot. The knees open once by
+  // 0.64 s to the authored long values (0.30 rad = 17 deg of flexion, under the
+  // brief's 50 deg ceiling) and STAY long, so the feet point up the pole, and
+  // the thighs stay in line with the trunk (hip flexion 0.05 rad). The old facts
+  // here demanded the opposite — a folded ball at 0.70 s (knees and hips both
+  // deep) and a held pike fold at 0.90 s — which is the exact shape the owner
+  // rejected. Both beats now prove the long I, at two different depths of it.
 ];
+/** PASS P's form fact, used at both beats of the top of the swing. */
+const longI = (p: Pose, upright: number) => {
+  const r = roles(p);
+  return (
+    p.upY < upright &&
+    r.trail < 0.85 &&
+    r.drive < 0.85 &&
+    Math.abs(r.trailHip) < 0.12 &&
+    Math.abs(r.driveHip) < 0.12
+  );
+};
+legShape.push(
+  {
+    t: 0.7,
+    ok: (p: Pose) => longI(p, -0.9),
+    msg: 'the swing to the I folds the legs (want knees <= 0.85 rad, thighs in line with the trunk, body inverted)',
+  },
+  {
+    t: 0.9,
+    ok: (p: Pose) => longI(p, -0.94),
+    msg: 'the top of the swing balls the legs up instead of holding the long I (want knees <= 0.85 rad and thighs in line)',
+  },
+);
 
 const attempts: Array<{ name: string; r: Run }> = [
   { name: 'early swing / early turn', r: run(0.2, 0.85) },
@@ -203,6 +228,24 @@ for (const c of legShape) {
   const p = shape(c.t);
   if (!p) problems.push(`pole ${c.t.toFixed(2)} s: no frame for the form shape check`);
   else if (!c.ok(p)) problems.push(`pole ${c.t.toFixed(2)} s: ${c.msg} (knees ${p.knN.toFixed(2)}/${p.knF.toFixed(2)}, hips ${(p.thN - p.drawAng).toFixed(2)}/${(p.thF - p.drawAng).toFixed(2)}, up ${p.upY.toFixed(2)})`);
+}
+// zeroing: the I's two beats must each reject the shapes the OLD facts asked
+// for, so a regression back to the ball cannot pass quietly. Folded knees (the
+// ball), a tucked thigh (the pike fold) and an upright body are all failures at
+// both beats.
+for (const at of [0.7, 0.9]) {
+  const p = shape(at);
+  const fact = legShape.find((c) => c.t === at);
+  if (!p || !fact) {
+    problems.push(`pole ${at.toFixed(2)} s: no frame for the shape zeroing test`);
+    continue;
+  }
+  const mutants: [string, Pose][] = [
+    ['folded knees (1.30 rad)', { ...p, knN: 1.3, knF: 1.3 }],
+    ['a tucked thigh (0.60 rad off the trunk)', { ...p, thN: p.drawAng + 0.6, thF: p.drawAng + 0.6 }],
+    ['an upright body', { ...p, upY: 0.6 }],
+  ];
+  for (const [label, m] of mutants) if (fact.ok(m)) problems.push(`pole ${at.toFixed(2)} s: the shape fact accepts ${label}`);
 }
 for (const a of attempts) {
   for (const s of SAMPLES) {

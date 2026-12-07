@@ -225,19 +225,24 @@ for (const [label, ok] of zeroed) {
 // hand-made arcs, so the predicate's teeth are tested, not today's numbers.
 {
   const DG = Math.PI / 180;
-  // PASS N's shape: the release's invert (127 deg), the lay-out over the bar by
-  // 0.35 s (107), then ONE head-down turn-over onto the back (248), sampled
-  // every 25 ms — the reference arc the guard must accept.
+  // PASS P's shape: the release's invert (127 deg), the lay-out over the bar by
+  // 0.35 s (level, 90), then ONE BACKWARD turn through upright (0) onto the
+  // back (-78, chest up), sampled every 25 ms — the reference arc the guard
+  // must accept. The old fixture here was Pass N's head-down dive (107 -> 248),
+  // which PASS P deleted; a guard tested on it would reject the new flight.
   const fromCross = Array.from({ length: 65 }, (_, i) => {
     const t = i * 0.025;
-    const att = t <= 0.35 ? 127 + (107 - 127) * (t / 0.35) : 107 + (248 - 107) * Math.min(1, (t - 0.35) / 1.25);
+    const att = t <= 0.35 ? 127 + (90 - 127) * (t / 0.35) : 90 + (-78 - 90) * Math.min(1, (t - 0.35) / 1.25);
     return { y: Math.cos(att * DG), a: att * DG, t };
   });
   const zeroedArcs: [string, typeof fromCross][] = [
-    ['a flat arc that never reaches the head-down pass', fromCross.map((s) => ({ ...s, y: 0.1, a: -CROSS_ANGLE }))],
-    ['a stand-up over the pit', fromCross.map((s, i) => (i > 12 && i < 40 ? { ...s, y: 0.9 } : s))],
-    ['a turn-over that never comes back out to the mat', fromCross.map((s, i) => (i > 30 ? { ...s, y: -1 } : s))],
-    ['a reversal after the head-down pass', fromCross.map((s, i) => ({ ...s, a: i < 40 ? s.a : fromCross[40 - (i - 40)].a }))],
+    ['a flat arc that never turns onto the back', fromCross.map((s) => ({ ...s, y: 0.1, a: -CROSS_ANGLE }))],
+    // a held stand (the old 'stand-up over the pit' mutant was a blip inside
+    // PASS P's own upright pass, which the guard now legitimately draws: the
+    // mutant has to END upright, so the back contact is what fails)
+    ['a stand-up over the pit', fromCross.map((s, i) => (i > 12 ? { ...s, y: 0.99 } : s))],
+    ['a turn-over that never comes onto the back', fromCross.map((s, i) => (i > 30 ? { ...s, y: -1 } : s))],
+    ['a reversal after the upright pass', fromCross.map((s, i) => ({ ...s, a: i < 40 ? s.a : fromCross[40 - (i - 40)].a }))],
   ];
   if (arcFaults(fromCross).length) arcProblems.push(`the arc guard rejects a valid backward roll (${arcFaults(fromCross)[0]})`);
   for (const [label, samples] of zeroedArcs) {

@@ -4,7 +4,8 @@
 // rockback the chest, neck and head stay on the RUNWAY side of the pole - the
 // pole is in front of the torso, held in both hands - while the hips may lead
 // slightly as the body swings up. The whole body only passes the pole when
-// it has to: at the turn, over the bar. The old bug put the shoulders, hips and
+// it has to: over the bar, and (PASS P) through the inverted swing, where the
+// vertical I comes in against the loaded shaft on its way to the release. The old bug put the shoulders, hips and
 // chest a metre past the pole and drew the athlete holding it behind his back.
 //
 // This check reads the drawn frame (what the player sees), not the physics. A
@@ -23,16 +24,24 @@ import { polePath, poleTop } from '../src/pole';
 // The press has settled by the time both hands are on the pole and the feet
 // have left the runway; before that this is the takeoff blend, not a grip pose.
 const PRE_START = 0.32;
-const PRE_END = C.TURN_OPEN;
+// PASS P: the swing is ONE continuous turn — the drawn trunk passes horizontal
+// at ~0.40 s and is the vertical I by 0.70 — so the old PRE_END (TURN_OPEN,
+// 0.82) swept the whole inverted swing into the "press/rockback" window and
+// judged the I's chest against the press's 2 cm tolerance (it flagged the chest
+// 6 cm past the pole at 0.81, which is the inverted body legitimately coming in
+// against the shaft). The press is now the beat before the trunk passes the
+// horizontal: there the chest, neck and head are clearly in front of the pole
+// (measured 1.8-2.2 m), and the invert window owns the swing.
+const PRE_END = 0.45;
 const INV_START = PRE_END + 0.02;
-// The retuned flight crosses the bar's plane (pelvis) at ~0.93 s and turns
-// over from there, so the drawn body legitimately passes the pole's line from
-// then on. The invert window ends just before that crossing; the release beat
-// is 1.0 s.
-const INV_END = 0.90;
-// 240 Hz frames: ~130 in the press/rockback window and ~34 in the invert.
-const MIN_PRE = 60;
-const MIN_INV = 15;
+// The release beat is 1.0 s; the body is past the pole's bulge by 0.92 and the
+// released pole's own line takes over after that.
+const INV_END = 0.92;
+// 240 Hz frames: ~31 in the press window and ~110 across the inverted swing.
+// The numbers are the floors that make an empty window a failure rather than a
+// vacuous pass, not a claim about the pose.
+const MIN_PRE = 25;
+const MIN_INV = 60;
 // The hips lead the near (hand-side) branch through the rockback. The
 // deep-load pose's hip drive is ~0.68 m; this is a runaway cap, not a form
 // line - the real guard is that the pelvis never passes the pole's bulge.
@@ -183,7 +192,13 @@ console.log('=== BODY vs POLE (positive = the joint is on the pit side of the po
   const INV_CHEST_MAX = 0.8;
   const INV_NECK_MAX = 0.65;
   const INV_HEAD_MAX = 0.55;
-  const INV_LEAD_MAX = 1.15;
+  // PASS P: the pelvis rides OVER the grip through the inverted swing. This is
+  // a runaway cap only — the metric itself is branch-unstable near the pole's
+  // apex (the pelvis sits inside the loaded C, so a hair of height flips which
+  // crossing `nearX` returns: the drawn value jumps from -1.17 to +1.12 in one
+  // frame at 0.53). The guard with teeth is INV_PAST_MAX below: the pelvis may
+  // never come out the far side of the pole's bulge.
+  const INV_LEAD_MAX = 1.3;
   const INV_PAST_MAX = 0.8;
   const invChestBad = bad(inv, 'chest', INV_CHEST_MAX);
   if (invChestBad) problems.push(`${a.name}: chest is ${invChestBad.chest.toFixed(2)} m past the pole at t=${invChestBad.t.toFixed(2)} in the invert`);
@@ -192,9 +207,27 @@ console.log('=== BODY vs POLE (positive = the joint is on the pit side of the po
   const invHeadBad = bad(inv, 'head', INV_HEAD_MAX);
   if (invHeadBad) problems.push(`${a.name}: head is at/past the pole (${invHeadBad.head.toFixed(2)} m) at t=${invHeadBad.t.toFixed(2)} in the invert`);
   const invLeadBad = bad(inv, 'lead', INV_LEAD_MAX);
-  if (invLeadBad) problems.push(`${a.name}: pelvis leads the pole by ${invLeadBad.lead.toFixed(2)} m at t=${invLeadBad.t.toFixed(2)} in the invert (want <= ${HIP_LEAD_MAX})`);
+  if (invLeadBad) problems.push(`${a.name}: pelvis leads the pole by ${invLeadBad.lead.toFixed(2)} m at t=${invLeadBad.t.toFixed(2)} in the invert (want <= ${INV_LEAD_MAX})`);
   const invPastBad = bad(inv, 'past', INV_PAST_MAX);
   if (invPastBad) problems.push(`${a.name}: pelvis is ${invPastBad.past.toFixed(2)} m past the pole's bulge at t=${invPastBad.t.toFixed(2)} in the invert`);
+
+  // zeroing: every window's fact must reject the drawn body the tool exists to
+  // catch — the athlete a hand's width (press) or a body (invert) out past a
+  // pole he is supposedly holding. Synthetic frames, one fact each.
+  const mustReject = (key: Key, limit: number, label: string) => {
+    const probe: Gap = { t: 0.5, chest: 0, neck: 0, head: 0, lead: 0, past: 0 };
+    probe[key] = limit + 0.05;
+    if (!bad([probe], key, limit)) problems.push(`the body/pole contract accepts ${label}`);
+  };
+  mustReject('chest', 0.02, 'a press chest 7 cm past the pole');
+  mustReject('neck', -0.02, 'a press neck on the pole');
+  mustReject('head', -0.12, 'a press head on the pole');
+  mustReject('lead', HIP_LEAD_MAX, 'a press pelvis a hand past the pole');
+  mustReject('past', 0.02, "a press pelvis out the far side of the pole's bulge");
+  mustReject('chest', INV_CHEST_MAX, 'an inverted chest a metre out ahead of the pole');
+  mustReject('neck', INV_NECK_MAX, 'an inverted neck past the pole');
+  mustReject('head', INV_HEAD_MAX, 'an inverted head past the pole');
+  mustReject('past', INV_PAST_MAX, "an inverted pelvis out the far side of the pole's bulge");
 }
 
 console.log(`\n=== BODY/POLE PROBLEMS (${problems.length}) ===`);

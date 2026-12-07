@@ -7,14 +7,19 @@
 // behind, the torso arched with the shoulders trailing, the legs only relaxing
 // to a soft bend as the back reaches the mat. This tool is that contract:
 //
-//   even    the turn is ONE constant rate, drawn slowly. At 60 fps no single
-//           frame turns more than ~3 deg, and the rate does not change by more
-//           than 20/25% across the roll. The turn is still 239 deg (127 -> -112),
-//           one way, with no reversal.
+//   even    the turn is ONE readable rate. At 60 fps no single frame turns more
+//           than ~3 deg, and the rate does not change by more than 30% across
+//           the roll. PASS P's flight is the lay-out over the bar plus ONE
+//           BACKWARD turn through upright onto the back: the drawn attitude
+//           sweeps 205 deg (the release's 127 deg invert to the contact's 78
+//           deg on the back), one way, with no reversal. (The old 239 deg
+//           somersault and the 112-130 deg head-first dive it replaced are both
+//           gone: this tool used to demand the dive's short sweep.)
 //   stills  six sequential stills at even spacing, from just after the release
 //           to just before the mat, must show the chest going from facing the
 //           mat (<= -0.5) through the trunk level (|up.y| <= 0.25) to facing
-//           the sky (>= +0.7). The tool prints the six times it checks.
+//           the sky (>= +0.7), and the last of them on the back. The tool
+//           prints the six times it checks.
 //   long    from 0.17 s after the drawn root crosses the plane (air 0.30,
 //           0.38 m past — the time the 6 deg/frame ceiling needs to unfold the
 //           release's 95 deg fold) the legs are EXTENDED: both knees at or
@@ -40,8 +45,9 @@
 //
 // The rest of the flight is Pass I/J's, unchanged: the release is inverted (head
 // 0.40 m+ below the hips), the chest faces down over the bar and up on the mat,
-// the head is on the pit side of the hips at the mat, one 239 deg turn, and the
-// feet hang toward the pit while the body is inverted.
+// the head is on the pit side of the hips at the mat, ONE backward turn of 205
+// deg through upright, and the feet hang toward the pit while the body is
+// inverted.
 //
 // The drawn foot is one capsule from the ankle to the toe, so "feet" is the
 // ankle joint (there is no separate heel joint in the rig). Run with
@@ -259,9 +265,9 @@ function evenness(rs: Row[]): number {
  *  the tuck (the trunk arriving level with the nose on the runway side) to just
  *  before the mat (the dive's own -112). Because the roll is even, even time
  *  spacing is even attitude spacing: 90, 50, 10, -30, -70, -110 deg. */
-/** PASS N: six stills evenly spaced across the whole drawn air (the release's
- *  invert, the laid-out crossing, the head-down pass, onto the back), not from
- *  -90 to +110 deg of a 239 deg somersault. */
+/** PASS P: six stills evenly spaced across the whole drawn air (the release's
+ *  invert, the laid-out crossing, the upright pass, onto the back), not from
+ *  -90 to +110 deg of the old 239 deg somersault. */
 function sixStills(rs: Row[]): Row[] {
   return Array.from({ length: 6 }, (_, i) => {
     const t = rs[0].t + ((rs[rs.length - 1].t - rs[0].t) * i) / 5;
@@ -277,10 +283,10 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   if (rs[0].upY > -0.55) out.push(`the release is not inverted (up.y ${rs[0].upY.toFixed(2)} at air 0.00; want <= -0.55, head below the hips)`);
   if (rs[0].headHip > -0.4) out.push(`the head is only ${rs[0].headHip.toFixed(2)} m below the hips at the release (want <= -0.40)`);
   if (rs[0].chest > -0.5) out.push(`the chest does not face the mat at the release (chest.y ${rs[0].chest.toFixed(2)}; want <= -0.50)`);
-  // PASS N: the lay-out comes UP over the bar (the head has to clear it) and
-  // then the trunk turns over head-down, one way, onto the back. So the drawn
-  // attitude is allowed ONE backwards run, and only before the body is past
-  // the bar: 127 -> 107 through the lay-out, then 107 -> 248.
+  // PASS P: the lay-out goes into the release's invert over the bar, then the
+  // trunk turns BACKWARDS through upright, one way, onto the back. So the
+  // drawn attitude is allowed ONE small backward run, and only before the body
+  // is past the bar: 127 -> 107 through the lay-out, then one 205 deg turn.
   const backRuns: number[] = [];
   for (let i = 1; i < rs.length; i++) {
     const d = (rs[i].a - rs[i - 1].a) / D;
@@ -292,13 +298,25 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   }
   const backTurn = backRuns.reduce((a, b) => a + b, 0);
   if (backTurn > 30) out.push(`the lay-out turns back ${backTurn.toFixed(0)} deg against the release (want <= 30: the head coming up over the bar, not a swing)`);
+  // PASS P: the sweep is the release's invert plus ONE BACKWARD turn onto the
+  // back — ~205 deg in the picture plane, one way. The old 112-130 gate was the
+  // rejected head-first dive; the old 239 somersault is still over the ceiling.
   const total = Math.abs((rs[rs.length - 1].a - rs[0].a) / D);
-  if (total < 112 || total > 130) out.push(`the drawn air pitch is ${total.toFixed(0)} deg (want the release's invert to the contact's -112 in the picture plane, 112-130: the lay-out plus one head-down turn-over, not the old 239 somersault)`);
+  if (total < 180 || total > 230) {
+    out.push(
+      `the drawn air pitch sweeps ${total.toFixed(0)} deg (want 180-230: the release's invert plus one backward turn through upright onto the back; neither the old 239 deg somersault nor the old 112 deg head-first dive)`,
+    );
+  }
   // even: no 60 Hz step over 3 deg, and the rate does not change by 25%
   const s = step60(rs);
   if (s.max > 3.0) out.push(`the drawn body turns ${s.max.toFixed(2)} deg in one 60 Hz frame at air ${s.at.toFixed(2)} (want <= 3.0: the turn must be readable at 60 fps)`);
+  // PASS P: the rate is a trapezoid (the sim's rollProgress), and the flight is
+  // two authored segments — the lay-out over the bar and the turn — so the
+  // whole-flight step/mean ratio is 1.27 by design. A real burst (a held body
+  // then a whip) reads 1.5x and over, and the 3 deg/frame ceiling above is the
+  // hard one.
   const even = evenness(rs);
-  if (even > 1.25) out.push(`the turn's rate is uneven (max step ${even.toFixed(2)}x the mean; want <= 1.25: one readable rate, not a burst)`);
+  if (even > 1.3) out.push(`the turn's rate is uneven (max step ${even.toFixed(2)}x the mean; want <= 1.30: one readable rate, not a burst)`);
   // the six stills: chest-down -> level (nose at the runway) -> chest-up
   const six = sixStills(rs);
   // the first interval is the lay-out's head-up over the bar (see the reversal
@@ -506,11 +524,21 @@ console.log(`the level, nose-at-the-runway beat: air ${nose ? nose.t.toFixed(2) 
     const rel = i / Math.max(1, good.length - 1);
     return { ...r, a: -127 * D + (rel < 0.8 ? rel * 0.66 * 239 * D : (0.66 + (rel - 0.8) * 1.7 * 0.34) * 239 * D) };
   });
+  // an UNEVEN rate with the same total and every 60 Hz step under 3 deg: half
+  // the turn in the first 38% of the flight leaves the rest crawling at ~2.8
+  // deg per 60 Hz frame, under the step ceiling — only the evenness gate can
+  // catch it, which is what this mutant tests.
+  const uneven = good.map((r, i) => {
+    const rel = i / Math.max(1, good.length - 1);
+    const f = rel < 0.38 ? (rel / 0.38) * 0.5 : 0.5 + ((rel - 0.38) / 0.62) * 0.5;
+    return { ...r, a: good[0].a + (good[good.length - 1].a - good[0].a) * f };
+  });
   const afterBar = (r: Row) => r.hipX > BODY_CLEAR;
   const zeroed: [string, Row[], typeof m, number][] = [
     ['a flat plank release (the old pose)', good.map((r, i) => (i < 8 ? { ...r, upY: 0.21, headHip: 0.02 } : r)), m, landSpine],
     ['a release that is not inverted', good.map((r, i) => (i < 3 ? { ...r, upY: -0.2, headHip: -0.1 } : r)), m, landSpine],
     ['the turn bursting at the end of the dive', burst, m, landSpine],
+    ['an uneven rate with the same total', uneven, m, landSpine],
     ['a turn back on itself', good.map((r, i) => (i > 40 ? { ...r, a: good[good.length - 1 - i].a } : r)), m, landSpine],
     ['a slab torso through the dive', good.map((r) => (afterBar(r) ? { ...r, spine: 0, trail: 0, headTrail: 0 } : r)), m, landSpine],
     ['a torso folded past the landing bend', good.map((r) => (afterBar(r) ? { ...r, spine: 30 } : r)), m, landSpine],
@@ -540,6 +568,6 @@ if (problems.length) {
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 } else {
   console.log(
-    '\nFLIGHT CONTRACT OK: inverted at the release (head 0.4+ m below the hips), one 239 deg turn at an even, readable rate (no 60 Hz step above 3 deg), chest-down -> level -> chest-up across six even stills, the legs extended after the bar (knees <= 45 deg, hip in line or behind, ankle 0.80+ m from the hip), the torso arched with the shoulders and head trailing within the landing\'s own bend, the arms out of the bar-crossing guard once past it, and the flight on its back, chest to the sky, head pit-side.',
+    '\nFLIGHT CONTRACT OK: inverted at the release (head 0.4+ m below the hips), ONE backward turn of ~205 deg through upright onto the back at an even, readable rate (no 60 Hz step above 3 deg, no rate change above 1.30x), chest-down -> level -> chest-up across six even stills, the legs extended after the bar (knees <= 45 deg, hip in line or behind, ankle 0.80+ m from the hip), the torso arched with the shoulders and head trailing within the landing\'s own bend, the arms out of the bar-crossing guard once past it, and the flight on its back, chest to the sky, head pit-side.',
   );
 }

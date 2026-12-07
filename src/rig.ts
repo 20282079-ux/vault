@@ -25,6 +25,11 @@ export const L = {
   headR: 0.112,
   thigh: 0.46,
   shin: 0.44,
+  /** The knee joint's drawn cover: the disc the leg is drawn with over the
+   *  thigh/shin seam. It is 0.02 m larger than the thicker capsule it joins, so
+   *  the joint has no notch at any bend (tools/runcheck.ts gates the overlap).
+   *  Draw-only: the collision shape and the plane clearance keep LIMB's radii. */
+  kneeCover: 0.082,
   foot: 0.21,
   upperArm: 0.32,
   foreArm: 0.3,
