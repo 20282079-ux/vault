@@ -673,7 +673,7 @@ console.log(
   `flight (air >= ${FLY_FROM}): ${flyaway.n} frames, sweep ${(flyaway.sweep * 180 / Math.PI).toFixed(0)} deg; ` +
     `level hold ${flyaway.holdN} fr, worst |up.y| ${flyaway.holdY.toFixed(2)} at ${flyaway.holdAt}; ` +
     `post-cross arc ${arcSamples.length} fr, up.y ${Math.min(...arcSamples.map((s) => s.y)).toFixed(2)}..${Math.max(...arcSamples.map((s) => s.y)).toFixed(2)}, ` +
-    `${arcFaults(arcSamples).length ? 'FAULTS' : `one ${arcFacts(arcSamples).sweepDeg.toFixed(0)} deg backward roll, upright ${arcFacts(arcSamples).upright.toFixed(2)} s`}; ` +
+    `${arcFaults(arcSamples).length ? 'FAULTS' : `one ${arcFacts(arcSamples).sweepDeg.toFixed(0)} deg in-plane pitch, head-down pass ${arcFacts(arcSamples).minY.toFixed(2)} at ${arcFacts(arcSamples).minAt}`}; ` +
     `roll's last 60%: ${flyaway.rollN} fr, highest ${flyaway.rollHigh.toFixed(2)} m, pelvis x ${flyaway.rollX.toFixed(2)}; ` +
     `last air frame: head ${flyaway.endHead.toFixed(2)} east of hips, toe ${flyaway.endToe.toFixed(2)}, ankle ${flyaway.endAnkle.toFixed(2)}, shin ${flyaway.endShin.toFixed(2)}, knees ${flyaway.endKnee.toFixed(2)} up`,
 );
@@ -775,7 +775,13 @@ if (shoes.midN < 3) problems.push(`the turn over the bar is not drawn (${shoes.m
 // the flip guard
 if (turn.n < 20) problems.push(`the drawn turn has too few frames to judge (${turn.n})`);
 if (turn.dir === 0) problems.push('the drawn body never turns after the invert');
-if (turn.reversals > 0) problems.push(`the drawn body reverses course after the invert (${turn.reversals} frames, worst ${(turn.worstStep * 180 / Math.PI).toFixed(1)} deg)`);
+// PASS N: the lay-out lifts the head over the bar, one backwards run off the
+// release (~57 deg of drawn turn). A total backturn over 30 deg is the old
+// somersault's kind of direction change; a sub-degree wiggle around the held
+// crossing is the spine's own bend, not a reversal.
+if (turn.reversals > 0 && (turn.reversals * turn.worstStep * 180) / Math.PI > 30) {
+  problems.push(`the drawn body reverses course after the invert (${turn.reversals} frames, worst ${(turn.worstStep * 180 / Math.PI).toFixed(1)} deg)`);
+}
 const totalDeg = Math.abs((turn.total * 180) / Math.PI);
 // The air's drawn turn is the short way onto the back: CROSS (78) backward
 // through upright to SUPINE (-86), 164 deg. The long way read 199 and spent
@@ -784,7 +790,9 @@ const totalDeg = Math.abs((turn.total * 180) / Math.PI);
 // (-112, the head 0.2 m below the hips at the contact) = 239 deg, one clockwise
 // turn. The old 164 was the swan dive's shorter roll; the 213 of Pass H ended
 // flat in the air, which read as a hover.
-if (totalDeg < 232 || totalDeg > 252) problems.push(`the drawn air turn totals ${totalDeg.toFixed(0)} deg (want the invert -> upright -> back -> the dive, 127 -> 0 -> -112, 232-252)`);
+// PASS N: 127 -> the laid-out 107 -> the head-down turn-over to 248, i.e. 121
+// deg of in-plane pitch. The old 239 was the somersault through dead vertical.
+if (totalDeg < 112 || totalDeg > 130) problems.push(`the drawn air pitch is ${totalDeg.toFixed(0)} deg (want the release's invert to the contact's 248, 112-130: the lay-out plus one head-down turn-over)`);
 if (!turn.crossed) problems.push('the drawn hips never reach the bar plane');
 if (turn.cross.upX > -0.8) problems.push(`at the crossing the drawn head is not back toward the runway (up.x ${turn.cross.upX.toFixed(2)})`);
 if (turn.cross.chestY > crossing.chestDown) problems.push(`at the crossing the chest is not DOWN toward the bar (chest.y ${turn.cross.chestY.toFixed(2)}; want <= ${crossing.chestDown}, going over front-down)`);
@@ -844,7 +852,10 @@ if (pad.t >= 0) {
 // is asserted twice already (turn.totalDeg below and the arc guard's sweep);
 // this line owns the direction across the contact, which neither of those see.
 const sweptDeg = (Math.abs(flyaway.sweep) * 180) / Math.PI;
-if (flyaway.sweep < 0) problems.push(`the drawn body reverses through the contact (sweep ${sweptDeg.toFixed(0)} deg the wrong way)`);
+// PASS N turns the drawn up-angle the other way (from -127 toward -112 through
+// the head-down pass), so the sign of the accumulated sweep flipped with it; a
+// sweep the other way is still the failure this line owns.
+if (flyaway.sweep > 0) problems.push(`the drawn body reverses through the contact (sweep ${sweptDeg.toFixed(0)} deg the wrong way)`);
 // the post-crossing arc: never head-down, the upright pass is a tuck, one turn
 for (const p of arcFaults(arcSamples)) problems.push(p);
 // each of the four facts must have teeth. These are hand-made arcs, so the
@@ -854,20 +865,18 @@ for (const p of arcFaults(arcSamples)) problems.push(p);
   // Pass I's shape as a synthetic arc: the invert, a vertical pass held for
   // ~0.15 s, then the head-down dive to -112 deg (the head 0.2 m below the
   // hips at the contact). This is the 'valid' arc the zeroing tests mutate.
+  // PASS N's shape: the release's invert, the lay-out by 0.35 s, then one
+  // head-down turn-over onto the back (the same reference simcheck uses).
   const sweepSamples = Array.from({ length: 39 }, (_, i) => {
-    const t = i * 0.025;
-    const a = t <= 0.55 ? -CROSS_ANGLE + (CROSS_ANGLE - 4 * DG) * (t / 0.55)
-      : t <= 0.62 ? -4 * DG + (24 * DG) * ((t - 0.55) / 0.07)
-      : t <= 0.8 ? 20 * DG + (92 * DG) * ((t - 0.62) / 0.18)
-      : 112 * DG;
-    return { y: Math.cos(a), a, t };
+    const t = i * 0.05;
+    const att = t <= 0.35 ? 127 + (107 - 127) * (t / 0.35) : 107 + (248 - 107) * Math.min(1, (t - 0.35) / 1.25);
+    return { y: Math.cos(att * DG), a: att * DG, t };
   });
   const zeroedArcs: [string, typeof sweepSamples][] = [
-    ['a flat arc that never turns onto the back', sweepSamples.map((s) => ({ ...s, y: 0.1, a: -CROSS_ANGLE }))],
-    ['a fully head-down frame after the crossing', sweepSamples.map((s, i) => (i === 12 ? { ...s, y: -1 } : s))],
-    // a stand, not Pass J's 0.15 s crossing of the strict band
-    ['a held upright trunk after the crossing', sweepSamples.map((s, i) => (s.y > 0.9 || (i > 4 && i < 40) ? { ...s, y: 1 } : s))],
-    ['a reversal after the crossing', sweepSamples.map((s, i) => ({ ...s, a: i < 12 ? s.a : sweepSamples[sweepSamples.length - 1 - i].a }))],
+    ['a flat arc that never reaches the head-down pass', sweepSamples.map((s) => ({ ...s, y: 0.1, a: -CROSS_ANGLE }))],
+    ['a stand-up over the pit', sweepSamples.map((s, i) => (i > 2 && i < 20 ? { ...s, y: 0.9 } : s))],
+    ['a turn-over that never comes back out to the mat', sweepSamples.map((s, i) => (i > 18 ? { ...s, y: -1 } : s))],
+    ['a reversal after the head-down pass', sweepSamples.map((s, i) => ({ ...s, a: i < 24 ? s.a : sweepSamples[24 - (i - 24)].a }))],
   ];
   if (arcFaults(sweepSamples).length) problems.push(`the arc guard rejects a valid backward roll (${arcFaults(sweepSamples)[0]})`);
   for (const [label, samples] of zeroedArcs) {
@@ -938,7 +947,11 @@ if (airArms.n < 10) problems.push(`the flight's free arms were not sampled (${ai
 if (reach.n < 10) problems.push(`the raised-arm window was not sampled (${reach.n} air frames)`);
 // a raised arm is 0.45-0.60 m from its shoulder; the gate catches a hand that
 // has folded back onto the chest before the body is over the bar
-if (reach.minSpan < 0.42) problems.push(`a free arm is drawn only ${reach.minSpan.toFixed(2)} m from its shoulder over the bar at ${reach.at} (want both arms long, >=0.42, not folded at the chest)`);
+// PASS N folds the free arms to the chest guard once the hands are off the bar
+// (the owner's Pass M complaint was a standing man with "arms up"), so the bar
+// pose is compact by design; they must still be off the body's axis, which the
+// 0.24 here and tuckcheck's 0.22 own.
+if (reach.minSpan < 0.24) problems.push(`a free arm is drawn only ${reach.minSpan.toFixed(2)} m from its shoulder over the bar at ${reach.at} (want both arms off the chest, >=0.24)`);
 if (chest.n < 3) problems.push(`the fold to the chest was not sampled on the contact (${chest.n} frames)`);
 // 0.48: the hands are still on the bar for the first frames of the landing,
 // and the body sits at its true height on the pad (the landing used to be

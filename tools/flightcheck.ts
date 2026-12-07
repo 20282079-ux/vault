@@ -11,7 +11,7 @@
 // owns the ends and the arc, and the arc's shared facts live in arcguard.ts.
 import { VaultSim } from '../src/sim';
 import { buildRig } from '../src/rig';
-import { arcFacts, arcFaults, ARC_HEAD_DOWN, ARC_UPRIGHT_MAX, type ArcSample } from './arcguard';
+import { arcFacts, arcFaults, ARC_NO_UPRIGHT, type ArcSample } from './arcguard';
 
 const sim = new VaultSim();
 sim.reset();
@@ -24,7 +24,6 @@ const samples: ArcSample[] = [];
 let released = false;
 let release: { upY: number; headDown: number; headBack: number; chest: number } | null = null;
 let last: { upY: number; headPel: number; toe: number; kneeUp: number; ankleUp: number; ankleBehind: number; chest: number; t: number } | null = null;
-let headDownAt = 0;
 let zeroCross = 0;
 let prevY: number | null = null;
 let tuck: { upY: number; t: number } | null = null;
@@ -44,7 +43,6 @@ while (sim.time < 14) {
       release = { upY: f.up.y, headDown: j.head.y - hip.y, headBack: j.head.x - hip.x, chest: f.front * f.fwd.y };
     }
     samples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t: sim.airTime });
-    if (f.up.y < ARC_HEAD_DOWN && !headDownAt) headDownAt = sim.airTime;
     if (prevY !== null && (prevY <= 0) !== (f.up.y <= 0)) zeroCross++;
     prevY = f.up.y;
     // the upright tuck: sampled where the trunk IS most upright in the drawn
@@ -92,9 +90,9 @@ if (!release || !last) {
   if (last.chest < 0.6) problems.push(`the last air frame is not chest-up on the back (chest.y ${last.chest.toFixed(2)}; want >= 0.60)`);
 }
 if (zeroCross !== 2) problems.push(`up.y crosses zero ${zeroCross} times (want exactly two: over the bar, then the dive into the pad)`);
-if (tuck && tuck.upY < 0.85) problems.push(`the upright tuck is not upright (up.y ${tuck.upY.toFixed(2)} at air ${tuck.t.toFixed(2)}; want >= 0.85)`);
-if (headDownAt) problems.push(`a frame deeper into the invert than the release is drawn at air ${headDownAt.toFixed(2)} (up.y below ${ARC_HEAD_DOWN})`);
-if (facts.upright > ARC_UPRIGHT_MAX) problems.push(`the upright pass is held for ${facts.upright.toFixed(2)} s (want <= ${ARC_UPRIGHT_MAX}); the trunk has to cross vertical once, but only as a tuck`);
+// PASS N: the trunk lays out over the bar and never comes back up toward
+// upright again (the old upright tuck at up.y >= 0.85 was the stand-up).
+if (tuck && tuck.upY > ARC_NO_UPRIGHT) problems.push(`the drawn trunk comes back up toward upright (up.y ${tuck.upY.toFixed(2)} at air ${tuck.t.toFixed(2)}; want <= ${ARC_NO_UPRIGHT}: laid out over the bar, never a stand)`);
 for (const p of arcFaults(samples)) if (!problems.includes(p)) problems.push(p);
 
 // the zeroing tests: each fact must be able to fail
@@ -137,7 +135,7 @@ for (const t of [0.0, 0.1, 0.2, 0.3, 0.45, 0.55, 0.7, 0.85, 0.95]) {
 }
 console.log(`release: up.y ${release?.upY.toFixed(2)}, head ${release?.headDown.toFixed(2)} m below the hips and ${release?.headBack.toFixed(2)} m back, chest ${release?.chest.toFixed(2)}`);
 console.log(`mat: up.y ${last?.upY.toFixed(2)}, chest ${last?.chest.toFixed(2)}, head ${last?.headPel.toFixed(2)} m pit-side, toes ${last?.toe.toFixed(2)} m back, ankles ${last?.ankleUp.toFixed(2)} up / ${last?.ankleBehind.toFixed(2)} back`);
-console.log(`flight: ${facts.sweepDeg.toFixed(0)} deg one-way turn, up.y min ${facts.minY.toFixed(2)}, upright ${facts.upright.toFixed(2)} s, reversals ${facts.reversals}, zero crossings ${zeroCross}`);
+console.log(`flight: ${facts.sweepDeg.toFixed(0)} deg one-way turn, up.y min ${facts.minY.toFixed(2)}, head-down pass ${facts.minY.toFixed(2)} at ${facts.minAt}, backward ${facts.backDeg.toFixed(0)} deg, zero crossings ${zeroCross}`);
 if (problems.length) {
   console.log(`\n=== FLIGHT PROBLEMS (${problems.length}) ===`);
   for (const p of problems) console.log(' -', p);

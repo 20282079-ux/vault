@@ -225,20 +225,19 @@ for (const [label, ok] of zeroed) {
 // hand-made arcs, so the predicate's teeth are tested, not today's numbers.
 {
   const DG = Math.PI / 180;
-  // Pass J's shape: the invert, then ONE even roll 239 deg over the drawn
-  // air (1.6 s), sampled every 25 ms — the reference arc the guard must
-  // accept. (Pass I's held-then-burst shape is what the owner could not read,
-  // so it is no longer the standard the bands are judged against.)
+  // PASS N's shape: the release's invert (127 deg), the lay-out over the bar by
+  // 0.35 s (107), then ONE head-down turn-over onto the back (248), sampled
+  // every 25 ms — the reference arc the guard must accept.
   const fromCross = Array.from({ length: 65 }, (_, i) => {
     const t = i * 0.025;
-    const a = -CROSS_ANGLE + (CROSS_ANGLE + 112 * DG) * Math.min(1, t / 1.6);
-    return { y: Math.cos(a), a, t };
+    const att = t <= 0.35 ? 127 + (107 - 127) * (t / 0.35) : 107 + (248 - 107) * Math.min(1, (t - 0.35) / 1.25);
+    return { y: Math.cos(att * DG), a: att * DG, t };
   });
   const zeroedArcs: [string, typeof fromCross][] = [
-    ['a flat arc that never turns onto the back', fromCross.map((s) => ({ ...s, y: 0.1, a: -CROSS_ANGLE }))],
-    ['a fully head-down frame after the crossing', fromCross.map((s, i) => (i === 12 ? { ...s, y: -1 } : s))],
-    ['a held upright trunk after the crossing', fromCross.map((s, i) => (s.y > 0.9 || (i > 8 && i < 28) ? { ...s, y: 1 } : s))],
-    ['a reversal after the crossing', fromCross.map((s, i) => ({ ...s, a: i < 12 ? s.a : fromCross[fromCross.length - 1 - i].a }))],
+    ['a flat arc that never reaches the head-down pass', fromCross.map((s) => ({ ...s, y: 0.1, a: -CROSS_ANGLE }))],
+    ['a stand-up over the pit', fromCross.map((s, i) => (i > 12 && i < 40 ? { ...s, y: 0.9 } : s))],
+    ['a turn-over that never comes back out to the mat', fromCross.map((s, i) => (i > 30 ? { ...s, y: -1 } : s))],
+    ['a reversal after the head-down pass', fromCross.map((s, i) => ({ ...s, a: i < 40 ? s.a : fromCross[40 - (i - 40)].a }))],
   ];
   if (arcFaults(fromCross).length) arcProblems.push(`the arc guard rejects a valid backward roll (${arcFaults(fromCross)[0]})`);
   for (const [label, samples] of zeroedArcs) {
@@ -254,7 +253,7 @@ if (arcProblems.length) {
   console.log(
     `\nARC BANDS OK: plane clearance ${r.barCrossMargin.toFixed(3)} m (${r.worstPt}, air ${r.clearT.toFixed(3)}, pelvis x ${r.crossX.toFixed(2)}) in [${CLEAR_BAND[0]}, ${CLEAR_BAND[1]}], ` +
       `CM ${(r.cmPlane - C.BAR_H).toFixed(3)} m above the bar at the plane in [${CM_PLANE_BAND[0]}, ${CM_PLANE_BAND[1]}], peak ${r.cmPeak.toFixed(3)} m in [${PEAK_BAND[0]}, ${PEAK_BAND[1]}]; ` +
-      `post-cross arc ${r.arcSamples.length} fr up.y ${Math.min(...ys).toFixed(2)}..${Math.max(...ys).toFixed(2)}, ${arcFacts(r.arcSamples).sweepDeg.toFixed(0)} deg backward, no reversal; zeroing each band and each arc fact rejects`,
+      `post-cross arc ${r.arcSamples.length} fr up.y ${Math.min(...ys).toFixed(2)}..${Math.max(...ys).toFixed(2)}, ${arcFacts(r.arcSamples).sweepDeg.toFixed(0)} deg in-plane, head-down pass ${arcFacts(r.arcSamples).minY.toFixed(2)}; zeroing each band and each arc fact rejects`,
   );
 }
 console.log('\nIdeal pole phase (t, cmY, phi, psi, bend, handY):');
