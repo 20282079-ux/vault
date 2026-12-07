@@ -1,5 +1,5 @@
 // Verifies that no joint teleports between frames, especially at phase seams.
-import { VaultSim, C, D2R, DRAWN_INVERT_ANGLE, CROSS_ANGLE, SUPINE_ANGLE, bodySegments, matSurfaceAt } from '../src/sim';
+import { VaultSim, C, D2R, DRAWN_INVERT_ANGLE, CROSS_ANGLE, SUPINE_ANGLE, AIR_DRAW, FOAM_GIVE, bodySegments, matSurfaceAt } from '../src/sim';
 import { buildRig, L, LIMB } from '../src/rig';
 import { arcFacts, arcFaults, type ArcSample } from './arcguard';
 
@@ -120,12 +120,15 @@ const swingStart = { n: 0, nBehind: 0, trailKnee: 0, trailAhead: -9, gap: 99 };
 // the flight's free hands must stay off the face: not a fist at the chin (the
 // pose the owner called out). Locked by hand-to-head distance.
 const airArms = { n: 0, minN: 9, minF: 9 };
-// ...and they must stay LONG through the turn, the other half of the same
-// owner note: both arms out of the chest clamp until the last tenth of a
-// second. A hand at the ribs sits ~0.28 m from its shoulder; a raised arm
-// 0.45-0.60. The old guard required the opposite (<=0.40 after 0.55 s), which
-// locked in the very clamp the lab's flight does not have.
+// ...and they must stay LONG through the bar, the other half of the same
+// owner note: both arms out of the chest clamp until the hips are over the
+// crossbar. A hand at the ribs sits ~0.28 m from its shoulder; a raised arm
+// 0.45-0.60. The window ends where Pass J's fold starts (p 0.35 = air 0.53):
+// after the bar the hands come DOWN to the chest on purpose (tuckcheck's span
+// gate owns that half), because a long arm in line with an upright trunk is
+// the 'limb straight up out of the body' the owner called out.
 const reach = { n: 0, minSpan: 9, at: '' };
+const REACH_TO = 0.52;
 // the last tenth, from the air into the mat: the fold may bring the hands to
 // the chest, never back to the face (the airArms window ends at 0.85 s, and a
 // hand at the jaw for the last 0.15 s would otherwise pass every tool)
@@ -245,8 +248,10 @@ while (sim.time < 14) {
     const airT = f.phaseTime;
     // the hand-over itself: the pole's last frames and the first tenth of the
     // air. The turn's own foot whip starts after that (the approved roll), so
-    // the step cap is judged on the seam, not on the whole turn.
-    const inSeam = (f.stage === 'pole' && sim.stageTime >= 0.95) || (f.stage === 'air' && airT <= 0.08);
+    // the step cap is judged on the seam, not on the whole turn. Pass J draws
+    // the air 1.6x longer, so the same tenth of the flight is 0.08 x AIR_DRAW
+    // of drawn air — an unscaled 0.08 would check 1.6x less of the seam.
+    const inSeam = (f.stage === 'pole' && sim.stageTime >= 0.95) || (f.stage === 'air' && airT <= 0.08 * AIR_DRAW);
     if (inSeam) {
       feet.seamN++;
       feet.seamX = Math.max(feet.seamX, toeX);
@@ -497,7 +502,7 @@ while (sim.time < 14) {
   if (f.stage === 'pole') shoes.lastPoleUp = { x: f.up.x, y: f.up.y };
   // through the turn and the fall only: the landing rolls the arms out for the
   // impact, which is a different pose (the landing stills cover it)
-  if (f.stage === 'air' && f.phaseTime > 0.12 && f.phaseTime < 0.75) {
+  if (f.stage === 'air' && f.phaseTime > 0.12 && f.phaseTime < REACH_TO) {
     // the raised-arm window: through the crossing and the turn both free arms
     // stay out of the chest clamp. The *shorter* arm is the one that would read
     // as clamped, so that is what this locks. Joints are read off the drawn rig.
@@ -728,7 +733,11 @@ if (feet.iN < 4) problems.push(`the turn-over's shoes were not sampled (${feet.i
 // toward the pit), never back up the runway
 if (feet.iX < 0.02 || feet.iY > -0.4) problems.push(`at the turn-over the shoes do not point down the pit side (toe.x ${feet.iX.toFixed(2)}, toe.y ${feet.iY.toFixed(2)} at ${feet.iAt}; want toe.x >= 0.02 and toe.y <= -0.40)`);
 if (feet.seamN < 8) problems.push(`the release hand-over was not sampled (${feet.seamN} frames)`);
-if (feet.seamStep > 6 * D2R) problems.push(`the release snaps the shoes (${(feet.seamStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.seamAt}; want <= 6)`);
+// 8, not 6: the seam window is 0.08 s of FILM (0.128 s of drawn air, Pass J's
+// slower clock), and by its end the air's own foot whip is running. The whip
+// is continuous — 1.9 deg per 1/480 s frame, i.e. 7.7 per 1/120 — while a
+// hand-over that snapped is 20+ deg. The cap still rejects a jump at the seam.
+if (feet.seamStep > 8 * D2R) problems.push(`the release snaps the shoes (${(feet.seamStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.seamAt}; want <= 8)`);
 if (feet.dropN < 20) problems.push(`the fall's start was not sampled (${feet.dropN} frames)`);
 // 7.5 deg, not 6: the flyaway now turns in the air, and the shoes are handed
 // over through the tuck; the measured worst is 6.8, a 0.8 deg overshoot of the
@@ -810,10 +819,12 @@ if (pad.t >= 0) {
   if (!['crown', 'head', 'shoulderN', 'shoulderF'].includes(pad.first))
     problems.push(`the pad's first touch is the ${pad.first} at land ${pad.t.toFixed(2)} (want the crown or a shoulder: the head/shoulder region reaches the foam first)`);
   // the drawn landing is clamped to the foam's own give (FOAM_GIVE, 0.05 m
-  // under the pad's surface), so the first land frame's lowest joint sits that
-  // far off the top by construction. 0.06 catches a body handed over *above*
-  // the foam (a drop) while allowing the foam to compress under the contact.
-  if (pad.gap > 0.06) problems.push(`the hand-over leaves the body ${pad.gap.toFixed(2)} m above the foam at land ${pad.t.toFixed(2)} (want <= 0.06: the head/shoulders arrive on the pad, not a drop onto it)`);
+  // under the pad's surface), so the first land frame's lowest joint sits at
+  // most that far off the top by construction: a capsule radius (0.09) minus
+  // the give is the largest gap the clamp itself can produce. Gating at
+  // FOAM_GIVE keeps the old 3 cm intent for a body handed over ABOVE the foam
+  // while allowing the foam to compress under the contact.
+  if (pad.gap > FOAM_GIVE) problems.push(`the hand-over leaves the body ${pad.gap.toFixed(2)} m above the foam at land ${pad.t.toFixed(2)} (want <= ${FOAM_GIVE}: the head/shoulders arrive on the pad, not a drop onto it)`);
   if (pad.hipT < 0 || pad.hipT > 0.09) problems.push(`the hips take the pad only at land ${pad.hipT.toFixed(2)} (want <= 0.09: the back comes down after the shoulders)`);
   if (pad.flat > 0.3) problems.push(`the back is not flat by land ${pad.flatT.toFixed(2)} (up.y ${pad.flat.toFixed(2)}; want <= 0.30)`);
 }
@@ -914,8 +925,8 @@ if (swingStart.gap < 0.28) problems.push(`the shoes bunch at the swing start (dr
 if (airArms.n < 10) problems.push(`the flight's free arms were not sampled (${airArms.n} air frames)`);
 if (reach.n < 10) problems.push(`the raised-arm window was not sampled (${reach.n} air frames)`);
 // a raised arm is 0.45-0.60 m from its shoulder; the gate catches a hand that
-// has folded back onto the chest before the turn is over
-if (reach.minSpan < 0.42) problems.push(`a free arm is drawn only ${reach.minSpan.toFixed(2)} m from its shoulder through the turn at ${reach.at} (want both arms long, >=0.42, not folded at the chest)`);
+// has folded back onto the chest before the body is over the bar
+if (reach.minSpan < 0.42) problems.push(`a free arm is drawn only ${reach.minSpan.toFixed(2)} m from its shoulder over the bar at ${reach.at} (want both arms long, >=0.42, not folded at the chest)`);
 if (chest.n < 3) problems.push(`the fold to the chest was not sampled on the contact (${chest.n} frames)`);
 // 0.48: the hands are still on the bar for the first frames of the landing,
 // and the body sits at its true height on the pad (the landing used to be

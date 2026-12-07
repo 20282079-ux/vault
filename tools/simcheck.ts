@@ -225,20 +225,19 @@ for (const [label, ok] of zeroed) {
 // hand-made arcs, so the predicate's teeth are tested, not today's numbers.
 {
   const DG = Math.PI / 180;
-  // Pass I's shape: the invert, a vertical pass held ~0.15 s, then the
-  // head-down dive to -112 deg (arcguard's own 'valid' reference arc).
-  const fromCross = Array.from({ length: 39 }, (_, i) => {
+  // Pass J's shape: the invert, then ONE even roll 239 deg over the drawn
+  // air (1.6 s), sampled every 25 ms — the reference arc the guard must
+  // accept. (Pass I's held-then-burst shape is what the owner could not read,
+  // so it is no longer the standard the bands are judged against.)
+  const fromCross = Array.from({ length: 65 }, (_, i) => {
     const t = i * 0.025;
-    const a = t <= 0.55 ? -CROSS_ANGLE + (CROSS_ANGLE - 4 * DG) * (t / 0.55)
-      : t <= 0.62 ? -4 * DG + (24 * DG) * ((t - 0.55) / 0.07)
-      : t <= 0.8 ? 20 * DG + (92 * DG) * ((t - 0.62) / 0.18)
-      : 112 * DG;
+    const a = -CROSS_ANGLE + (CROSS_ANGLE + 112 * DG) * Math.min(1, t / 1.6);
     return { y: Math.cos(a), a, t };
   });
   const zeroedArcs: [string, typeof fromCross][] = [
     ['a flat arc that never turns onto the back', fromCross.map((s) => ({ ...s, y: 0.1, a: -CROSS_ANGLE }))],
     ['a fully head-down frame after the crossing', fromCross.map((s, i) => (i === 12 ? { ...s, y: -1 } : s))],
-    ['a held upright trunk after the crossing', fromCross.map((s, i) => (s.y > 0.9 || (i > 8 && i < 20) ? { ...s, y: 1 } : s))],
+    ['a held upright trunk after the crossing', fromCross.map((s, i) => (s.y > 0.9 || (i > 8 && i < 28) ? { ...s, y: 1 } : s))],
     ['a reversal after the crossing', fromCross.map((s, i) => ({ ...s, a: i < 12 ? s.a : fromCross[fromCross.length - 1 - i].a }))],
   ];
   if (arcFaults(fromCross).length) arcProblems.push(`the arc guard rejects a valid backward roll (${arcFaults(fromCross)[0]})`);

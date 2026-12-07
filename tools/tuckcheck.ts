@@ -57,6 +57,8 @@ interface Row {
   handShoulder: number;
   /** lowest hand's height relative to the head (negative = hands below) */
   handHead: number;
+  /** the HIGHER hand's height relative to the head (the worst hand) */
+  handHeadHigh: number;
   /** the highest drawn ankle relative to its own hip: <= 0 is at/below hip level */
   ankleHip: number;
   /** the highest drawn ankle's distance toward the pit from its hip */
@@ -139,6 +141,7 @@ while (sim.time < 18) {
       armOff: Math.min(armN, armF),
       handShoulder: Math.max(j.handN.y - j.shoulderN.y, j.handF.y - j.shoulderF.y),
       handHead: Math.min(j.handN.y, j.handF.y) - j.head.y,
+      handHeadHigh: Math.max(j.handN.y, j.handF.y) - j.head.y,
       ankleHip: Math.max(j.ankleN.y - j.hipN.y, j.ankleF.y - j.hipF.y),
       anklePit: Math.min(j.ankleN.x - j.hipN.x, j.ankleF.x - j.hipF.x),
       knee: Math.min(
@@ -258,19 +261,36 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   if (handsHigh.length) out.push(`a hand is ${Math.max(...handsHigh.map((r) => r.handHead)).toFixed(2)} m ABOVE the head at air ${handsHigh[0].t.toFixed(2)} while inverted at the bar (want the hands hanging below the head)`);
   const face = rs.filter((r) => r.handToHead < 0.26);
   if (face.length) out.push(`a hand is within ${Math.min(...face.map((r) => r.handToHead)).toFixed(2)} m of the head at air ${face[0].t.toFixed(2)} (want the hands off the face, >= 0.26)`);
-  // the dive: from the upright on (p >= 0.72), both arms off the trunk; once the
-  // body is tipping head-down (p >= 0.84) the hands also reach at or below the
-  // shoulders. The last 3% of the turn is the landing's chest guard, which is
-  // not the dive. p is the turn's own progress.
+  // THE ARMS, per phase. p is the turn's own progress: 0 at the release, 1 at
+  // the mat.
+  //  * from the upright through the dive (p >= 0.45, trunk still up): no hand
+  //    above the head. THIS is the owner's frames: air 0.74-0.86 sit at p
+  //    0.49-0.57, so a future pass that put the hands back over the crown there
+  //    fails. (The window stops where the trunk goes below the horizontal: from
+  //    there the head is the body's lowest point and a hand at the chest is
+  //    necessarily above it in world y — that is the landing pose, not a limb.)
+  //    The bar is what forces the arms along the trunk until p 0.35 (above);
+  //    the fold needs another 0.1 of p to get the hands past the horizontal.
+  //  * in the dive the arm is FOLDED to the chest (the landing's own guard), so
+  //    the shoulder->hand vector lies along the trunk by construction; an
+  //    'off the trunk' angle would read a folded arm as a straight one. The
+  //    span is what says 'not a limb sticking out': a straight arm is 0.55 m.
   const p = (r: Row) => (r.a / D + 127) / 239;
-  const dive = rs.filter((r) => p(r) >= 0.72 && p(r) <= 0.97);
-  const inline = dive.filter((r) => r.armOff < 18);
-  if (inline.length) out.push(`an arm is only ${Math.min(...inline.map((r) => r.armOff)).toFixed(0)} deg off the trunk at air ${inline[0].t.toFixed(2)} in the dive (want >= 18: no limb sticking straight out of the folded body)`);
-  // once the body is tipping head-down (p >= 0.84) the hands must be reaching
-  // at or below the shoulders, not held up out of the body
-  const down = rs.filter((r) => p(r) >= 0.84 && p(r) <= 0.97);
-  const handsUp = down.filter((r) => r.handShoulder > 0.06);
-  if (handsUp.length) out.push(`a hand is ${Math.max(...handsUp.map((r) => r.handShoulder)).toFixed(2)} m above its shoulder at air ${handsUp[0].t.toFixed(2)} in the dive (want the hands reaching at or below the shoulders)`);
+  const upright = rs.filter((r) => p(r) >= 0.45 && r.upY >= 0.15);
+  const overhead = upright.filter((r) => r.handHeadHigh > 0.05);
+  if (overhead.length) out.push(`a hand is ${Math.max(...overhead.map((r) => r.handHeadHigh)).toFixed(2)} m ABOVE the head at air ${overhead[0].t.toFixed(2)} in the dive (want the hands at or below the head from the upright on)`);
+  const guard = rs.filter((r) => p(r) >= 0.45 && p(r) <= 0.97);
+  const straight = guard.filter((r) => r.span > 0.35);
+  if (straight.length) out.push(`an arm is extended ${Math.max(...straight.map((r) => r.span)).toFixed(2)} m from the shoulder at air ${straight[0].t.toFixed(2)} in the dive (want it folded to the chest, <= 0.35)`);
+  // the turn has to occupy the drawn flight: it may not finish early and leave
+  // a held tail (the roll's end is solved from the fall, so a few hundredths
+  // are the fall's own slack; 0.10 s catches a held finish)
+  const rolled = rs.filter((r) => p(r) >= 0.995);
+  const rollEnd = rolled.length ? rolled[0].t : NaN;
+  if (!rolled.length) out.push('the drawn turn never reaches its last frame');
+  else if (rs[rs.length - 1].t - rollEnd > 0.1) {
+    out.push(`the turn finishes at air ${rollEnd.toFixed(2)} but the flight runs to ${rs[rs.length - 1].t.toFixed(2)} (want the roll to own the drawn flight, <= 0.10 s of tail)`);
+  }
   // the legs: hanging toward the pit while the body is inverted, knees folded
   const legs = rs.filter((r) => r.upY <= -0.25 && r.t >= 0.1 && r.t <= 0.45);
   const feetHigh = legs.filter((r) => r.ankleHip > 0.02);
@@ -306,12 +326,13 @@ const problems = contractFaults(rows, mat, landSpine);
 const six = sixStills(rows);
 const s = step60(rows);
 
-console.log('air s   up.y   body deg  head-hips  head-pit  chest  spine  arm-off  hand-sh  hand-head  ankle-hip  ankle-pit  knee  arm');
-console.log('  spine = the drawn neck off the trunk axis; arm-off = the least shoulder->hand angle off it');
-for (let i = 0; i < rows.length; i += 12) {
+console.log('air s   up.y   body deg  head-hips  head-pit  chest  spine  arm-off  hand-sh  hand-head  hand-hi  ankle-hip  ankle-pit  knee  arm');
+console.log('  spine = the drawn neck off the trunk axis; arm-off = the least shoulder->hand angle off it;');
+console.log('  hand-head = the lower hand above the head; hand-hi = the HIGHER hand above it (the gated one)');
+for (let i = 0; i < rows.length; i += 1) {
   const r = rows[i];
   console.log(
-    `  ${r.t.toFixed(2)}  ${y(r.upY)}  ${y(r.a / D, 1)}   ${y(r.headHip)}  ${y(r.headPit)}   ${y(r.chest)}  ${y(r.spine, 1)}   ${y(r.armOff, 1)}   ${y(r.handShoulder)}   ${y(r.handHead)}    ${y(r.ankleHip)}   ${y(r.anklePit)}   ${r.knee.toFixed(0).padStart(3)}  ${r.span.toFixed(2)}`,
+    `  ${r.t.toFixed(2)}  ${y(r.upY)}  ${y(r.a / D, 1)}   ${y(r.headHip)}  ${y(r.headPit)}   ${y(r.chest)}  ${y(r.spine, 1)}   ${y(r.armOff, 1)}   ${y(r.handShoulder)}   ${y(r.handHead)}   ${y(r.handHeadHigh)}    ${y(r.ankleHip)}   ${y(r.anklePit)}   ${r.knee.toFixed(0).padStart(3)}  ${r.span.toFixed(2)}`,
   );
 }
 console.log('\nthe six even stills (the strip the brief asks for):');
@@ -339,8 +360,9 @@ console.log(`the level, nose-at-the-runway beat: air ${nose ? nose.t.toFixed(2) 
     ['the turn bursting at the end of the dive', burst, m, landSpine],
     ['a turn back on itself', good.map((r, i) => (i > 40 ? { ...r, a: good[good.length - 1 - i].a } : r)), m, landSpine],
     ['a spine arched through the dive', good.map((r) => (r.t > 0.5 && r.t < 1.2 ? { ...r, spine: 22 } : r)), m, landSpine],
-    ['arms back in line with the trunk in the dive', good.map((r) => (r.t > 1.1 ? { ...r, armOff: 2 } : r)), m, landSpine],
-    ['hands held above the shoulders in the dive', good.map((r) => (r.t > 1.1 ? { ...r, handShoulder: 0.45 } : r)), m, landSpine],
+    ['hands above the crown in the dive', good.map((r) => (r.t > 0.8 && r.upY >= 0.15 ? { ...r, handHeadHigh: 0.4 } : r)), m, landSpine],
+    ['a straight arm out of the body in the dive', good.map((r) => (r.t > 1.0 ? { ...r, span: 0.55 } : r)), m, landSpine],
+    ['a held tail after the turn', good.map((r) => (r.t > 1.2 ? { ...r, a: good[good.length - 1].a } : r)), m, landSpine],
     ['a chest that never faces the mat', good.map((r, i) => (i < 20 ? { ...r, chest: 0.8 } : r)), m, landSpine],
     ['a landing on the chest', good, { ...m, chest: -0.9 }, landSpine],
     ['a head-first mat arrival', good, { ...m, headPit: -0.6 }, landSpine],
