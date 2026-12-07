@@ -506,12 +506,12 @@ const ARM_FLY_ANG: readonly [number, number][] = [
  *  grip (its shoulder sits behind the near one), so the two hands read as a
  *  pair instead of one limb. */
 const ARM_FLY_ANG_FAR = 0.08;
+// up to p 0.34 only: from there the fold owns the radius (the guard's 0.28), so
+// keys past this are unreachable and the table stops here
 const ARM_FLY_RAD: readonly [number, number][] = [
   [0.0, 0.55],
   [0.3, 0.58],
   [0.53, 0.56],
-  [0.75, 0.5],
-  [1.0, 0.44],
 ];
 /** The flight's fold to the chest guard, on the turn's own progress. It starts
  *  as early as the crossbar allows — p 0.22, where the shoulders are still at
@@ -2612,8 +2612,9 @@ export class VaultSim {
       // 0.28 m span) and then settle beside the waist. A hand held at the jaw
       // read as covering the face and was the one pose the owner called out by
       // name, so the guard sits on the chest, never under the chin. The flight
-      // itself keeps the arms long (ARM_FLY_ANG/ARM_FLY_RAD) and only folds to
-      // this guard on the fall to the mat.
+      // carries the arms along the trunk only as long as the crossbar is in the
+      // way (p 0.22) and then folds to this guard (ARM_FOLD_FROM/SPAN), where
+      // they stay through the dive to the contact.
       const guardN = { ang: -2.72, rad: 0.28 };
       const guardF = { ang: -2.82, rad: 0.25 };
       const restN = { ang: -2.95, rad: 0.286 };
@@ -2622,12 +2623,12 @@ export class VaultSim {
       // ill-conditioned at rest and twitched as the draw settled
       const restF = { ang: -3.02, rad: 0.27 };
       if (st === 'air') {
-        // The hands fly on one body-frame arc from where the grip left them to
-        // the raised flight pose, and only fold to the landing guard in the
-        // last tenth of a second before the mat (ARM_FOLD_LEAD/TIME). The old
-        // arc folded them to the ribs by 0.45 s and held them there, which read
-        // as a curled doll with both hands parked under the chin through the
-        // whole turn.
+        // The hands fly on one body-frame arc from where the grip left them, up
+        // along the trunk for the crossing, and then fold to the landing guard
+        // (ARM_FOLD_FROM 0.22, home by p 0.34 — air 0.51 s). Folding earlier
+        // was measured: the fold's own arc goes over the front, so it holds the
+        // hand above the head just as long, and folding through the body's line
+        // instead puts the hand under the bar's plane (0.045 m at air 0.43).
         // The start angle is measured once at the release, in the chest frame:
         // interpolating a world angle against the rotating guard flipped the
         // hand across the shoulder when the guard crossed the antipode.
@@ -2636,10 +2637,11 @@ export class VaultSim {
         // before the body tips into the dive and stay there to the contact
         const fold = smooth(clamp((p - ARM_FOLD_FROM) / ARM_FOLD_SPAN, 0, 1));
         // ...and the hands come DOWN THE FRONT to the chest guard: from the
-        // trunk-up sweep (+0.4 rad) to the guard (-2.72) the short path would
-        // go back through straight up (over the head), so the fold takes the
-        // same drawn pose the long way round the chest (+2PI), through the
-        // chest side and down. The landing still starts from its own -2.72.
+        // trunk-up line (0 rad) to the guard (-2.72) the short path would swing
+        // down through the body's line and take the hand under the crossbar
+        // (simcheck measured 0.045 m), so the fold takes the same drawn pose the
+        // long way round the chest (+2PI), over the top and down the front. The
+        // landing still starts from its own -2.72.
         const guardAirN = guardN.ang + Math.PI * 2;
         const guardAirF = guardF.ang + Math.PI * 2;
         const sN = this.releaseArms?.n ?? { ang: guardN.ang, rad: guardN.rad };

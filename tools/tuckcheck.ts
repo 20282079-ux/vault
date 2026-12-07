@@ -52,7 +52,9 @@ interface Row {
   chest: number;
   /** the drawn spine's bend off the trunk axis, degrees */
   spine: number;
-  /** the least off-axis arm: the shoulder->hand angle off the trunk, degrees */
+  /** the least off-axis arm: the shoulder->hand angle off the trunk, degrees
+   *  (printed for the eye; the gates below read the hand's height at the bar's
+   *  neighbourhood and the arm's span, not this angle) */
   armOff: number;
   /** the higher hand's height relative to its own shoulder (negative = below) */
   handShoulder: number;
