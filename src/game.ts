@@ -206,6 +206,14 @@ export class Game {
       // synchronously so the very first frame is the vault, then strip the
       // prompts that belong to play (the HUD's bar/attempt readout stays).
       this.beginAttempt(false);
+      // ?seek=<seconds>: run the attempt forward to the still in one go. The
+      // still's own pause (s/t) stops it. Without this the frame only arrives
+      // at wall-clock speed, which a background tab throttles to a crawl — the
+      // shot script cannot tell what it is looking at.
+      if (this.q.has('seek')) {
+        const steps = Math.round((parseFloat(this.q.get('seek') ?? '0') || 0) * 240);
+        for (let i = 0; i < steps && !this.paused; i++) this.stepSim(1 / 240);
+      }
       this.el.hud.classList.add('on');
       this.el.prompt.classList.remove('on');
       this.el.cue.classList.remove('on', 'hot', 'swap');
