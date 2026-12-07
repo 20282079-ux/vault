@@ -448,14 +448,13 @@ for (let j = 1; j < hipVy.length; j++) {
   // as the apex; it is not a lost speed (nothing is travelling after it).
   const nxt = j + 1 < hipVy.length ? hipVy[j + 1].vy : 0;
   if (Math.abs(h.vy) < 1.0 && Math.abs(nxt) < 1.0) hipRuled.push({ ...x, ratio: -x.ratio });
-  else if (st >= 0.66 && st <= 0.95) hipRuled.push(x);
   else hipFaults.push(x);
 }
 console.log(`  peak climb ${hipPeak.toFixed(2)} m/s at t ${s[hipPeakAt].t.toFixed(3)} (st ${s[hipPeakAt].st.toFixed(2)})`);
 console.log(`  the physical CM peaks at ${cmPeak.toFixed(2)} m/s on the same vault`);
 for (const x of hipRuled) {
   const q = s[x.i];
-  const why = x.ratio < 0 ? 'the arc\'s apex: gravity, not a lost speed' : 'the grip solve\'s hand-over (a ruled move)';
+  const why = 'the arc\'s apex: gravity, not a lost speed';
   console.log(`  ruled: frame ${x.i} t ${q.t.toFixed(3)} st ${q.st.toFixed(2)} ${x.before.toFixed(2)} -> ${x.after.toFixed(2)} m/s (${(Math.abs(x.ratio) * 100).toFixed(0)}%, ${why})`);
 }
 for (const x of hipFaults) {

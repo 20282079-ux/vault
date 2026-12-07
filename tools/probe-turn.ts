@@ -203,7 +203,7 @@ for (let i = 1; i < pole.length; i++) {
   const vy = (pole[i].root.y - pole[i - 1].root.y) / FRAME;
   if (vy > peakVy) { peakVy = vy; peakT = pole[i].t; }
 }
-console.log(`  clamped-roof (drawn root y) peak climb ${peakVy.toFixed(2)} m/s at t ${peakT.toFixed(3)}; release at st 1.00`);
+console.log(`  drawn root y peak climb ${peakVy.toFixed(2)} m/s at t ${peakT.toFixed(3)}; release at st 1.00`);
 for (const r of pole) {
   if (r.st < 0.62 || r.st > 1.02) continue;
   if (Math.round(r.st * 60) % 3 !== 0) continue;
