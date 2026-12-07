@@ -320,6 +320,40 @@ mutate('feet+@0.86', "the feet held at Pass P's height at 0.86", (m) => {
 mutate('pelvis@0.76', 'the pelvis 5 cm lower than Pass P at 0.76', (m) => {
   for (const r of m) if (r.st >= 0.76 && r.st < 0.78) r.pel = before(0.76).pel - 0.05;
 });
+mutate('vert@0.86', 'the trunk 20 deg off vertical at 0.86', (m) => {
+  for (const r of m) if (r.st >= 0.86 && r.st < 0.88) r.offV = 20;
+});
+mutate('feet@0.76', 'the feet only 0.5 m above the hands at 0.76', (m) => {
+  for (const r of m) if (r.st >= 0.76 && r.st < 0.78) r.feet = r.handY + 0.5;
+});
+mutate('hands@0.86', 'a hand 10 cm off the pole at 0.86', (m) => {
+  for (const r of m) if (r.st >= 0.86 && r.st < 0.88) r.handsOnPole = 0.1;
+});
+mutate('knee@0.86', 'the knees folded to 120 deg at 0.86', (m) => {
+  for (const r of m) if (r.st >= 0.86 && r.st < 0.88) r.knee = 120;
+});
+mutate('chest@0.76', 'the chest tipped to the sky at 0.76', (m) => {
+  for (const r of m) if (r.st >= 0.76 && r.st < 0.78) r.chestToPole = 0.3;
+});
+mutate('crown+@0.76', "the crown held at Pass P's height at 0.76", (m) => {
+  for (const r of m) if (r.st >= 0.76 && r.st < 0.78) r.crown = before(0.76).crown;
+});
+mutate('crown+@0.86', "the crown held at Pass P's height at 0.86", (m) => {
+  for (const r of m) if (r.st >= 0.86 && r.st < 0.88) r.crown = before(0.86).crown;
+});
+mutate('feet+@0.76', "the feet held at Pass P's height at 0.76", (m) => {
+  for (const r of m) if (r.st >= 0.76 && r.st < 0.78) r.feet = before(0.76).feet;
+});
+mutate('feet+@0.96', "the feet held at Pass P's height at 0.96", (m) => {
+  for (const r of m) if (r.st >= 0.96 && r.st < 0.98) r.feet = before(0.96).feet;
+});
+mutate('pelvis@0.86', 'the pelvis 5 cm lower than Pass P at 0.86', (m) => {
+  for (const r of m) if (r.st >= 0.86 && r.st < 0.88) r.pel = before(0.86).pel - 0.05;
+});
+mutate('pelvis@0.96', 'the pelvis 5 cm lower than Pass P at 0.96', (m) => {
+  for (const r of m) if (r.st >= 0.96 && r.st < 0.98) r.pel = before(0.96).pel - 0.05;
+});
+
 mutate('crownUnderPelvis', 'the crown level with the pelvis', (m) => {
   for (const r of m) if (r.st >= 0.7 && r.st <= 0.9) r.crown = r.pel;
 });

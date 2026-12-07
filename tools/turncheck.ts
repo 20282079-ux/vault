@@ -383,6 +383,13 @@ for (const f of fired) problems.push(f.msg);
   }
   {
     const m = clone();
+    // PASS Q: a 30 deg jump inside the snap must still fail its own cap
+    const i = at(m, 0.99);
+    m[i].pitch = m[i - 1].pitch + 30;
+    mutants.push(['snap-ceiling', 'a 30 deg jump inside the snap', m]);
+  }
+  {
+    const m = clone();
     const i = at(m, 0.62);
     const j = at(m, 0.76);
     for (let k = i; k <= j && k < m.length; k++) m[k].pitch = m[i].pitch;

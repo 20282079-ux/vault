@@ -213,11 +213,13 @@ for (const [name, p] of PATHS) {
   // ceilings everywhere else.
   let snapStep = 0;
   let snapRate = 0;
+  let snapAt = 0;
   const inSnap = (x: { stage: string; st: number }): boolean => x.stage === 'pole' && x.st >= 0.93 && x.st <= 1.01;
   for (let i = 1; i < samples.length; i++) {
     samples[i].draw = near(samples[i].draw, samples[i - 1].draw);
     const d = Math.abs(samples[i].draw - samples[i - 1].draw);
     if (inSnap(samples[i])) {
+      if (d > snapStep) snapAt = samples[i].st;
       snapStep = Math.max(snapStep, d);
       snapRate = Math.max(snapRate, d / STEP);
       continue;
@@ -444,6 +446,7 @@ for (const [name, p] of PATHS) {
 
   rows.push(
     `${name.padEnd(16)} step ${(maxStep / D2R).toFixed(1)} deg @${maxStepAt.padEnd(10)} rate ${maxRate.toFixed(1)} rad/s  ` +
+      `snap ${(snapStep / D2R).toFixed(1)} deg @${snapAt.toFixed(2)} / ${snapRate.toFixed(1)} rad/s  ` +
       `turn ${turnDeg.toFixed(0)} deg (${total >= 0 ? '+' : '-'})  flip ${againstDeg.toFixed(1)} deg  settle ${worstFlat.toFixed(0)} deg  ` +
       `roll ${tQuarter > 0 && crossPelvis > 0 ? '+' + (tQuarter - crossPelvis).toFixed(2) + 's' : '—'} ` +
       `60Hz ${rollN > 20 ? roll60.toFixed(1) : '—'}deg even ${rollN > 20 ? rollEven.toFixed(2) : '—'}  ` +

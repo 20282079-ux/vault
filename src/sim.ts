@@ -383,11 +383,13 @@ const POLE_PITCH: readonly [number, number][] = [
   // PASS Q: the invert HOLDS. Pass P turned back out of it from 0.90 (167 ->
   // 127 by 1.02), which drew the athlete flattening during the last tenth of
   // the swing — the owner read it as losing the height he had just built. The
-  // trunk now goes to 170 deg (10 off vertical, and the chest normal at or
-  // below horizontal) by 0.76 and stays there to 0.95, then snaps to the
-  // crossing's own 127 in 0.05 s so the crossing still arrives as the
-  // protected pose at the release. The hold starts at 0.95, not 0.94, so no
-  // sampled frame of the 0.62-0.94 band sits on the reversal.
+  // trunk now goes to 170 deg (10 off vertical) by 0.86 and stays there to
+  // 0.945, then snaps to the crossing's own 127 in 0.05 s so the crossing
+  // still arrives as the protected pose at the release. The hold starts at
+  // 0.945, not 0.94, so no sampled frame of the 0.62-0.94 band sits on the
+  // reversal. (0.76 is 167.0: the last 3 deg of the rise. The chest normal is
+  // at or below horizontal from 0.84; at 0.76 it is 0.21 — see invertcheck's
+  // chest@0.76 fact, which allows 0.25 there.)
   [0.76, 167],
   [0.86, 170],
   [0.945, 170],

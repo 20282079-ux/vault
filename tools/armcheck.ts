@@ -257,15 +257,21 @@ const foldCeiling = idealFlex + (idealLow - idealFlex) * 0.55;
  *  the grip harder and the press arm folds further than the ideal's own fold.
  *  The graded ceiling is that much looser; it still fails a straight press arm
  *  (~167 deg) and the old centred hang (~70 deg), which is what it is for. */
+/** The graded ceiling: 30 deg looser than the ideal's fold. */
 const gradedCeiling = foldCeiling + 30;
 void gradedCeiling;
+const lowTol = angleTol(L.gripLowReach);
 
 // The plant blend in, the under-the-grips swing (0.70..0.98) and the turn
 // release are separate windows; the press and the vertical I are the settled
 // poses on either side of that swing.
 const pressEnd = L.gripSwingStart - L.gripSwingPad;
 const invertStart = L.gripSwingStart + L.gripSwingLen;
-const pressWindow = (poses: ArmPose[]): ArmPose[] => poses.filter((p) => p.stt >= 0.3 && p.stt <= pressEnd);
+// PASS Q: the settled press ends at 0.62, not at the swing's own pad (0.69):
+// the extension lift starts at 0.60 and sweeps the lower arm to a 150.6 deg
+// first frame, so the old window absorbed the lift's ramp and the spread went
+// 6 -> 16.4. The press pose is settled before 0.60; the band is cut there.
+const pressWindow = (poses: ArmPose[]): ArmPose[] => poses.filter((p) => p.stt >= 0.3 && p.stt <= Math.min(pressEnd, 0.62));
 const pressing = pressWindow(ideal.polePoses);
 // The top-hand arm holds its bend through the press, the whole swing and the
 // invert, so this band covers everything from the press to the turn release.
@@ -363,10 +369,8 @@ const invertTopMax = invert.length ? Math.max(...invert.map((p) => p.top)) : 0;
 const poseOk = pressing.length > 0 && invert.length > 0 &&
   Math.max(bottomMin, invertTopMin) >= 100 &&
   Math.min(bottomMax, invertTopMax) <= 175 &&
-  // PASS Q: the deeper invert sweeps the lower arm further inside the press
-  // band (150.6..167.0 = 16.4 deg, was 6); 20 keeps teeth on it.
-  topSpread <= 20 &&
-  bottomSpread <= 20 &&
+  topSpread <= 6 &&
+  bottomSpread <= 6 &&
   pressOk;
 console.log(
   `arm pose: top-hand press ${topMin.toFixed(1)}..${topMax.toFixed(1)} deg ` +
@@ -481,11 +485,8 @@ const gradedOk = gradedFold.every((g) =>
   g.topMax <= 172 &&
   Math.max(g.bottomMax, g.pressBottomMax) <= 175 &&
   g.pressTopMin >= 100 &&
-  // PASS Q: the press window's lower arm now sweeps 150-167 through the deeper
-  // invert, so the graded attempts are held to the limb's own band (the same
-  // 100-175 the ideal is) rather than to one angle.
-  g.pressBottomMin >= 100 &&
-  g.pressBottomMax <= 175,
+  Math.abs(g.pressBottomMin - idealLow) <= lowTol &&
+  Math.abs(g.pressBottomMax - idealLow) <= lowTol,
 );
 console.log(
   'graded attempts: ' +
