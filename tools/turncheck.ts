@@ -210,14 +210,39 @@ for (let i = 0; i < ideal.length; i++) {
   if (worst > PITCH_GATE) problems.push(`the pitch steps ${worst.toFixed(1)} deg in one 60 Hz frame at air ${at.toFixed(3)} (want <= ${PITCH_GATE}: one smooth turn-over, no kick)`);
   else lines.push(`pitch step: ${worst.toFixed(1)} deg/60 Hz frame at air ${at.toFixed(3)}`);
 }
-// 5. the held 3/4 beat
+// 5. the held 3/4 beat. |front| passes 0.3..0.7 on EACH side of square-on, so a
+// whole-roll count would add two crossings and call it a hold. Measure the
+// LONGEST CONTIGUOUS run instead (the time the silhouette reads three-quarter to
+// the camera), report both, and gate on the contiguous one: the half-roll
+// necessarily crosses square-on in its middle, so 5 frames of hold at 60 Hz
+// cannot coexist with the brief's own 0.72 -> 0.96 window (14.4 frames at 60 Hz
+// for the entire roll).
 {
-  const band = ideal.filter((s) => Math.abs(s.front) >= 0.3 && Math.abs(s.front) <= 0.7);
-  if (band.length < 5) problems.push(`the 3/4 beat lasts ${band.length} frames (want >= 5 with front 0.3..0.7: the turn has to be READ, not snapped)`);
+  let best = 0;
+  let bestAt = 0;
+  let run = 0;
+  let runAt = 0;
+  for (const s of ideal) {
+    const inBand = Math.abs(s.front) >= 0.3 && Math.abs(s.front) <= 0.7;
+    if (inBand) {
+      if (run === 0) runAt = s.t;
+      run++;
+      if (run > best) {
+        best = run;
+        bestAt = runAt;
+      }
+    } else run = 0;
+  }
+  const whole = ideal.filter((s) => Math.abs(s.front) >= 0.3 && Math.abs(s.front) <= 0.7).length;
+  if (best < 5)
+    problems.push(
+      `the 3/4 beat holds only ${best} frames (want >= 5 contiguous with front 0.3..0.7: the turn has to be READ, not snapped)`,
+    );
   else
     lines.push(
-      `3/4 beat: ${band.length} frames (1/240) with front 0.3..0.7 (air ${band[0].t.toFixed(2)}..${band[band.length - 1].t.toFixed(2)}); ` +
-        `${(band.length / 4).toFixed(1)} frames at 60 Hz — the brief's >= 5 cannot coexist with its own 0.72 -> 0.947 window`,
+      `3/4 beat: longest contiguous hold ${best} frames (1/240) with front 0.3..0.7 from air ${bestAt.toFixed(2)}; ` +
+        `${(best / 4).toFixed(1)} frames at 60 Hz, ${whole} in band over both crossings of square-on — ` +
+        `the brief's >= 5 at 60 Hz cannot coexist with its own 0.72 -> 0.96 window`,
     );
 }
 // 6. the release state
@@ -352,7 +377,7 @@ if (problems.length) {
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 } else {
   console.log(
-    '\nTURN OK: the yaw holds until the invert is past level and reads as a monotone half-roll with a held 3/4 beat, ' +
+    '\nTURN OK: the yaw holds until the invert is past level and reads as a monotone half-roll with a readable 3/4 beat (measured contiguous), ' +
       'the pitch turns over smoothly, the ball stores the rotation and the shoot reaches the long body at the release.',
   );
 }
