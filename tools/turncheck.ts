@@ -343,22 +343,31 @@ const fired = swingFacts(ideal);
 for (const f of fired) problems.push(f.msg);
 {
   const top = ideal.reduce((m, x) => (x.pitch < m.pitch ? x : m), ideal[0]);
+  // PASS Q: the print splits the facts the way the facts are judged — the
+  // smooth-turn ceiling and the spike are outside the snap (0.93-1.005); the
+  // snap has its own cap. Printed all three, each against its own number, so a
+  // PASS line never shows a figure above the ceiling it was cleared against.
+  const inSnapT = (t: number): boolean => t >= 0.93 && t <= 1.005;
   let maxStep = 0;
+  let maxStepSnap = 0;
   const allSteps: { t: number; d: number }[] = [];
   for (let i = 4; i < ideal.length; i++) {
     const d = ideal[i].pitch - ideal[i - 4].pitch;
     allSteps.push({ t: ideal[i].t, d });
-    maxStep = Math.max(maxStep, Math.abs(d));
+    if (inSnapT(ideal[i].t)) maxStepSnap = Math.max(maxStepSnap, Math.abs(d));
+    else maxStep = Math.max(maxStep, Math.abs(d));
   }
   // the local spike ratio, printed so the kick gate's own margin is visible
   let spikeRatio = 0;
   for (const st of allSteps) {
+    if (inSnapT(st.t)) continue;
     const near = allSteps.filter((x) => Math.abs(x.t - st.t) <= 0.1).map((x) => Math.abs(x.d));
     const mean = near.reduce((a, b) => a + b, 0) / Math.max(1, near.length);
     if (Math.abs(st.d) > 1 && mean > 0.05) spikeRatio = Math.max(spikeRatio, Math.abs(st.d) / mean);
   }
   lines.push(
-    `swing: top ${top.pitch.toFixed(0)} deg at air ${top.t.toFixed(2)}; max ${maxStep.toFixed(1)} deg/60 Hz frame (ceiling ${PITCH_MAX}), spike ${spikeRatio.toFixed(2)}x its neighbourhood (ceiling ${PITCH_SPIKE}x); ` +
+    `swing: top ${top.pitch.toFixed(0)} deg at air ${top.t.toFixed(2)}; max ${maxStep.toFixed(1)} deg/60 Hz frame outside the snap (ceiling ${PITCH_MAX}), ` +
+      `snap ${maxStepSnap.toFixed(1)} deg (cap ${SNAP_MAX}), spike ${spikeRatio.toFixed(2)}x its neighbourhood outside the snap (ceiling ${PITCH_SPIKE}x); ` +
       `rate into the I ${((Math.abs(ideal.filter((x) => x.t >= MOVE_IN[0] && x.t <= MOVE_IN[1]).slice(-1)[0].pitch - ideal.find((x) => x.t >= MOVE_IN[0])!.pitch)) / ((MOVE_IN[1] - MOVE_IN[0]) / FRAME)).toFixed(1)} deg/60 Hz, ` +
       `out ${((Math.abs(ideal.filter((x) => x.t >= MOVE_OUT[0] && x.t <= MOVE_OUT[1]).slice(-1)[0].pitch - ideal.find((x) => x.t >= MOVE_OUT[0])!.pitch)) / ((MOVE_OUT[1] - MOVE_OUT[0]) / FRAME)).toFixed(1)} deg/60 Hz; ` +
       `knees ${Math.max(...ideal.filter((x) => x.t >= LONG_FROM).map((x) => x.knee)).toFixed(0)} deg max, hip->ankle ${Math.min(...ideal.filter((x) => x.t >= LONG_FROM).map((x) => x.hipAnkle)).toFixed(2)} m min`,
