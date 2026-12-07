@@ -776,8 +776,11 @@ export class Game {
   }
 
   private updateCue(): void {
-    if (this.inspect) {
-      this.slowTarget = this.inspectSpeed;
+    // a still-mode frame (?auto=1) is a photograph, not a playable beat: the
+    // cue card and the canvas rings would sit on the pose being judged. Pass M:
+    // hide them whenever auto is on, for the same reason the inspector does.
+    if (this.inspect || this.auto) {
+      this.slowTarget = this.inspect ? this.inspectSpeed : 1;
       this.el.prompt.classList.remove('on');
       if (this.cueId) {
         this.cueId = '';
@@ -1171,8 +1174,9 @@ export class Game {
 
   private updateRings(): void {
     // the inspector is a viewer: its taps are controls, so an interactive-looking
-    // ring there would invite an input that never reaches the athlete
-    if (this.inspect) {
+    // ring there would invite an input that never reaches the athlete. A still
+    // (?auto=1) is the same: no ring on the vaulter being photographed.
+    if (this.inspect || this.auto) {
       this.rings = [];
       return;
     }

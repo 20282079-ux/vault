@@ -31,7 +31,7 @@
 //   foam    drawn foam lift <= 0.15 m on a clean landing
 //   joint   no drawn joint may move more than 0.12 m in one frame (a pop at a
 //           stage seam: the run->pole seam once jumped every joint 0.33 m)
-import { VaultSim, C, DRAWN_INVERT_ANGLE, type Frame } from '../src/sim';
+import { VaultSim, C, DRAWN_INVERT_ANGLE, bodySegments, type Frame } from '../src/sim';
 import { buildRig } from '../src/rig';
 
 const STEP = 1 / 240;
@@ -185,11 +185,13 @@ for (const [name, p] of PATHS) {
       draw: drawnAng(f),
       kNear,
       kFar,
-      // how far the drawn body floats above the foam — the lowest drawn joint,
-      // not the hidden CM. It used to be the drawn root's offset from the CM,
-      // which after the new flight's deeper pit sink was the clamp's business
-      // (0.35 m) rather than anything the player could see.
-      lift: Math.max(0, Math.min(...Object.values(pts).map((p) => p.y)) - C.MAT_TOP),
+      // how far the drawn body floats above the foam — the lowest drawn SKIN,
+      // not the hidden CM or a joint. Pass M's landing is on its back with the
+      // legs extended up, so no joint comes near the mat; the capsule surface
+      // is what the pad clamp and the eye both see. It used to be the drawn
+      // root's offset from the CM, which after the new flight's deeper pit sink
+      // was the clamp's business (0.35 m) rather than anything the player sees.
+      lift: Math.max(0, Math.min(...bodySegments(f).map((s) => Math.min(s.a.y - s.ra, s.b.y - s.rb))) - C.MAT_TOP),
       stage: sim.stage,
       st: sim.stageTime,
       onMat: f.onMat,

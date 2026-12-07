@@ -1,9 +1,9 @@
 // The flyaway's two ends, measured on the drawn body at 240 Hz: it LEAVES the
 // bar inverted — the lab's bar frame, hips the highest point, head ~0.55 m
 // below and back toward the runway, chest down toward the bar — turns over
-// once (invert -> upright tuck -> onto the back, no reversal), and arrives flat
-// on the back with the head on the pit side, the chest to the sky and the legs
-// folded back at the runway.
+// once (invert -> upright crossing -> onto the back, no reversal), and arrives
+// flat on the back with the head on the pit side, the chest to the sky and the
+// legs LONG, extended up and back at the runway (Pass M).
 //
 // The old contract here was the opposite (a chest-up, laid-out release), which
 // is the swan dive the owner rejected: this tool would have kept it. The
@@ -23,7 +23,7 @@ const dt = 1 / 240;
 const samples: ArcSample[] = [];
 let released = false;
 let release: { upY: number; headDown: number; headBack: number; chest: number } | null = null;
-let last: { upY: number; headPel: number; toe: number; kneeUp: number; ankleX: number; chest: number; t: number } | null = null;
+let last: { upY: number; headPel: number; toe: number; kneeUp: number; ankleUp: number; ankleBehind: number; chest: number; t: number } | null = null;
 let headDownAt = 0;
 let zeroCross = 0;
 let prevY: number | null = null;
@@ -56,7 +56,8 @@ while (sim.time < 14) {
       headPel: (j.head.x + j.neck.x) / 2 - hip.x,
       toe: Math.max(j.toeN.x, j.toeF.x) - hip.x,
       kneeUp: Math.min(j.kneeN.y, j.kneeF.y) - hip.y,
-      ankleX: Math.max(Math.abs(j.ankleN.x - hip.x), Math.abs(j.ankleF.x - hip.x)),
+      ankleUp: Math.max(j.ankleN.y, j.ankleF.y) - hip.y,
+      ankleBehind: -(Math.min(j.ankleN.x, j.ankleF.x) - hip.x),
       chest: f.front * f.fwd.y,
       t: sim.airTime,
     };
@@ -82,11 +83,12 @@ if (!release || !last) {
   // flat back -- is what the last air frame must show.
   if (last.upY < -0.58 || last.upY > -0.26) problems.push(`the last air frame is not inclined head-down toward the pit (up.y ${last.upY.toFixed(2)}; want -0.26..-0.58, the shoulders leading)`);
   if (last.headPel < 0.4) problems.push(`the last air frame has the head ${last.headPel.toFixed(2)} m east of the hips (want the head on the pit side, >= 0.40)`);
-  // Pass I: the knees come up over the hips with the feet tucked back under
-  // them (the lab's 2.2), so the folded legs are a tuck, not the old
-  // feet-hanging-back-to-the-runway guard.
-  if (last.kneeUp < 0.2) problems.push(`the last air frame has the knees ${last.kneeUp.toFixed(2)} m above the hips (want the knees up, >= 0.20)`);
-  if (last.ankleX > 0.35) problems.push(`the last air frame has a foot ${last.ankleX.toFixed(2)} m from the hips' line (want the feet tucked under the hips, <= 0.35)`);
+  // Pass M: the legs arrive LONG — the knees at/above the hips, the ankles
+  // extended up over them and trailing back at the runway — not the ball's
+  // knees-to-the-chest with the feet tucked under the hips.
+  if (last.kneeUp < 0.15) problems.push(`the last air frame has the knees ${last.kneeUp.toFixed(2)} m above the hips (want the knees at/above hip level, >= 0.15)`);
+  if (last.ankleUp < 0.3) problems.push(`the last air frame's ankles are only ${last.ankleUp.toFixed(2)} m above the hips (want the legs extended up, >= 0.30)`);
+  if (last.ankleBehind < 0.3) problems.push(`the last air frame's ankles trail only ${last.ankleBehind.toFixed(2)} m back at the runway (want the legs extended behind the torso line, >= 0.30)`);
   if (last.chest < 0.6) problems.push(`the last air frame is not chest-up on the back (chest.y ${last.chest.toFixed(2)}; want >= 0.60)`);
 }
 if (zeroCross !== 2) problems.push(`up.y crosses zero ${zeroCross} times (want exactly two: over the bar, then the dive into the pad)`);
@@ -134,12 +136,12 @@ for (const t of [0.0, 0.1, 0.2, 0.3, 0.45, 0.55, 0.7, 0.85, 0.95]) {
   );
 }
 console.log(`release: up.y ${release?.upY.toFixed(2)}, head ${release?.headDown.toFixed(2)} m below the hips and ${release?.headBack.toFixed(2)} m back, chest ${release?.chest.toFixed(2)}`);
-console.log(`mat: up.y ${last?.upY.toFixed(2)}, chest ${last?.chest.toFixed(2)}, head ${last?.headPel.toFixed(2)} m pit-side, toes ${last?.toe.toFixed(2)} m back`);
+console.log(`mat: up.y ${last?.upY.toFixed(2)}, chest ${last?.chest.toFixed(2)}, head ${last?.headPel.toFixed(2)} m pit-side, toes ${last?.toe.toFixed(2)} m back, ankles ${last?.ankleUp.toFixed(2)} up / ${last?.ankleBehind.toFixed(2)} back`);
 console.log(`flight: ${facts.sweepDeg.toFixed(0)} deg one-way turn, up.y min ${facts.minY.toFixed(2)}, upright ${facts.upright.toFixed(2)} s, reversals ${facts.reversals}, zero crossings ${zeroCross}`);
 if (problems.length) {
   console.log(`\n=== FLIGHT PROBLEMS (${problems.length}) ===`);
   for (const p of problems) console.log(' -', p);
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 } else {
-  console.log('\nFLIGHT OK: inverted at the release, chest down over the bar, one turn through the upright tuck onto the back, chest to the sky on the mat.');
+  console.log('\nFLIGHT OK: inverted at the release, chest down over the bar, one turn through the upright crossing onto the back with the legs long, chest to the sky on the mat.');
 }

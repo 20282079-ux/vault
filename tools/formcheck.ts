@@ -98,8 +98,11 @@ function run(swingAt: number | null, turnAt: number | null, runQ = 1, plantQ = 1
     // only the flight, and only while the body is at the bar: on the pole the
     // athlete is still low over the runway (the shoulders cross the plane at
     // chest height), and a body that crosses the plane again on the mat says
-    // nothing about the bar's clearance
-    if (sim.stage === 'air' && Math.abs(sim.cm.x - C.BAR_X) <= 1.2) {
+    // nothing about the bar's clearance. Pass M: the window is the body's own
+    // half-metre around the plane, not 1.2 m — with a long flight the trailing
+    // feet pass the plane's x well after the athlete is over the bar, metres
+    // below it, and counting that as a 'clearance' read a clean vault as -2.1.
+    if (sim.stage === 'air' && Math.abs(sim.cm.x - C.BAR_X) <= 0.6) {
       for (const s of bodySegments(sim.frame())) {
         const c = barPlaneClearance(s);
         if (c !== null && c < drawn) drawn = c;
