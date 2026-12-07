@@ -383,6 +383,6 @@ if (problems.length) {
   console.log(
     `\nLAYOUT OK: the drawn trunk never comes back toward upright above the lay-out's own +0.34 (no stand), the trunk turns over once through head-down at air ${minY.t.toFixed(2)} and is out of it onto the back by air ${turnEnd ? turnEnd.t.toFixed(2) : '—'} ` +
       `(${Math.abs(last.a - first.a).toFixed(0)} deg of in-plane pitch, <= 140; travel ${travel.toFixed(0)} deg; no 60 Hz step over ${maxStep.toFixed(2)} deg), from the head's crossing 0.15 m under the hips the hips stay above the shoulders until they reach the mat, ` +
-      `the shoulders lead the descent, and the knees stay 25-45 deg with the ankles 0.25 m+ off the hips.`,
+      `the shoulders lead the descent, and the knees stay 25-45 deg with the ankles 0.25 m+ off the hips wherever the trunk is within 53 deg of horizontal.`,
   );
 }

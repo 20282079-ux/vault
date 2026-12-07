@@ -525,12 +525,6 @@ const AIR_HEAD_CLEAR = 0.2;
 const AIR_SWEEP_S = 0.72;
 /** The cosine of the head's lever arm, pelvis -> crown, on the trunk's line. */
 const HEAD_LEVER = 0.575;
-/** The dive's progress for the pose tables: 0 at the release, 1 at the contact.
- *  Keyed on the drawn clock rather than on the attitude, because the attitude
- *  lays out before it turns over — it is no longer a clock. */
-function turnProgress(u: number): number {
-  return clamp(u, 0, 1);
-}
 /** A key table read at the turn's progress `p` in 0..1 (smooth between keys). */
 function atP(table: readonly [number, number][], p: number): number {
   if (p <= table[0][0]) return table[0][1];
@@ -2041,10 +2035,12 @@ export class VaultSim {
     // the drawn crown must be over the pit side of the bar's plane before the
     // trunk tips head-down, otherwise the tip carries the head through the bar
     const headX = this.drawnRootX - Math.sin(att) * HEAD_LEVER + 0.25 * Math.cos(att);
-    // The drawn crown clears the bar's plane on the clean attempts; the deadline
-    // (the attempt's own contact minus the sweep's span) is the fallback that
-    // guarantees the turn-over FINISHES in the air on the slow ones, so the pad
-    // never has to spin a body that arrived still turning.
+    // The pace floor: by 0.55 s of air the drawn crown is 0.8 m above the bar's
+    // top on every attempt in the ladder (simcheck prints it), so the tip can
+    // never meet the bar from here on; the head-plane test is the stricter
+    // version of the same guarantee and is kept for the frame it does fire on
+    // (a very slow fall). Together they make the turn-over FINISH in the air,
+    // so the pad never spins a body that arrived still turning.
     if (
       turnU > AIR_LAYOUT_U &&
       (headX > C.BAR_X + AIR_HEAD_CLEAR || this.airTime > 0.55 || this.airTime >= this.airTurnT * 0.55)
@@ -2927,7 +2923,7 @@ export class VaultSim {
       const shoulderX = root.x + up.x * 0.5;
       // Pass J: the flight's limbs and spine follow the TURN, not a second
       // time table, so they stay attached to the body's attitude at any rate.
-      const p = turnProgress(t / Math.max(1e-3, this.airTurnT));
+      const p = clamp(t / Math.max(1e-3, this.airTurnT), 0, 1);
       // Pass M: the arch grows only once the drawn shoulders are clear of the
       // bar (0.45 m past the plane, the same kind of gate as the arms'). The
       // release's own arch (AIR_CURL_BASE) is drawn exactly on every attempt.
