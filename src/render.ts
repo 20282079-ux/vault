@@ -1154,16 +1154,18 @@ export class Renderer {
     const hem = lp(hip, knee, near ? 0.42 : 0.4);
     capsule(ctx, this.sx(hip.x), this.sy(hip.y), this.sx(hem.x), this.sy(hem.y), this.px(0.105), this.px(0.092), shorts, this.px(0.006), 'rgba(0,0,0,0.3)');
 
-    // knee cap
-    ctx.fillStyle = shade(skin, near ? 0.06 : -0.06);
-    ctx.beginPath();
-    ctx.arc(this.sx(knee.x), this.sy(knee.y), this.px(0.062), 0, Math.PI * 2);
-    ctx.fill();
-
     // shin + calf
     capsule(ctx, this.sx(knee.x), this.sy(knee.y), this.sx(ankle.x), this.sy(ankle.y), this.px(LIMB.shin[0]), this.px(LIMB.shin[1]), shade(skin, near ? 0.03 : -0.09), this.px(0.008), 'rgba(0,0,0,0.24)');
     const calf = lp(knee, ankle, 0.28);
     capsule(ctx, this.sx(knee.x), this.sy(knee.y), this.sx(calf.x), this.sy(calf.y), this.px(0.05), this.px(0.048), shade(skin, near ? 0.1 : 0), 0, null);
+    // knee joint, drawn OVER the shin: a disc 0.02 m larger than the thicker
+    // capsule it joins, so the thigh/shin seam never shows a notch at the back
+    // of the knee (the owner's "visible notch where the shin meets the thigh").
+    // Draw-only; the collision shape keeps LIMB's radii.
+    ctx.fillStyle = shade(skin, near ? 0.06 : -0.06);
+    ctx.beginPath();
+    ctx.arc(this.sx(knee.x), this.sy(knee.y), this.px(L.kneeCover), 0, Math.PI * 2);
+    ctx.fill();
 
     // shoe: heel at the ankle, toe along the foot direction. A landing foot can
     // point back down the body (toes toward the runway) with its sole still on

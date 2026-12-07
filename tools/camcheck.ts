@@ -52,6 +52,34 @@ const notes: string[] = [];
 const fixed = 1 / 240;
 const fps = 60;
 
+// ---- PASS P (Fix 4): the fall is one continuous shot ----------------------
+// Three facts on the drawn fall, from the release to the contact:
+//  * the crossbar's drawn half-width stays in the frame (the body is never a
+//    figure hanging in empty space);
+//  * the camera scale changes by at most 1.8x within any 0.1 s window;
+//  * the athlete's drawn size stays between 12% and 50% of the frame height.
+// The helpers are pure so the zeroing block below can prove each can fail.
+const AIR_SHARE_MIN = 0.12;
+const AIR_SHARE_MAX = 0.5;
+const AIR_ZOOM_MAX = 1.8;
+/** largest scale ratio between any two samples no more than 0.1 s apart */
+function airZoomRatio(samples: { t: number; s: number }[]): number {
+  let worst = 1;
+  for (let i = 0; i < samples.length; i++) {
+    for (let j = i + 1; j < samples.length; j++) {
+      if (samples[j].t - samples[i].t > 0.1 + 1e-9) break;
+      const r = Math.max(samples[j].s / samples[i].s, samples[i].s / samples[j].s);
+      if (r > worst) worst = r;
+    }
+  }
+  return worst;
+}
+/** the whole drawn crossbar (centre +/- its half width) inside the frame */
+function barPlaneInFrame(l: number, r: number, y: number, view: Viewport): boolean {
+  return l >= 1 && r <= view.W - 1 && y >= 1 && y <= view.H - 1;
+}
+const airShareOk = (share: number): boolean => share >= AIR_SHARE_MIN && share <= AIR_SHARE_MAX;
+
 function run(shot: Shot, name: string, view: Viewport): void {
   const sim = new VaultSim();
   sim.reset();
@@ -81,6 +109,14 @@ function run(shot: Shot, name: string, view: Viewport): void {
     if (!readBad) readBad = msg;
   };
   let lastCentre: { x: number; y: number } | null = null;
+  // PASS P: the fall's own facts, from the release to the contact
+  let airFrames = 0;
+  let airBarOut = '';
+  const airScales: { t: number; s: number }[] = [];
+  let airShareMin = Infinity;
+  let airShareMax = 0;
+  let airShareMinAt = '';
+  let airShareMaxAt = '';
   const bad = (msg: string) => {
     if (reported) return;
     reported = msg;
@@ -201,6 +237,31 @@ function run(shot: Shot, name: string, view: Viewport): void {
       if (!inSafe(barX, barY)) read(`crossbar leaves the safe area at the crossing (air ${sim.stageTime.toFixed(2)} at ${barX.toFixed(0)},${barY.toFixed(0)})`);
     }
 
+    // ---- PASS P (Fix 4): the drawn fall, release to contact
+    if (sim.stage === 'air') {
+      airFrames++;
+      const l = sx(C.BAR_X - C.STAND_W);
+      const r = sx(C.BAR_X + C.STAND_W);
+      const by = sy(C.BAR_H);
+      // the bar-holding contract is the PLAY shot's: the inspector is a
+      // deliberate close-up of the athlete (its own INSPECT_CLOSE framing), and
+      // pulling a 2 m bar into it would break that shot's 12-50% contract.
+      if (inset === 0 && !airBarOut && !barPlaneInFrame(l, r, by, view)) {
+        airBarOut = `at air ${sim.stageTime.toFixed(2)} (bar at x ${l.toFixed(0)}..${r.toFixed(0)}, y ${by.toFixed(0)})`;
+      }
+      const share = (Math.max(b.maxX - b.minX, b.maxY - b.minY) * cam.scale) / view.H;
+      if (share < airShareMin) {
+        airShareMin = share;
+        airShareMinAt = `air ${sim.stageTime.toFixed(2)}`;
+      }
+      if (share > airShareMax) {
+        airShareMax = share;
+        airShareMaxAt = `air ${sim.stageTime.toFixed(2)}`;
+      }
+      airScales.push({ t: sim.time, s: cam.scale });
+      while (airScales.length > 1 && sim.time - airScales[0].t > 0.1 + 1e-9) airScales.shift();
+    }
+
     if (inset === 0) {
       // the crossbar is the goal of the vault: once the vaulter is up at it,
       // the bar must be in the shot rather than leaving the frame early
@@ -221,14 +282,37 @@ function run(shot: Shot, name: string, view: Viewport): void {
   // the vaulter must never shrink to a speck: a shot that reads as "the camera
   // is off the vaulter" is exactly this. Measured on the drawn box's longest
   // side, so a curled vaulter at the turn is the worst case. The play view
-  // keeps them at 14% of the frame height or more through the whole vault.
-  const minSize = 0.14;
+  // keeps them at 12% of the frame height or more through the whole vault (the
+  // PASS P brief's own floor; the old 14% was the pre-Pass-P readability gate).
+  const minSize = AIR_SHARE_MIN;
   if (minHeight < minSize * view.H) {
     problems.push(
       `${shot.name} / ${name}: vaulter is only ${((minHeight / view.H) * 100).toFixed(1)}% of the screen height at some point`,
     );
   }
-  if (minPlant < 0.14 * view.H) {
+  // ---- PASS P (Fix 4): the fall's own three facts, release to contact
+  if (airFrames > 0) {
+    if (airBarOut) {
+      problems.push(`${shot.name} / ${name}: the crossbar leaves the frame during the fall ${airBarOut}`);
+    }
+    const zoomRatio = airZoomRatio(airScales);
+    if (zoomRatio > AIR_ZOOM_MAX) {
+      problems.push(
+        `${shot.name} / ${name}: the camera scale changes ${zoomRatio.toFixed(2)}x within 0.1 s of the fall (want <= ${AIR_ZOOM_MAX}x)`,
+      );
+    }
+    if (airShareMin < AIR_SHARE_MIN) {
+      problems.push(
+        `${shot.name} / ${name}: the vaulter is only ${(airShareMin * 100).toFixed(1)}% of the frame height in the fall (${airShareMinAt}; want >= ${AIR_SHARE_MIN * 100}%)`,
+      );
+    }
+    if (airShareMax > AIR_SHARE_MAX) {
+      problems.push(
+        `${shot.name} / ${name}: the vaulter fills ${(airShareMax * 100).toFixed(1)}% of the frame height in the fall (${airShareMaxAt}; want <= ${AIR_SHARE_MAX * 100}%)`,
+      );
+    }
+  }
+  if (minPlant < minSize * view.H) {
     problems.push(
       `${shot.name} / ${name}: vaulter is only ${((minPlant / view.H) * 100).toFixed(1)}% of the screen height in the plant shot (${minPlantAt})`,
     );
@@ -240,8 +324,23 @@ function run(shot: Shot, name: string, view: Viewport): void {
     );
   }
   notes.push(
-    `${shot.name.padEnd(13)} ${name.padEnd(15)} athlete ${((minHeight / view.H) * 100).toFixed(0)}% H (${minAt}) · plant ${((minPlant / view.H) * 100).toFixed(0)}% · pan ${maxPan.toFixed(1)} m/s · zoom ${(maxZoom * 100).toFixed(1)}%/frame (${zoomAt})`,
+    `${shot.name.padEnd(13)} ${name.padEnd(15)} athlete ${((minHeight / view.H) * 100).toFixed(0)}% H (${minAt}) · plant ${((minPlant / view.H) * 100).toFixed(0)}% · pan ${maxPan.toFixed(1)} m/s · zoom ${(maxZoom * 100).toFixed(1)}%/frame (${zoomAt}) · fall ${airFrames ? `${(airShareMin * 100).toFixed(0)}-${(airShareMax * 100).toFixed(0)}% share, ${airZoomRatio(airScales).toFixed(2)}x/0.1s, bar ${inset > 0 ? 'n/a (close-up)' : airBarOut ? 'OUT' : 'in'}` : 'not drawn'}`,
   );
+}
+
+// the zeroing tests: each PASS P (Fix 4) fact must be able to fail
+{
+  const fake: Viewport = { W: 1280, H: 720 };
+  const zeroed: [string, boolean][] = [
+    ['a 2x cut inside 0.1 s', airZoomRatio([{ t: 0, s: 100 }, { t: 0.05, s: 150 }, { t: 0.1, s: 200 }]) <= AIR_ZOOM_MAX],
+    ['a bar pushed off the left edge', barPlaneInFrame(-12, 20, 300, fake)],
+    ['a bar pushed off the top', barPlaneInFrame(100, 140, -4, fake)],
+    ['a speck of a vaulter', airShareOk(0.08)],
+    ['a face-filling vaulter', airShareOk(0.62)],
+  ];
+  for (const [label, accepted] of zeroed) {
+    if (accepted) problems.push(`the fall guard accepts ${label}`);
+  }
 }
 
 for (const view of VIEWS) {
