@@ -4604,7 +4604,11 @@ export class VaultSim {
                 lerp(this.releaseCurl * 0.38, 0.18, smooth(clamp(this.landT / 0.3, 0, 1)))
               : 0,
       // PASS W.3: the flight's tuck only; every other stage keeps a neutral head
-      chin: st === 'air' ? chinAir : 0,
+      // PASS W.33: the chin comes OFF the chest for the release. The pole's
+      // neck followed the spine's curl with a neutral head, so the drawn chin
+      // sat on the sternum through the hand-over; the last 0.09 s now extend
+      // the neck (the rig's chin frees the head from 0.65 of the spine's bend).
+      chin: st === 'air' ? chinAir : st === 'pole' ? smooth(clamp((this.stageTime - 0.86) / 0.09, 0, 1)) : 0,
     };
     // the foam gives at most FOAM_GIVE: clamp the DRAWN body (the physics keeps
     // its own settle), recomputed from this pose every frame so it cannot
@@ -4736,10 +4740,18 @@ export class VaultSim {
     // on the release pose already at rest (0.07 m a frame at 0.958 instead of
     // 0.22). The fold's biggest step moves to the top of the fold, which is
     // 0.05 s away from the seam and is the swing's own speed, not the seam's.
+    // PASS W.33: the release ARCH. The owner gated on the release frame
+    // changing, and it could not: at air 0.00 every drawn leg is this pose's
+    // (the hand-over's kLeg is 0), and this pose ended dead in line with the
+    // trunk (torso-to-thigh 170 deg). The hips must LEAD at the release - the
+    // thighs behind the trunk's line - so the swing's last 0.07 s carries a
+    // 0.16 rad (9 deg) arch, arriving at 0.97 with the fold gone and the legs
+    // trailing. Negative = behind the trunk's line, the opposite sign to pike.
+    const relArch = -0.13 * smooth(clamp((t - 0.87) / 0.09, 0, 1));
     const pike = t <= 0.86 || t >= 0.97 ? 0 : 0.55 * Math.sin((Math.PI * (t - 0.86)) / 0.11) ** 2;
     return {
-      near: { thigh: near, knee: nearKnee, ankle: ankleN },
-      far: { thigh: far, knee: farKnee, ankle: ankleF },
+      near: { thigh: near + relArch, knee: nearKnee, ankle: ankleN },
+      far: { thigh: far + relArch, knee: farKnee, ankle: ankleF },
       pike,
     };
   }
