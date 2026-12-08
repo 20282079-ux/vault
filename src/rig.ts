@@ -88,11 +88,25 @@ export const L = {
  * ray. The arm audit derives its press and invert targets from this, so a
  * changed reach moves the check instead of leaving a hardcoded old angle.
  */
+/** The reserve the GRIP arm's two-bone solve keeps at full extension: 0.05 mm,
+ *  so a pressed arm is drawn within a degree of straight (see ik2's clamp). The
+ *  rig's grip branch, this audit helper and the sim's lower-hand clamp all use
+ *  it, so the drawn arm and the angle the audit expects cannot drift apart. */
+export const GRIP_IK_CLAMP = 0.00005;
+
+/** PASS S: the drawn press's elbow-angle clock, in degrees. The drawn arm starts
+ *  straightening from the swing's own fold (108 deg: a floor below the body's own
+ *  ~127 so the press begins with no push at all) and presses to the hinge's stop
+ *  (178.5 deg: a degree and a half of drawn flex). src/sim.ts ramps between them
+ *  and tools/armcheck.ts reads its floor off the stop, so the two numbers have
+ *  one owner instead of three copies. */
+export const PRESS_ANGLE_FROM = 108;
+export const PRESS_ANGLE_STOP = 178.5;
 export function gripInterior(reach: number): number {
   // Solve the same chain buildRig does: the shoulder at the origin, the hand on
   // +x. ik2 puts the elbow on the longest chord it is allowed, so the drawn
   // hand (at `reach`) sits past it and the angle is measured at that hand.
-  const elbow = ik2({ x: 0, y: 0 }, { x: reach, y: 0 }, L.upperArm, L.foreArm, { x: 0, y: 1 }, 0).mid;
+  const elbow = ik2({ x: 0, y: 0 }, { x: reach, y: 0 }, L.upperArm, L.foreArm, { x: 0, y: 1 }, 0, GRIP_IK_CLAMP).mid;
   const ux = -elbow.x;
   const uy = -elbow.y;
   const hx = reach - elbow.x;
@@ -224,11 +238,18 @@ export function ik2(
    *  the knee's position is ill-conditioned (any point on a tiny circle), so a
    *  target that lands on the hip can flip it between frames. */
   minSpan = Math.abs(l1 - l2) + 0.02,
+  /** How much of the limb's own length the solve keeps in reserve at full
+   *  extension. The default (L.ikClamp) keeps every limb off its dead-straight
+   *  singular pose by 4 mm; the GRIP arms are the one place where the vaulter's
+   *  drawn arm must read as fully extended (the press), so they ask for a
+   *  0.05 mm reserve (GRIP_IK_CLAMP) and the drawn elbow lands on the hinge's
+   *  stop, PRESS_ANGLE_STOP — a degree and a half of drawn flex. */
+  clamp: number = L.ikClamp,
 ): { mid: Vec; end: Vec; reach: number } {
   const dx = target.x - root.x;
   const dy = target.y - root.y;
   const raw = Math.hypot(dx, dy);
-  const dist = Math.min(Math.max(raw, minSpan), l1 + l2 - L.ikClamp);
+  const dist = Math.min(Math.max(raw, minSpan), l1 + l2 - clamp);
   const dir = raw > 1e-6 ? { x: dx / raw, y: dy / raw } : { x: 0, y: -1 };
   const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist);
   const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
@@ -376,9 +397,10 @@ export function gripShift(
   // the grip and drew the athlete as a rigid line above the pole instead of an
   // invert.
   const flex = smoothstep((t - L.gripFlexStart) / L.gripFlexLen);
-  // 2 mm inside the full arm: the round-off at the IK's clamp otherwise reads
-  // as a 1 mm over-reach on the drawn span at the press.
-  let lowReach = L.gripLowReach - 0.002 + (L.gripLowFlex - L.gripLowReach) * flex;
+  // The press arm is held at the arm's own full reach: PASS S tightened the grip
+  // solve's reserve to GRIP_IK_CLAMP (0.05 mm), so the old 2 mm round-off
+  // allowance would now cost the press 8 deg of drawn flexion.
+  let lowReach = L.gripLowReach + (L.gripLowFlex - L.gripLowReach) * flex;
   // At the turn-over the bottom hand slides up beside the top one, so both
   // arms are at the same grip: the two reach circles would otherwise be 0.24 m
   // apart with the hands 0.08 apart (no solution), and the fallback dragged the
@@ -532,7 +554,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
     handF = f.handLow;
     // the grip wrist solves all the way to the palm: 12 mm of "wrist short of
     // the grip" cost the top elbow ~22 deg of extension on its own
-    const gripWristReach = L.upperArm + L.foreArm - 0.002;
+    // PASS S: the drawn grip arm goes all the way out (0.05 mm reserve, not 2 mm):
+    // the press the owner asked for is a straight arm, and a 2 mm wrist stop
+    // drew it 171 deg at best — a visible bend on a 0.62 m limb.
+    const gripWristReach = L.upperArm + L.foreArm - GRIP_IK_CLAMP;
     // The press: the lower arm is held at its full reach (drawn nearly
     // straight) by the two-hand body placement (gripShift), while the top-hand
     // arm keeps its slight bend. Every attempt gets that same placement, so a
@@ -550,8 +575,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
     // attempt uses a body-relative default.
     const fallbackN = norm(add(mul(fwd, 0.3), mul(up, -0.6)));
     const fallbackF = norm(add(mul(up, -1), mul(fwd, 0.15)));
-    elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, chordBend(shoulderN, wristN, armRef(shoulderN, wristN, prevArms?.n, fallbackN))).mid;
-    elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, chordBend(shoulderF, wristF, armRef(shoulderF, wristF, prevArms?.f, fallbackF))).mid;
+    elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, chordBend(shoulderN, wristN, armRef(shoulderN, wristN, prevArms?.n, fallbackN)), undefined, GRIP_IK_CLAMP).mid;
+    elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, chordBend(shoulderF, wristF, armRef(shoulderF, wristF, prevArms?.f, fallbackF)), undefined, GRIP_IK_CLAMP).mid;
   } else if (f.armMode !== 'pole' && f.handFreeNear && f.handFreeFar) {
     handN = f.handFreeNear;
     handF = f.handFreeFar;

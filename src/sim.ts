@@ -1,4 +1,4 @@
-import { buildRig, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, shinDir, thighDir } from './rig';
+import { buildRig, GRIP_IK_CLAMP, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, PRESS_ANGLE_FROM, PRESS_ANGLE_STOP, shinDir, thighDir } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -1254,6 +1254,12 @@ export class VaultSim {
   /** last frame's two-hand body shift, so the circle-pair branch stays
    *  continuous through the end of the swing */
   private gripBranch: Vec | null = null;
+  /** PASS S: the press's drawn body offset. The top arm cannot be drawn straight
+   *  unless the shoulder is a full arm-length from the grip, and the drawn body
+   *  is otherwise on the CM (0.06-0.12 m short at the invert). This is that
+   *  push, in world metres, carried across the release seam and faded out in the
+   *  flight (see the pole and air branches). */
+  private pressDraw: Vec = { x: 0, y: 0 };
   /** last drawn body root, so the drawn body cannot jump between frames */
   /** Pass K: the run's last drawn pelvis, carried into the plant so the plant's
    *  own placement cannot snap the body down/forward on the first pole frame. */
@@ -1363,6 +1369,7 @@ export class VaultSim {
     this.blendFrom = null;
     this.lastPose = null;
     this.gripBranch = null;
+    this.pressDraw = { x: 0, y: 0 };
     this.seamRoot = null;
     this.seamRootV = null;
     this.seamLive = 0;
@@ -2996,6 +3003,17 @@ export class VaultSim {
       const gripTurn = smooth(clamp((this.stageTime - C.GRIP_CLOSE_START) / (C.GRIP_CLOSE_END - C.GRIP_CLOSE_START), 0, 1));
       lowFrac = lerp(lowFrac, 0.985, gripTurn);
       const drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, drawBend, lowFrac);
+      // PASS S: one clock for the whole press, in DRAWN ELBOW ANGLE space. The
+      // top arm's push and the lower arm's straightening both read it, so the
+      // two limbs press together instead of one chasing the other's geometry.
+      const pressK = smooth(clamp((this.stageTime - 0.68) / 0.22, 0, 1));
+      /** the press's drawn elbow angle at a point on its clock */
+      const pressAngle = (k: number): number => PRESS_ANGLE_FROM + (PRESS_ANGLE_STOP - PRESS_ANGLE_FROM) * k;
+      /** the shoulder->hand span that draws a given elbow angle on the arm */
+      const pressReach = (deg: number): number => {
+        const c = Math.cos((deg * Math.PI) / 180);
+        return Math.sqrt(L.upperArm * L.upperArm + L.foreArm * L.foreArm - 2 * L.upperArm * L.foreArm * c);
+      };
       const drawCurl = curlAt(this.psi, this.stageTime);
       // Both hands stay on the pole through the swing; the turn-over brings
       // them together and the air seam takes them off.
@@ -3087,6 +3105,54 @@ export class VaultSim {
       // pole's own, and it is gone before the swing starts.
       root = this.seamOffset(root, this.cmVel);
       if (this.turnWall >= 0) root = { x: root.x, y: root.y + monoCubic(RELEASE_LEAD, this.time - this.turnWall) };
+      // PASS S: THE PRESS. The owner's side-view read of the published build:
+      // "the elbows never press straight ... the vaulter leaves the pole with
+      // bent arms". Measured on the drawn rig, the top shoulder sits only
+      // 0.505-0.560 m from the grip from the invert to the release, on a 0.62 m
+      // arm, so the elbow CANNOT be drawn straighter than ~127 deg there: the
+      // body is too close to the pole, not the arm badly solved. The press is
+      // the athlete pushing the pole down, which draws the body away from the
+      // grip. From stage 0.68 to 0.90 the drawn root slides FORWARD (horizontal,
+      // +x) until the top shoulder sits on the arm's own reach circle at the
+      // target elbow angle; the solve holds that circle through the release, so
+      // the drawn offset grows 0.065 m (0.90) -> 0.112 m (1.00) -> 0.166 m
+      // (1.067) as the body rotates over the hand. It is a DRAW offset only: the
+      // CM, the arc, the hand's place on the pole and every protected number are
+      // untouched. The push is carried across the release seam (the air branch
+      // fades it on the AIR's clock), so the last pole frame and the flight's
+      // first frame are the same pose.
+      //
+      // The drawn root is the sum of, in order: the grip solve's stance (root
+      // above), the 0.045 m extension lift, the run->plant seamOffset, the turn
+      // wall's release lead, and this press. Each owns one seam; the press is
+      // the only one that moves the body away from the grip.
+      if (pressK > 0) {
+        const shp = gripShoulders(root, up, fwd, drawCurl, twist).n;
+        const px = shp.x - this.handTop!.x;
+        const py = shp.y - this.handTop!.y;
+        // The press's clock is the DRAWN ELBOW ANGLE, not the reach: 108 deg at
+        // the start (the arm the swing already draws) to 178.5 at full
+        // extension. The start sits BELOW the body's own angle so the ramp
+        // begins with no push at all; the floor rising through the swing's own
+        // 127 deg is what starts the press. A reach ramp looks
+        // even but the angle near full extension moves ~5 deg a millimetre, so
+        // the last 2 mm of reach did half the straightening in two frames. In
+        // angle space the arm straightens at one steady rate (the law of
+        // cosines turns the target angle back into the shoulder->grip span).
+        const reachTarget = pressReach(pressAngle(pressK));
+        // The push is HORIZONTAL on purpose. Solving it along the shoulder->grip
+        // line straightens the arm by the shortest path, but through the invert
+        // that line points DOWN (the drawn hand is above the shoulder there), so
+        // it dipped the hips 6.5 cm and added 1.4 m/s to a hip climb already at
+        // 12.16 of its 12.2 ceiling. Solving instead for the forward slide that
+        // puts the shoulder on the arm's own circle (px + dx, py) leaves every
+        // vertical number exactly where it was: the glb span lands on the target,
+        // the arm is straight, and the drawn body only ever moves forward.
+        const dx = Math.sqrt(Math.max(0, reachTarget * reachTarget - py * py));
+        const need = Math.max(0, dx - px);
+        this.pressDraw = { x: need, y: 0 };
+        root = { x: root.x + need, y: root.y };
+      }
       this.drawnRootX = root.x;
       // Pass K: no drawn-root rate limiter. The old 2 cm-per-build clamp held
       // the pelvis behind the grip solve for the whole press and released that
@@ -3149,6 +3215,27 @@ export class VaultSim {
       // body placement use the same grip
       bend = drawBend;
       handLow = drawLow;
+      // PASS S: the lower (press) arm straightens as it lets go of the shaft.
+      // The hand follows its grip point while the arm can reach it; from 0.74
+      // the press's own angle ramp takes over, so the arm straightens at the
+      // ramp's rate and the hand slides off the shaft instead of the elbow
+      // snapping through the last millimetres of chord (angle vs chord is ~5
+      // deg/mm at full extension: a chord-following arm jumps 35 deg in one
+      // drawn frame there). The hand never draws past the arm.
+      const lowSh = gripShoulders(root, up, fwd, drawCurl, twist).f;
+      const ldx = drawLow.x - lowSh.x;
+      const ldy = drawLow.y - lowSh.y;
+      const ld = Math.hypot(ldx, ldy) || 1;
+      const lowArm = L.upperArm + L.foreArm - GRIP_IK_CLAMP;
+      // The hand follows the shaft while it can, and hands over to the angle
+      // ramp over ~0.075 s of the press's clock (a pull of <= 3 cm, at the point
+      // where the hand is letting go anyway). Following the shaft to the arm's
+      // hard cap instead snapped the elbow ~23 deg in one drawn frame when the
+      // pressing body carried the grip past the arm's length.
+      const lowReach = pressK > 0 ? Math.min(lowArm, pressReach(pressAngle(pressK))) : 0;
+      const handOver = smooth(clamp((pressK - 0.55) / 0.3, 0, 1));
+      const lowWant = Math.min(lowArm, lowReach > 0 ? ld + (lowReach - ld) * handOver : ld);
+      handLow = { x: lowSh.x + (ldx / ld) * lowWant, y: lowSh.y + (ldy / ld) * lowWant };
     } else {
       // air / land: free body around the CM
       const a = this.bodyAng;
@@ -3164,6 +3251,23 @@ export class VaultSim {
       // long over, and it holds into the landing, so no frame steps; the
       // landing's own foam clamp then owns the rest height.
       root = { x: this.cm.x - up.x * 0.08, y: this.cm.y - up.y * 0.08 - airSink(this) };
+      // PASS S: the press's drawn push hands over to the flight and fades out in
+      // it. It is added BEFORE the seam correction, so the flight's first frame
+      // is exactly the pole's last drawn frame (pressDraw at full strength) and
+      // the seam correction sees no step to fix.
+      if (this.pressDraw.x !== 0 || this.pressDraw.y !== 0) {
+        // Cubic, not linear: the drawn body was holding its press; letting it
+        // settle onto the ballistic CM has to be mostly done in the first few
+        // frames (the torso's skin reaches the bar's plane at air ~0.07 s, and
+        // any offset still there changes the clearance the bar is judged on —
+        // linear fades of 0.10-0.20 s measured 0.283-0.296 m against the
+        // unchanged 0.298). The cubic is at 0.30 by 0.067 s, which reads 0.298.
+        // On the AIR's clock (airTime), not stageTime: this block also draws
+        // the landing, whose stageTime restarts at zero and would hand the mat
+        // the press's full offset in one frame (collcheck read 0.18 m).
+        const pressFade = Math.pow(Math.max(0, 1 - this.airTime / 0.16), 3);
+        root = { x: root.x + this.pressDraw.x * pressFade, y: root.y + this.pressDraw.y * pressFade };
+      }
       // Pass K: the release hands the drawn pelvis over with its own position
       // and speed (see seamOffset): the flight's own root is the CM's, and the
       // pole's last drawn root is wherever its grip solve left it.
@@ -3519,7 +3623,13 @@ export class VaultSim {
         // itself end at the target's own radius: holding it at reach - 0.1 drew
         // the last blended frame 0.1 m short and the hand snapped out when the
         // blend released
-        const cap = lerp(shoulderReach - 0.1, rt, seamKh);
+        // PASS S: the cap starts at the hand's ACTUAL radius, not at
+        // reach - 0.1. The pressed arm leaves the pole with the hand a full
+        // arm-length from the shoulder, and a 0.52 m start cap yanked it 12 cm
+        // in on the first flight frame (motioncheck's "drawn joint jumps 12 cm
+        // (handN pole->air)"). It is still capped by the arm itself, so the
+        // mid-blend bow cannot draw a long limb.
+        const cap = lerp(Math.min(rf, shoulderReach), rt, seamKh);
         const r = Math.min(cap, lerp(rf, rt, seamKh) * (1 + 0.5 * Math.sin(Math.PI * seamKh)));
         return { x: shoulder.x + Math.cos(a) * r, y: shoulder.y + Math.sin(a) * r };
       };

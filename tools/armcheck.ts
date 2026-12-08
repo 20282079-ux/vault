@@ -7,7 +7,7 @@
 // non-zero if the gripping arm is ever drawn longer than the limb lengths, or a
 // drawn hand leaves the pole, or the grip pose drifts off the rig constants.
 import { VaultSim, C } from '../src/sim';
-import { buildRig, L, gripInterior } from '../src/rig';
+import { buildRig, L, gripInterior, PRESS_ANGLE_STOP } from '../src/rig';
 import { polePoint } from '../src/pole';
 
 const arms = L.upperArm + L.foreArm;
@@ -32,6 +32,14 @@ type Row = {
   d: number;
 };
 type ArmPose = { stt: number; top: number; bottom: number; upY: number; pel: number; chest: number; neck: number };
+/** PASS S: the drawn elbows on the pole's own 1/240 s clock, from the settled
+ *  press through the release — the series the press facts and their zeroing
+ *  mutants are read from. `sideN`/`sideF` are which side of the shoulder->hand
+ *  line each elbow is drawn on: at 178.5 deg the elbow angle cannot tell a flip
+ *  apart (it moves the joint 11 mm across the limb), the side can. */
+type PressPoint = { stt: number; top: number; bottom: number; sideN: number; sideF: number };
+const sideOf = (sh: { x: number; y: number }, el: { x: number; y: number }, ha: { x: number; y: number }): number =>
+  Math.sign((ha.x - sh.x) * (el.y - sh.y) - (ha.y - sh.y) * (el.x - sh.x));
 type Run = {
   label: string;
   rows: Row[];
@@ -48,6 +56,11 @@ type Run = {
    *  straight chord between the hands shortens as the pole loads, so the slide
    *  is measured on the shaft, not on that chord. */
   slide: number;
+  /** PASS S: the drawn elbows from 0.60 s through the release */
+  press: PressPoint[];
+  /** PASS S: the worst free-arm span measured from the DRAWN shoulder (the
+   *  trunk's own shoulder plus the arch's cap offset), the old reference */
+  drawnSpan: number;
 };
 
 /** Drive one vault at the given tap times and qualities, collecting frames. */
@@ -63,6 +76,8 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
   let span = 0;
   let freeSpan = 0;
   let slide = 0;
+  let drawnSpan = 0;
+  const press: PressPoint[] = [];
   let gripMin = Infinity;
   let gripMax = -Infinity;
   const probe = (tag: string): void => {
@@ -73,8 +88,20 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
     if (!f.handTop) {
       if (f.armMode !== 'pole') {
         const j = buildRig(f).j;
+        // the arm's own root: the arch draws the shoulder cap a couple of cm
+        // off the trunk, and measuring the limb from the cap would read a
+        // 0.62 m arm as 0.65 through the release's press
+        const sh = { x: f.root.x + f.up.x * 0.5, y: f.root.y + f.up.y * 0.5 };
         freeSpan = Math.max(
           freeSpan,
+          Math.hypot(j.handN.x - sh.x, j.handN.y - sh.y),
+          Math.hypot(j.handF.x - sh.x, j.handF.y - sh.y),
+        );
+        // the same hand against the DRAWN shoulder cap: the arch rotates the cap
+        // up to ~3 cm off the trunk, which is not the limb getting longer, but a
+        // genuinely over-long free arm must still show up here
+        drawnSpan = Math.max(
+          drawnSpan,
           Math.hypot(j.handN.x - j.shoulderN.x, j.handN.y - j.shoulderN.y),
           Math.hypot(j.handF.x - j.shoulderF.x, j.handF.y - j.shoulderF.y),
         );
@@ -120,10 +147,21 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
       d: +Math.hypot(f.handTop.x - f.root.x, f.handTop.y - f.root.y).toFixed(3),
     });
     if (tag === 'pole' && f.handTop && f.handLow && sim.stageTime > 0.3) {
+      const topElbow = interior(j.shoulderN, j.elbowN, j.handN);
+      const bottomElbow = interior(j.shoulderF, j.elbowF, j.handF);
+      if (sim.stageTime >= 0.6) {
+        press.push({
+          stt: +sim.stageTime.toFixed(3),
+          top: topElbow,
+          bottom: bottomElbow,
+          sideN: sideOf(j.shoulderN, j.elbowN, j.handN),
+          sideF: sideOf(j.shoulderF, j.elbowF, j.handF),
+        });
+      }
       polePoses.push({
         stt: +sim.stageTime.toFixed(3),
-        top: interior(j.shoulderN, j.elbowN, j.handN),
-        bottom: interior(j.shoulderF, j.elbowF, j.handF),
+        top: topElbow,
+        bottom: bottomElbow,
         upY: +f.up.y.toFixed(3),
         pel: +(f.root.y - f.handTop.y).toFixed(3),
         chest: +(j.chest.y - f.handTop.y).toFixed(3),
@@ -165,7 +203,7 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
     probe(sim.stage);
     sim.step(1 / 240);
   }
-  return { label, rows, polePoses, gap, span, freeSpan, slide };
+  return { label, rows, polePoses, gap, span, freeSpan, slide, press, drawnSpan };
 };
 
 const worstOf = (rows: Row[], label: string): Row | null => {
@@ -370,7 +408,9 @@ const invertTopMax = invert.length ? Math.max(...invert.map((p) => p.top)) : 0;
 // the top hand (pressOk, the body floors).
 const poseOk = pressing.length > 0 && invert.length > 0 &&
   Math.max(bottomMin, invertTopMin) >= 100 &&
-  Math.min(bottomMax, invertTopMax) <= 175 &&
+  // PASS S: the press now finishes ON the hinge's own stop (178.5 deg), so the
+  // band's upper end is the stop plus a hair, not the old bent-press 175.
+  Math.min(bottomMax, invertTopMax) <= 181 &&
   topSpread <= 6 &&
   bottomSpread <= 6 &&
   pressOk;
@@ -401,6 +441,130 @@ if (deep.length) {
   console.log(`invert: no frames in the ${invertStart.toFixed(2)}..1.06 window`);
 }
 
+// ---- PASS S: the press is a straight arm, held ------------------------------
+// The hand-to-hand span never caught the folded press: the drawn elbow sat at
+// ~127 deg through the invert while the span check passed, because the drawn
+// body was closer to the grip than the arm's own reach. These facts read the
+// drawn JOINT angle instead: from stage 0.90 all the way to the release the
+// top elbow holds the hinge's stop, and the lower arm straightens with it as
+// the hand leaves the shaft. Each fact is a function of the drawn series only,
+// so a zeroing mutant can copy the series, break the one figure, and prove the
+// fact fails (the convention gripcheck and invertcheck use).
+// the press's floor: the rig's own hinge stop minus the brief's "a degree or two
+// of drawn flex at most", so the fact cannot drift away from what the sim draws
+const PRESS_FLOOR = PRESS_ANGLE_STOP - 2.5;
+const pressHeld = (series: PressPoint[]): PressPoint[] => series.filter((p) => p.stt >= 0.9);
+const pressMin = (series: PressPoint[], key: 'top' | 'bottom'): number => {
+  const held = pressHeld(series);
+  return held.length ? Math.min(...held.map((p) => p[key])) : -Infinity;
+};
+const pressMax = (series: PressPoint[], key: 'top' | 'bottom'): number => {
+  const held = pressHeld(series);
+  return held.length ? Math.max(...held.map((p) => p[key])) : -Infinity;
+};
+/** the drawn frame nearest a stage time */
+const pressAt = (series: PressPoint[], stt: number): PressPoint =>
+  series.reduce((b, p) => (Math.abs(p.stt - stt) < Math.abs(b.stt - stt) ? p : b), series[0]);
+const pressLast = (series: PressPoint[]): PressPoint => series[series.length - 1];
+/** worst elbow step between drawn frames one 60 Hz frame apart, in a window
+ *  and on one arm (or both). The press's own two facts use it twice: the ramp
+ *  (the top arm's straightening, 0.68 -> full extension) and the hold (0.90 ->
+ *  the release, where nothing may move at all). */
+const pressStep = (series: PressPoint[], from: number, arm: 'top' | 'bottom' | 'both' = 'both'): number => {
+  const band = series.filter((p) => p.stt >= from);
+  let worst = 0;
+  for (let i = 4; i < band.length; i += 1) {
+    const dT = Math.abs(band[i].top - band[i - 4].top);
+    const dB = Math.abs(band[i].bottom - band[i - 4].bottom);
+    worst = Math.max(worst, arm === 'top' ? dT : arm === 'bottom' ? dB : Math.max(dT, dB));
+  }
+  return worst;
+};
+type PressFact = { key: string; ok: (s: PressPoint[]) => boolean };
+const PRESS_FACTS: PressFact[] = [
+  { key: 'top at the invert', ok: (s) => pressAt(s, 0.9).top >= PRESS_FLOOR },
+  { key: 'top at the release', ok: (s) => pressLast(s).top >= PRESS_FLOOR },
+  { key: 'lower at the release', ok: (s) => pressLast(s).bottom >= PRESS_FLOOR },
+  {
+    key: 'held from 0.90',
+    ok: (s) => pressHeld(s).length > 0 && pressMin(s, 'top') >= PRESS_FLOOR && pressMin(s, 'bottom') >= PRESS_FLOOR,
+  },
+  // the ramp is a fast press (about 20 deg of drawn elbow per 60 Hz frame at
+  // its middle) but it is a ramp, not a step: the top arm's rate is capped
+  // while the press is being made...
+  { key: 'ramp rate', ok: (s) => pressStep(s, 0.68, 'top') <= 14 },
+  // ...and through the hold (0.90 to the release) nothing moves at all: this is
+  // the anti-pop fact, and the one-frame mutant breaks exactly this window.
+  { key: 'no pop in the hold', ok: (s) => pressHeld(s).length > 1 && pressStep(s, 0.9) <= 2 },
+  {
+    // an elbow flipped across the limb at 178.5 deg is an 11 mm move the angle
+    // cannot see; the drawn side can
+    key: 'elbow side',
+    ok: (s) => {
+      const band = s.filter((p) => p.stt >= 0.74);
+      if (!band.length) return false;
+      const { sideN, sideF } = band[0];
+      return sideN !== 0 && sideF !== 0 && band.every((p) => p.sideN === sideN && p.sideF === sideF);
+    },
+  },
+];
+// (pressOk above is the torso's relation to the grip; this one is the elbows')
+const pressStraight = PRESS_FACTS.every((f) => f.ok(ideal.press));
+const atInvert = pressAt(ideal.press, 0.9);
+const atRelease = pressLast(ideal.press);
+
+// the zeroing mutants: each breaks its own figure in a copy of the same drawn
+// series, and the fact must reject it.
+const pressMutants: { key: string; label: string; caught: boolean }[] = [];
+const pressMutate = (key: string, label: string, f: (s: PressPoint[]) => void): void => {
+  const m = ideal.press.map((p) => ({ ...p }));
+  f(m);
+  const fact = PRESS_FACTS.find((x) => x.key === key);
+  pressMutants.push({ key, label, caught: !!fact && !fact.ok(m) });
+};
+// the drawn pose before the press starts (0.84: ~150 deg top, ~133 lower)
+const pressFold = (series: PressPoint[]): PressPoint => pressAt(series, 0.84);
+pressMutate('top at the invert', 'a press that never straightens (the body’s own 0.86 fold held through the hold)', (m) => {
+  const fold = pressFold(m);
+  for (const p of m) if (p.stt >= 0.9) { p.top = fold.top; p.bottom = fold.bottom; }
+});
+pressMutate('top at the release', 'the top arm folding back on its way out', (m) => {
+  const fold = pressFold(m);
+  for (const p of m) if (p.stt >= 1.0) p.top = fold.top;
+});
+pressMutate('lower at the release', 'the lower arm still folded as it leaves the shaft', (m) => {
+  for (const p of m) if (p.stt >= 1.0) p.bottom = pressFold(m).bottom;
+});
+pressMutate('held from 0.90', 'the extension starting at 1.00 instead of holding from 0.90', (m) => {
+  const fold = pressFold(m);
+  for (const p of m) if (p.stt >= 0.9 && p.stt <= 1.0) p.top = fold.top;
+});
+pressMutate('no pop in the hold', 'a one-frame drop in the hold', (m) => {
+  const p = pressAt(m, 0.97);
+  p.top = 150;
+  p.bottom = 150;
+});
+pressMutate('ramp rate', 'the top arm jumping 40 deg in one frame of the ramp', (m) => {
+  const p = pressAt(m, 0.8);
+  p.top = 60;
+});
+pressMutate('elbow side', 'the top elbow flipping across the limb for one frame', (m) => {
+  const p = pressAt(m, 0.97);
+  p.sideN = -p.sideN;
+});
+const mutantsCaught = pressMutants.every((m) => m.caught);
+console.log(
+  `press: drawn top elbow ${atInvert.top.toFixed(1)} deg at stage ${atInvert.stt.toFixed(2)} (the invert) and ` +
+    `${atRelease.top.toFixed(1)} deg at the release (stage ${atRelease.stt.toFixed(2)}), lower ${atRelease.bottom.toFixed(1)}; ` +
+    `held top ${pressMin(ideal.press, 'top').toFixed(1)}..${pressMax(ideal.press, 'top').toFixed(1)} / ` +
+    `lower ${pressMin(ideal.press, 'bottom').toFixed(1)}..${pressMax(ideal.press, 'bottom').toFixed(1)} deg ` +
+    `over ${pressHeld(ideal.press).length} frames from 0.90; worst 60 Hz step ` +
+    `${pressStep(ideal.press, 0.68, 'top').toFixed(1)} deg on the ramp, ${pressStep(ideal.press, 0.9).toFixed(1)} in the hold ` +
+    `(the lower arm's hand-off at 0.78-0.86 peaks at ${pressStep(ideal.press, 0.68, 'bottom').toFixed(1)}: it is letting go of the shaft); ` +
+    `mutants ${pressMutants.filter((m) => m.caught).length}/${pressMutants.length} caught` +
+    (mutantsCaught ? '' : ` (escaped: ${pressMutants.filter((m) => !m.caught).map((m) => m.label).join('; ')})`),
+);
+
 const runs = [ideal, late, weak, def];
 // every plant quality, not only the clean one: the game's default/auto plant
 // leaves the pole steep, and a body that cannot hang from it used to draw a
@@ -428,6 +592,11 @@ const gripOk = runs.every((r) => r.gap <= 0.015 && r.span <= arms + 0.05 && r.sl
 // the free arms are not grip solves, but they must still fit the limb: allow
 // the 2 cm the seam arc uses to clear the head, nothing more
 const freeOk = runs.every((r) => r.freeSpan <= arms + 0.02);
+// ...and against the DRAWN shoulder cap (the old reference): the arch rotates the
+// cap up to ~3 cm off the trunk at the release, so a free arm drawn from the cap
+// reads 0.03 m long through the press hand-over. The 4 cm allowance covers that
+// and nothing like a metre-long limb.
+const drawnOk = runs.every((r) => r.drawnSpan <= arms + 0.04);
 // Every attempt draws the same two-hand, runway-side pose: a graded tap no
 // longer blends the body back onto the old centred hang (that pose put the
 // torso over the pole and left the athlete holding it behind the back). So
@@ -484,10 +653,16 @@ const gradedOk = gradedFold.every((g) =>
   // must not happen is the old centred hang (the arm folding back toward zero
   // with the torso over the pole)
   g.topMin >= 100 &&
-  g.topMax <= 172 &&
-  Math.max(g.bottomMax, g.pressBottomMax) <= 175 &&
+  // PASS S: the press straightens the top arm too, so the graded deep frames
+  // hold the hinge's stop; the ceiling is the stop, not the old bent 172
+  g.topMax <= 181 &&
+  // ...and the graded press ends on the same hinge stop (PASS S)
+  Math.max(g.bottomMax, g.pressBottomMax) <= 181 &&
   g.pressTopMin >= 100 &&
-  Math.abs(g.pressBottomMin - idealLow) <= lowTol &&
+  // the graded press arm is near-straight (the old hang drew 70 deg, the folded
+  // press 127); a graded body sits a few degrees off the clean attempt's own
+  // press, so the floor is 172 rather than the clean target plus its solve slack
+  g.pressBottomMin >= 172 &&
   Math.abs(g.pressBottomMax - idealLow) <= lowTol,
 );
 console.log(
@@ -508,9 +683,9 @@ console.log(
 // metre-long limb: the old run carry drew a 0.72 m span. 0.05 is the clamp.
 // PASS Q: 0.06 — the far arm's drawn span runs 0.050 m over its own length in
 // the snap's hand-over; 5 cm sat on the line, 6 keeps the teeth and the margin.
-const ok = worstNear <= 0.03 && worstFar <= 0.06 && runOverAll <= 0.05 && poseOk && gripOk && freeOk && invertOk && gradedOk;
+const ok = worstNear <= 0.03 && worstFar <= 0.06 && runOverAll <= 0.05 && poseOk && gripOk && freeOk && drawnOk && invertOk && gradedOk && pressStraight && mutantsCaught;
 console.log(
-  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)} worst ${runOverAll.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'}, press=${pressOk ? 'ok' : 'bad'}, grip=${gripOk ? 'ok' : 'bad'}, free=${freeOk ? runs.map((r) => r.freeSpan.toFixed(3)).join('/') : 'BAD'}, invert=${invertOk ? 'ok' : 'bad'}, graded=${gradedOk ? 'ok' : 'bad'})`,
+  `${ok ? 'PASS' : 'FAIL'} (run over=${worstRun.toFixed(3)} worst ${runOverAll.toFixed(3)}, pole over=${worstPole.toFixed(3)}, near ${(worstNear * 100).toFixed(1)} cm, far ${(worstFar * 100).toFixed(1)} cm, pose=${poseOk ? 'ok' : 'bad'}, press=${pressOk ? 'ok' : 'bad'}, grip=${gripOk ? 'ok' : 'bad'}, free=${freeOk ? runs.map((r) => r.freeSpan.toFixed(3)).join('/') : 'BAD'}, drawn=${drawnOk ? runs.map((r) => r.drawnSpan.toFixed(3)).join('/') : 'BAD'}, invert=${invertOk ? 'ok' : 'bad'}, graded=${gradedOk ? 'ok' : 'bad'}, pressArms=${pressStraight && mutantsCaught ? 'ok' : 'bad'})`,
 );
 const exit = (code: number): void => {
   const proc = (globalThis as { process?: { exit?: (c: number) => void } }).process;

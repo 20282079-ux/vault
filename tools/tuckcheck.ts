@@ -99,6 +99,11 @@ interface Row {
    *  hand is 0.3+ */
   offN: number;
   offF: number;
+  /** PASS S: an arm longer than 0.58 m reaching FORWARD (toward the pit) or
+   *  UP off its shoulder while the body is at the bar. The release's press
+   *  legitimately leaves the arm long, but it points down and back toward the
+   *  pole; a long limb out over the bar is the silhouette fault. */
+  longOut: boolean;
   /** the hand's distance to the head (the face guard) */
   handToHead: number;
   /** the higher hand's height relative to the head (negative = below) */
@@ -207,6 +212,9 @@ while (sim.time < 18) {
       spanN: len(sub(j.handN, j.shoulderN)),
       spanF: len(sub(j.handF, j.shoulderF)),
       span: Math.min(len(sub(j.handN, j.shoulderN)), len(sub(j.handF, j.shoulderF))),
+      longOut:
+        (len(sub(j.handN, j.shoulderN)) > 0.58 && (j.handN.x - j.shoulderN.x > 0.02 || j.handN.y - j.shoulderN.y > 0.02)) ||
+        (len(sub(j.handF, j.shoulderF)) > 0.58 && (j.handF.x - j.shoulderF.x > 0.02 || j.handF.y - j.shoulderF.y > 0.02)),
       offN: off(j.handN),
       offF: off(j.handF),
       handToHead: Math.min(len(sub(j.handN, j.head)), len(sub(j.handF, j.head))),
@@ -449,8 +457,13 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   if (handsHigh.length) out.push(`a hand is ${Math.max(...handsHigh.map((r) => r.handHeadHigh)).toFixed(2)} m ABOVE the head at air ${handsHigh[0].t.toFixed(2)} while inverted at the bar (want the hands hanging below the head)`);
   // at the bar the arms stay inside the silhouette
   const crossing = rs.filter((r) => r.hipX <= BAR_NEAR);
-  const straightBar = crossing.filter((r) => Math.max(r.spanN, r.spanF) > 0.58);
-  if (straightBar.length) out.push(`an arm is ${Math.max(...straightBar.map((r) => Math.max(r.spanN, r.spanF))).toFixed(2)} m from the shoulder at air ${straightBar[0].t.toFixed(2)} while at the bar (want <= 0.58: no straight limb out at the crossing)`);
+  // PASS S: "out" means reaching forward or up, not merely long. The release's
+  // press leaves the top arm at the arm's own length pointing down and back
+  // toward the pole's grip; that is the authored press, not a limb out over the
+  // bar. A long limb that reaches past the shoulder toward the pit, or above
+  // it, still fails — which is the silhouette this clause is for.
+  const straightBar = crossing.filter((r) => r.longOut);
+  if (straightBar.length) out.push(`an arm is ${Math.max(...straightBar.map((r) => Math.max(r.spanN, r.spanF))).toFixed(2)} m from the shoulder and reaching forward/up at air ${straightBar[0].t.toFixed(2)} while at the bar (want <= 0.58 for a limb out at the crossing)`);
   // after the bar the guard opens: both hands are off the body's axis and the
   // near (side-camera) arm is drawn long and soft
   const opened = rs.filter((r) => r.hipX > ARM_CLEAR);
