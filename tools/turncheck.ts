@@ -78,6 +78,12 @@ const LEG_MIN = 0.85;
 const FRONT_TOL = 0.02;
 
 interface S {
+  /** PASS W.42: which stage this row came from. Every number in this file is
+   *  labelled with it, because the table's old "air" column was the pole
+   *  clock: `collect` stopped at the stage boundary, so no row was ever air. */
+  stage: 'pole' | 'air';
+  /** global clock (sim.time), so a step ACROSS the stage boundary is a real step */
+  g: number;
   t: number;
   pitch: number; // deg, the brief's sign: -127 = the invert
   front: number;
@@ -135,18 +141,18 @@ function collect(p: { runQ: number; plantQ: number; swingAt: number | null; turn
   let turnDone = p.turnAt === null;
   const out: S[] = [];
   let prevArms: { n: { x: number; y: number }; f: { x: number; y: number } } | undefined;
-  while (sim.stage !== 'done' && sim.stage !== 'air') {
+  while (sim.stage !== 'done') {
     if (!plantDone && sim.stage === 'run' && (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed) < 0.23) {
       plantDone = true;
       sim.plantQ = Math.max(0.08, p.plantQ);
     }
     sim.step(STEP);
-    if (sim.stage === 'pole') {
-      if (!swingDone && sim.stageTime >= (p.swingAt ?? 0)) {
+    if (sim.stage === 'pole' || sim.stage === 'air') {
+      if (sim.stage === 'pole' && !swingDone && sim.stageTime >= (p.swingAt ?? 0)) {
         swingDone = true;
         sim.swing();
       }
-      if (!turnDone && sim.stageTime >= (p.turnAt ?? 0)) {
+      if (sim.stage === 'pole' && !turnDone && sim.stageTime >= (p.turnAt ?? 0)) {
         turnDone = true;
         sim.turn();
       }
@@ -155,6 +161,8 @@ function collect(p: { runQ: number; plantQ: number; swingAt: number | null; turn
       prevArms = { n: rig.elbowN, f: rig.elbowF };
       const up = f.up;
       out.push({
+        stage: sim.stage === 'air' ? 'air' : 'pole',
+        g: sim.time,
         t: sim.stageTime,
         // the brief's sign: -127 deg at the invert
         pitch: Math.atan2(up.x, up.y) * R2D,
@@ -177,16 +185,18 @@ function collect(p: { runQ: number; plantQ: number; swingAt: number | null; turn
   return out;
 }
 
-const ideal = collect(PATHS[0][1]);
+const allRows = collect(PATHS[0][1]);
+const ideal = allRows.filter((r) => r.stage === 'pole');
+const airRows = allRows.filter((r) => r.stage === 'air');
 /** the pole stage's own clock (PASS W.3: the √grip clock, 0.93-1.07 s by bar) */
 const POLE_T = ideal[ideal.length - 1].t;
 const YAW_START = YAW_START_FRAC * POLE_T;
-const noSwing = collect(PATHS[1][1]);
+const noSwing = collect(PATHS[1][1]).filter((r) => r.stage === 'pole');
 const release = ideal[ideal.length - 1];
 const tail = (s: S[], n: number) => s.slice(Math.max(0, s.length - n));
 
 // ------------------------------------------------------------------ table
-lines.push('air s   pitch  pit60   front  twist   rootY    hipY   knee  hipflx  hipAnkl  crown  toes');
+lines.push('POLE t  pitch  pit60   front  twist   rootY    hipY   knee  hipflx  hipAnkl  crown  toes   (stage=pole)');
 const every = Math.max(1, Math.round(0.05 / STEP));
 for (let i = 0; i < ideal.length; i++) {
   if (i % every !== 0 && i !== ideal.length - 1) continue;
@@ -200,12 +210,47 @@ for (let i = 0; i < ideal.length; i++) {
   );
 }
 
+// ---- PASS W.42: the AIR's own table and the pole->air seam -----------------
+if (airRows.length) {
+  lines.push('');
+  lines.push('AIR t   pitch  pit60   upY   (stage=air, its own clock)');
+  const everyA = Math.max(1, Math.round(0.05 / STEP));
+  for (let i = 0; i < airRows.length; i++) {
+    if (i % everyA !== 0 && i !== airRows.length - 1) continue;
+    const s = airRows[i];
+    const p60 = i >= 4 ? s.pitch - airRows[i - 4].pitch : 0;
+    lines.push(`${s.t.toFixed(2).padStart(5)} ${s.pitch.toFixed(1).padStart(6)} ${p60.toFixed(1).padStart(6)} ${s.upY.toFixed(2).padStart(6)}`);
+  }
+  // the seam: the last pole row to the first air row, on the global clock
+  const lastPole = ideal[ideal.length - 1];
+  const firstAir = airRows[0];
+  const seamStep = Math.abs(firstAir.pitch - lastPole.pitch);
+  let airWorst = 0;
+  let airAt = 0;
+  for (let i = 4; i < airRows.length; i++) {
+    const d = Math.abs(airRows[i].pitch - airRows[i - 4].pitch);
+    if (d > airWorst) { airWorst = d; airAt = airRows[i].t; }
+  }
+  let rev = 0;
+  for (let i = 4; i < airRows.length; i++) {
+    const a = airRows[i - 4].pitch - airRows[i - 8 < 0 ? 0 : i - 8].pitch;
+    const b = airRows[i].pitch - airRows[i - 4].pitch;
+    if (a * b < 0 && Math.abs(b) > 0.5) rev++;
+  }
+  lines.push(`seam: pole ${lastPole.t.toFixed(3)} ${lastPole.pitch.toFixed(1)} deg -> air 0.000 ${firstAir.pitch.toFixed(1)} deg = ${seamStep.toFixed(1)} deg; air max ${airWorst.toFixed(1)} deg/60 Hz at t ${airAt.toFixed(3)}, ${rev} reversal(s)`);
+  if (seamStep > PITCH_MAX) problems.push(`the drawn trunk steps ${seamStep.toFixed(1)} deg across the pole->air seam (want <= ${PITCH_MAX}: one continuous turn through the release)`);
+  if (airWorst > PITCH_MAX) problems.push(`the drawn trunk steps ${airWorst.toFixed(1)} deg in one 60 Hz frame in the AIR at t ${airAt.toFixed(3)} (want <= ${PITCH_MAX})`);
+  if (rev > 0) problems.push(`the drawn trunk reverses ${rev} time(s) in the AIR (want one monotone turn)`);
+} else {
+  problems.push('no air rows were sampled: the harness must cover the air stage');
+}
+
 // ------------------------------------------------------------------ facts
 // 1. nothing of the yaw before 0.72
 {
   const early = ideal.filter((s) => s.t < YAW_START);
   const bad = early.find((s) => Math.abs(s.front - 1) > FRONT_TOL || Math.abs(s.twist) > FRONT_TOL);
-  if (bad) problems.push(`the yaw opens before ${YAW_START}: front ${bad.front.toFixed(2)} twist ${bad.twist.toFixed(2)} at air ${bad.t.toFixed(3)} (want front +1.00 / twist 0.00 until the invert is at or past level)`);
+  if (bad) problems.push(`the yaw opens before ${YAW_START}: front ${bad.front.toFixed(2)} twist ${bad.twist.toFixed(2)} at POLE ${bad.t.toFixed(3)} (want front +1.00 / twist 0.00 until the invert is at or past level)`);
 }
 // 2. front never reverses (and the roll is monotone)
 {
@@ -218,7 +263,7 @@ for (let i = 0; i < ideal.length; i++) {
       at = ideal[i].t;
     }
   }
-  if (worst > 0.002) problems.push(`the turn reverses: front rises ${worst.toFixed(3)} at air ${at.toFixed(3)} (want one monotone half-roll)`);
+  if (worst > 0.002) problems.push(`the turn reverses: front rises ${worst.toFixed(3)} at POLE ${at.toFixed(3)} (want one monotone half-roll)`);
 }
 // 3. yaw step per sim step (and the 60 Hz figure printed for scale)
 {
@@ -266,7 +311,7 @@ const swingFacts = (s: S[]): Fired[] => {
   let top = s[0];
   for (const x of s) if (x.pitch < top.pitch) top = x;
   if (top.t < TOP_MIN || top.t > TOP_MAX) {
-    out.push({ key: 'top-window', msg: `the swing tops out at air ${top.t.toFixed(2)} (want ${TOP_MIN}..${TOP_MAX}: the vertical I before the release)` });
+    out.push({ key: 'top-window', msg: `the swing tops out at POLE ${top.t.toFixed(2)} (want ${TOP_MIN}..${TOP_MAX}: the vertical I before the release)` });
   }
   if (Math.abs(top.pitch - TOP_PITCH) > TOP_TOL) {
     out.push({ key: 'top-hold', msg: `the top of the swing is at ${top.pitch.toFixed(0)} deg (want ${TOP_PITCH} +- ${TOP_TOL}: the trunk vertical)` });
@@ -302,7 +347,7 @@ const swingFacts = (s: S[]): Fired[] => {
   const revNotTop =
     reversals > 1 || (reversals === 1 && !inSnapT(revAt) && !(revAt >= top.t && backAfterTop <= SETTLE_MAX));
   if (revNotTop) {
-    out.push({ key: 'reversal', msg: `the pitch reverses ${reversals} time(s), at air ${revAt.toFixed(2)} (want only the one turn at the top, ${top.t.toFixed(2)})` });
+    out.push({ key: 'reversal', msg: `the pitch reverses ${reversals} time(s), at POLE ${revAt.toFixed(2)} (want only the one turn at the top, ${top.t.toFixed(2)})` });
   }
 
   // (b) no kick: the 60 Hz ceiling and the local spike ratio
@@ -332,7 +377,7 @@ const swingFacts = (s: S[]): Fired[] => {
     }
   }
   if (worstOut > PITCH_MAX) {
-    out.push({ key: 'ceiling', msg: `the pitch steps ${worstOut.toFixed(1)} deg in one 60 Hz frame at air ${atOut.toFixed(3)} (want <= ${PITCH_MAX} outside the snap: a turn, not a whip)` });
+    out.push({ key: 'ceiling', msg: `the pitch steps ${worstOut.toFixed(1)} deg in one 60 Hz frame at POLE ${atOut.toFixed(3)} (want <= ${PITCH_MAX} outside the snap: a turn, not a whip)` });
   }
   if (worstSnap > SNAP_MAX) {
     out.push({ key: 'snap-ceiling', msg: `the snap steps ${worstSnap.toFixed(1)} deg in one 60 Hz frame at air ${atSnap.toFixed(3)} (want <= ${SNAP_MAX}: the brief's 43 deg in 0.06 s)` });
@@ -354,7 +399,7 @@ const swingFacts = (s: S[]): Fired[] => {
     }
   }
   if (spike > PITCH_SPIKE) {
-    out.push({ key: 'spike', msg: `the pitch kicks: ${spike.toFixed(1)}x its own neighbourhood at air ${spikeAt.toFixed(3)} (want <= ${PITCH_SPIKE}x: one smooth turn)` });
+    out.push({ key: 'spike', msg: `the pitch kicks: ${spike.toFixed(1)}x its own neighbourhood at POLE ${spikeAt.toFixed(3)} (want <= ${PITCH_SPIKE}x: one smooth turn)` });
   }
 
   // (c) never frozen where it must move: into the I (per-frame) and the settle
@@ -414,7 +459,7 @@ for (const f of fired) problems.push(f.msg);
     if (Math.abs(st.d) > PITCH_SPIKE_MIN && mean > 0.05) spikeRatio = Math.max(spikeRatio, Math.abs(st.d) / mean);
   }
   lines.push(
-    `swing: top ${top.pitch.toFixed(0)} deg at air ${top.t.toFixed(2)}; max ${maxStep.toFixed(1)} deg/60 Hz frame outside the snap (ceiling ${PITCH_MAX}), ` +
+    `swing: top ${top.pitch.toFixed(0)} deg at POLE ${top.t.toFixed(2)}; max ${maxStep.toFixed(1)} deg/60 Hz frame outside the snap (ceiling ${PITCH_MAX}), ` +
       `snap ${maxStepSnap.toFixed(1)} deg (cap ${SNAP_MAX}), spike ${spikeRatio.toFixed(2)}x its neighbourhood outside the snap (ceiling ${PITCH_SPIKE}x); ` +
       `rate into the I ${((Math.abs(ideal.filter((x) => x.t >= MOVE_IN[0] && x.t <= MOVE_IN[1]).slice(-1)[0].pitch - ideal.find((x) => x.t >= MOVE_IN[0])!.pitch)) / ((MOVE_IN[1] - MOVE_IN[0]) / FRAME)).toFixed(1)} deg/60 Hz, ` +
       `out ${((Math.abs(ideal.filter((x) => x.t >= MOVE_OUT[0] && x.t <= MOVE_OUT[1]).slice(-1)[0].pitch - ideal.find((x) => x.t >= MOVE_OUT[0])!.pitch)) / ((MOVE_OUT[1] - MOVE_OUT[0]) / FRAME)).toFixed(1)} deg/60 Hz; ` +
@@ -523,7 +568,7 @@ for (const f of fired) problems.push(f.msg);
     Math.abs(release.twist) <= 0.01;
   if (!ok)
     problems.push(
-      `the release state moved: pitch ${release.pitch.toFixed(1)} up.y ${release.upY.toFixed(2)} front ${release.front.toFixed(2)} twist ${release.twist.toFixed(2)} at air ${release.t.toFixed(3)} (want -166.0, -0.97, -1.00, 0.00)`,
+      `the release state moved: pitch ${release.pitch.toFixed(1)} up.y ${release.upY.toFixed(2)} front ${release.front.toFixed(2)} twist ${release.twist.toFixed(2)} at POLE ${release.t.toFixed(3)} (want -166.0, -0.97, -1.00, 0.00)`,
     );
   else lines.push(`release state: pitch -166.0 up.y -0.97 front -1.00 twist 0.00 at air ${release.t.toFixed(3)}`);
 }
@@ -639,7 +684,7 @@ else lines.push(`release knee: ${release.knee.toFixed(0)} deg (long)`);
     }
   }
   if (stall > 0)
-    problems.push(`the body is carried frozen at air ${stallAt.toFixed(3)}: the root rises ${stall.toFixed(2)} m in a 60 Hz frame with the pitch moving under 1 deg`);
+    problems.push(`the body is carried frozen at POLE ${stallAt.toFixed(3)}: the root rises ${stall.toFixed(2)} m in a 60 Hz frame with the pitch moving under 1 deg`);
   else lines.push(`no carried frames: through the carry (0.05..0.60 s) the pitch moves ${total.toFixed(0)} deg while the root climbs`);
 }
 
