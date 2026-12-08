@@ -2386,11 +2386,16 @@ export class VaultSim {
     // the launch cannot disagree: PERFECT a full plan, GREAT 0.97-1.00, GOOD
     // 0.86-0.97 (a readable vault that still gives the bar away on a 6 m rung),
     // LATE 0.70-0.86 (short of the bar, as its name says), MISSED the floor.
+    // PASS W.12: the mid-quality bands carry a couple more centimetres of
+    // floor. bargap's 25 grazes were the far shoulder 1.1 cm from the bar on
+    // run 0.5 / plant 0.5, where the launch was 0.91 of the plan; at 0.90-0.96
+    // (LATE) and 0.96-0.97 (GOOD) those rows clear the bar by 0.073 m instead,
+    // with the perfect row and the whole ladder untouched (+0.064 at 6.05).
     const beat = (q: number) => {
       const g = Math.max(0, q);
       if (g >= GRADE_Q.great) return 0.97 + 0.03 * smooth(clamp((g - GRADE_Q.great) / (1 - GRADE_Q.great), 0, 1));
-      if (g >= GRADE_Q.good) return 0.92 + 0.05 * ((g - GRADE_Q.good) / (GRADE_Q.great - GRADE_Q.good));
-      if (g >= GRADE_Q.late) return 0.8 + 0.12 * ((g - GRADE_Q.late) / (GRADE_Q.good - GRADE_Q.late));
+      if (g >= GRADE_Q.good) return 0.96 + 0.01 * ((g - GRADE_Q.good) / (GRADE_Q.great - GRADE_Q.good));
+      if (g >= GRADE_Q.late) return 0.9 + 0.06 * ((g - GRADE_Q.late) / (GRADE_Q.good - GRADE_Q.late));
       return C.POWER_FLOOR + (0.8 - C.POWER_FLOOR) * smooth(clamp(g / GRADE_Q.late, 0, 1));
     };
     // PASS W.8: the launch reads the beaten tap AND the attempt as a whole, so a

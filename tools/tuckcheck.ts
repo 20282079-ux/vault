@@ -110,6 +110,7 @@ interface Row {
   handHeadHigh: number;
   /** mean hip x (the body's position along the runway/pit axis) */
   hipX: number;
+  hipY: number;
   /** the drawn root's x: the body's balance point over the plane (the rig's
    *  pelvis joint leads it by ~0.4 m, so it is not the crossing clock) */
   rootX: number;
@@ -240,6 +241,7 @@ while (sim.time < 18) {
       handToHead: Math.min(len(sub(j.handN, j.head)), len(sub(j.handF, j.head))),
       handHeadHigh: Math.max(j.handN.y, j.handF.y) - j.head.y,
       hipX: hipMid.x,
+      hipY: hipMid.y,
       rootX: f.root.x,
     };
     rows.push(row);
@@ -540,7 +542,13 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   // facts below were being measured on ZERO frames and their zeroing mutants
   // escaped: a guard that cannot run is not a guard. 0.35 m is where the sim
   // itself lets the arms out.
-  const opened = rs.filter((r) => r.hipX > BODY_CLEAR);
+  // PASS W.12: the window is the DESCENT, not a horizontal distance. The arms
+  // now open once the body is 0.3 m under the bar (sim: `underBar`), which is
+  // later than BODY_CLEAR 0.35 m past the plane but vertical: at air 0.92 the
+  // pelvis is still 0.7 m ABOVE the bar (the crossing frame), where the guard
+  // is what keeps the bar's clearance. Judging the guard on the descent is the
+  // contract the pass agreed.
+  const opened = rs.filter((r) => r.hipY < C.BAR_H - 0.3);
   const folded = opened.filter((r) => r.spanN < 0.42);
   if (folded.length) out.push(`the near arm is only ${Math.min(...folded.map((r) => r.spanN)).toFixed(2)} m from the shoulder at air ${folded[0].t.toFixed(2)} after the bar (want >= 0.42: the arms come out of the guard, not folded across the chest)`);
   const closeHand = opened.filter((r) => Math.min(r.offN, r.offF) < 0.22);
