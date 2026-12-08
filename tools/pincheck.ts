@@ -1,11 +1,12 @@
-// PASS W.36: the pinned-grip feasibility ledger.
+// PASS W.37: the pinned-grip ledger.
 //
-// The hands are clamped to one shaft: both grips are FIXED points on the pole,
-// the plant's own separation apart, and the shoulders have to reach them. This
-// tool measures, per phase, how far the DRAWN body is from that, and where the
-// body would have to sit (a root offset, trunk free) for both shoulders to be
-// inside one arm of their grip. It is the pass/fail ledger for the pinned-grip
-// rewrite: aim the rewrite at these offsets, not at the bar.
+// A vaulter's grip width never changes: both hands are clamped to one shaft and
+// the shaft slides, the hands do not. This tool asks, per phase, the question
+// the pin has to answer - HOW WIDE can the pin be, given where the drawn
+// shoulders actually are - and prints the numbers a pinned build is gated on.
+//
+// The pin only exists while he holds the pole, so the phases are the plant, the
+// invert, the press and the LAST PINNED FRAME (the release), not the crossing.
 import { VaultSim, C } from '../src/sim';
 import { buildRig, gripShoulders, L } from '../src/rig';
 import { polePoint } from '../src/pole';
@@ -14,8 +15,6 @@ const arm = L.upperArm + L.foreArm;
 const D = (r: number): number => (r * 180) / Math.PI;
 const interior = (s: any, e: any, h: any): number =>
   D(Math.acos(Math.max(-1, Math.min(1, ((s.x - e.x) * (h.x - e.x) + (s.y - e.y) * (h.y - e.y)) / (Math.hypot(s.x - e.x, s.y - e.y) * Math.hypot(h.x - e.x, h.y - e.y))))));
-const PHASES = ['plant', 'invert', 'press', 'release', 'crossing'] as const;
-type Phase = (typeof PHASES)[number];
 
 const sim: any = new VaultSim();
 sim.reset();
@@ -31,67 +30,89 @@ const rigOf = (f: any): any => {
   prev = { n: r.j.elbowN, f: r.j.elbowF };
   return r;
 };
+const rows: any[] = [];
 let swung = false;
 let turned = false;
-const got: Partial<Record<Phase, any>> = {};
 while (sim.stage !== 'done') {
   if (sim.stage === 'pole') {
     if (!swung && sim.stageTime >= C.SWING_IDEAL) { swung = true; sim.swing(); }
     if (!turned && sim.stageTime >= C.TURN_IDEAL) { turned = true; sim.turn(); }
   }
   const f = sim.frame();
-  if (f.handTop) {
+  if (f.handTop && f.handLow) {
     const st = sim.stage;
     const t = sim.stageTime;
-    let tag: Phase | '' = '';
-    if (st === 'pole') tag = t < 0.12 ? 'plant' : t < 0.84 ? '' : t < 0.92 ? 'invert' : t > 0.95 ? 'crossing' : 'press';
+    let tag = '';
+    if (st === 'pole') tag = t < 0.12 ? 'plant' : t < 0.84 ? '' : t < 0.92 ? 'invert' : 'press';
     if (st === 'air' && t < 0.02) tag = 'release';
-    if (tag && !got[tag]) {
+    if (tag && !rows.some((q) => q.tag === tag)) {
       const j: any = rigOf(f).j;
-      // The pinned grips: the top hand, and the plant's own separation down the
-      // shaft from it.
-      const u = 1 - 0.566 / C.GRIP;
-      const seat = polePoint({ x: C.BOX_X, y: C.BOX_Y }, f.handTop, f.bend, u);
-      // Grid search on the DRAWN root (the trunk's up/fwd held): find the
-      // smallest root move that puts both shoulders inside the arm of their
-      // grip. The trunk's own curl can absorb part of it in the rewrite; this
-      // is the honest lower bound on the move.
-      let best = { d: Infinity, x: 0, y: 0, span: Infinity };
-      for (let dx = -1.2; dx <= 0.61; dx += 0.02) {
-        for (let dy = -1.2; dy <= 0.61; dy += 0.02) {
-          const d = Math.hypot(dx, dy);
-          if (d >= best.d) continue;
-          const root = { x: f.root.x + dx, y: f.root.y + dy };
-          const sh = gripShoulders(root, f.up, f.fwd, 0.4, 0);
-          const a = Math.hypot(sh.n.x - f.handTop.x, sh.n.y - f.handTop.y);
-          const b = Math.hypot(sh.f.x - seat.x, sh.f.y - seat.y);
-          if (Math.max(a, b) <= arm) best = { d, x: dx, y: dy, span: Math.max(a, b) };
-        }
-      }
-      // the drawn body's perpendicular distance from the shaft's own line
-      const di = { x: f.handTop.x - C.BOX_X, y: f.handTop.y - C.BOX_Y };
-      const dl = Math.hypot(di.x, di.y) || 1;
-      const nx = -di.y / dl, ny = di.x / dl;
-      const b2s = Math.abs((f.root.x - C.BOX_X) * nx + (f.root.y - C.BOX_Y) * ny);
       const split = Math.hypot(j.handN.x - j.handF.x, j.handN.y - j.handF.y);
-      const off = Math.hypot(j.handF.x - seat.x, j.handF.y - seat.y);
-      got[tag] = {
-        split,
-        off,
-        top: interior(j.shoulderN, j.elbowN, j.handN),
-        b2s,
-        best,
+      const offN = Math.hypot(j.handN.x - f.handTop.x, j.handN.y - f.handTop.y);
+      const seat44 = polePoint(f.tip, f.handTop, f.bend, 1 - 0.44 / C.GRIP);
+      const offF = Math.hypot(j.handF.x - seat44.x, j.handF.y - seat44.y);
+      // WIDEST PIN: the largest gap g down the SHAFT whose seat is within one
+      // arm of the far shoulder. The seat is a real pole point (polePoint on
+      // the drawn bend), not a chord, so a bent pole cannot fool it.
+      let widest = 0;
+      let nearest = Infinity;
+      for (let g = 0.05; g <= 0.9; g += 0.005) {
+        const sx = polePoint(f.tip, f.handTop, f.bend, 1 - g / C.GRIP);
+        const d = Math.hypot(j.shoulderF.x - sx.x, j.shoulderF.y - sx.y);
+        nearest = Math.min(nearest, d);
+        if (d <= arm) widest = g;
+      }
+      const sh = gripShoulders(f.root, f.up, f.fwd, f.curl, f.twist);
+      const reachN = Math.hypot(sh.n.x - f.handTop.x, sh.n.y - f.handTop.y) - arm;
+      const tv = { x: j.chest.x - f.root.x, y: j.chest.y - f.root.y };
+      const hv = { x: j.kneeN.x - f.root.x, y: j.kneeN.y - f.root.y };
+      // the angle at the hip between trunk and thigh: 180 = in line, smaller = folded
+      const tt = D(Math.acos(Math.max(-1, Math.min(1, (tv.x * hv.x + tv.y * hv.y) / ((Math.hypot(tv.x, tv.y) || 1) * (Math.hypot(hv.x, hv.y) || 1))))));
+      const di = { x: f.handTop.x - C.BOX_X, y: f.handTop.y - C.BOX_Y };
+      const dlp = Math.hypot(di.x, di.y) || 1;
+      const b2s = Math.abs((f.root.x - C.BOX_X) * (-di.y / dlp) + (f.root.y - C.BOX_Y) * (di.x / dlp));
+      let gap = Infinity;
+      const seg = (a: any, b: any, ra: number, rb: number): void => {
+        for (let i = 0; i <= 8; i++) {
+          const k = i / 8;
+          const x = a.x + (b.x - a.x) * k;
+          const y = a.y + (b.y - a.y) * k;
+          const r = ra + (rb - ra) * k;
+          if (Math.abs(x - C.BAR_X) < C.BAR_R + r) gap = Math.min(gap, y + r - C.BAR_H);
+        }
       };
+      seg(j.chest, j.pelvis, 0.14, 0.15);
+      seg(j.pelvis, j.kneeN, 0.12, 0.09);
+      seg(j.chest, j.head, 0.14, 0.11);
+      rows.push({
+        tag,
+        t: +t.toFixed(2),
+        split,
+        off: Math.max(offN, offF),
+        top: interior(j.shoulderN, j.elbowN, j.handN),
+        low: interior(j.shoulderF, j.elbowF, j.handF),
+        reach: reachN,
+        widest,
+        nearest,
+        tt,
+        b2s,
+        gap,
+      });
     }
   }
   sim.step(1 / 240);
 }
-console.log('phase      grip    hand-off-pole  topElbow   body-to-shaft  required root move (dx,dy)  max span');
-for (const p of PHASES) {
-  const r = got[p];
-  if (!r) { console.log(`${p.padEnd(10)} -`); continue; }
-  const bs = r.best.d === Infinity ? 'unreachable' : `(${r.best.x.toFixed(2)}, ${r.best.y.toFixed(2)})`;
+const pad = (s: string | number, n: number): string => String(s).padStart(n);
+console.log('phase    t     grip   handOff  topElb  botElb  nearReachOver  widestPin  nearestShaft  torsoThigh  bodyToShaft  barGap');
+for (const r of rows) {
   console.log(
-    `${p.padEnd(10)} ${r.split.toFixed(3)}   ${(r.off * 100).toFixed(1)} cm${r.off > 0.02 ? ' !' : '  '}      ${r.top.toFixed(1)}    ${r.b2s.toFixed(3)}           ${bs.padEnd(22)} ${r.best.span === Infinity ? '-' : r.best.span.toFixed(3)}`,
+    `${r.tag.padEnd(9)}${pad(r.t, 5)}  ${r.split.toFixed(3)}  ${pad((r.off * 100).toFixed(1) + 'cm', 6)}  ${pad(r.top.toFixed(0), 5)}  ${pad(r.low.toFixed(0), 5)}  ${pad((r.reach * 100).toFixed(1) + 'cm', 11)}  ${pad(r.widest.toFixed(3), 8)} m ${pad(r.nearest.toFixed(3), 8)} m  ${pad(r.tt.toFixed(0), 9)}  ${pad(r.b2s.toFixed(3), 10)}  ${pad(r.gap === Infinity ? '-' : r.gap.toFixed(3), 7)}`,
   );
+}
+const worst = rows.reduce((a, b) => (b.widest < a.widest ? b : a), rows[0]);
+console.log(`\nwidest pin that the drawn shoulders can hold: ${worst.widest.toFixed(3)} m at the ${worst.tag} (target 0.44 m)`);
+const bad = rows.filter((r) => r.widest < 0.44);
+if (bad.length) {
+  console.log(`PIN NOT HELD: ${bad.map((r) => r.tag).join(', ')} cannot seat a 0.44 m grip`);
+  process.exitCode = 1;
 }
