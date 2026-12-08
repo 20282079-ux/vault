@@ -8,7 +8,7 @@
 //
 //   npx tsx tools/stills.ts
 //
-// writes shots/pass-w.13/*.png: one per phase of the perfect vault at the DEFAULT
+// writes shots/pass-w.14/*.png: one per phase of the perfect vault at the DEFAULT
 // rung, the athlete over a 5.90 and a 6.05 bar, one clearly missed attempt, and
 // the crossing strip (five drawn frames around the bar's plane).
 import { createCanvas } from '@napi-rs/canvas';
@@ -19,7 +19,7 @@ import { buildRig } from '../src/rig';
 
 const W = 1280;
 const H = 760;
-const OUT = 'shots/pass-w.13';
+const OUT = 'shots/pass-w.14';
 /** the game's default rung: the ladder's own plan is read at this bar */
 const DEFAULT_BAR = 4.9;
 const HZ = 240;
@@ -353,6 +353,12 @@ for (const [name, i, cap] of picks) {
     const f = perfect[i];
     if (f) shoot(name, f, `PASS W - DESCENT +${k.toFixed(2)} S`, `AIR  ${f.st.toFixed(2)} S`);
   }
+}
+// PASS W.14: the toe strip. Frames 340-348 of the perfect run are the whip
+// the joint-step fault sits in, one frame per still so the step can be read.
+for (let i = 340; i <= 348; i++) {
+  const f = perfect[i];
+  if (f) shoot(`14-toe-${String(i).padStart(3, '0')}`, f, `PASS W - TOE FRAME ${i}`, `POLE  ${f.st.toFixed(3)} S`);
 }
 // PASS W.10: the turn-over strip on the row that used to graze the bar
 // (turn 1.00, swing 1.00, run 0.5, plant 0.5), so the arm's pass is visible.

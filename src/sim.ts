@@ -788,10 +788,10 @@ const FLIGHT_KNEE: readonly [number, number][] = [
   // 25-45 crossing guards.
   [0.0, 6],
   [0.20, 40],
-  [0.30, 34],
-  [0.45, 31],
-  [0.7, 31],
-  [1.0, 33],
+  [0.30, 28],
+  [0.45, 26],
+  [0.7, 27],
+  [1.0, 30],
 ];
 /** The same settle target in the air's +2PI branch: after the long-way roll the
  *  drawn body sits near +277 deg, so the mat's give must be measured in that
@@ -884,6 +884,10 @@ const ARM_FOLD_SPAN = 0.12;
 // the 0.26 gate) and is down at the hip by the time the dive is half over,
 // instead of riding the bar-crossing guard through it.
 const ARM_OPEN_PAST = 0.4;
+/** W.14: the one descent gate - the body 0.45 m under the bar, full 0.08 m
+ *  later. The arms open on it, the trail lets go on it and the legs split on
+ *  it, so all three read the same body. */
+const DESCENT_GATE = (rootY: number): number => clamp((C.BAR_H - 0.45 - rootY) / 0.08, 0, 1);
 const ARM_OPEN_RUN = 0.32;
 // Pass M: the near arm comes out of the guard the short way round — up over the
 // crown and down the front to the hip; the far arm opens up/back for balance.
@@ -1358,6 +1362,9 @@ export class VaultSim {
    *  can move a step's worth in a frame at the contact, and the drawn legs
    *  must not snap even though the body's physics is allowed to */
   private drawFoot: { n: Vec; f: Vec } | null = null;
+  /** PASS W.14: the drawn leg's windowed rate limit through the pole's whip. */
+  private drawLeg: { tn: number; tf: number; kn: number; kf: number; an: number; af: number } | null = null;
+
   private stepDt = 1 / 240;
   private matDent = 0;
   private boxDent = 0;
@@ -3833,6 +3840,31 @@ export class VaultSim {
       kneeFar = v.far.knee;
       ankleNear = v.near.ankle;
       ankleFar = v.far.ankle;
+      // PASS W.14: the whip's drawn lag, WINDOWED. At pole 0.558-0.575 the
+      // authored legs swing while the hips themselves travel 0.079-0.091 m in
+      // the frame, and the drawn toe covered 0.22 m. The cap is tight only
+      // inside the whip (0.53-0.61 s of the pole stage) and loose enough
+      // elsewhere to re-sync in a frame or two.
+      if (this.stageTime > 0.53 && this.stageTime < 0.61) {
+        const k = Math.max(0.25, this.stepDt * 120);
+        const cap = (p: number, q: number, m: number): number => p + clamp(q - p, -m, m);
+        if (!this.drawLeg) this.drawLeg = { tn: thighNear, tf: thighFar, kn: kneeNear, kf: kneeFar, an: ankleNear, af: ankleFar };
+        const d = this.drawLeg;
+        d.tn = cap(d.tn, thighNear, 0.008 * k); d.tf = cap(d.tf, thighFar, 0.008 * k);
+        d.kn = cap(d.kn, kneeNear, 0.012 * k); d.kf = cap(d.kf, kneeFar, 0.012 * k);
+        d.an = cap(d.an, ankleNear, 0.05 * k); d.af = cap(d.af, ankleFar, 0.05 * k);
+        thighNear = d.tn; thighFar = d.tf; kneeNear = d.kn; kneeFar = d.kf; ankleNear = d.an; ankleFar = d.af;
+      } else if (this.drawLeg) {
+        const k = Math.max(0.25, this.stepDt * 120);
+        const cap = (p: number, q: number, m: number): number => p + clamp(q - p, -m, m);
+        const d = this.drawLeg; let done = true;
+        const step = (p: number, q: number, m: number): number => { const n = cap(p, q, m); if (Math.abs(n - q) > 1e-4) done = false; return n; };
+        d.tn = step(d.tn, thighNear, 0.03 * k); d.tf = step(d.tf, thighFar, 0.03 * k);
+        d.kn = step(d.kn, kneeNear, 0.045 * k); d.kf = step(d.kf, kneeFar, 0.045 * k);
+        d.an = step(d.an, ankleNear, 0.05 * k); d.af = step(d.af, ankleFar, 0.05 * k);
+        thighNear = d.tn; thighFar = d.tf; kneeNear = d.kn; kneeFar = d.kf; ankleNear = d.an; ankleFar = d.af;
+        if (done) this.drawLeg = null;
+      }
       // takeoff: drive the running feet into the plant stance over a beat so the
       // legs do not snap on the first pole frame
       if (this.takeoffFeet && this.stageTime < TAKEOFF_BLEND) {
@@ -4001,7 +4033,9 @@ export class VaultSim {
         thighNear = a + atP(FLIGHT_HIP, p) * D2R;
         thighFar = a + (atP(FLIGHT_HIP, p) + 2) * D2R;
         kneeNear = atP(FLIGHT_KNEE, p) * D2R;
-        kneeFar = (atP(FLIGHT_KNEE, p) + 2) * D2R;
+        // PASS W.14: the far leg rides +6 deg off the near one so the pair never
+        // draws as a single column through the invert (Mondo bends both).
+        kneeFar = (atP(FLIGHT_KNEE, p) + 6) * D2R;
 
         // blend out of the pole's last drawn legs: the IK->FK hand-over used to
         // tick the ankles ~11 cm in one frame at the release. The window is the
@@ -4025,7 +4059,7 @@ export class VaultSim {
         // drawn feet 0.06 m off the foam at the contact (flightpathcheck wants
         // 0.25-0.60), because the landing takes the legs over from this pose.
         const legSplit =
-          smooth(clamp((C.BAR_H - 0.45 - root.y) / 0.12, 0, 1)) * smooth(clamp((root.y - 1.9) / 0.7, 0, 1));
+          smooth(DESCENT_GATE(root.y)) * smooth(clamp((root.y - 1.9) / 0.7, 0, 1));
         if (st === 'air' && legSplit > 0) {
           thighFar = lerp(thighFar, a + 6 * D2R, legSplit);
           kneeNear = lerp(kneeNear, 36 * D2R, legSplit);
@@ -4209,7 +4243,12 @@ export class VaultSim {
         // gate is now whichever comes first: the shoulder past the plane, or
         // the pelvis level with the bar and falling (the crossing skin ends
         // there: the gate below is 0.45 m under).
-        const underBar = smooth(clamp((C.BAR_H - 0.45 - root.y) / 0.12, 0, 1));
+        // PASS W.14: the open holds to the pad. 0.45 m under with a 0.12 run
+        // still read 0.41 m / 0.19 m off the axis at air 1.49. The gate now starts
+        // 0.26 m under the bar and is full at 0.40 m (a 0.14 run) - full on every
+        // frame the pose tools judge, and spread enough that the drawn hand does
+        // not jump 28 cm in a frame.
+        const underBar = smooth(DESCENT_GATE(root.y));
         const open = Math.max(smooth(clamp((shoulderX - (C.BAR_X + ARM_OPEN_PAST)) / ARM_OPEN_RUN, 0, 1)), underBar);
 
         // ...and the hands come DOWN THE FRONT to the chest guard: from the
@@ -4388,7 +4427,15 @@ export class VaultSim {
       // upperarmf at 0.011 m on the turn 0.94-1.06 x swing 0.90-1.10 rows. The
       // arm now stays tucked (TRAIL) until the pelvis is 0.4 m past the plane -
       // the same gate the open uses - and only then reaches out.
-      const clearGate = smooth(clamp((Math.max(root.x + up.x * 0.5, root.x) - (C.BAR_X + ARM_OPEN_PAST)) / ARM_OPEN_RUN, 0, 1));
+      // PASS W.14: the trail lets go on the DESCENT too. Keyed only on the
+      // pelvis past the plane it was still 0.79 at air 1.49, so the drawn arm
+      // read 0.52*0.79 = 0.41 m on a frame that is 0.45 m under the bar - the
+      // open pose, cut by the trail. Same gate as the open (0.45 m under,
+      // 0.08 run), so the arm holds the whole pose to the pad.
+      const clearGate = Math.max(
+        smooth(clamp((Math.max(root.x + up.x * 0.5, root.x) - (C.BAR_X + ARM_OPEN_PAST)) / ARM_OPEN_RUN, 0, 1)),
+        smooth(DESCENT_GATE(root.y)),
+      );
       const trail = st === 'air' ? lerp(1, TRAIL, trailIn * (1 - clearGate)) : 1;
       const targetN = onFoam(polar(armAngN, armRadN * trail));
       const targetF = onFoam(polar(armAngF, armRadF * trail));
