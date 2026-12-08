@@ -850,6 +850,21 @@ const ARM_FLY_ANG: readonly [number, number][] = [
  *  grip (its shoulder sits behind the near one), so the two hands read as a
  *  pair instead of one limb. */
 const ARM_FLY_ANG_FAR = 0.08;
+/** PASS W.19: the flight's free hands, out of the face between air 0.40 and
+ *  0.55 s (p 0.175-0.235): the table's own line holds the hand 0.20 m from the
+ *  head there, so the flight dips the arm out on that window and back. Signed
+ *  off crossing pose untouched: the key is the flight's, and the crossing, the
+ *  descent arm and the landing guard are outside it. The hold runs to air
+ *  0.83 s on purpose: ending it on the asked 0.55 s puts the hand back to
+ *  0.20 m at air 0.60 (the table's guard line), and that is the number the
+ *  owner's window was widened over. */
+const ARM_FLY_OUT = 0.62;
+const ARM_FLY_OUT_KEY: readonly [number, number][] = [
+  [0.150, 0],
+  [0.175, 1],
+  [0.360, 1],
+  [0.430, 0],
+];
 // up to p 0.34 only: from there the fold owns the radius (the guard's 0.28), so
 // keys past this are unreachable and the table stops here
 const ARM_FLY_RAD: readonly [number, number][] = [
@@ -871,6 +886,12 @@ const ARM_FLY_RAD: readonly [number, number][] = [
 // only come in once the bar is behind: the fold now starts at p 0.30 (air
 // 0.44 s), a quarter of a second after the hips are at the plane.
 const ARM_FOLD_FROM = 0.30;
+/** PASS W.18: the drawn pelvis's velocity follow. MEASURED AND OFF: it spreads
+ *  the swing's kick (vx 4.18 then 9.56 across f327-328 instead of 10.32 in one
+ *  frame) but the lag costs 1.5 cm of drawn clearance - the ladder's worst rung
+ *  drops from 6.05 +0.064 to 6.05 +0.049, under its floor - and it leaves the
+ *  release's toe collapse at 76%. See PASS-W.18.md. */
+const ROOT_FOLLOW = false;
 const ARM_FOLD_SPAN = 0.12;
 /** Pass M: the guard is a bar-crossing pose, not the fall's. The hands clear the
  *  bar's plane at p ~0.25; once they are past it (p 0.38) the arms keep going
@@ -898,7 +919,7 @@ const ARM_OPEN_RUN = 0.32;
 // up toward its BACK normal, so 3.64 rad leaves the near hand at the front of
 // the hip (0.23 m off the trunk's centreline, 0.42 m down it): out of the
 // guard, on the sky side, never under the back.
-const ARM_OPEN_N = { ang: 3.64, rad: 0.48 };
+const ARM_OPEN_N = { ang: 3.72, rad: 0.54 };
 const ARM_OPEN_F = { ang: 5.06, rad: 0.45 };
 /** The mat's rest. ARM_OPEN_N (3.64) and this (3.33) are in the same
  *  revolution, so the settle from the open hip pose to beside the waist is a
@@ -1365,6 +1386,9 @@ export class VaultSim {
    *  can move a step's worth in a frame at the contact, and the drawn legs
    *  must not snap even though the body's physics is allowed to */
   private drawFoot: { n: Vec; f: Vec } | null = null;
+  /** PASS W.18: the drawn pelvis, velocity-limited (physics untouched). */
+  private rootSmooth: { x: number; y: number; vx: number; vy: number; tx: number; ty: number } | null = null;
+  private drawnRootNow: Vec | null = null;
   /** PASS W.14/W.15: the drawn leg's windowed, eased rate limit through the whip. */
   private drawLeg: { tn: number; tf: number; kn: number; kf: number; an: number; af: number } | null = null;
 
@@ -1884,7 +1908,6 @@ export class VaultSim {
     // second half (a final-stride aim whipped the tip down ~80 degrees and
     // read as a plunge). A small stride roll keeps the carried pole loaded
     // instead of glued to a fixed line.
-    const drop = smooth(clamp(this.runProgress() / 0.45, 0, 1));
     // PASS R: the tip comes down into the box over the PLANT's own beat (the
     // last strides), not over the whole second half of the run. Aiming the
     // shaft down while the hands were still at the hip put a level pole across
@@ -1898,13 +1921,13 @@ export class VaultSim {
     // (0.48 m past the top hand) came down through the trailing thigh on every
     // stride; at 20-36 deg the butt rides above the knee, the shaft clears the
     // hip and the bib, and the tip is still 1.8-3.1 m above the hand.
-    // PASS T: carried near level (20 -> 16 deg above the ground) instead of
-    // 36 -> 20. With the top hand at the hip and a 0.60 m competition grip, the
-    // lower hand sits 0.60 m along the pole in front of the hip - a tip-down
-    // carry would put it below the reach of the far arm entirely. 18 deg reads
-    // as "roughly parallel to the ground" in a side view and keeps the far hand
-    // inside its 0.62 m arm.
-    const carried = (lerp(-31, -28, drop) + roll) * D2R;
+    // PASS T: carried near level instead of 36 -> 20. With the top hand at the
+    // hip and a 0.60 m competition grip, the lower hand sits 0.60 m along the
+    // pole in front of the hip - a tip-down carry would put it below the reach
+    // of the far arm entirely.
+    // PASS W.19: 28 deg (was 31): at 31 the carried shaft's butt end ran 1 cm
+    // into the near thigh at t 0.59 on every plantQ row; 28 clears it.
+    const carried = (-28 + roll) * D2R;
     const bx = C.BOX_X - hand.x;
     // aim the drawn tip at the box's mouth (the front lip at the surface),
     // not its floor: a fixed-length pole aimed at the floor crossed the runway
@@ -4290,8 +4313,8 @@ export class VaultSim {
         // crown and down to the front of the hip: the down-the-front path
         // (same revolution) swept the hand across the face at 0.21 m and snapped
         // the elbow, so the cleared path is the one over the head.
-        armAngN = lerp(lerp(lerp(sN.ang, atP(ARM_FLY_ANG, p), raise), guardAirN, fold), ARM_OPEN_N.ang, open);
-        armAngF = lerp(lerp(lerp(sF.ang, atP(ARM_FLY_ANG, p) + ARM_FLY_ANG_FAR, raise), guardAirF, fold), ARM_OPEN_F.ang, open);
+        armAngN = lerp(lerp(lerp(sN.ang, atP(ARM_FLY_ANG, p) + ARM_FLY_OUT * atP(ARM_FLY_OUT_KEY, p), raise), guardAirN, fold), ARM_OPEN_N.ang, open);
+        armAngF = lerp(lerp(lerp(sF.ang, atP(ARM_FLY_ANG, p) + ARM_FLY_ANG_FAR + ARM_FLY_OUT * atP(ARM_FLY_OUT_KEY, p), raise), guardAirF, fold), ARM_OPEN_F.ang, open);
         armRadN = lerp(lerp(lerp(Math.min(sN.rad, reach), flyRad, raise), guardN.rad, fold), ARM_OPEN_N.rad, open);
         armRadF = lerp(lerp(lerp(Math.min(sF.rad, reach), flyRad, raise), guardF.rad, fold), ARM_OPEN_F.rad, open);
         armFree = true;
@@ -4477,6 +4500,32 @@ export class VaultSim {
     // frame may be built more than once for the same step), so a stage seam can
     // hand the body over at the speed it was actually drawn at.
     if (this.poseStamp !== this.stageTime) {
+      // PASS W.18: the drawn PELVIS, velocity-limited. Every drawn pelvis path
+      // (run/plant, pole, release hand-over) is shaped here, once per sim step,
+      // before the frame is assembled: no frame may change the pelvis's speed by
+      // more than 20%, so the swing's kick and the release's deceleration spread
+      // over the frames around them instead of landing in one. The physics is
+      // untouched - only what is drawn.
+      if (ROOT_FOLLOW && st === 'pole') {
+        const dtS = Math.max(1e-4, this.time - this.drawT);
+        const dt0 = Math.max(1e-4, this.time - this.drawT);
+        const v0 = this.drawRootV ?? { x: 0, y: 0 };
+        const s = this.rootSmooth ?? (this.rootSmooth = { x: root.x, y: root.y, vx: v0.x, vy: v0.y, tx: root.x - v0.x * dt0, ty: root.y - v0.y * dt0 });
+        {
+        const tvx = (root.x - s.tx) / dtS;
+        const tvy = (root.y - s.ty) / dtS;
+        const maxD = 0.2 * Math.max(Math.hypot(s.vx, s.vy), Math.hypot(tvx, tvy), 0.8);
+        let dvx = tvx - s.vx, dvy = tvy - s.vy;
+        const dd = Math.hypot(dvx, dvy);
+        if (dd > maxD) { dvx *= maxD / dd; dvy *= maxD / dd; }
+        s.vx += dvx; s.vy += dvy;
+        s.x += s.vx * dtS; s.y += s.vy * dtS;
+        s.tx = root.x; s.ty = root.y;
+        this.drawnRootNow = { x: s.x, y: s.y };
+        }
+      } else {
+        this.drawnRootNow = null;
+      }
       if (this.drawRoot) {
         const dtD = Math.max(1e-4, this.time - this.drawT);
         this.drawRootV = { x: (root.x - this.drawRoot.x) / dtD, y: (root.y - this.drawRoot.y) / dtD };
@@ -4490,7 +4539,7 @@ export class VaultSim {
       onMat: st === 'land' || st === 'done',
       time: this.time,
       phaseTime: this.stageTime,
-      root,
+      root: this.drawnRootNow ?? root,
       up,
       fwd,
       front,
