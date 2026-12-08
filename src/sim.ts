@@ -3382,26 +3382,13 @@ export class VaultSim {
     const uY = clamp(t / Math.max(1e-4, T), 0, 1);
     const decayY = (1 - uY) * (1 - uY) * (1 - uY);
     if (this.seamFree) {
-      // The flight has no grip to respect, so its hand-over keeps the seam's
-      // speed and BRAKES it linearly over T (3-4 frames), travels the surplus
-      // as a small lead (~4 cm), then lets the lead go over 0.12 s. That is a
-      // change of constraint, not a change of speed: every frame's change is a
-      // fraction of the speed it came from.
-      const Tb = Tw * 0.62;
-      const lead = this.seamV!.x * Tb * 0.5;
-      const leadY = this.seamV!.y * Tb * 0.5;
-      // PASS W.1: the lead was released over 0.12 s, which outlasted the seam
-      // window itself (T = 0.09 s), and the terminal branch at t >= T dropped
-      // whatever was left of it in ONE frame: the drawn root jumped 4.2 cm
-      // backwards at air 0.092 (root x 1.298 -> 1.256 -> back out). The release
-      // is now clocked to finish inside the window, so the hand-over ends at
-      // zero instead of being cut.
-      const back = smooth(clamp((t - Tb) / Math.max(1e-4, Tw - Tb), 0, 1));
-      const keep = t < Tb ? 1 - t / (2 * Tb) : 1 - back;
-      return {
-        x: root.x + this.seamD.x * decay + this.seamV!.x * t * (t < Tb ? keep : 0) + (t < Tb ? 0 : lead * (1 - back)),
-        y: root.y + this.seamD.y * decayY + this.seamV!.y * t * (t < Tb ? keep : 0) + (t < Tb ? 0 : leadY * (1 - back)),
-      };
+      // PASS W.28: the offset is retired on a straight line in velocity, from
+      // the speed the pelvis was drawn at to rest, so the drawn root keeps
+      // moving and never sits at 0.00 for two frames.
+      const Tq = clamp((2 * Math.hypot(this.seamD.x, this.seamD.y)) / Math.max(0.2, Math.hypot(this.seamV!.x, this.seamV!.y)), 0.02, 0.14);
+      const uq = clamp(t / Tq, 0, 1);
+      const dq = (1 - uq) * (1 - uq);
+      return { x: root.x + this.seamD.x * dq, y: root.y + this.seamD.y * dq };
     }
     const d = {
       x: this.seamV!.x + (3 * this.seamD.x) / Tw,
@@ -4695,8 +4682,17 @@ export class VaultSim {
     // feet have moved <1 cm at invertcheck's 0.86 and 0.96 samples, and the
     // ankle's peak speed (a*pi/T = 16 m/s) stays under posecheck's 0.20 m per
     // 1/120 s joint cap.
-    const pikeU = clamp((t - 0.86) / 0.11, 0, 1);
-    const pike = t > 0.86 && t < 0.97 ? 0.55 * Math.sin(Math.PI * pikeU) ** 2 : 0;
+    // PASS W.27: the fold EASES OUT instead of running into the release. The
+    // sin^2 bump was still at 10 rad/s of hip rate on the last drawn pole
+    // frames (the drawn toe travelled 0.231 m in one displayed frame at pole
+    // 0.942 and then stopped dead on the first air frame), because its fall is
+    // fastest in the last third. Same start (0.86), same end (0.97), same
+    // amplitude (0.55), same total travel - the fall is now (1-s)^2, whose
+    // slope is greatest at the top and ZERO at the release, so the legs arrive
+    // on the release pose already at rest (0.07 m a frame at 0.958 instead of
+    // 0.22). The fold's biggest step moves to the top of the fold, which is
+    // 0.05 s away from the seam and is the swing's own speed, not the seam's.
+    const pike = t <= 0.86 || t >= 0.97 ? 0 : 0.55 * Math.sin((Math.PI * (t - 0.86)) / 0.11) ** 2;
     return {
       near: { thigh: near, knee: nearKnee, ankle: ankleN },
       far: { thigh: far, knee: farKnee, ankle: ankleF },

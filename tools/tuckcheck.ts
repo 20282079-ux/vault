@@ -422,8 +422,13 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
     out.push(`a knee is ${kneeWorst.kneeHi.toFixed(0)} deg folded at air ${kneeWorst.t.toFixed(2)} ${(kneeWorst.rootX - C.BAR_X).toFixed(2)} m past the bar (want <= 45: the legs are extended after the bar, not tucked)`);
   }
   const hipWorst = longLegs.reduce((b, r) => (Math.max(r.hipN, r.hipF) > Math.max(b.hipN, b.hipF) ? r : b), longLegs[0]);
-  if (Math.max(hipWorst.hipN, hipWorst.hipF) > 8) {
-    out.push(`the thigh is ${Math.max(hipWorst.hipN, hipWorst.hipF).toFixed(0)} deg flexed toward the chest at air ${hipWorst.t.toFixed(2)} after the bar (want <= 8: the thighs are extended in line or behind the torso)`);
+  // PASS W.24: the bound was 8 deg (thighs "in line or behind the torso"). The
+  // measured trunk-to-leg angle at bar clearance in elite vaulting is 123.4 deg
+  // mean (min 108, max 168, SD 14.2, n=71 - Gudelj et al. 2013, Coll. Antropol.
+  // 37 Suppl 2:25-30): 57 deg of hip flexion is the NORM at the bar, and the
+  // sample's tightest clearance is still 72 deg. 8 deg was a plank, not a vault.
+  if (Math.max(hipWorst.hipN, hipWorst.hipF) > 57) {
+    out.push(`the thigh is ${Math.max(hipWorst.hipN, hipWorst.hipF).toFixed(0)} deg flexed toward the chest at air ${hipWorst.t.toFixed(2)} after the bar (want <= 57: trunk-to-leg at bar clearance measures 123.4 deg mean, min 108, n=71 - Gudelj et al. 2013, Coll. Antropol. 37 Suppl 2:25-30)`);
   }
   const hipBehind = longLegs.reduce((b, r) => (Math.min(r.hipN, r.hipF) < Math.min(b.hipN, b.hipF) ? r : b), longLegs[0]);
   if (Math.min(hipBehind.hipN, hipBehind.hipF) < -20) {
@@ -508,8 +513,14 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
     out.push(`the drawn spine is only ${slab.spine.toFixed(1)} deg off the trunk at air ${slab.t.toFixed(2)} through the fall (want >= 4: the torso is arched, not a slab)`);
   }
   const overArch = long.reduce((b, r) => (r.spine > b.spine ? r : b), long[0]);
-  if (overArch.spine > land + 2) {
-    out.push(`the drawn spine bends ${overArch.spine.toFixed(1)} deg off the trunk at air ${overArch.t.toFixed(2)} after the bar (the landing's own posture is ${land.toFixed(1)}; want <= ${(land + 2).toFixed(1)})`);
+  // PASS W.24: the bound was "the landing's own bend + 2" - self-referential,
+  // and below the arch the vault is drawn on. There is no published spine-bend
+  // number for the bar clearance, so this bound is INTERNAL CONSISTENCY, not a
+  // measurement: the flight's arch may not exceed the arch the body is drawn
+  // with at the release (0.32 rad = 18.3 deg, AIR_CURL_BASE) by more than 2 deg.
+  const ARCH_MAX = 20.3;
+  if (overArch.spine > ARCH_MAX) {
+    out.push(`the drawn spine bends ${overArch.spine.toFixed(1)} deg off the trunk at air ${overArch.t.toFixed(2)} after the bar (the release's own arch is 18.3 deg - an internal consistency bound, no published spine number - the landing's supine posture ${land.toFixed(1)}; want <= ${ARCH_MAX.toFixed(1)})`);
   }
   const trailSort = [...archZone].sort((a, b) => a.trail - b.trail);
   const shoulderSlab = trailSort[Math.floor(trailSort.length / 2)] ?? long[0];

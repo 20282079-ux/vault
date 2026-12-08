@@ -18,9 +18,9 @@ import { Cam, Renderer, SceneExtras } from '../src/render';
 import { buildRig } from '../src/rig';
 import { athleteBounds, Camera as GameCamera, type Viewport } from '../src/camera';
 
-const W = 1280;
-const H = 760;
-const OUT = 'shots/pass-w.23';
+const W = Number(process.env.SHOTS_W ?? 1280);
+const H = Number(process.env.SHOTS_H ?? 760);
+const OUT = process.env.SHOTS_OUT ?? 'shots/pass-w.23';
 /** the game's default rung: the ladder's own plan is read at this bar */
 const DEFAULT_BAR = 4.9;
 const HZ = 240;

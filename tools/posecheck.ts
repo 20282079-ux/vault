@@ -86,8 +86,10 @@ const pike = { n: 0, lowToe: 9, lowKnee: 9, lowHead: 9, levelHead: -9, fold: 0, 
 // a target that never reaches the body cannot pass.
 const flyaway = {
   n: 0,
-  // the hold: worst |up.y| while the head is still approaching the plane
-  holdY: 0, holdAt: '', holdN: 0,
+  // the hold: worst |up.y| while the head is still at the plane. PASS W.24: the
+  // clause is an INVERSION guard (see the fault text) - at bar clearance the
+  // real trunk is within ~35 deg of vertical, not level.
+  holdY: 9, holdAt: '', holdN: 0,
   // the roll's last 60%: highest drawn point and pelvis x while it happens
   rollFrom: -1, rollHigh: 0, rollX: 9, rollN: 0,
   endHead: -9, endToe: 9, endShin: 9, endAnkle: 9, endKnee: -9,
@@ -449,12 +451,20 @@ while (sim.time < 14) {
       // when the whole body is 0.6 m past it. The flyaway roll starts once
       // every capsule is clear, and a guard that still called that "at the
       // plane" would fail the very turn this pass exists to draw.
-      const atPlane = r.j.head.x < C.BAR_X + 0.02;
-      if (low > C.MAT_TOP + HOLD_CLEAR && atPlane) {
+      // PASS W.24: the hold window is the CROSSING - it ends when the pelvis has
+      // carried the body past the plane (the head's own x stays behind the plane
+      // through the roll, which made the old window run into the flyaway).
+      const atPlane = r.j.head.x < C.BAR_X + 0.02 && r.j.pelvis.x < C.BAR_X + 0.02;
+      // ...and the body is still AT THE BAR: the pelvis is above the bar's own
+      // height. Geometry, not attitude - a level trunk at the plane has its
+      // pelvis up there too, so this window cannot be dodged by the pose the
+      // clause judges.
+      const atBar = r.j.pelvis.y > C.BAR_H;
+      if (low > C.MAT_TOP + HOLD_CLEAR && atPlane && atBar) {
         flyaway.holdN++;
         // PASS W.3: the release is inverted (|up.y| 0.97), so the hold can only be
         // judged once the body HAS laid out: after air 0.45.
-        if (t >= 0.45 && Math.abs(f.up.y) > flyaway.holdY) {
+        if (t >= 0.45 && Math.abs(f.up.y) < flyaway.holdY) {
           flyaway.holdY = Math.abs(f.up.y);
           flyaway.holdAt = `air@${t.toFixed(2)}`;
         }
@@ -942,7 +952,15 @@ if (flyaway.n < 5) problems.push(`the flyaway was not sampled (${flyaway.n} fram
 // the flight's shape: laid out and level while there is air under it, no
 // upright straight-leg frame anywhere, and the roll low over the pit
 if (flyaway.holdN < 10) problems.push(`the level flight window was not sampled (${flyaway.holdN} frames)`);
-if (flyaway.holdY > Math.sin(40 * D2R)) problems.push(`the trunk leaves horizontal while still ${HOLD_CLEAR} m above the foam (up.y ${flyaway.holdY.toFixed(2)} at ${flyaway.holdAt}; want |up.y| <= ${Math.sin(40 * D2R).toFixed(2)}, i.e. within 40 deg of level)`);
+// PASS W.24: this clause used to demand a LEVEL trunk while the head was at the
+// plane (|up.y| <= 0.64). A real clearance is inverted: Mondo Duplantis' 6.21
+// sequence (refs/pv-sequence.jpg) shows the trunk within ~25-35 deg of vertical,
+// head down, as the hips pass the bar, and the measured trunk-to-leg angle at
+// bar clearance is 123.4 deg (Gudelj et al. 2013, Coll. Antropol. 37 Suppl
+// 2:25-30, n=71) - a vaulted body, not a horizontal one. The guard is now the
+// inversion it should always have been: while the head is at the plane the
+// trunk may not be laid out level.
+if (flyaway.holdY < Math.sin(40 * D2R)) problems.push(`the trunk is laid out level while the head is at the plane (|up.y| ${flyaway.holdY.toFixed(2)} at ${flyaway.holdAt}; want |up.y| >= ${Math.sin(40 * D2R).toFixed(2)}, i.e. within 40 deg of vertical: a real bar clearance is inverted - Duplantis 6.21, refs/pv-sequence.jpg, trunk ~30 deg off vertical at the bar; Gudelj et al. 2013 ATL 123.4 deg)`);
 // the outcome the whole flyaway exists for: the body arrives on the mat the
 // right way round. It used to be printed only, so a regression to head-back
 // toward the runway would have shown beside a green run.
