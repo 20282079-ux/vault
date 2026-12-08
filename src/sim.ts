@@ -1443,6 +1443,9 @@ export class VaultSim {
    *  the release's own hand-over */
   private drawRoot: Vec | null = null;
   private drawRootV: Vec = { x: 0, y: 0 };
+  private w29Leg: { tn: number; tf: number; kn: number; kf: number; an: number; af: number } | null = null;
+  private w29LegV = { tn: 0, tf: 0, kn: 0, kf: 0, an: 0, af: 0 };
+  private releaseLegRate = { tn: 0, tf: 0, kn: 0, kf: 0, an: 0, af: 0 };
   private drawT = 0;
   private poseStamp = -1;
   /** Pass J: whether the seam blend carried the body's up-vector. Off in Pass
@@ -1634,6 +1637,9 @@ export class VaultSim {
     this.seamVSet = false;
     this.drawRoot = null;
     this.drawRootV = { x: 0, y: 0 };
+    this.w29Leg = null;
+    this.w29LegV = { tn: 0, tf: 0, kn: 0, kf: 0, an: 0, af: 0 };
+    this.releaseLegRate = { tn: 0, tf: 0, kn: 0, kf: 0, an: 0, af: 0 };
     this.drawT = 0;
     this.poseStamp = -1;
     this.takeoffFeet = null;
@@ -2565,6 +2571,11 @@ export class VaultSim {
       an: lv.near.ankle,
       af: lv.far.ankle,
     };
+    // PASS W.29: the flight opens on the pose the pole was drawn in AND at the
+    // rate the pole was drawn at. Without the rate the hand-over starts at zero
+    // velocity - the toe travelled 0.226 m in the last pole frame and 0.046 in
+    // the first air frame, which is the stop the owner reads as a snap.
+    this.releaseLegRate = { ...this.w29LegV };
     {
       // the grip's own polar coordinates, measured once here in the BODY's
       // frame — the same frame the flight's arm pose is authored in. (The old
@@ -4338,12 +4349,20 @@ export class VaultSim {
       // already under way 0.08 s after the release, and a 0.18 s blend here
       // would drag the thighs back out to the pole's laid-out pose and undo it
       const kLeg = st === 'air' ? smooth(clamp(this.stageTime / LEG_HANDOVER_TIME, 0, 1)) : k;
-      thighNear = lerpAng(b.thN, thighNear, kLeg);
-      thighFar = lerpAng(b.thF, thighFar, kLeg);
-      kneeNear = lerp(b.knN, kneeNear, kLeg);
-      kneeFar = lerp(b.knF, kneeFar, kLeg);
-      ankleNear = lerp(b.anN, ankleNear, kLeg);
-      ankleFar = lerp(b.anF, ankleFar, kLeg);
+      // PASS W.29: the position hand-over keeps its smoothstep (the pose is
+      // continuous), and the pole's own drawn angular rate rides on top of it
+      // as a value-zero, slope-continuous term: r*t*(1-u)^2. The drawn legs
+      // therefore CONTINUE at the pole's rate through the release and lose it
+      // over the same 0.13 s, instead of stopping dead on the first air frame.
+      const uLeg = clamp(this.stageTime / LEG_HANDOVER_TIME, 0, 1);
+      const wLeg = st === 'air' ? this.stageTime * (1 - uLeg) * (1 - uLeg) : 0;
+      const rv = this.releaseLegRate;
+      thighNear = lerpAng(b.thN, thighNear, kLeg) + rv.tn * wLeg;
+      thighFar = lerpAng(b.thF, thighFar, kLeg) + rv.tf * wLeg;
+      kneeNear = lerp(b.knN, kneeNear, kLeg) + rv.kn * wLeg;
+      kneeFar = lerp(b.knF, kneeFar, kLeg) + rv.kf * wLeg;
+      ankleNear = lerp(b.anN, ankleNear, kLeg) + rv.an * wLeg;
+      ankleFar = lerp(b.anF, ankleFar, kLeg) + rv.af * wLeg;
       // Pass K: no root/up blend on ANY seam. The pole blends its own `up`
       // before the grip solve (its root and up are the grip's own); the flight
       // and the mat now hand over position AND velocity (the air's clock eases
@@ -4487,7 +4506,15 @@ export class VaultSim {
       if (this.drawRoot) {
         const dtD = Math.max(1e-4, this.time - this.drawT);
         this.drawRootV = { x: (root.x - this.drawRoot.x) / dtD, y: (root.y - this.drawRoot.y) / dtD };
+        if (this.w29Leg) {
+          this.w29LegV = {
+            tn: (thighNear - this.w29Leg.tn) / dtD, tf: (thighFar - this.w29Leg.tf) / dtD,
+            kn: (kneeNear - this.w29Leg.kn) / dtD, kf: (kneeFar - this.w29Leg.kf) / dtD,
+            an: (ankleNear - this.w29Leg.an) / dtD, af: (ankleFar - this.w29Leg.af) / dtD,
+          };
+        }
       }
+      this.w29Leg = { tn: thighNear, tf: thighFar, kn: kneeNear, kf: kneeFar, an: ankleNear, af: ankleFar };
       this.drawRoot = { x: root.x, y: root.y };
       this.drawT = this.time;
       this.poseStamp = this.stageTime;
