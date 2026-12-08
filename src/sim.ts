@@ -198,6 +198,8 @@ export const C = {
    *  attempt): the lower hand slides up to the top one and both are home
    *  before the release. The arms' hold window ends here too, and the drawn
    *  body reaches its invert across the same beat. */
+/** PASS W.35: the drawn-body offset off the shaft (metres). 0 ships. */
+  PRESS_OFF: typeof process !== 'undefined' ? Number(process.env.PRESS_OFF ?? 0) : 0,
   GRIP_CLOSE_START: 0.72,
   GRIP_CLOSE_END: 0.9,
   /** The swing's drive about the top hand (N m). Sized so the point-mass
@@ -3842,8 +3844,15 @@ export class VaultSim {
         // the arm is straight, and the drawn body only ever moves forward.
         const dx = Math.sqrt(Math.max(0, reachTarget * reachTarget - py * py));
         const need = Math.max(0, dx - px);
-        this.pressDraw = { x: need, y: 0 };
-        root = { x: root.x + need, y: root.y };
+        // PASS W.35: the body offset, kept as a documented knob so the pass's
+        // clearance ledger is reproducible. The press solve puts the top shoulder
+        // on the arm's reach circle; PRESS_OFF carries the whole drawn body that
+        // much further FORWARD off the shaft (horizontal, so the hip climb and the
+        // arc do not move). It is a DRAW offset only. 0 is the shipped value:
+        // +0.01 already costs bargap 0.073 -> 0.066 and +0.12 hits the bar. See
+        // PASS-W.35.md for the full sweep.
+        this.pressDraw = { x: need + C.PRESS_OFF, y: 0 };
+        root = { x: root.x + need + C.PRESS_OFF, y: root.y };
       }
       this.drawnRootX = root.x;
       // Pass K: no drawn-root rate limiter. The old 2 cm-per-build clamp held
@@ -4747,7 +4756,7 @@ export class VaultSim {
     // thighs behind the trunk's line - so the swing's last 0.07 s carries a
     // 0.16 rad (9 deg) arch, arriving at 0.97 with the fold gone and the legs
     // trailing. Negative = behind the trunk's line, the opposite sign to pike.
-    const relArch = -0.13 * smooth(clamp((t - 0.87) / 0.09, 0, 1));
+        const relArch = -0.13 * smooth(clamp((t - 0.87) / 0.09, 0, 1));
     const pike = t <= 0.86 || t >= 0.97 ? 0 : 0.55 * Math.sin((Math.PI * (t - 0.86)) / 0.11) ** 2;
     return {
       near: { thigh: near + relArch, knee: nearKnee, ankle: ankleN },
