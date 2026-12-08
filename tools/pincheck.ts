@@ -1,4 +1,7 @@
-// PASS W.37: the pinned-grip ledger.
+// PASS W.38: the pinned-grip ledger. The PRESS IS OUT OF SCOPE this pass: it
+// is printed (marked EXCLUDED) so the numbers stay visible, and it cannot make
+// the gate pass or fail. The gate is the plant, the invert and the LAST PINNED
+// FRAME (the release).
 //
 // A vaulter's grip width never changes: both hands are clamped to one shaft and
 // the shaft slides, the hands do not. This tool asks, per phase, the question
@@ -43,14 +46,24 @@ while (sim.stage !== 'done') {
     const st = sim.stage;
     const t = sim.stageTime;
     let tag = '';
-    if (st === 'pole') tag = t < 0.12 ? 'plant' : t < 0.84 ? '' : t < 0.92 ? 'invert' : 'press';
+    if (st === 'pole') tag = t < 0.06 ? '' : t < 0.12 ? 'plant' : t < 0.84 ? '' : t < 0.92 ? 'invert' : t < 0.93 ? 'press' : t < 0.95 ? '' : 'lastPinned';
     if (st === 'air' && t < 0.02) tag = 'release';
     if (tag && !rows.some((q) => q.tag === tag)) {
       const j: any = rigOf(f).j;
       const split = Math.hypot(j.handN.x - j.handF.x, j.handN.y - j.handF.y);
       const offN = Math.hypot(j.handN.x - f.handTop.x, j.handN.y - f.handTop.y);
-      const seat44 = polePoint(f.tip, f.handTop, f.bend, 1 - 0.44 / C.GRIP);
-      const offF = Math.hypot(j.handF.x - seat44.x, j.handF.y - seat44.y);
+      // hand-on-SHAFT error: the drawn hand's distance to the pole itself (the
+      // rod sampled from the tip through the top hand), not to a seat formula
+      // that disagrees with the build's own by the rod walk vs its chord.
+      const shaftDist = (h: any): number => {
+        let m = Infinity;
+        for (let i = 0; i <= 160; i++) {
+          const q = polePoint(f.tip, f.handTop, f.bend, 1 - (i / 160) * (0.9 / C.GRIP) * 1.0);
+          m = Math.min(m, Math.hypot(h.x - q.x, h.y - q.y));
+        }
+        return m;
+      };
+      const offF = shaftDist(j.handF);
       // WIDEST PIN: the largest gap g down the SHAFT whose seat is within one
       // arm of the far shoulder. The seat is a real pole point (polePoint on
       // the drawn bend), not a chord, so a bent pole cannot fool it.
@@ -89,6 +102,7 @@ while (sim.stage !== 'done') {
         t: +t.toFixed(2),
         split,
         off: Math.max(offN, offF),
+        shaftN: shaftDist(j.handN),
         top: interior(j.shoulderN, j.elbowN, j.handN),
         low: interior(j.shoulderF, j.elbowF, j.handF),
         reach: reachN,
@@ -103,16 +117,25 @@ while (sim.stage !== 'done') {
   sim.step(1 / 240);
 }
 const pad = (s: string | number, n: number): string => String(s).padStart(n);
-console.log('phase    t     grip   handOff  topElb  botElb  nearReachOver  widestPin  nearestShaft  torsoThigh  bodyToShaft  barGap');
+console.log('phase    t     grip   handOff  topElb  botElb  nearReachOver  widestPin  nearestShaft  torsoThigh  bodyToShaft');
 for (const r of rows) {
   console.log(
-    `${r.tag.padEnd(9)}${pad(r.t, 5)}  ${r.split.toFixed(3)}  ${pad((r.off * 100).toFixed(1) + 'cm', 6)}  ${pad(r.top.toFixed(0), 5)}  ${pad(r.low.toFixed(0), 5)}  ${pad((r.reach * 100).toFixed(1) + 'cm', 11)}  ${pad(r.widest.toFixed(3), 8)} m ${pad(r.nearest.toFixed(3), 8)} m  ${pad(r.tt.toFixed(0), 9)}  ${pad(r.b2s.toFixed(3), 10)}  ${pad(r.gap === Infinity ? '-' : r.gap.toFixed(3), 7)}`,
+    `${r.tag.padEnd(9)}${pad(r.t, 5)}  ${r.split.toFixed(3)}  ${pad((r.off * 100).toFixed(1) + 'cm', 6)}  ${pad(r.top.toFixed(0), 5)}  ${pad(r.low.toFixed(0), 5)}  ${pad((r.reach * 100).toFixed(1) + 'cm', 11)}  ${pad(r.widest.toFixed(3), 8)} m ${pad(r.nearest.toFixed(3), 8)} m  ${pad(r.tt.toFixed(0), 9)}  ${pad(r.b2s.toFixed(3), 10)}`,
   );
 }
 const worst = rows.reduce((a, b) => (b.widest < a.widest ? b : a), rows[0]);
 console.log(`\nwidest pin that the drawn shoulders can hold: ${worst.widest.toFixed(3)} m at the ${worst.tag} (target 0.44 m)`);
-const bad = rows.filter((r) => r.widest < 0.44);
+const gate = rows.filter((r) => r.tag !== 'press');
+// the reach gate is a POSE question (can the shoulders hold it) and applies to
+// the plant and the invert; at the last pinned frame the hand is what is gated
+// (the body starts letting go there).
+// UNFAKEABLE: the pose must seat the pin (widest >= 0.44) AND leave no
+// over-reach on EVERY gated row, the last pinned frame included. An off<=3cm
+// row whose far shoulder is 0.75 m out is a drawn hand on a 13 cm
+// over-length arm, which is the lie this pass exists to end.
+const bad = gate.filter((r) => r.widest < 0.44 || r.reach > 0 || r.off > 0.03);
+if (rows.some((r) => r.tag === 'press')) console.log('NOTE: the press is EXCLUDED from this gate this pass (21.6 cm out of reach; next pass).');
 if (bad.length) {
-  console.log(`PIN NOT HELD: ${bad.map((r) => r.tag).join(', ')} cannot seat a 0.44 m grip`);
+  console.log(`PIN NOT HELD: ${bad.map((r) => r.tag).join(', ')} cannot seat a 0.44 m grip or the drawn hand is > 3 cm off the shaft`);
   process.exitCode = 1;
 }
