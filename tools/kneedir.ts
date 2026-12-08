@@ -30,12 +30,12 @@ const SWING_BAND: [number, number] = [0.66, 0.97];
 // 0.12 rad is 7 deg: through the top the legs are the long I (the pike folds at
 // the HIPS, see pikecheck). ce57c7d drew 0.30 rad (17 deg) there — a visible
 // kink at the near knee that the owner read as a knee bending backwards.
-// PASS W.16 (owner's decision): the rule is right for the TOP and wrong for the
-// swing into it, so it is banded. 0.66-0.85 s the drawn knee may reach 0.30 rad
-// (the invert's own bend), linear taper 0.30 -> 0.12 over 0.85-0.90, and the old
-// 0.12 from 0.90 to 0.97, where the legs are the long I over the bar.
+// PASS W.16/W.17 (owner's decision): the rule is right for the TOP and wrong
+// for the swing into it, so it is banded. 0.66-0.85 s the drawn knee may reach
+// 0.45 rad (the invert's own bend), linear taper 0.45 -> 0.12 over 0.85-0.90,
+// and the old 0.12 from 0.90 to 0.97, where the legs are the long I over the bar.
 const KNEE_OPEN_MAX = 0.12;
-const KNEE_BAND_MAX = 0.3;
+const KNEE_BAND_MAX = 0.45;
 const kneeOpenMax = (t: number): number =>
   t < 0.85 ? KNEE_BAND_MAX : t < 0.9 ? KNEE_BAND_MAX + (KNEE_OPEN_MAX - KNEE_BAND_MAX) * ((t - 0.85) / 0.05) : KNEE_OPEN_MAX;
 const STEP_MAX = 0.35;

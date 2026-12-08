@@ -8,7 +8,7 @@
 //
 //   npx tsx tools/stills.ts
 //
-// writes shots/pass-w.16/*.png: one per phase of the perfect vault at the DEFAULT
+// writes shots/pass-w.17/*.png: one per phase of the perfect vault at the DEFAULT
 // rung, the athlete over a 5.90 and a 6.05 bar, one clearly missed attempt, and
 // the crossing strip (five drawn frames around the bar's plane).
 import { createCanvas } from '@napi-rs/canvas';
@@ -19,7 +19,7 @@ import { buildRig } from '../src/rig';
 
 const W = 1280;
 const H = 760;
-const OUT = 'shots/pass-w.16';
+const OUT = 'shots/pass-w.17';
 /** the game's default rung: the ladder's own plan is read at this bar */
 const DEFAULT_BAR = 4.9;
 const HZ = 240;
