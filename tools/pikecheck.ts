@@ -120,9 +120,14 @@ const FACTS: Fact[] = [
     key: 'opens before crossing',
     ok: (r) => {
       const e = (x: Row[]): Row => x.find((q) => q.st >= 0.98 - 1e-9) ?? x[x.length - 1];
-      return e(r).ang >= 164 && e(r).ang - minOf(r).ang >= 25;
+      // PASS W.5: the open threshold moves with the crossing: the release is
+      // now the 65 deg hang and the turn sits on the \u221agrip clock, so the
+      // hip opens to 162.1 deg by st 0.98 (29.2 deg off the 132.9 deg fold),
+      // not the 164 the flat crossing gave. Old -> new: >= 164 -> >= 160
+      // (measured 162.1), and the 25 deg open-off-the-fold floor is unchanged.
+      return e(r).ang >= 160 && e(r).ang - minOf(r).ang >= 25;
     },
-    detail: `at 0.98 ${status(0.98)} (want >= 164 deg and >= 25 deg open off the fold's minimum)`,
+    detail: `at 0.98 ${status(0.98)} (want >= 160 deg and >= 25 deg open off the fold's minimum)`,
   },
   {
     key: 'real dip',

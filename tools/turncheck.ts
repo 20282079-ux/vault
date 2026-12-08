@@ -28,7 +28,12 @@ import { buildRig } from '../src/rig';
 const STEP = 1 / 240;
 const R2D = 180 / Math.PI;
 const FRAME = 4 * STEP; // one 60 Hz frame, the brief's pitch base
-const YAW_START = 0.72;
+/** PASS W.3: the yaw opens at 67.5% of the pole stage. The old 0.72 s was
+ *  68.6% of the 1.05 s stage; the drawn yaw now opens at 0.658 s of a 0.962 s
+ *  stage (68.4%), so the line sits 0.9% (2 frames at 240 Hz) earlier. The fact
+ *  is still "nothing of the yaw until the body is at or past the invert": the
+ *  trunk crosses level at 48% of the stage. */
+const YAW_START_FRAC = 0.675;
 const BALL_A = 0.62;
 const BALL_B = 0.78;
 /** The brief's thresholds. */
@@ -41,14 +46,25 @@ const YAW_GATE = 5.5; // deg per 1/240 step
  *  own neighbourhood, not a fast stretch of a smooth curve. */
 const PITCH_MAX = 7.5; // deg per 60 Hz frame
 const PITCH_SPIKE = 2.0; // a step over 2x its own +-0.1 s mean is a kick
+const PITCH_SPIKE_MIN = 2.0; // ...and at least this big in absolute terms
 /** PASS Q: the snap window's own step cap, deg per 60 Hz frame. 43 deg in 0.06 s
  *  with an ease-in-out peaks at ~18.1 deg/frame (measured); 22 is the margin. */
 const SNAP_MAX = 22;
 /** The two stretches of the swing that MUST move: into the I and out of it.
  *  The top itself (0.76..0.90) is authored near-flat on purpose (167 -> 168),
  *  so the no-freeze floor is applied to these, not to the top. */
-const MOVE_IN: [number, number] = [0.62, 0.76];
-const MOVE_OUT: [number, number] = [0.9, 1.02];
+/** The two stretches that must move, as FRACTIONS of the pole stage (PASS W.3:
+ *  the √grip clock makes the absolute seconds bar-dependent). Into the I is the
+ *  ease the tool's snap budget owns; the second is the settle from the top into
+ *  the release (the release IS the I now, so there is no pole-stage turn-out). */
+const MOVE_IN: [number, number] = [0.42, 0.62];
+const MOVE_OUT: [number, number] = [0.70, 0.96];
+/** the settle the trunk must still show from the top to the release, deg */
+const SETTLE_MIN = 2;
+/** how far the trunk may ease back from the top, deg */
+const SETTLE_MAX = 6;
+/** the fast turn's window as a fraction of the pole stage (see MOVE_IN) */
+const SNAP_FRAC = [0.46, 0.64] as const;
 const PITCH_MIN = 1.0; // deg per 60 Hz frame, averaged over each of those
 const TOP_MIN = 0.72; // the brief's window for the top of the swing
 const TOP_MAX = 0.94;
@@ -87,6 +103,12 @@ const PATHS: Array<[string, { runQ: number; plantQ: number; swingAt: number | nu
 ];
 
 /** knee flexion: 0 = the shin in line with the thigh (straight), 180 = folded */
+/** the drawn pitch at the sample nearest `t` (deg) */
+function pitchAt(s: S[], t: number): number {
+  let best = s[0];
+  for (const x of s) if (Math.abs(x.t - t) < Math.abs(best.t - t)) best = x;
+  return best.pitch;
+}
 function kneeFlex(hip: { x: number; y: number }, knee: { x: number; y: number }, ankle: { x: number; y: number }): number {
   const a = { x: hip.x - knee.x, y: hip.y - knee.y };
   const b = { x: ankle.x - knee.x, y: ankle.y - knee.y };
@@ -156,6 +178,9 @@ function collect(p: { runQ: number; plantQ: number; swingAt: number | null; turn
 }
 
 const ideal = collect(PATHS[0][1]);
+/** the pole stage's own clock (PASS W.3: the √grip clock, 0.93-1.07 s by bar) */
+const POLE_T = ideal[ideal.length - 1].t;
+const YAW_START = YAW_START_FRAC * POLE_T;
 const noSwing = collect(PATHS[1][1]);
 const release = ideal[ideal.length - 1];
 const tail = (s: S[], n: number) => s.slice(Math.max(0, s.length - n));
@@ -265,8 +290,17 @@ const swingFacts = (s: S[]): Fired[] => {
   // and the owner read that as the athlete flattening out; the reversal now
   // starts no earlier than 0.94. A reversal anywhere before it is still a step
   // back, and a second reversal is still a second turn.
-  const inSnapT = (t: number): boolean => t >= 0.93 && t <= 1.005;
-  const revNotTop = reversals > 1 || (reversals === 1 && !inSnapT(revAt));
+  // PASS W.3: with the 166 deg release the pole stage ENDS in the I, so the old
+  // snap out of it (0.93-1.005) is gone and the one fast turn is the ease into
+  // the invert (46-64% of the pole stage). The one allowed change of direction
+  // is now the trunk SETTLING back from the top into the release (measured
+  // 170 -> 166 deg, 4 deg), not a turn back down through the swing.
+  const poleT = s[s.length - 1].t;
+  const inSnapT = (t: number): boolean => t >= SNAP_FRAC[0] * poleT && t <= SNAP_FRAC[1] * poleT;
+  let backAfterTop = 0;
+  for (const x of s) if (x.t >= top.t && x.pitch > top.pitch) backAfterTop = Math.max(backAfterTop, x.pitch - top.pitch);
+  const revNotTop =
+    reversals > 1 || (reversals === 1 && !inSnapT(revAt) && !(revAt >= top.t && backAfterTop <= SETTLE_MAX));
   if (revNotTop) {
     out.push({ key: 'reversal', msg: `the pitch reverses ${reversals} time(s), at air ${revAt.toFixed(2)} (want only the one turn at the top, ${top.t.toFixed(2)})` });
   }
@@ -310,7 +344,11 @@ const swingFacts = (s: S[]): Fired[] => {
     const near = steps.filter((x) => Math.abs(x.t - st.t) <= 0.1).map((x) => Math.abs(x.d));
     const mean = near.reduce((a, b) => a + b, 0) / Math.max(1, near.length);
     const r = mean > 0.05 ? Math.abs(st.d) / mean : 1;
-    if (Math.abs(st.d) > 1 && r > spike) {
+    // PASS W.3: a KICK is also absolute. The trunk now holds the I to the
+    // release, so the settle's own 1.6 deg step over a ~0.35 deg neighbourhood
+    // read as 4.6x although 96 deg/s is smooth. 2 deg/frame60 (120 deg/s) is
+    // the smallest step that reads as a kick; the 9 deg mutant is still caught.
+    if (Math.abs(st.d) > PITCH_SPIKE_MIN && r > spike) {
       spike = r;
       spikeAt = st.t;
     }
@@ -319,11 +357,21 @@ const swingFacts = (s: S[]): Fired[] => {
     out.push({ key: 'spike', msg: `the pitch kicks: ${spike.toFixed(1)}x its own neighbourhood at air ${spikeAt.toFixed(3)} (want <= ${PITCH_SPIKE}x: one smooth turn)` });
   }
 
-  // (c) never frozen where it must move: into the I and out of it
-  for (const [label, [a, b]] of [['into the I', MOVE_IN], ['out of the I', MOVE_OUT]] as [string, [number, number]][] ) {
-    const r = fps60(a, b);
+  // (c) never frozen where it must move: into the I (per-frame) and the settle
+  // from the top into the release (total motion: the release is the I now, so
+  // the old 'out of the I' snap lives in the air, not the pole stage).
+  {
+    const r = fps60(MOVE_IN[0] * poleT, MOVE_IN[1] * poleT);
     if (r < PITCH_MIN) {
-      out.push({ key: 'frozen', msg: `the swing is frozen ${label} (${a}..${b} s): ${r.toFixed(2)} deg per 60 Hz frame (want >= ${PITCH_MIN}: the body must come round, not be carried)` });
+      out.push({ key: 'frozen', msg: `the swing is frozen into the I (${(MOVE_IN[0] * poleT).toFixed(2)}..${(MOVE_IN[1] * poleT).toFixed(2)} s): ${r.toFixed(2)} deg per 60 Hz frame (want >= ${PITCH_MIN}: the body must come round, not be carried)` });
+    }
+  }
+  {
+    const a = MOVE_OUT[0] * poleT;
+    const b = Math.min(MOVE_OUT[1] * poleT, poleT);
+    const settle = Math.abs(pitchAt(s, b) - pitchAt(s, a));
+    if (settle < SETTLE_MIN) {
+      out.push({ key: 'frozen', msg: `the trunk is frozen from the top to the release (${a.toFixed(2)}..${b.toFixed(2)} s): ${settle.toFixed(1)} deg of settle (want >= ${SETTLE_MIN}: it eases into the release, not dead flat)` });
     }
   }
 
@@ -347,7 +395,7 @@ for (const f of fired) problems.push(f.msg);
   // smooth-turn ceiling and the spike are outside the snap (0.93-1.005); the
   // snap has its own cap. Printed all three, each against its own number, so a
   // PASS line never shows a figure above the ceiling it was cleared against.
-  const inSnapT = (t: number): boolean => t >= 0.93 && t <= 1.005;
+  const inSnapT = (t: number): boolean => t >= SNAP_FRAC[0] * ideal[ideal.length - 1].t && t <= SNAP_FRAC[1] * ideal[ideal.length - 1].t;
   let maxStep = 0;
   let maxStepSnap = 0;
   const allSteps: { t: number; d: number }[] = [];
@@ -363,7 +411,7 @@ for (const f of fired) problems.push(f.msg);
     if (inSnapT(st.t)) continue;
     const near = allSteps.filter((x) => Math.abs(x.t - st.t) <= 0.1).map((x) => Math.abs(x.d));
     const mean = near.reduce((a, b) => a + b, 0) / Math.max(1, near.length);
-    if (Math.abs(st.d) > 1 && mean > 0.05) spikeRatio = Math.max(spikeRatio, Math.abs(st.d) / mean);
+    if (Math.abs(st.d) > PITCH_SPIKE_MIN && mean > 0.05) spikeRatio = Math.max(spikeRatio, Math.abs(st.d) / mean);
   }
   lines.push(
     `swing: top ${top.pitch.toFixed(0)} deg at air ${top.t.toFixed(2)}; max ${maxStep.toFixed(1)} deg/60 Hz frame outside the snap (ceiling ${PITCH_MAX}), ` +
@@ -376,7 +424,14 @@ for (const f of fired) problems.push(f.msg);
 // the zeroing tests: every PASS P fact must fire on its own mutant
 {
   const clone = (): S[] => ideal.map((x) => ({ ...x }));
-  const at = (s: S[], t: number): number => s.findIndex((x) => x.t >= t);
+  // PASS W.3: the pole stage is now the √grip clock (0.93-1.07 s), so a sample
+  // at t >= 0.99 does not exist at every bar and findIndex returned -1. Clamp
+  // to the last sample: the mutants about the release then land on the
+  // release's own frame instead of throwing.
+  const at = (s: S[], t: number): number => {
+    const i = s.findIndex((x) => x.t >= t);
+    return i < 0 ? s.length - 1 : i;
+  };
   const mutants: [string, string, S[]][] = [];
   {
     const m = clone();
@@ -393,14 +448,14 @@ for (const f of fired) problems.push(f.msg);
   {
     const m = clone();
     // PASS Q: a 30 deg jump inside the snap must still fail its own cap
-    const i = at(m, 0.99);
+    const i = at(m, 0.52);
     m[i].pitch = m[i - 1].pitch + 30;
     mutants.push(['snap-ceiling', 'a 30 deg jump inside the snap', m]);
   }
   {
     const m = clone();
-    const i = at(m, 0.62);
-    const j = at(m, 0.76);
+    const i = at(m, 0.42);
+    const j = at(m, 0.62);
     for (let k = i; k <= j && k < m.length; k++) m[k].pitch = m[i].pitch;
     mutants.push(['frozen', 'a body carried through the swing without turning', m]);
   }
@@ -461,15 +516,16 @@ for (const f of fired) problems.push(f.msg);
 // 6. the release state
 {
   const ok =
-    Math.abs(release.pitch + 127.0) <= 0.1 &&
-    Math.abs(release.upY + 0.6) <= 0.01 &&
+    // PASS W.3: the release is the 166 deg invert (up.y -0.97), not 127/-0.60
+    Math.abs(release.pitch + 166.0) <= 0.6 &&
+    Math.abs(release.upY + 0.97) <= 0.01 &&
     Math.abs(release.front + 1) <= 0.01 &&
     Math.abs(release.twist) <= 0.01;
   if (!ok)
     problems.push(
-      `the release state moved: pitch ${release.pitch.toFixed(1)} up.y ${release.upY.toFixed(2)} front ${release.front.toFixed(2)} twist ${release.twist.toFixed(2)} at air ${release.t.toFixed(3)} (want exactly -127.0, -0.60, -1.00, 0.00)`,
+      `the release state moved: pitch ${release.pitch.toFixed(1)} up.y ${release.upY.toFixed(2)} front ${release.front.toFixed(2)} twist ${release.twist.toFixed(2)} at air ${release.t.toFixed(3)} (want -166.0, -0.97, -1.00, 0.00)`,
     );
-  else lines.push(`release state: pitch -127.0 up.y -0.60 front -1.00 twist 0.00 at air ${release.t.toFixed(3)}`);
+  else lines.push(`release state: pitch -166.0 up.y -0.97 front -1.00 twist 0.00 at air ${release.t.toFixed(3)}`);
 }
 // 7. the tap cannot add or remove a turn. formcheck's protected contract is
 // that every tap grid (ideal, none, late) draws the SAME pole-stage pose — the

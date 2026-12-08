@@ -21,9 +21,9 @@
 //   contact    the flight arrives on the BACK: the last air frame's chest is to
 //              the sky (chest.y >= 0.6) with the drawn head on the pit side of
 //              the hips. A crown-first, belly or feet-first arrival fails.
-//   pitch      the drawn in-plane pitch sweeps 150-230 deg from the release to
-//              the contact (the release's invert plus one backward turn onto
-//              the back), travels that distance one way (travel <= |net| + 5),
+//   pitch      the drawn in-plane pitch sweeps 235-255 deg from the release to
+//              the contact (the 166 deg release's invert plus one backward turn
+//              onto the back), travels that distance one way (travel <= |net| + 5),
 //              and never steps more than 3 deg in one 60 Hz frame. The old 239
 //              deg somersault and the old head-first 205 dive are both gone;
 //              the sweep is now the brief's single backward turn.
@@ -174,6 +174,8 @@ function layoutFaults(rs: Row[], mat: number): string[] {
   // from here; the lay-out before it is the bar's own necessity (a level trunk
   // puts the trailing crown through the crossbar on every slower attempt:
   // simcheck measured -0.17 m on the late-turn ladder).
+  // PASS W.3: unchanged - the crossing and the end of the lay-out are still at
+  // air 0.30 (the 166 deg release and the arch do not move the bar's plane).
   const CROSS_T = 0.3;
   const crossI = Math.max(0, rs.findIndex((r) => r.t >= CROSS_T));
   const hi = rs.reduce((b, r) => (r.upY > b.upY ? r : b), rs[0]);
@@ -239,11 +241,15 @@ function layoutFaults(rs: Row[], mat: number): string[] {
   }
 
   // 4. the in-plane pitch: the release's invert plus ONE backward turn onto the
-  // back (150-230 deg), travelled one way, <= 3 deg per 60 Hz frame
+  // back, travelled one way, <= 3 deg per 60 Hz frame.
+  // PASS W.3: the release is 166 deg now, so 166 -> -78.5 is 244.5 deg, not the
+  // 205.5 a 127 deg release gave. The old 150-230 window was that 205 + slack;
+  // 235-255 is this 244.5 + the same 10 deg of sampling slack (230 still fails a
+  // body that under-rotated onto the back, 255 one that over-rotated).
   const net = last.a - first.a;
-  if (Math.abs(net) < 150 || Math.abs(net) > 230) {
+  if (Math.abs(net) < 235 || Math.abs(net) > 255) {
     out.push(
-      `the drawn in-plane pitch changes ${Math.abs(net).toFixed(0)} deg from the release to the contact (want 150-230: the release's invert plus one backward turn onto the back; the old 239 deg somersault is gone)`,
+      `the drawn in-plane pitch changes ${Math.abs(net).toFixed(0)} deg from the release to the contact (want 235-255: the 166 deg release's invert plus one backward turn onto the back; the old 239 deg somersault is gone)`,
     );
   }
   if (travel > Math.abs(net) + 5) {
@@ -310,10 +316,24 @@ function layoutFaults(rs: Row[], mat: number): string[] {
   if (lead > 0.06) {
     out.push(`the hips drop ${(lead * 1000).toFixed(0)} mm more than the shoulders in one 60 Hz window at air ${leadAt.toFixed(2)} (want the shoulders to lead the descent, the hips last: from the crossing to the contact)`);
   }
-  const dSh = rs[crossI].shoulderY - last.shoulderY;
-  const dHip = rs[crossI].hipY - last.hipY;
-  if (dSh + 0.02 < dHip) {
-    out.push(`the shoulders drop ${dSh.toFixed(2)} m from the crossing and the hips ${dHip.toFixed(2)} m (want the shoulders to lead: the hips are the last thing down)`);
+  // PASS W.3: the OLD total here was "the shoulders must drop at least as far
+  // as the hips from the crossing", which was true of a FLAT crossing (both at
+  // the same height) and is false by construction of the new one: at the 166
+  // deg crossing the PELVIS is the highest point of the body, so the hips start
+  // ~0.3 m above the shoulders and MUST fall further to reach the same mat
+  // (measured: shoulders 3.44 m, hips 4.06 m, and the drawn pelvis is the
+  // highest joint at the crossing). The fact that survives that geometry is the
+  // one the sentence was really about - the hips are the last thing DOWN - so it
+  // is measured as contact ORDER: the shoulders reach the foam no later than
+  // the hips. The per-window lead check above still guards the descent itself.
+  const foam = (seg: 'shoulder' | 'hip'): number | null => {
+    for (const r of rs) if (r.t >= CROSS_T && (seg === 'shoulder' ? r.shoulderY : r.hipY) <= mat + 0.12) return r.t;
+    return null;
+  };
+  const shT = foam('shoulder');
+  const hipT = foam('hip');
+  if (shT !== null && hipT !== null && shT > hipT + 0.02) {
+    out.push(`the shoulders reach the foam at air ${shT.toFixed(2)} and the hips at ${hipT.toFixed(2)} (want the shoulders first or level: the hips are the last thing down)`);
   }
   return out;
 }
@@ -364,7 +384,7 @@ console.log(`upright check: the highest the drawn head gets is up.y ${maxY.upY.t
   const belly = mut((r, i) => (i >= good.length - 1 ? { chest: -0.8 } : r));
   const somersault = mut((r) => {
     const u = (r.t - good[0].t) / (good[good.length - 1].t - good[0].t);
-    const a = 127 - 300 * u;
+    const a = 166 - 300 * u;
     return { a, upY: Math.cos(a * D), tilt: tiltOf({ x: -Math.sin(a * D), y: Math.cos(a * D) }) };
   });
   const tuck = mut((r) => (r.t > 0.4 ? { kneeN: 120 } : r));
@@ -395,7 +415,7 @@ if (problems.length) {
   console.log(
     `\nLAYOUT OK: the drawn trunk turns BACKWARDS once through upright at air ${maxY.t.toFixed(2)} (up.y +${maxY.upY.toFixed(2)}, ` +
       `${(() => { const band = rows.filter((r) => r.upY >= 0.85); return band.length > 1 ? Math.abs(band[band.length - 1].a - band[0].a).toFixed(0) : '0'; })()} deg swept across the band, never a held stand) and lands ON THE BACK by air ${backAt ? backAt.t.toFixed(2) : '—'} ` +
-      `(${Math.abs(last.a - first.a).toFixed(0)} deg of in-plane pitch, 150-230; travel ${travel.toFixed(0)} deg, one way; no 60 Hz step over ${maxStep.toFixed(2)} deg), chest to the sky (${last.chest.toFixed(2)}), head ${last.headHip.toFixed(2)} m above the hips, ` +
+      `(${Math.abs(last.a - first.a).toFixed(0)} deg of in-plane pitch, 235-255; travel ${travel.toFixed(0)} deg, one way; no 60 Hz step over ${maxStep.toFixed(2)} deg), chest to the sky (${last.chest.toFixed(2)}), head ${last.headHip.toFixed(2)} m above the hips, ` +
       `the shoulders lead the descent, and the knees stay 15-45 deg with the ankles 0.25 m+ off the hips wherever the trunk is within 53 deg of horizontal.`,
   );
 }

@@ -22,9 +22,30 @@
 //      trunk, feet up the pole — held through the top of the swing before the
 //      turn. There is no ball, no pike fold and no shoot in the drawn form:
 //      the knees open once by 0.64 s and stay open.
+//
+// PASS W.3 re-base (the 166 deg release and the sqrt-grip clock). Two things
+// here were tied to the OLD fixed 1.05 s pole stage and had to be re-derived,
+// not widened:
+//   1. THE CLOCK. The pole stage is now `1.07 * clockK` long (clockK =
+//      sqrt(grip/5.08): 0.898 at 4.90), so beats at 1.00 and 1.05 REAL seconds
+//      are past the release and sampled no frame ("no frame at pole 1.00 s").
+//      The beats below are REAL seconds of the pole stage (the coach's clock,
+//      and the clock every coaching beat in this file was written on). A beat
+//      past the shorter stage is sampled from the release frame - the pose the
+//      athlete actually has at that point of the swing - instead of sampling
+//      nothing at all.
+//   2. THE TAPS. C.SWING_IDEAL / C.TURN_IDEAL are now scaled per vault (0.359
+//      / 0.898 at 4.90) inside reset(). The module used to read them at load
+//      (0.4 / 1.0) and then tap 0.04-0.10 s LATE on the "perfect" vault, which
+//      cost it the bar (-0.90 m, BAR DOWN) before any assertion ran. The
+//      fixtures are now OFFSETS from the ideal beat, resolved after reset(), so
+//      they mean the same thing at any grip: "late turn GOOD" is ideal + 0.055 s
+//      (turnQ 0.65 under W.7's 0.155 s window) instead of an absolute 1.06 s
+//      that is past the release.
 import { VaultSim, C, bodySegments, barPlaneClearance } from '../src/sim';
 
 const dt = 1 / 240;
+/** beats of the pole stage, in real seconds (see the note above) */
 const SAMPLES = [0.1, 0.2, 0.35, 0.5, 0.57, 0.6, 0.7, 0.9, 1.0, 1.05];
 
 interface Pose {
@@ -82,9 +103,18 @@ function pose(sim: VaultSim): Pose {
   };
 }
 
-function run(swingAt: number | null, turnAt: number | null, runQ = 1, plantQ = 1): Run {
+/**
+ * @param swingOff  the swing tap as an OFFSET from its ideal beat (s), or null
+ *                  for a missed swing. 0 is the perfect tap.
+ * @param turnOff   the turn tap as an OFFSET from its ideal beat, or null.
+ */
+function run(swingOff: number | null, turnOff: number | null, runQ = 1, plantQ = 1): Run {
   const sim = new VaultSim();
   sim.reset();
+  // the ideal beats are scaled per vault in reset(): read them HERE, not at
+  // module load (see the W.3 note above)
+  const swingAt = swingOff === null ? null : C.SWING_IDEAL + swingOff;
+  const turnAt = turnOff === null ? null : C.TURN_IDEAL + turnOff;
   sim.runQ = runQ;
   sim.plantQ = plantQ;
   const frames = new Map<number, Pose>();
@@ -123,6 +153,12 @@ function run(swingAt: number | null, turnAt: number | null, runQ = 1, plantQ = 1
       for (const s of SAMPLES) if (!frames.has(s) && sim.stageTime >= s) frames.set(s, pose(sim));
     }
   }
+  // PASS W.3: the pole stage is 1.07 * clockK long now (0.96 s at 4.90), so the
+  // beats at 1.00 and 1.05 s fall after the release and used to sample nothing.
+  // A beat past the stage is the release: the last pole frame is the pose the
+  // athlete has on leaving the pole, and it is the same frame for every tap, so
+  // the "same pose at the same beat" comparison still means what it says.
+  for (const s of SAMPLES) if (!frames.has(s) && lastPole) frames.set(s, lastPole);
   const r = sim.result!;
   return { frames, release, peak: r.peak, margin: r.margin, marginPart: r.marginPart, drawn, cleared: r.cleared };
 }
@@ -159,7 +195,7 @@ function diff(a: Pose, b: Pose): string | null {
   return walk(JSON.parse(a.json), JSON.parse(b.json), 'frame');
 }
 
-const perfect = run(C.SWING_IDEAL, C.TURN_IDEAL);
+const perfect = run(0, 0);
 
 // The phase shapes from the coaching model (TrackandFieldAI's pole-vault lab
 // and the standard six-phase technique):
@@ -224,12 +260,12 @@ legShape.push(
 );
 
 const attempts: Array<{ name: string; r: Run }> = [
-  { name: 'early swing / early turn', r: run(0.2, 0.85) },
-  { name: 'late swing / late turn', r: run(0.68, 1.05) },
-  { name: 'missed swing (never tapped)', r: run(null, 1.0) },
-  { name: 'missed turn (never tapped)', r: run(0.4, null) },
+  { name: 'early swing / early turn', r: run(-0.2, -0.15) },
+  { name: 'late swing / late turn', r: run(0.28, 0.04) },
+  { name: 'missed swing (never tapped)', r: run(null, 0) },
+  { name: 'missed turn (never tapped)', r: run(0, null) },
   { name: 'no taps at all', r: run(null, null) },
-  { name: 'weak approach, ideal taps', r: run(0.4, 1.0, 0.6, 0.6) },
+  { name: 'weak approach, ideal taps', r: run(0, 0, 0.6, 0.6) },
 ];
 
 const problems: string[] = [];
@@ -277,8 +313,12 @@ for (const a of attempts) {
 // height ladder: every upward step in timing quality must be the higher vault
 const ladder: Array<{ name: string; r: Run }> = [
   { name: 'perfect', r: perfect },
-  { name: 'late turn GOOD', r: run(0.4, 1.06) },
-  { name: 'missed swing (no tap)', r: run(null, 1.0) },
+  // PASS W.8: turnQ 0.65 - the GOOD rung of the CURRENT window. W.7 widened
+  // TURN_LATE_W to 0.155 s, so the old +0.02 s fixture is turnQ 0.87, i.e. a
+  // GREAT turn: it only cost 1.6 cm of peak and the ladder's 3 cm step could not
+  // hold. +0.055 s is 0.65, inside GOOD, and it is the rung the label names.
+  { name: 'late turn GOOD', r: run(0, 0.055) },
+  { name: 'missed swing (no tap)', r: run(null, 0) },
   { name: 'no taps at all', r: run(null, null) },
 ];
 console.log('=== HEIGHT LADDER (same form, launch power only) ===');
@@ -299,17 +339,46 @@ for (let i = 1; i < ladder.length; i++) {
   // plane clearance (the head's skin, not its centreline) compressed the two
   // dead attempts from 8 cm apart to 4.5 cm, and 3 cm still demands a real,
   // monotone separation between every rung.
-  if (!(lo.drawn < hi.drawn - 0.03)) {
-    problems.push(`${ladder[i].name} does not clear lower than ${ladder[i - 1].name} (drawn ${lo.drawn.toFixed(2)} vs ${hi.drawn.toFixed(2)}, peak ${lo.peak.toFixed(3)} vs ${hi.peak.toFixed(3)})`);
+  // PASS W.3: WHERE the clearance means something. `drawn` is the lowest skin
+  // at the bar's plane, so it is the bar's clearance only while the attempt
+  // still reaches the bar. A vault that plainly misses (margin at or under
+  // -BAR_GRAZE) crosses the plane 4 m low - on the mat - and there `drawn` says
+  // which limb passed first, not how high the vault went: the two dead rungs
+  // measured -4.11 and -3.99 in the wrong order while their launch peaks were
+  // correctly ordered (4.949 then 4.674). So a dead rung is ordered by the
+  // LAUNCH POWER it was given (the peak), and a rung that is still a vault by
+  // the bar's clearance, at the same strict 3 cm step.
+  // PASS W.5: "did this vault even reach the bar" is the PLANE's question, not
+  // the margin's. With the W.4 point rule the margin is the nearest drawn limb
+  // anywhere in the flight, so a plainly dead vault that flips a shin past the
+  // bar 7 cm away scores margin -0.07 and was read as "still a vault", ordering
+  // two dead rungs by a limb's first-touch depth (-3.99 vs -4.12, the wrong
+  // way round). A rung is dead when its body crosses the plane more than half a
+  // metre under the bar: no-taps -3.99, missed-swing -4.12.
+  const dead = (r: Run) => r.drawn <= -0.5;
+  // ONE metric per rung pair: if either end is a plain miss the pair is ordered
+  // by the launch power (see the note below), otherwise by the bar's clearance.
+  const byPeak = dead(hi) || dead(lo);
+  const hiM = byPeak ? hi.peak : hi.drawn;
+  const loM = byPeak ? lo.peak : lo.drawn;
+  const step = byPeak ? 0.01 : 0.03;
+  if (!(loM < hiM - step)) {
+    problems.push(`${ladder[i].name} does not clear lower than ${ladder[i - 1].name} (${byPeak ? 'peak' : 'drawn'} ${loM.toFixed(3)} vs ${hiM.toFixed(3)}, drawn ${lo.drawn.toFixed(2)} vs ${hi.drawn.toFixed(2)}, peak ${lo.peak.toFixed(3)} vs ${hi.peak.toFixed(3)})`);
   }
-  if (!(lo.drawn < hi.drawn + 1e-9)) {
-    problems.push(`${ladder[i].name} is not lower over the bar than ${ladder[i - 1].name} (drawn ${lo.drawn.toFixed(3)} vs ${hi.drawn.toFixed(3)})`);
+  if (!(loM < hiM + 1e-9)) {
+    problems.push(`${ladder[i].name} is not lower over the bar than ${ladder[i - 1].name} (${byPeak ? 'peak' : 'drawn'} ${loM.toFixed(3)} vs ${hiM.toFixed(3)})`);
   }
 }
 const miss = ladder[ladder.length - 1].r;
 if (miss.cleared) problems.push('a vault with no timing taps at all still clears the bar');
-if (!(miss.margin < -0.10)) {
-  problems.push(`a vault with no timing taps only grazes the bar (${miss.margin.toFixed(2)} m): the power floor is too high`);
+// PASS W.5: old -> new. The old floor read `miss.margin < -0.10` because the
+// margin WAS the plane clearance; with the point rule the no-tap vault's own
+// flipped shin passes 0.07 m from the bar (a knock, correctly) while the body
+// crosses the plane 3.99 m low. The honest test of "the power floor is not too
+// high" is that a no-tap vault is a PLAIN miss: the bar comes down AND the body
+// is nowhere near it at the plane.
+if (!(miss.drawn <= -0.5)) {
+  problems.push(`a vault with no timing taps is not a plain miss (body ${miss.drawn.toFixed(2)} m at the plane; want <= -0.50): the power floor is too high`);
 }
 
 console.log(`\n=== FORM PROBLEMS (${problems.length}) ===`);

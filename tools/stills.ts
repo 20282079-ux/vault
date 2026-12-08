@@ -1,0 +1,421 @@
+// PASS W: the stills, rendered headlessly.
+//
+// The game's own Renderer (src/render.ts) is a Canvas2D scene painter: it reads
+// a Frame and a camera and draws the athlete, the pole, the bar, the box and
+// the pit. Nothing in it touches a browser beyond `window.devicePixelRatio` in
+// resize(), so a node canvas is all it needs - the stills are then the SAME
+// picture the game draws, not a second stick figure that could flatter the sim.
+//
+//   npx tsx tools/stills.ts
+//
+// writes shots/pass-w.10/*.png: one per phase of the perfect vault at the DEFAULT
+// rung, the athlete over a 5.90 and a 6.05 bar, one clearly missed attempt, and
+// the crossing strip (five drawn frames around the bar's plane).
+import { createCanvas } from '@napi-rs/canvas';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { C, Frame, VaultSim } from '../src/sim';
+import { Cam, Renderer, SceneExtras } from '../src/render';
+import { buildRig } from '../src/rig';
+
+const W = 1280;
+const H = 760;
+const OUT = 'shots/pass-w.10';
+/** the game's default rung: the ladder's own plan is read at this bar */
+const DEFAULT_BAR = 4.9;
+const HZ = 240;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+// the renderer reads these in resize(); node has no window, so give it one
+(globalThis as unknown as { window: unknown }).window = {
+  devicePixelRatio: 1,
+  innerWidth: W,
+  innerHeight: H,
+  addEventListener() {},
+  removeEventListener() {},
+};
+
+// ---------------------------------------------------------------- snapshot --
+
+interface Snap {
+  f: Frame;
+  stage: string;
+  st: number;
+  time: number;
+  /** drawn pelvis, from the same rig the renderer uses */
+  px: number;
+  py: number;
+  /** the top hand's height, if it is on the pole */
+  hy: number;
+  /** the sim's own bar-hit latch (a clipped bar) */
+  hit: boolean;
+  psi: number;
+}
+
+/** Run one attempt and keep every drawn frame, so the phase picker can look
+ *  backwards and forwards (a phase is a landmark, not a hardcoded time). */
+function attempt(bar: number, swingAtIn?: number, turnAtIn?: number, runQ = 1, plantQ = 1): Snap[] {
+  C.BAR_H = bar;
+  const sim = new VaultSim();
+  sim.reset();
+  // PASS W.5: the cue times are read AFTER reset. `reset()` scales the clock
+  // constants by this vault's clockK in place (SWING_IDEAL 0.40 -> 0.359 at
+  // 4.90), and a default argument (`swingAt = C.SWING_IDEAL`) is evaluated
+  // BEFORE the call runs, so the stills were tapping the unscaled 0.40/1.00 -
+  // a different vault from the one crosscheck.ts and ladder.ts measure.
+  const swingAt = swingAtIn ?? C.SWING_IDEAL;
+  const turnAt = turnAtIn ?? C.TURN_IDEAL;
+  sim.runQ = runQ;
+  sim.plantQ = plantQ;
+  let swingDone = false;
+  let turnDone = false;
+  const out: Snap[] = [];
+  let guard = 0;
+  while (sim.stage !== 'done' && guard++ < 6000) {
+    // PASS W.5: the tap lands BEFORE the step, exactly as crosscheck.ts,
+    // ladder.ts and sheet.ts take it. Tapping after the step shifted the whole
+    // flight by one 240 Hz frame, so the stills' crossing frame was a different
+    // vault from the one crosscheck reports (pelvis 4.90 at the plane instead of
+    // 5.71).
+    if (sim.stage === 'pole') {
+      if (!swingDone && sim.stageTime >= swingAt) {
+        swingDone = true;
+        sim.swing();
+      }
+      if (!turnDone && sim.stageTime >= turnAt) {
+        turnDone = true;
+        sim.turn();
+      }
+    }
+    sim.step(1 / HZ);
+    const f = sim.frame();
+    const r = buildRig(f);
+    out.push({
+      f: structuredClone(f),
+      stage: sim.stage,
+      st: sim.stageTime,
+      time: sim.time,
+      px: r.j.pelvis.x,
+      py: r.j.pelvis.y,
+      hy: f.handTop ? f.handTop.y : NaN,
+      hit: !!(sim as unknown as { barHit?: boolean }).barHit,
+      psi: (sim as unknown as { psi: number }).psi,
+    });
+  }
+  return out;
+}
+
+// ------------------------------------------------------------- phase picks --
+
+const firstOf = (s: Snap[], stage: string) => s.findIndex((k) => k.stage === stage);
+const atStageTime = (s: Snap[], stage: string, t: number) => {
+  let best = -1;
+  let err = 1e9;
+  s.forEach((k, i) => {
+    if (k.stage !== stage) return;
+    const e = Math.abs(k.st - t);
+    if (e < err) {
+      err = e;
+      best = i;
+    }
+  });
+  return best;
+};
+/** The crossing frame: where the drawn pelvis' x actually CROSSES the bar's
+ *  plane with the body above the bar.
+ *
+ *  PASS W.5: the old pick minimised `|px - BAR_X| + 2.5*max(0, bar - py)`, which
+ *  at 4.90 returned the first frame whose drawn hips sat at bar height with the
+ *  pelvis exactly on the plane - `pelvis y 4.90 (bar 4.90, +0.00)`, the START of
+ *  the pass - instead of the crossing. It is the same frame tools/crosscheck.ts
+ *  samples: the first drawn pelvis at or past BAR_X while the body is above the
+ *  bar (pelvis y 5.56 at 4.90, +0.66). */
+const crossing = (s: Snap[], bar: number) => {
+  let prev: Snap | null = null;
+  for (let i = 0; i < s.length; i++) {
+    const k = s[i];
+    if (k.stage !== 'air') {
+      prev = null;
+      continue;
+    }
+    // the frame that straddles the plane: in front of it last frame, at or past
+    // it now, with the hips over the bar (not the hips half a metre below it on
+    // the way down)
+    if (prev && prev.px < C.BAR_X && k.px >= C.BAR_X && k.py > bar) return i;
+    prev = k;
+  }
+  // a vault whose drawn hips never reach the plane: the highest frame over the
+  // bar, so the still is still the closest thing to a crossing the run has
+  let best = -1;
+  let err = 1e9;
+  s.forEach((k, i) => {
+    if (k.stage !== 'air' || k.py <= bar) return;
+    const e = Math.abs(k.px - C.BAR_X);
+    if (e < err) {
+      err = e;
+      best = i;
+    }
+  });
+  if (best >= 0) return best;
+  let top = -1;
+  let y = -1e9;
+  s.forEach((k, i) => {
+    if (k.stage !== 'air') return;
+    if (k.py > y) {
+      y = k.py;
+      top = i;
+    }
+  });
+  return top;
+};
+
+/** the pelvis' height at the plane, interpolated between the two frames that
+ *  straddle it - the number crosscheck's table reports */
+const crossingY = (s: Snap[], i: number): number => {
+  const k = s[i];
+  const p = i > 0 ? s[i - 1] : null;
+  if (!k || !p || k.px === p.px) return k ? k.py : NaN;
+  const u = (C.BAR_X - p.px) / (k.px - p.px);
+  return p.py + (k.py - p.py) * Math.min(1, Math.max(0, u));
+};
+
+// ------------------------------------------------------------------ overlay --
+
+/** a 3x5 vector font: node has no font files, and the caption is part of the
+ *  evidence (bar height, phase), so it is drawn, not typeset */
+const FONT: Record<string, number[]> = {
+  '0': [7, 5, 5, 5, 7], '1': [2, 6, 2, 2, 7], '2': [7, 1, 7, 4, 7], '3': [7, 1, 3, 1, 7],
+  '4': [5, 5, 7, 1, 1], '5': [7, 4, 7, 1, 7], '6': [7, 4, 7, 5, 7], '7': [7, 1, 1, 1, 1],
+  '8': [7, 5, 7, 5, 7], '9': [7, 5, 7, 1, 7],
+  A: [2, 5, 7, 5, 5], B: [6, 5, 6, 5, 6], C: [3, 4, 4, 4, 3], D: [6, 5, 5, 5, 6],
+  E: [7, 4, 6, 4, 7], F: [7, 4, 6, 4, 4], G: [3, 4, 5, 5, 3], H: [5, 5, 7, 5, 5],
+  I: [7, 2, 2, 2, 7], J: [1, 1, 5, 5, 2], K: [5, 5, 6, 5, 5], L: [4, 4, 4, 4, 7],
+  M: [5, 7, 7, 5, 5], N: [6, 5, 5, 5, 5], O: [2, 5, 5, 5, 2], P: [6, 5, 6, 4, 4],
+  Q: [2, 5, 5, 6, 3], R: [6, 5, 6, 5, 5], S: [3, 4, 2, 1, 6], T: [7, 2, 2, 2, 2],
+  U: [5, 5, 5, 5, 7], V: [5, 5, 5, 5, 2], W: [5, 5, 7, 7, 5], X: [5, 5, 2, 5, 5],
+  Y: [5, 5, 2, 2, 2], Z: [7, 1, 2, 4, 7],
+  '-': [0, 0, 7, 0, 0], '.': [0, 0, 0, 0, 2], ':': [0, 2, 0, 2, 0], '+': [0, 2, 7, 2, 0],
+  '/': [1, 1, 2, 4, 4], ' ': [0, 0, 0, 0, 0], '!': [2, 2, 2, 0, 2], '?': [7, 1, 3, 0, 2],
+};
+
+function text(
+  ctx: ReturnType<ReturnType<typeof createCanvas>['getContext']>,
+  s: string,
+  x: number,
+  y: number,
+  px: number,
+  col: string,
+): number {
+  let cx = x;
+  for (const raw of s.toUpperCase()) {
+    const g = FONT[raw] ?? FONT['?'];
+    for (let r = 0; r < 5; r++) {
+      for (let b = 0; b < 3; b++) {
+        if (g[r] & (4 >> b)) {
+          ctx.fillStyle = col;
+          ctx.fillRect(cx + b * px, y + r * px, px, px);
+        }
+      }
+    }
+    cx += 4 * px;
+  }
+  return cx - x;
+}
+
+// ------------------------------------------------------------------ render --
+
+const canvas = createCanvas(W, H);
+const r = new Renderer(canvas as unknown as HTMLCanvasElement);
+r.W = W;
+r.H = H;
+r.dpr = 1;
+const ctx = canvas.getContext('2d');
+
+const extras: SceneExtras = { rings: [], trail: [], flash: 0, resultFade: 0, intro: 0, slow: 0 };
+
+/** a framing that keeps the athlete, the bar and the ground in shot, by phase */
+function camera(k: Snap): Cam {
+  const stage = k.stage;
+  if (stage === 'run') return { x: k.f.root.x + 0.7, y: 1.75, scale: 112, shake: 0 };
+  if (stage === 'land' || stage === 'done') return { x: k.f.root.x + 0.5, y: 1.5, scale: 118, shake: 0 };
+  if (stage === 'pole') return { x: (k.f.root.x * 0.45 + C.BAR_X * 0.55), y: 3.15, scale: 94, shake: 0 };
+  // air: the athlete and the bar, always including the whole body up to the peak
+  const cx = (k.f.root.x + C.BAR_X) / 2;
+  return { x: cx, y: 4.05, scale: 78, shake: 0 };
+}
+
+function shoot(name: string, k: Snap, caption: string, note = ''): void {
+  const cam = camera(k);
+  r.draw(k.f, cam, extras);
+  // ---- height ruler (left): every metre from 0 to 7, so a clearance reads
+  const sy = (y: number) => H / 2 - (y - cam.y) * cam.scale;
+  const ruleX = 34;
+  ctx.fillStyle = 'rgba(8,14,24,0.55)';
+  ctx.fillRect(ruleX - 8, 0, 78, H);
+  ctx.strokeStyle = 'rgba(233,225,205,0.55)';
+  ctx.lineWidth = 1;
+  for (let m = 0; m <= 7; m++) {
+    const y = sy(m);
+    if (y < 8 || y > H - 8) continue;
+    ctx.beginPath();
+    ctx.moveTo(ruleX, y);
+    ctx.lineTo(ruleX + 9, y);
+    ctx.stroke();
+    text(ctx, String(m), ruleX + 14, y - 5, 2, 'rgba(233,225,205,0.8)');
+  }
+  ctx.strokeStyle = 'rgba(233,225,205,0.25)';
+  ctx.beginPath();
+  ctx.moveTo(ruleX, sy(0));
+  ctx.lineTo(ruleX, sy(7));
+  ctx.stroke();
+  // the bar's line across the frame, so "+0.32 m over the bar" is visible
+  ctx.strokeStyle = 'rgba(248,236,205,0.30)';
+  ctx.setLineDash([7, 7]);
+  ctx.beginPath();
+  ctx.moveTo(ruleX, sy(C.BAR_H));
+  ctx.lineTo(W, sy(C.BAR_H));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // ---- caption
+  ctx.fillStyle = 'rgba(8,14,24,0.62)';
+  ctx.fillRect(0, 0, W, 46);
+  ctx.fillStyle = 'rgba(8,14,24,0.55)';
+  ctx.fillRect(0, 0, 104, 46);
+  text(ctx, caption, 112, 15, 3, '#f2ead6');
+  if (note) text(ctx, note, 112, 60, 2, '#ffd9a0');
+  const bar = `BAR ${C.BAR_H.toFixed(2)} M`;
+  text(ctx, bar, W - 18 - bar.length * 8, 15, 3, '#f8eccd');
+  // ---- the athlete's own numbers
+  const rig = buildRig(k.f);
+  const info = `PELVIS ${rig.j.pelvis.y.toFixed(2)} M  X ${rig.j.pelvis.x.toFixed(2)}  T ${k.time.toFixed(2)} S`;
+  text(ctx, info, 112, H - 24, 2, 'rgba(233,225,205,0.75)');
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(`${OUT}/${name}.png`, canvas.toBuffer('image/png'));
+  const clear = rig.j.pelvis.y - C.BAR_H;
+  console.log(`${name.padEnd(14)} ${k.stage.padEnd(5)} t ${k.time.toFixed(3)}  pelvis y ${rig.j.pelvis.y.toFixed(2)}  (bar ${C.BAR_H.toFixed(2)}, ${clear >= 0 ? '+' : ''}${clear.toFixed(2)})`);
+}
+
+// ------------------------------------------------------------------- main --
+
+const perfect = attempt(DEFAULT_BAR);
+const poleStart = firstOf(perfect, 'pole');
+const airStart = firstOf(perfect, 'air');
+const landStart = firstOf(perfect, 'land');
+const runEnd = poleStart >= 0 ? poleStart : 1;
+const poleEnd = airStart >= 0 ? airStart : perfect.length - 1;
+const lastPole = Math.max(poleStart, poleEnd - 6);
+const driveAt = atStageTime(perfect, 'pole', (perfect[lastPole]?.st ?? 1) - 0.09);
+const airFrames = perfect.filter((k) => k.stage === 'air');
+// PASS W.5: the crossing frame, and the pelvis' interpolated height at the
+// plane - the same numbers crosscheck.ts's table prints.
+const crossIdx = crossing(perfect, DEFAULT_BAR);
+const crossY = crossingY(perfect, crossIdx);
+console.log(
+  `crossing @ ${DEFAULT_BAR.toFixed(2)}: drawn pelvis y ${crossY.toFixed(2)} at the plane ` +
+    `(bar ${DEFAULT_BAR.toFixed(2)}, ${crossY - DEFAULT_BAR >= 0 ? '+' : ''}${(crossY - DEFAULT_BAR).toFixed(2)}), frame ${crossIdx}`,
+);
+
+const picks: [string, number, string][] = [
+  ['01-approach', Math.floor(runEnd * 0.62), 'APPROACH'],
+  ['02-takeoff', poleStart, 'TAKEOFF'],
+  ['03-plant', atStageTime(perfect, 'pole', 0.1), 'PLANT'],
+  ['04-rockback', atStageTime(perfect, 'pole', 0.38), 'ROCKBACK'],
+  ['05-invert', atStageTime(perfect, 'pole', 0.8), 'INVERT'],
+  ['06-drive-up', driveAt, 'DRIVE UP - TOP ARM EXTENDED'],
+  ['07-release', airStart, 'RELEASE - BENT OVER THE TOP HAND'],
+  ['08-crossing', crossIdx, 'CROSSING - LEGS, HIPS, TORSO, HEAD LAST'],
+  ['09-fall', airStart + Math.floor(airFrames.length * 0.72), 'FALL'],
+  ['10-landing', landStart >= 0 ? landStart + Math.round(0.12 * HZ) : -1, 'LANDING'],
+  // PASS W.9: the settle strip. The contact and the four beats after it, so the
+  // landing can be read as one motion: the seat takes the foam, the legs come
+  // down along the mat, the arms stay out.
+  ...(landStart >= 0
+    ? ([0.05, 0.15, 0.3, 0.6] as const).map((k) => [
+        `11-settle-${String(Math.round(k * 100)).padStart(3, '0')}`,
+        landStart + Math.round(k * HZ),
+        `SETTLE +${k.toFixed(2)} S`,
+      ] as [string, number, string])
+    : []),
+] as [string, number, string][];
+for (const [name, i, cap] of picks) {
+  const k = perfect[i];
+  if (!k) {
+    console.warn(`${name}: no frame (index ${i})`);
+    continue;
+  }
+  shoot(name, k, `PASS W - ${cap}`, `${k.stage.toUpperCase()} STAGE  ${k.st.toFixed(2)} S IN`);
+}
+
+// PASS W.10: the turn-over strip on the row that used to graze the bar
+// (turn 1.00, swing 1.00, run 0.5, plant 0.5), so the arm's pass is visible.
+{
+  const g = attempt(4.9, undefined, undefined, 0.5, 0.5);
+  const a0 = firstOf(g, 'air');
+  for (const [name, k] of [['12-turnover-a', 0.30], ['12-turnover-b', 0.45], ['12-turnover-c', 0.60], ['12-turnover-d', 0.75]] as const) {
+    const i = a0 >= 0 ? a0 + Math.round(k * HZ) : -1;
+    const f = g[i];
+    if (f) shoot(name, f, `PASS W - TURN-OVER +${k.toFixed(2)} S`, `RUN .5 PLANT .5  ${f.stage.toUpperCase()}  ${f.st.toFixed(2)} S IN`);
+  }
+}
+// the same athlete over the two top bars
+for (const bar of [5.9, 6.05]) {
+  const s = attempt(bar);
+  const i = crossing(s, bar);
+  const k = s[i];
+  console.log(`crossing @ ${bar.toFixed(2)}: drawn pelvis y ${crossingY(s, i).toFixed(2)} at the plane (frame ${i})`);
+  shoot(`over-${bar === 5.9 ? '590' : '605'}`, k, `PERFECT VAULT OVER ${bar.toFixed(2)} M`, 'CROSSING - HIPS OVER THE BAR');
+}
+
+// one clearly missed attempt: the swing beat is late, so the body is still
+// under the hand when the bar arrives
+{
+  const s = attempt(5.9, 0.85, 1.0);
+  const i = crossing(s, 5.9);
+  const k = s[i];
+  shoot('miss', k, 'MISSED ATTEMPT - SWING LATE (0.85 S)', 'THE BODY ARRIVES BEHIND THE PLANE');
+}
+
+// ---- the crossing strip: five drawn frames around the bar's plane, one image,
+// so the order the body crosses in (feet, hips, chest, head) can be read at a
+// glance and put beside the reference frames.
+{
+  const s = attempt(5.9);
+  let iPlane = -1;
+  s.forEach((k, i) => {
+    if (iPlane < 0 && k.stage === 'air' && k.px >= C.BAR_X) iPlane = i;
+  });
+  const cols = 2;
+  const cellW = 640;
+  const cellH = 380;
+  const strip = createCanvas(cellW * cols, cellH * 3);
+  const sctx = strip.getContext('2d');
+  sctx.fillStyle = '#0a1018';
+  sctx.fillRect(0, 0, cellW * cols, cellH * 3);
+  let drawn = 0;
+  const labels = ['RELEASE', 'HIPS UNDER THE POLE', 'BAR AT THE HIPS', 'HIPS PAST THE BAR', 'LAYING OUT'];
+  for (let n = 0; n < 5; n++) {
+    const dt = [-0.16, -0.06, 0.0, 0.1, 0.24][n];
+    const i = clamp(iPlane + Math.round(dt * HZ), 0, s.length - 1);
+    const k = s[i];
+    if (!k) continue;
+    // the renderer's own backing size is the stills' 1280x760 (one canvas, one
+    // window), so the strip is the SAME drawing at half scale, not a second rig
+    r.draw(k.f, { x: C.BAR_X - 0.1, y: 5.75, scale: 62, shake: 0 }, extras);
+    const cx = (drawn % cols) * cellW;
+    const cy = Math.floor(drawn / cols) * cellH;
+    sctx.drawImage(canvas as unknown as Parameters<typeof sctx.drawImage>[0], 0, 0, W, H, cx, cy, cellW, cellH);
+    sctx.fillStyle = 'rgba(8,14,24,0.78)';
+    sctx.fillRect(cx, cy, cellW, 26);
+    sctx.fillStyle = '#f2ead6';
+    sctx.font = 'bold 15px monospace';
+    sctx.fillText(labels[n], cx + 12, cy + 18);
+    sctx.fillStyle = 'rgba(233,225,205,0.85)';
+    sctx.font = '12px monospace';
+    sctx.fillText(`t ${k.time.toFixed(2)} s   pelvis ${k.px.toFixed(2)}, ${k.py.toFixed(2)} m`, cx + 12, cy + cellH - 10);
+    drawn++;
+  }
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(`${OUT}/11-crossing-strip.png`, strip.toBuffer('image/png'));
+  console.log(`11-crossing-strip  5 cells around the plane (air ${iPlane} at ${(s[iPlane]?.px ?? 0).toFixed(2)} m)`);
+}
+
+console.log(`\n${picks.length + 4} stills in ${OUT}/`);

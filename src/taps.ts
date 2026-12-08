@@ -104,6 +104,19 @@ export function labelFor(q: number, early: boolean): string {
   return q > 0 ? (early ? 'EARLY' : 'LATE') : 'MISSED';
 }
 
+/** PASS W.6: the ONE place a timing word becomes a grade the player sees.
+ *  Timing alone cannot promise a clearance, so the result card caps the
+ *  ladder by the outcome the knock test resolved: PERFECT needs the bar UP and
+ *  a margin > +0.02 m, GREAT needs the bar up. Shared with tools/gradecheck.ts
+ *  so the tool tests the product instead of a private copy of the rule. */
+export const PERFECT_MARGIN = 0.02;
+export function capByOutcome(label: string, cleared: boolean, margin: number): string {
+  // a fallen bar can never show a top grade, whatever the timing said
+  if (!cleared) return label === 'PERFECT' || label === 'GREAT' ? 'GOOD' : label;
+  if (label === 'PERFECT' && !(margin > PERFECT_MARGIN)) return 'GREAT';
+  return label;
+}
+
 /** The plant's timing error in seconds: T counts down to takeoff, so a tap at
  *  T above the ideal is early (negative) and below it is late (positive). One
  *  owner for the ring's late state, the verdict and the bot. */

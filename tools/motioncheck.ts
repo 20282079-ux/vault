@@ -36,6 +36,10 @@ import { buildRig } from '../src/rig';
 
 const STEP = 1 / 240;
 const D2R = Math.PI / 180;
+/** PASS W.3: the fast turn's own window, as a fraction of the pole stage (the
+ *  √grip clock makes the absolute seconds bar-dependent). See the note at the
+ *  measurement below. */
+const SNAP_FRAC = [0.46, 0.64] as const;
 
 /** The drawn body angle (pelvis -> head) of a frame, in radians. */
 function drawnAng(f: Frame): number {
@@ -151,6 +155,13 @@ for (const [name, p] of PATHS) {
   sim.reset();
   sim.runQ = p.runQ;
   let plantDone = false;
+  // PASS W.6: the attempt table's cue times are in the BASE clock (0.40 swing,
+  // 1.00 turn). reset() scales C.SWING_IDEAL / C.TURN_IDEAL by clockK in place,
+  // so tapping at the table's raw numbers tapped LATE (0.40 vs 0.359, 1.00 vs
+  // 0.899 at 4.90) and every "ideal" attempt here was really a late-turn vault
+  // that never made the crossing — the 'cross BAD' on all eight. Scale each
+  // cue by the same clock, which keeps every variant's lateness ratio intact.
+  const clockK = C.TURN_IDEAL; // the table's turn anchor is 1.00
   let swingDone = p.swingAt === null;
   let turnDone = p.turnAt === null;
   // thread the drawn elbows, as the renderer does, so this measures the arm
@@ -168,11 +179,11 @@ for (const [name, p] of PATHS) {
     sim.step(STEP);
     if (before === 'pole' && sim.stage === 'air') releaseAt = samples.length;
     if (sim.stage === 'pole') {
-      if (!swingDone && sim.stageTime >= (p.swingAt ?? 0)) {
+      if (!swingDone && sim.stageTime >= (p.swingAt ?? 0) * clockK) {
         swingDone = true;
         sim.swing();
       }
-      if (!turnDone && sim.stageTime >= (p.turnAt ?? 0)) {
+      if (!turnDone && sim.stageTime >= (p.turnAt ?? 0) * clockK) {
         turnDone = true;
         sim.turn();
       }
@@ -207,14 +218,24 @@ for (const [name, p] of PATHS) {
   let maxStep = 0;
   let maxStepAt = '';
   let maxRate = 0;
-  // PASS Q: the snap out of the held invert (pole 0.94-1.00) is 43 deg in 0.06 s
-  // by the brief's own design: 18-20 rad/s at its eased peak. It is measured on
-  // its own budget below; the smoothness facts keep their 6 deg / 12 rad/s
-  // ceilings everywhere else.
+  // The fast turn is the ease through the turn-over, by the brief's own design:
+  // 18-20 rad/s at its eased peak. It is measured on its own budget below; the
+  // smoothness facts keep their 6 deg / 12 rad/s ceilings everywhere else.
+  //
+  // PASS W.3: the WINDOW moved. It was pole 0.94-1.00, where the old (127 deg
+  // release) swing snapped out of the held invert into the release. With the
+  // 166 deg release the pole stage now ENDS in the I, so that snap is gone
+  // (measured 0.1 deg at 0.94-1.00) and the one fast turn is the ease into the
+  // invert: measured 18.3 rad/s at st 0.562 of a 0.962 s stage (the drawn
+  // pitch runs -106 -> -166 deg over st 0.50-0.60, 6.5 rad/s either side).
+  // 46%-64% of the pole stage covers it at every bar; the √grip clock means
+  // the absolute seconds differ per bar.
   let snapStep = 0;
   let snapRate = 0;
   let snapAt = 0;
-  const inSnap = (x: { stage: string; st: number }): boolean => x.stage === 'pole' && x.st >= 0.93 && x.st <= 1.01;
+  const poleT = Math.max(...samples.filter((s) => s.stage === 'pole').map((s) => s.st));
+  const inSnap = (x: { stage: string; st: number }): boolean =>
+    x.stage === 'pole' && x.st >= SNAP_FRAC[0] * poleT && x.st <= SNAP_FRAC[1] * poleT;
   for (let i = 1; i < samples.length; i++) {
     samples[i].draw = near(samples[i].draw, samples[i - 1].draw);
     const d = Math.abs(samples[i].draw - samples[i - 1].draw);
@@ -382,7 +403,12 @@ for (const [name, p] of PATHS) {
   }
   // the foam give is judged once the impact is absorbed and the body has had
   // time to pivot flat, and at rest
-  const settled = samples.filter((s) => s.stage === 'done' || (s.stage === 'land' && s.st > 0.35));
+  // PASS W.7: the foam give is judged on the landing itself (from the impact
+  // being absorbed to the moment the run ends), never on the idle frames after
+  // it. The old window included every `done` frame for as long as the driver
+  // kept stepping, which picked up an idle pose 1.5 m over the mat and read it
+  // as a landing that never touched the foam.
+  const settled = samples.filter((s) => (s.stage === 'land' && s.st > 0.35) || s.stage === 'done');
   const maxLift = settled.length ? Math.max(...settled.map((s) => s.lift)) : 0;
   // A made vault is one that crossed the bar's plane above it without a hit.
   // A short miss (no crossing, no hit) is not a made vault: its flight never

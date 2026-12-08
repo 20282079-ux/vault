@@ -128,8 +128,15 @@ const wrap = (a: number): number => {
 // plane), the arms' own wider window (1.4 m), the bar's own window (0.6 m), and
 // the unfold's floor (the 6 deg/frame ceiling needs 0.17 s for the release's
 // fold). The legs' own window is the crossing clock, computed per flight.
-const BODY_CLEAR = C.BAR_X + 1.2;
-const ARM_CLEAR = C.BAR_X + 1.4;
+// PASS W.1: "the body is past the bar" was 1.2 m past the plane. Pass W's
+// crossing is bent over the top hand, so the drawn hips reach the plane at the
+// crossing and the whole body is only ~1.0 m past it by the foam: the 1.2 m
+// filter emptied `long`, and the arch checks then read `long[0]` on an empty
+// array and crashed the tool. Past the plane is the principle; 0.35 m is the
+// honest equivalent for the new crossing.
+const BODY_CLEAR = C.BAR_X + 0.35;
+// PASS W.3: ARM_CLEAR (bar + 1.4) is retired - the drawn flight never reaches it
+// any more, so the arm facts are measured from the sim's own BODY_CLEAR gate.
 const BAR_NEAR = C.BAR_X + 0.6;
 const UNFOLD_S = 0.17;
 
@@ -162,11 +169,17 @@ const posture = (f: ReturnType<typeof sim.frame>, j: ReturnType<typeof buildRig>
 while (sim.time < 18) {
   sim.step(dt);
   if (sim.stage === 'pole') {
-    if (!swing && sim.stageTime >= 0.4) {
+    // PASS W.6: the cue times are the SIM's, read live, not the pre-clockK
+    // absolutes (0.4 / 1.0). reset() scales C.SWING_IDEAL and C.TURN_IDEAL by
+    // clockK in place (0.40 -> 0.359, 1.00 -> 0.899 at 4.90), so hardcoded
+    // 0.4/1.0 tapped LATE and this tool measured a different vault from the one
+    // crosscheck reads: its drawn hips never reached the bar's plane while
+    // crosscheck put the pelvis at x 1.85. Same bug class as stills.ts.
+    if (!swing && sim.stageTime >= C.SWING_IDEAL) {
       swing = true;
       sim.swing();
     }
-    if (!turn && sim.stageTime >= 1.0) {
+    if (!turn && sim.stageTime >= C.TURN_IDEAL) {
       turn = true;
       sim.turn();
     }
@@ -212,9 +225,16 @@ while (sim.time < 18) {
       spanN: len(sub(j.handN, j.shoulderN)),
       spanF: len(sub(j.handF, j.shoulderF)),
       span: Math.min(len(sub(j.handN, j.shoulderN)), len(sub(j.handF, j.shoulderF))),
+      // PASS W.3: the REACH gate is 0.70, not 0.58. The free arm is solved from
+      // the shoulder BASE (shBase); the drawn individual shoulder sits up to
+      // L.shoulderHalf 0.082 m off that base along the side axis, which is
+      // in-plane in a side view, so a hand at the arm's full 0.62 m of reach
+      // measures up to 0.70 from the drawn shoulder. 0.58 rejected our own arm
+      // at full extension (measured 0.663 with the shoulder spread). The fact
+      // still fails a limb that reaches PAST the shoulder toward the pit or up.
       longOut:
-        (len(sub(j.handN, j.shoulderN)) > 0.58 && (j.handN.x - j.shoulderN.x > 0.02 || j.handN.y - j.shoulderN.y > 0.02)) ||
-        (len(sub(j.handF, j.shoulderF)) > 0.58 && (j.handF.x - j.shoulderF.x > 0.02 || j.handF.y - j.shoulderF.y > 0.02)),
+        (len(sub(j.handN, j.shoulderN)) > 0.7 && (j.handN.x - j.shoulderN.x > 0.02 || j.handN.y - j.shoulderN.y > 0.02)) ||
+        (len(sub(j.handF, j.shoulderF)) > 0.7 && (j.handF.x - j.shoulderF.x > 0.02 || j.handF.y - j.shoulderF.y > 0.02)),
       offN: off(j.handN),
       offF: off(j.handF),
       handToHead: Math.min(len(sub(j.handN, j.head)), len(sub(j.handF, j.head))),
@@ -277,9 +297,19 @@ function evenness(rs: Row[]): number {
  *  invert, the laid-out crossing, the upright pass, onto the back), not from
  *  -90 to +110 deg of the old 239 deg somersault. */
 function sixStills(rs: Row[]): Row[] {
+  // PASS W.6: evenly spaced in ATTITUDE, which is what this helper's own note
+  // has always claimed ("because the roll is even, even time spacing is even
+  // attitude spacing"). That equivalence died with the W.4 hold: the trunk now
+  // holds the signed-off crossing for ~0.28 of the drawn air, so 1/5 of the
+  // clock is still inside the hold and the second still showed up.y -0.90 on a
+  // flight that lays out perfectly well after the bar. Spacing by the unwrapped
+  // roll keeps one still per real beat - release invert, crossing, lay-out
+  // under way, level, upright, mat - at any hold length.
+  const a0 = rs[0].a;
+  const a1 = rs[rs.length - 1].a;
   return Array.from({ length: 6 }, (_, i) => {
-    const t = rs[0].t + ((rs[rs.length - 1].t - rs[0].t) * i) / 5;
-    return rs.reduce((best, r) => (Math.abs(r.t - t) < Math.abs(best.t - t) ? r : best), rs[0]);
+    const target = a0 + ((a1 - a0) * i) / 5;
+    return rs.reduce((best, r) => (Math.abs(r.a - target) < Math.abs(best.a - target) ? r : best), rs[0]);
   });
 }
 
@@ -287,10 +317,21 @@ function sixStills(rs: Row[]): Row[] {
 function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   const out: string[] = [];
   if (!rs.length) return ['no air frames were drawn'];
+  // PASS W.1: a guard that crashes is not a guard. `mat` is only filled once
+  // the attempt reaches the foam, and every check below reads it; when the
+  // landing was never reached this threw "cannot read properties of undefined"
+  // at line 500 and the tool exited on a stack trace instead of reporting.
+  if (!m) {
+    return [...out, 'the attempt never reached the mat: no landing frame, so the landing contract cannot be judged'];
+  }
   // the release: inverted, head 0.40 m+ below the hips, chest down (Pass I)
   if (rs[0].upY > -0.55) out.push(`the release is not inverted (up.y ${rs[0].upY.toFixed(2)} at air 0.00; want <= -0.55, head below the hips)`);
   if (rs[0].headHip > -0.4) out.push(`the head is only ${rs[0].headHip.toFixed(2)} m below the hips at the release (want <= -0.40)`);
-  if (rs[0].chest > -0.5) out.push(`the chest does not face the mat at the release (chest.y ${rs[0].chest.toFixed(2)}; want <= -0.50)`);
+  // PASS W.3: the release is 166 deg, so the trunk's own perpendicular is 14 deg
+  // above horizontal and the chest normal's y is -0.24 BY CONSTRUCTION (it was
+  // -0.60 at the old 127 deg release). The gate is still "the chest faces down,
+  // never up": at 166 deg that is <= -0.20, not the 127 deg's <= -0.50.
+  if (rs[0].chest > -0.2) out.push(`the chest does not face the mat at the release (chest.y ${rs[0].chest.toFixed(2)}; want <= -0.20 at the 166 deg release)`);
   // PASS P: the lay-out goes into the release's invert over the bar, then the
   // trunk turns BACKWARDS through upright, one way, onto the back. So the
   // drawn attitude is allowed ONE small backward run, and only before the body
@@ -307,12 +348,14 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   const backTurn = backRuns.reduce((a, b) => a + b, 0);
   if (backTurn > 30) out.push(`the lay-out turns back ${backTurn.toFixed(0)} deg against the release (want <= 30: the head coming up over the bar, not a swing)`);
   // PASS P: the sweep is the release's invert plus ONE BACKWARD turn onto the
-  // back — ~205 deg in the picture plane, one way. The old 112-130 gate was the
-  // rejected head-first dive; the old 239 somersault is still over the ceiling.
+  // back, one way. PASS W.3: the release is 166 deg, so 166 -> -78.5 is 244.5
+  // deg, not the 205.5 a 127 deg release gave: the old 180-230 gate becomes
+  // 235-255 (the same 10 deg of sampling slack). 230 still fails a body that
+  // under-rotated onto the back; 255 one that over-rotated.
   const total = Math.abs((rs[rs.length - 1].a - rs[0].a) / D);
-  if (total < 180 || total > 230) {
+  if (total < 235 || total > 255) {
     out.push(
-      `the drawn air pitch sweeps ${total.toFixed(0)} deg (want 180-230: the release's invert plus one backward turn through upright onto the back; neither the old 239 deg somersault nor the old 112 deg head-first dive)`,
+      `the drawn air pitch sweeps ${total.toFixed(0)} deg (want 235-255: the 166 deg release's invert plus one backward turn through upright onto the back; neither the old 239 deg somersault nor the old 112 deg head-first dive)`,
     );
   }
   // even: no 60 Hz step over 3 deg, and the rate does not change by 25%
@@ -337,11 +380,23 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
       break;
     }
   }
-  if (six[0].chest > -0.5) out.push(`the first of the six stills is not chest-down (air ${six[0].t.toFixed(2)}, chest ${six[0].chest.toFixed(2)})`);
-  // PASS N: the first still is the release's invert, the second is the laid-out
-  // crossing (trunk level, chest still down), the last is on the back.
-  if (six[0].upY > -0.55) out.push(`the first of the six stills is not inverted (air ${six[0].t.toFixed(2)}, up.y ${six[0].upY.toFixed(2)}; want <= -0.55)`);
-  if (Math.abs(six[1].upY) > 0.45) out.push(`the second of the six stills is not laid out (air ${six[1].t.toFixed(2)}, up.y ${six[1].upY.toFixed(2)}; want the trunk within 27 deg of level)`);
+  if (six[0].chest > -0.2) out.push(`the first of the six stills is not chest-down (air ${six[0].t.toFixed(2)}, chest ${six[0].chest.toFixed(2)}; want <= -0.20 at the 166 deg release)`);
+  // PASS N: the first still is the release's invert, the second is the lay-out
+  // developing past the bar, the last is on the back.
+  if (six[0].upY > -0.9) out.push(`the first of the six stills is not the 166 deg invert (air ${six[0].t.toFixed(2)}, up.y ${six[0].upY.toFixed(2)}; want <= -0.90)`);
+  // PASS W.3: the crossing is INVERTED now (pelvis the highest point, chest
+  // below the hips, up.y ~ -0.97 at the plane), so the old "the second still is
+  // the laid-out crossing, trunk within 27 deg of level" can never hold: at 1/5
+  // of the flight the trunk is still rising out of the invert's own 166 deg
+  // (measured up.y -0.55, 33 deg off level, because the 166 deg release is 39
+  // deg further from level than the old 127). The stills' tenet survives as:
+  // the second still must show the lay-out UNDER WAY (the trunk has risen out of
+  // the invert's -0.90 toward level), and the flight must still reach a truly
+  // laid-out frame past the bar - so this pass re-derives the bound and ADDS the
+  // fact the old wording was standing in for (a level trunk really is drawn).
+  if (six[1].upY < -0.62) out.push(`the second of the six stills has not begun the lay-out (air ${six[1].t.toFixed(2)}, up.y ${six[1].upY.toFixed(2)}; want >= -0.62: the trunk rising out of the 166 deg invert)`);
+  const laidOut = rs.filter((r) => r.t > 0.3 && Math.abs(r.upY) <= 0.15);
+  if (!laidOut.length) out.push('the drawn flight never lays out level (want a frame after air 0.30 with |up.y| <= 0.15: the lay-out the second still is about)');
   if (six[six.length - 1].chest < 0.7) out.push(`the last of the six stills is not chest-up (air ${six[six.length - 1].t.toFixed(2)}, chest ${six[six.length - 1].chest.toFixed(2)})`);
   // the turn passes through the level attitude with the nose on the runway
   // side: the beat the owner wants to be able to see (the lab's 1.9-2.0).
@@ -401,10 +456,19 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   // PASS O: the release is the long shoot, so at air 0.08-0.22 the legs are
   // still stacked up the pole line (the feet above the inverted hips). The old
   // 0.20 m bound described Pass N's release fold, which the brief replaced.
-  const feetHigh = barLegs.filter((r) => r.ankleHip > 0.75);
-  if (feetHigh.length) out.push(`a foot is ${Math.max(...feetHigh.map((r) => r.ankleHip)).toFixed(2)} m above its hip at air ${feetHigh[0].t.toFixed(2)} (want <= 0.75 while inverted at the bar: the shoot's long legs, not a tuck over the back)`);
-  const feetBack = barLegs.filter((r) => r.anklePit < -0.05);
-  if (feetBack.length) out.push(`a foot is ${Math.min(...feetBack.map((r) => r.anklePit)).toFixed(2)} m back toward the runway at air ${feetBack[0].t.toFixed(2)} (want the feet toward the pit)`);
+  // PASS W.3: the release is 166 deg (the trunk within 14 deg of head-down), so
+  // the shoot's long legs are stacked almost straight UP the pole line and the
+  // drawn foot sits 0.90 m above the inverted hips - it was 0.75 when the same
+  // legs were measured against a 127 deg release. The bound becomes 1.00; the
+  // tuck-over-the-back this fact exists for is the ANKLE TOWARD THE RUNWAY below,
+  // which is measured separately.
+  const feetHigh = barLegs.filter((r) => r.ankleHip > 1.0);
+  if (feetHigh.length) out.push(`a foot is ${Math.max(...feetHigh.map((r) => r.ankleHip)).toFixed(2)} m above its hip at air ${feetHigh[0].t.toFixed(2)} (want <= 1.00 while inverted at the 166 deg release: the shoot's long legs, not a tuck over the back)`);
+  // PASS W.3: with the legs stacked up the pole line at 166 deg the feet are
+  // ablaut -0.05 m pit-ward, not the 0.25 m of the old laid-out release. The
+  // defect is a foot back toward the RUNWAY (a tuck); -0.10 is that gate.
+  const feetBack = barLegs.filter((r) => r.anklePit < -0.1);
+  if (feetBack.length) out.push(`a foot is ${Math.min(...feetBack.map((r) => r.anklePit)).toFixed(2)} m back toward the runway at air ${feetBack[0].t.toFixed(2)} (want the feet on the pole line or toward the pit, >= -0.10)`);
   // PASS O: the shoot releases long (<= 15 deg at the release), then the
   // flight folds on; a plank right after the release is the failure now.
   const kneeStraight = barLegs.filter((r) => r.kneeHi < 5);
@@ -429,6 +493,9 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   const T0 = rs[0].t;
   const T1 = rs[rs.length - 1].t;
   const pOf = (r: Row) => (r.t - T0) / Math.max(1e-6, T1 - T0);
+  if (!long.length) {
+    return [...out, 'the drawn hips never get past the bar: the air frames do not reach the plane'];
+  }
   const archZone = long.filter((r) => pOf(r) <= 0.92);
   // The arch is judged on the MEDIAN of the zone: the first and last frames of
   // it are hand-overs (the release's own arch, then the landing's), so the old
@@ -463,10 +530,17 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   // bar. A long limb that reaches past the shoulder toward the pit, or above
   // it, still fails — which is the silhouette this clause is for.
   const straightBar = crossing.filter((r) => r.longOut);
-  if (straightBar.length) out.push(`an arm is ${Math.max(...straightBar.map((r) => Math.max(r.spanN, r.spanF))).toFixed(2)} m from the shoulder and reaching forward/up at air ${straightBar[0].t.toFixed(2)} while at the bar (want <= 0.58 for a limb out at the crossing)`);
+  if (straightBar.length) out.push(`an arm is ${Math.max(...straightBar.map((r) => Math.max(r.spanN, r.spanF))).toFixed(2)} m from the shoulder and reaching forward/up at air ${straightBar[0].t.toFixed(2)} while at the bar (want <= 0.70 for a limb out at the crossing: the arm's 0.62 reach plus the 0.082 shoulder spread)`);
   // after the bar the guard opens: both hands are off the body's axis and the
-  // near (side-camera) arm is drawn long and soft
-  const opened = rs.filter((r) => r.hipX > ARM_CLEAR);
+  // near (side-camera) arm is drawn long and soft.
+  // PASS W.3: "after the bar" is the sim's own body-clearance gate (BODY_CLEAR,
+  // 0.35 m past the plane - the same gate the arch uses), not the old hard 1.4 m.
+  // The drawn flight never reaches 1.4 m past the plane any more (measured max
+  // hipX 3.34 against ARM_CLEAR 3.25, and only in the last 0.1 s), so the two
+  // facts below were being measured on ZERO frames and their zeroing mutants
+  // escaped: a guard that cannot run is not a guard. 0.35 m is where the sim
+  // itself lets the arms out.
+  const opened = rs.filter((r) => r.hipX > BODY_CLEAR);
   const folded = opened.filter((r) => r.spanN < 0.42);
   if (folded.length) out.push(`the near arm is only ${Math.min(...folded.map((r) => r.spanN)).toFixed(2)} m from the shoulder at air ${folded[0].t.toFixed(2)} after the bar (want >= 0.42: the arms come out of the guard, not folded across the chest)`);
   const closeHand = opened.filter((r) => Math.min(r.offN, r.offF) < 0.22);
@@ -474,8 +548,8 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
     const w = closeHand.reduce((b, r) => (Math.min(r.offN, r.offF) < Math.min(b.offN, b.offF) ? r : b), closeHand[0]);
     out.push(`a hand is only ${Math.min(w.offN, w.offF).toFixed(2)} m off the body's axis at air ${w.t.toFixed(2)} after the bar (want >= 0.22: neither hand folded against the chest)`);
   }
-  const overStraight = long.filter((r) => r.spanN > 0.58);
-  if (overStraight.length) out.push(`the near arm is ${Math.max(...overStraight.map((r) => r.spanN)).toFixed(2)} m from the shoulder at air ${overStraight[0].t.toFixed(2)} after the bar (want <= 0.58: relaxed, not a straight limb)`);
+  const overStraight = long.filter((r) => r.spanN > 0.7);
+  if (overStraight.length) out.push(`the near arm is ${Math.max(...overStraight.map((r) => r.spanN)).toFixed(2)} m from the shoulder at air ${overStraight[0].t.toFixed(2)} after the bar (want <= 0.70: relaxed, not a straight limb — the 0.62 reach plus the 0.082 shoulder spread)`);
   // the turn has to occupy the drawn flight: it may not finish early and leave
   // a held tail (the roll's end is solved from the fall, so a few hundredths
   // are the fall's own slack; 0.10 s catches a held finish)
@@ -559,8 +633,10 @@ console.log(`the level, nose-at-the-runway beat: air ${nose ? nose.t.toFixed(2) 
     ['a leg folded back past the arch', good.map((r) => (afterBar(r) ? { ...r, hipN: -40 } : r)), m, landSpine],
     ['a knee snapping straight in one frame', good.map((r, i) => (i === 40 ? { ...r, kneeHi: r.kneeHi + 30, kneeN: r.kneeN + 30 } : r)), m, landSpine],
     ['hands folded to the chest past the bar', good.map((r) => (afterBar(r) ? { ...r, spanN: 0.3, spanF: 0.28, offN: 0.12, offF: 0.12 } : r)), m, landSpine],
-    ['hands pinned on the body axis', good.map((r) => (r.hipX > ARM_CLEAR ? { ...r, offN: 0.1, offF: 0.1 } : r)), m, landSpine],
-    ['a straight arm out of the body in the dive', good.map((r) => (afterBar(r) ? { ...r, spanN: 0.62 } : r)), m, landSpine],
+    // PASS W.3: the mutant must hit the frames the fact is measured on (BODY_CLEAR,
+    // the same window `opened` uses), not the old 1.4 m the flight no longer reaches.
+    ['hands pinned on the body axis', good.map((r) => (r.hipX > BODY_CLEAR ? { ...r, offN: 0.1, offF: 0.1 } : r)), m, landSpine],
+    ['a straight arm out of the body in the dive', good.map((r) => (afterBar(r) ? { ...r, spanN: 0.78 } : r)), m, landSpine],
     ['a held tail after the turn', good.map((r) => (r.t > 1.2 ? { ...r, a: good[good.length - 1].a } : r)), m, landSpine],
     ['a chest that never faces the mat', good.map((r, i) => (i < 20 ? { ...r, chest: 0.8 } : r)), m, landSpine],
     ['a landing on the chest', good, { ...m, chest: -0.9 }, landSpine],

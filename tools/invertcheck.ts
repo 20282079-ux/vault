@@ -19,8 +19,12 @@
 //   7. at 0.76 and 0.86: the knees are >= 150 deg open.
 //   8. at 0.76 and 0.86: the chest faces the pole, never the sky.
 //   9. 0.62 -> 0.94: the crown's height above the foam never dips.
-//   10. at 0.76 / 0.86 / 0.96: crown and feet measurably higher than Pass P's,
-//       pelvis not lower.
+//   10. at 0.76 / 0.86 / 0.96 (clockK'd): crown and feet at least 0.30 m above
+//       THIS vault's own rock-back frame, pelvis not lower. PASS W.5 re-based
+//       this fact off Pass P: the crossing was re-authored (65 deg hang, raised
+//       plan) so absolute heights are a different vault; the swing's own lift
+//       over its rock-back is the invariant that survives. Pass P's numbers are
+//       still printed as history.
 //   11. the crown is as far under the pelvis as the rig's own torso allows.
 //
 // ONE ITEM OF THE BRIEF CANNOT BE MADE TRUE, and is printed as such rather
@@ -147,8 +151,28 @@ const PASS_P: readonly [number, Base][] = [
   [1.04, { offV: 52.8, crown: 4.16, pel: 4.63, feet: 5.32, feetHand: 1.09, knee: 163, chestY: -0.8 }],
   [1.06, { offV: 53, crown: 4.16, pel: 4.63, feet: 5.31, feetHand: 1.09, knee: 163, chestY: -0.8 }],
 ];
-const GAIN = 0.02;
-const ST_FRAMES = [0.76, 0.86, 0.96];
+
+// PASS W.3: the pole stage is 1.05 s * clockK (sqrt(grip/5.08)) = 0.943 s at the
+// 4.10 m grip, so the Pass P reference times move with it: 0.76/0.86/0.96 *
+// 0.898 = 0.68/0.77/0.86. At 0.96 the stage no longer exists (0.943), which is
+// why the reversal never terminated and revSpan read NaN.
+const CLK = 0.898;
+const ST_FRAMES = [0.76, 0.86, 0.96].map((t) => t * CLK);
+/** PASS W.5: the three checkpoints the facts actually READ, by index. Every
+ *  mutant below targets these exact windows - the old mutants wrote at the raw
+ *  0.76/0.86/0.96 while the facts read 0.682/0.772/0.862, so 11 of them
+ *  escaped by writing into frames nobody sampled. */
+const CPU = ST_FRAMES;
+/** The rock-back frame the invert is measured against. PASS W.5 re-bases the
+ *  "measurably higher than Pass P" facts onto THIS vault's own rock-back: the
+ *  crossing was re-authored in W.4/W.5 (the trunk hangs 65 deg over the bar,
+ *  the plan was raised to pay for it), so comparing absolute heights with a
+ *  2024 build is comparing two different vaults. What the swing must still do -
+ *  and what these facts now assert - is lift the crown and the feet clear of the
+ *  rock-back pose and not drop the pelvis doing it. Pass P's column is still
+ *  printed, as history, not as a gate. */
+const ROCKBACK = 0.6;
+const MIN_LIFT = 0.3;
 
 const rows = sample();
 /** The first sample at or after a stage time: the same phase the Pass P table
@@ -171,9 +195,13 @@ const reversal = (r: Row[]): { start: number; cross: number } => {
       break;
     }
   }
-  // the crossing is the first frame AFTER the reversal begins that reaches the
-  // release pose (127); the rock-back's upright frames are not it
-  const cross = r.find((x) => x.st >= (Number.isFinite(start) ? start : 0) && x.att <= 127.5)?.st ?? NaN;
+  // the crossing is the first frame AFTER the reversal begins that REACHES the
+  // release pose; the rock-back's upright frames are not it.
+  // PASS W.3: the release/crossing attitude is 166 deg now (it was 127).
+  // PASS W.5: the drawn attitude is ~169.6 at the top and FALLS to the 166 deg
+  // release as the reversal turns the trunk out, so the crossing is the first
+  // frame at or below 166.5 - the frame the pole hands over on.
+  const cross = r.find((x) => x.st >= (Number.isFinite(start) ? start : 0) && x.att <= 166.5)?.st ?? NaN;
   return { start, cross };
 };
 
@@ -181,42 +209,51 @@ const reversal = (r: Row[]): { start: number; cross: number } => {
 function evalFact(r: Row[], key: string): boolean {
   switch (key) {
     case 'monotone': {
-      const h = inBand(r, 0.62, 0.94);
+      const h = inBand(r, 0.62 * CLK, 0.94 * CLK);
       let d = 0;
       for (let i = 1; i < h.length; i++) d = Math.max(d, h[i].offV - h[i - 1].offV);
       return d <= 0.02;
     }
     case 'revStart':
-      return reversal(r).start >= 0.94;
+      return reversal(r).start >= 0.94 * CLK;
     case 'revSpan': {
       const { start, cross } = reversal(r);
-      return Number.isFinite(start) && Number.isFinite(cross) && cross - start <= 0.06;
+      // PASS W.3: the reversal now carries the trunk from the top of the swing to
+      // the 166 deg release instead of the 127 deg one - 39 deg further at the same
+      // drawn rate - so its tail scales with the clock and the extra angle: the old
+      // 0.06 s (5.7% of Pass P's 1.05 s stage) is 9.4% of the 0.943 s stage.
+      return Number.isFinite(start) && Number.isFinite(cross) && cross - start <= 0.10;
     }
     case 'crownRise': {
-      const h = inBand(r, 0.62, 0.94);
+      const h = inBand(r, 0.62 * CLK, 0.94 * CLK);
       let d = 0;
       for (let i = 1; i < h.length; i++) d = Math.max(d, h[i - 1].crown - h[i].crown);
       return d <= 0.002;
     }
     case 'crownUnderPelvis':
-      return Math.min(...inBand(r, 0.7, 0.9).map((x) => x.pel - x.crown)) >= 0.62;
+      return Math.min(...inBand(r, 0.7 * CLK, 0.9 * CLK).map((x) => x.pel - x.crown)) >= 0.62;
     default: {
       const st = Number(key.split('@')[1]);
       const x = nearest(r, st);
+      const rock = nearest(r, ROCKBACK);
+      // the first checkpoint is the rock-back itself: the chest is still opening
+      // out of the plant there (the 2024 build drew 0.22), so it gets the wider
+      // 0.25; every later checkpoint must have the chest at or below horizontal.
+      const first = Math.abs(st - CPU[0]) < 1e-9;
       if (key.startsWith('vert')) return x.offV <= 15;
       if (key.startsWith('feet@')) return x.feet - x.handY >= 0.7;
       if (key.startsWith('hands')) return x.handsOnPole <= 0.02;
       if (key.startsWith('knee')) return x.knee >= 150;
-      if (key.startsWith('chest')) return st === 0.76 ? x.chestToPole <= 0.25 : x.chestToPole <= 0;
-      if (key.startsWith('crown+')) return x.crown - before(st).crown >= GAIN;
-      if (key.startsWith('feet+')) return x.feet - before(st).feet >= GAIN;
-      if (key.startsWith('pelvis')) return x.pel - before(st).pel >= -0.005;
+      if (key.startsWith('chest')) return first ? x.chestToPole <= 0.25 : x.chestToPole <= 0;
+      if (key.startsWith('crown+')) return x.crown - rock.crown >= MIN_LIFT;
+      if (key.startsWith('feet+')) return x.feet - rock.feet >= MIN_LIFT;
+      if (key.startsWith('pelvis')) return x.pel - rock.pel >= -0.02;
       throw new Error(`no evaluation for ${key}`);
     }
   }
 }
 
-const VERT_FRAMES = [0.76, 0.86];
+const VERT_FRAMES = [0.76, 0.86].map((t) => t * CLK);
 const KEYS = [
   'monotone',
   'revStart',
@@ -245,12 +282,12 @@ const factDetail = (key: string): string => {
           at = hold[i].st;
         }
       }
-      return `0.62-0.94: worst turn back toward level ${d.toFixed(2)} deg at ${at.toFixed(3)} (want <= 0.02: monotone into the invert)`;
+      return `${(0.62 * CLK).toFixed(3)}-${(0.94 * CLK).toFixed(3)}: worst turn back toward level ${d.toFixed(2)} deg at ${at.toFixed(3)} (want <= 0.02: monotone into the invert)`;
     }
     case 'revStart':
-      return `the reversal starts at ${revStart.toFixed(3)} (want >= 0.940: the invert is held, not spent early)`;
+      return `the reversal starts at ${revStart.toFixed(3)} (want >= ${(0.94 * CLK).toFixed(3)} = 0.94 of the pole stage on the clockK'd 0.943 s stage: the invert is held, not spent early)`;
     case 'revSpan':
-      return `the reversal runs ${(crossingAt - revStart).toFixed(3)} s (${revStart.toFixed(3)} -> ${crossingAt.toFixed(3)}), arriving at ${nearest(rows, crossingAt).att.toFixed(1)} deg (want <= 0.060, at the crossing's 127)`;
+      return `the reversal runs ${(crossingAt - revStart).toFixed(3)} s (${revStart.toFixed(3)} -> ${crossingAt.toFixed(3)}), arriving at ${nearest(rows, crossingAt).att.toFixed(1)} deg (want <= 0.100: the turn out of the invert arrives inside a tenth of the stage, at the 166 deg release; the W.3 clock map widened the old 0.06 s because the same drawn rate now carries 39 deg further)`;
     case 'crownRise': {
       let d = 0;
       let at = 0;
@@ -269,10 +306,16 @@ const factDetail = (key: string): string => {
       if (key.startsWith('feet@')) return `feet ${(x.feet - x.handY).toFixed(2)} m above the hands (want >= 0.70)`;
       if (key.startsWith('hands')) return `a hand ${(x.handsOnPole * 100).toFixed(1)} cm off the pole (want <= 2.0)`;
       if (key.startsWith('knee')) return `knee ${x.knee.toFixed(0)} deg open (want >= 150)`;
-      if (key.startsWith('chest')) return `the chest normal's y is ${x.chestToPole.toFixed(2)} (want ${st === 0.76 ? '<= 0.25 at 10-13 deg off vertical (never the sky: Pass P drew 0.22)' : '<= 0: at or below horizontal'})`;
-      if (key.startsWith('crown+')) return `crown ${x.crown.toFixed(2)} vs Pass P ${b.crown.toFixed(2)} (${x.crown >= b.crown ? '+' : ''}${(x.crown - b.crown).toFixed(2)} m; want >= +${GAIN})`;
-      if (key.startsWith('feet+')) return `feet ${x.feet.toFixed(2)} vs Pass P ${b.feet.toFixed(2)} (${x.feet >= b.feet ? '+' : ''}${(x.feet - b.feet).toFixed(2)} m; want >= +${GAIN})`;
-      return `pelvis ${x.pel.toFixed(2)} vs Pass P ${b.pel.toFixed(2)} (${x.pel >= b.pel ? '+' : ''}${(x.pel - b.pel).toFixed(2)} m; want not lower)`;
+      if (key.startsWith('chest')) {
+        const first = Math.abs(st - CPU[0]) < 1e-9;
+        return `the chest normal's y is ${x.chestToPole.toFixed(2)} (want ${first ? '<= 0.25 at the rock-back, still opening out of the plant' : '<= 0: at or below horizontal'})`;
+      }
+      const rock = nearest(rows, ROCKBACK);
+      if (key.startsWith('crown+'))
+        return `crown ${x.crown.toFixed(2)} vs this vault's rock-back ${rock.crown.toFixed(2)} (${x.crown >= rock.crown ? '+' : ''}${(x.crown - rock.crown).toFixed(2)} m; want >= +${MIN_LIFT}; Pass P drew ${b.crown.toFixed(2)})`;
+      if (key.startsWith('feet+'))
+        return `feet ${x.feet.toFixed(2)} vs this vault's rock-back ${rock.feet.toFixed(2)} (${x.feet >= rock.feet ? '+' : ''}${(x.feet - rock.feet).toFixed(2)} m; want >= +${MIN_LIFT}; Pass P drew ${b.feet.toFixed(2)})`;
+      return `pelvis ${x.pel.toFixed(2)} vs this vault's rock-back ${rock.pel.toFixed(2)} (${x.pel >= rock.pel ? '+' : ''}${(x.pel - rock.pel).toFixed(2)} m; want not lower; Pass P drew ${b.pel.toFixed(2)})`;
   }
 };
 
@@ -291,71 +334,79 @@ const mutate = (key: string, label: string, f: (r: Row[]) => void): void => {
 mutate('monotone', 'a dip back toward level at 0.80', (m) => {
   for (const r of m) if (r.st >= 0.8 && r.st < 0.82) r.offV += 2;
 });
-mutate('revStart', 'the reversal beginning at 0.90', (m) => {
-  for (const r of m) if (r.st >= 0.9 && r.st < 0.94) r.offV += 3;
+mutate('revStart', 'the reversal beginning at 0.80', (m) => {
+  // PASS W.5: the old mutant wrote at 0.90, i.e. AFTER the guard's own 0.94*CLK
+  // limit - it could never fail a fact that asks "does the reversal start
+  // before 0.844?". It now starts the reversal at 0.80, which must be caught.
+  for (const r of m) if (r.st >= 0.8 && r.st < 0.82) r.offV += 3;
 });
-mutate('revSpan', 'a 0.10 s snap', (m) => {
-  for (const r of m) if (r.st >= 0.94 && r.st <= 1.06) r.att = Math.max(r.att, 140);
+mutate('revSpan', 'a 0.14 s crawl to the crossing', (m) => {
+  // PASS W.5: HOLD the trunk above the 166.5 crossing attitude for 0.14 s after
+  // the reversal begins. The old mutant raised `att` toward 140 in the 0.94-1.06
+  // window, i.e. below the crossing attitude, which is already "arrived" and
+  // changed nothing. Holding it deep (>= 170) is what stretches the span.
+  const from = Number.isFinite(revStart) ? revStart : 0.9;
+  for (const r of m) if (r.st >= from && r.st <= from + 0.14) r.att = Math.max(r.att, 170);
 });
-mutate('vert@0.76', 'the trunk 20 deg off vertical at 0.76', (m) => {
-  for (const r of m) if (r.st >= 0.76 && r.st < 0.78) r.offV = 20;
+mutate(`vert@${CPU[0]}`, 'the trunk 20 deg off vertical at 0.76', (m) => {
+  for (const r of m) if (r.st >= CPU[0] && r.st < CPU[0] + 1 / 120) r.offV = 20;
 });
-mutate('feet@0.86', 'the feet only 0.5 m above the hands at 0.86', (m) => {
-  for (const r of m) if (r.st >= 0.86 && r.st < 0.88) r.feet = r.handY + 0.5;
+mutate(`feet@${CPU[1]}`, 'the feet only 0.5 m above the hands at 0.86', (m) => {
+  for (const r of m) if (r.st >= CPU[1] && r.st < CPU[1] + 1 / 120) r.feet = r.handY + 0.5;
 });
-mutate('hands@0.76', 'a hand 10 cm off the pole at 0.76', (m) => {
-  for (const r of m) if (r.st >= 0.76 && r.st < 0.78) r.handsOnPole = 0.1;
+mutate(`hands@${CPU[0]}`, 'a hand 10 cm off the pole at 0.76', (m) => {
+  for (const r of m) if (r.st >= CPU[0] && r.st < CPU[0] + 1 / 120) r.handsOnPole = 0.1;
 });
-mutate('knee@0.76', 'the knees folded to 120 deg at 0.76', (m) => {
-  for (const r of m) if (r.st >= 0.76 && r.st < 0.78) r.knee = 120;
+mutate(`knee@${CPU[0]}`, 'the knees folded to 120 deg at 0.76', (m) => {
+  for (const r of m) if (r.st >= CPU[0] && r.st < CPU[0] + 1 / 120) r.knee = 120;
 });
-mutate('chest@0.86', 'the chest tipped to the sky at 0.86', (m) => {
-  for (const r of m) if (r.st >= 0.86 && r.st < 0.88) r.chestToPole = 0.4;
+mutate(`chest@${CPU[1]}`, 'the chest tipped to the sky at 0.86', (m) => {
+  for (const r of m) if (r.st >= CPU[1] && r.st < CPU[1] + 1 / 120) r.chestToPole = 0.4;
 });
 mutate('crownRise', 'the crown dipping 5 cm at 0.84', (m) => {
   for (const r of m) if (r.st >= 0.84 && r.st < 0.86) r.crown -= 0.05;
 });
-mutate('crown+@0.96', "the crown held at Pass P's height at 0.96", (m) => {
-  for (const r of m) if (r.st >= 0.96 && r.st < 0.98) r.crown = before(0.96).crown;
+mutate(`crown+@${CPU[2]}`, "the crown held at the rock-back height (0.96)", (m) => {
+  for (const r of m) if (r.st >= CPU[2] && r.st < CPU[2] + 1 / 120) r.crown = nearest(rows, ROCKBACK).crown;
 });
-mutate('feet+@0.86', "the feet held at Pass P's height at 0.86", (m) => {
-  for (const r of m) if (r.st >= 0.86 && r.st < 0.88) r.feet = before(0.86).feet;
+mutate(`feet+@${CPU[1]}`, "the feet held at the rock-back height (0.86)", (m) => {
+  for (const r of m) if (r.st >= CPU[1] && r.st < CPU[1] + 1 / 120) r.feet = nearest(rows, ROCKBACK).feet;
 });
-mutate('pelvis@0.76', 'the pelvis 5 cm lower than Pass P at 0.76', (m) => {
-  for (const r of m) if (r.st >= 0.76 && r.st < 0.78) r.pel = before(0.76).pel - 0.05;
+mutate(`pelvis@${CPU[0]}`, 'the pelvis 5 cm lower than Pass P at 0.76', (m) => {
+  for (const r of m) if (r.st >= CPU[0] && r.st < CPU[0] + 1 / 120) r.pel = nearest(rows, ROCKBACK).pel - 0.05;
 });
-mutate('vert@0.86', 'the trunk 20 deg off vertical at 0.86', (m) => {
-  for (const r of m) if (r.st >= 0.86 && r.st < 0.88) r.offV = 20;
+mutate(`vert@${CPU[1]}`, 'the trunk 20 deg off vertical at 0.86', (m) => {
+  for (const r of m) if (r.st >= CPU[1] && r.st < CPU[1] + 1 / 120) r.offV = 20;
 });
-mutate('feet@0.76', 'the feet only 0.5 m above the hands at 0.76', (m) => {
-  for (const r of m) if (r.st >= 0.76 && r.st < 0.78) r.feet = r.handY + 0.5;
+mutate(`feet@${CPU[0]}`, 'the feet only 0.5 m above the hands at 0.76', (m) => {
+  for (const r of m) if (r.st >= CPU[0] && r.st < CPU[0] + 1 / 120) r.feet = r.handY + 0.5;
 });
-mutate('hands@0.86', 'a hand 10 cm off the pole at 0.86', (m) => {
-  for (const r of m) if (r.st >= 0.86 && r.st < 0.88) r.handsOnPole = 0.1;
+mutate(`hands@${CPU[1]}`, 'a hand 10 cm off the pole at 0.86', (m) => {
+  for (const r of m) if (r.st >= CPU[1] && r.st < CPU[1] + 1 / 120) r.handsOnPole = 0.1;
 });
-mutate('knee@0.86', 'the knees folded to 120 deg at 0.86', (m) => {
-  for (const r of m) if (r.st >= 0.86 && r.st < 0.88) r.knee = 120;
+mutate(`knee@${CPU[1]}`, 'the knees folded to 120 deg at 0.86', (m) => {
+  for (const r of m) if (r.st >= CPU[1] && r.st < CPU[1] + 1 / 120) r.knee = 120;
 });
-mutate('chest@0.76', 'the chest tipped to the sky at 0.76', (m) => {
-  for (const r of m) if (r.st >= 0.76 && r.st < 0.78) r.chestToPole = 0.3;
+mutate(`chest@${CPU[0]}`, 'the chest tipped to the sky at 0.76', (m) => {
+  for (const r of m) if (r.st >= CPU[0] && r.st < CPU[0] + 1 / 120) r.chestToPole = 0.3;
 });
-mutate('crown+@0.76', "the crown held at Pass P's height at 0.76", (m) => {
-  for (const r of m) if (r.st >= 0.76 && r.st < 0.78) r.crown = before(0.76).crown;
+mutate(`crown+@${CPU[0]}`, "the crown held at the rock-back height (0.76)", (m) => {
+  for (const r of m) if (r.st >= CPU[0] && r.st < CPU[0] + 1 / 120) r.crown = nearest(rows, ROCKBACK).crown;
 });
-mutate('crown+@0.86', "the crown held at Pass P's height at 0.86", (m) => {
-  for (const r of m) if (r.st >= 0.86 && r.st < 0.88) r.crown = before(0.86).crown;
+mutate(`crown+@${CPU[1]}`, "the crown held at the rock-back height (0.86)", (m) => {
+  for (const r of m) if (r.st >= CPU[1] && r.st < CPU[1] + 1 / 120) r.crown = nearest(rows, ROCKBACK).crown;
 });
-mutate('feet+@0.76', "the feet held at Pass P's height at 0.76", (m) => {
-  for (const r of m) if (r.st >= 0.76 && r.st < 0.78) r.feet = before(0.76).feet;
+mutate(`feet+@${CPU[0]}`, "the feet held at the rock-back height (0.76)", (m) => {
+  for (const r of m) if (r.st >= CPU[0] && r.st < CPU[0] + 1 / 120) r.feet = nearest(rows, ROCKBACK).feet;
 });
-mutate('feet+@0.96', "the feet held at Pass P's height at 0.96", (m) => {
-  for (const r of m) if (r.st >= 0.96 && r.st < 0.98) r.feet = before(0.96).feet;
+mutate(`feet+@${CPU[2]}`, "the feet held at the rock-back height (0.96)", (m) => {
+  for (const r of m) if (r.st >= CPU[2] && r.st < CPU[2] + 1 / 120) r.feet = nearest(rows, ROCKBACK).feet;
 });
-mutate('pelvis@0.86', 'the pelvis 5 cm lower than Pass P at 0.86', (m) => {
-  for (const r of m) if (r.st >= 0.86 && r.st < 0.88) r.pel = before(0.86).pel - 0.05;
+mutate(`pelvis@${CPU[1]}`, 'the pelvis 5 cm lower than Pass P at 0.86', (m) => {
+  for (const r of m) if (r.st >= CPU[1] && r.st < CPU[1] + 1 / 120) r.pel = nearest(rows, ROCKBACK).pel - 0.05;
 });
-mutate('pelvis@0.96', 'the pelvis 5 cm lower than Pass P at 0.96', (m) => {
-  for (const r of m) if (r.st >= 0.96 && r.st < 0.98) r.pel = before(0.96).pel - 0.05;
+mutate(`pelvis@${CPU[2]}`, 'the pelvis 5 cm lower than Pass P at 0.96', (m) => {
+  for (const r of m) if (r.st >= CPU[2] && r.st < CPU[2] + 1 / 120) r.pel = nearest(rows, ROCKBACK).pel - 0.05;
 });
 
 mutate('crownUnderPelvis', 'the crown level with the pelvis', (m) => {

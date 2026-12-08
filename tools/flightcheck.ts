@@ -6,6 +6,11 @@
 // and the feet raised. The old contract here wanted a head-down arrival (the
 // crown leading), which is the front flip the owner rejected.
 //
+// PASS W.3: the release is the 166 deg invert now (it was 127), so the head's
+// own offset from the hips at the release is 0.12 m back, not 0.25 (the head is
+// 14 deg off straight-down when the trunk is at 166), and the chest normal's y
+// is -0.24 by construction. The arc's shared facts live in arcguard.ts.
+//
 // The old contract here was the opposite (a chest-up, laid-out release), which
 // is the swan dive the owner rejected: this tool would have kept it. The
 // per-frame inversion/chest/limb detail lives in tools/tuckcheck.ts; this one
@@ -73,8 +78,12 @@ if (!release || !last) {
   // A. the release is the lab's invert, not a layout
   if (release.upY > -0.55) problems.push(`the release is not inverted (up.y ${release.upY.toFixed(2)}; want <= -0.55, hips the highest point)`);
   if (release.headDown > -0.4) problems.push(`the head is only ${release.headDown.toFixed(2)} m below the hips at the release (want <= -0.40)`);
-  if (release.headBack > -0.25) problems.push(`the head is ${release.headBack.toFixed(2)} m off the hips toward the pit at the release (want <= -0.25, back toward the runway)`);
-  if (release.chest > -0.5) problems.push(`the release is not chest-down (chest.y ${release.chest.toFixed(2)}; want <= -0.50)`);
+  if (release.headBack > -0.08) problems.push(`the head is ${release.headBack.toFixed(2)} m off the hips toward the pit at the release (want <= -0.08, back toward the runway)`);
+  // PASS W.3: the release is 166 deg, so the trunk's own perpendicular is 14 deg
+  // above horizontal and the chest normal's y is -0.24 BY CONSTRUCTION (it was
+  // -0.60 at the old 127 deg release). The gate is still "the chest faces down,
+  // never up": at 166 deg that is <= -0.20, not the 127 deg's <= -0.50.
+  if (release.chest > -0.2) problems.push(`the release is not chest-down (chest.y ${release.chest.toFixed(2)}; want <= -0.20 at the 166 deg release)`);
   // B. and it lands on the BACK, chest to the sky (PASS P)
   // The air arrives ON the back: the trunk 11.5-20 deg above level with the
   // head on the pit side, the chest to the sky, the knees bent and the feet
@@ -110,8 +119,11 @@ for (const p of arcFaults(samples)) if (!problems.includes(p)) problems.push(p);
     ['a flat arc that never turns onto the back', good.map((s) => ({ ...s, y: 0.1, a: good[0].a }))],
     ['a frame past the release invert', good.map((s) => ({ ...s, y: -0.95 }))],
     // PASS P: the flight legitimately comes through upright, so the mutant is
-    // the old front flip — the crown leading, head-down mid-flight
-    ['a front flip (head-down over the pit)', good.map((s, i) => (i > 20 && i < 160 ? { ...s, y: -1 } : s))],
+    // the old front flip — the crown leading, head-down mid-flight.
+    // PASS W.5: it dives AFTER the lay-out (the state gate starts when the
+    // trunk has risen above ARC_LAYOUT_RISEN), not during the signed-off hold:
+    // a dive inside the hold is the crossing pose, not a front flip.
+    ['a front flip (head-down over the pit)', good.map((s, i) => (i > 200 ? { ...s, y: -1 } : s))],
     ['a reversal', good.map((s, i) => ({ ...s, a: i < good.length / 2 ? s.a : good[good.length - 1 - i].a }))],
     ['a turn that never reaches the back', good.map((s) => ({ ...s, y: -0.6, a: good[0].a }))],
   ];

@@ -9,7 +9,7 @@ import {
   type Vec,
 } from './sim';
 import { BEAT_COPY, CALL, CORE_OUT, ZONE_IN, ZONE_OUT, beatDriftR, cueCall, plantLiveAt, ringLiveAt, ringR, tapWindowState } from './cues';
-import { formatOffset, judge, labelFor, plantErr, runBeatOffset, tapQuality, TUTORIAL_FORGIVE, type Beat, type Tap } from './taps';
+import { capByOutcome, formatOffset, judge, labelFor, plantErr, runBeatOffset, tapQuality, TUTORIAL_FORGIVE, type Beat, type Tap } from './taps';
 import { ATTEMPTS, OPENING_BAR, Run, attemptText, dotStates, heightLine, heightText, nextBarText } from './run';
 import { Renderer, type Cam, type Ring } from './render';
 import { Camera as CameraRig, type Viewport } from './camera';
@@ -1137,7 +1137,10 @@ export class Game {
       const q = clamp(g.q, 0, 1);
       // the approach is a rhythm average, not one timed tap: a poor one reads
       // SLOW instead of a direction that does not exist
-      const label = g.label === 'APPROACH' && q < GRADE_Q.good ? 'SLOW' : labelFor(q, g.early);
+      const raw = g.label === 'APPROACH' && q < GRADE_Q.good ? 'SLOW' : labelFor(q, g.early);
+      // PASS W.6: the player's grade is the ladder capped by what actually
+      // happened - a PERFECT over a fallen bar is the whole game lying.
+      const label = capByOutcome(raw, cleared, r.margin);
       const tone = q >= 0.68 ? '' : q >= 0.45 ? 'warn' : 'bad';
       const d = document.createElement('div');
       d.className = 'grade';

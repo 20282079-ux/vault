@@ -536,8 +536,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
   // the line the hips would draw and the head trails further still. The
   // joints stay in the body frame, so the limbs keep their attachments.
   const chest = add(arch(L.chestUp), fwd, bendBy(f.curl, L.chestUp));
-  const neck = add(arch(L.neckUp), fwd, bendBy(f.curl, L.neckUp));
-  const head = add(arch(L.headUp), fwd, bendBy(f.curl, L.headUp));
+  // PASS W.3: the FLIGHT's chin tuck (f.chin, 0 everywhere else). The arch bends
+  // the neck and head by the same 0.5 as the chest; tucked, the neck keeps 0.65
+  // of that bend and the head 0.32, so the head comes level with the chest and
+  // the chin to the chest instead of hanging off the spine as a weight. Only
+  // the neck and head: the shoulders stay on the full arch, which is what makes
+  // the head read as TUCKED rather than the torso shrinking.
+  const chin = Math.max(0, Math.min(1, f.chin ?? 0));
+  const neck = add(arch(L.neckUp), fwd, bendBy(f.curl * (1 - 0.35 * chin), L.neckUp));
+  const head = add(arch(L.headUp), fwd, bendBy(f.curl * (1 - 0.68 * chin), L.headUp));
 
   // fwd doubles as the fake depth axis. It only reads as depth while the body
   // is upright; once the body is flat the two sides are stacked on screen, and

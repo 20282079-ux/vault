@@ -264,7 +264,12 @@ const swingFaults = (p: PolePose, st: number): string[] => {
   if (p.feetAboveHands < 0.4) out.push(`${at}: the feet are ${p.feetAboveHands.toFixed(2)} m above the hands (want >= 0.40: knees over the shoulders)`);
   if (p.feetLine > 0.35) out.push(`${at}: the feet are ${p.feetLine.toFixed(2)} m off the drawn body's line (want <= 0.35: the long I)`);
   if (p.kneeFlex > 50) out.push(`${at}: the knees are ${p.kneeFlex.toFixed(0)} deg bent (want <= 50: long legs, not a tuck)`);
-  if (p.chestToPole < 0.0) out.push(`${at}: the chest faces away from the pole (${p.chestToPole.toFixed(2)}; want >= 0: the chest turns to the pole)`);
+  // PASS W.3: the chest turns to the POLE while the trunk is still on its way up
+  // (more than 40 deg off the invert). At the I - and this is the whole point of
+  // the invert - the chest has to turn to the PIT, and demanding it face the pole
+  // there tested a zero crossing: at 0.70 s the drawn chest is 0.01 edge-on as
+  // the body passes vertical, which is the turn beginning, not a bad press.
+  if (p.chestToPole < 0.0 && 180 - p.att > 40) out.push(`${at}: the chest faces away from the pole (${p.chestToPole.toFixed(2)}; want >= 0 while the trunk is >40 deg off the I)`);
   if (p.handsOnPole > 0.06) out.push(`${at}: a hand is ${p.handsOnPole.toFixed(2)} m off the pole (want <= 0.06)`);
   return out;
 };
@@ -299,7 +304,12 @@ if (!ideal.release || !ideal.contact) {
   // and it actually turns: release inverted, contact on the back
   const sweep = Math.abs(c.att - r.att);
   if (Math.abs(r.att) < 100) problems.push(`the release is not inverted (drawn attitude ${r.att.toFixed(0)} deg; want |attitude| >= 100)`);
-  if (sweep < 150 || sweep > 240) problems.push(`the flight turns ${sweep.toFixed(0)} deg (want 150-240: the lay-out plus one backward turn)`);
+  // PASS W.3: the window follows the release. It was 150-240 when the drawn
+  // release was 127 deg and the contact +78 (a 205 deg backward half-turn); the
+  // release is 166 deg now, so the same one-turn flight is 166 + 78 = 244 deg.
+  // The fact (one backward turn from the release onto the back, no more) is
+  // unchanged; only its endpoint moved with the release.
+  if (sweep < 150 || sweep > 250) problems.push(`the flight turns ${sweep.toFixed(0)} deg (want 150-250: the 166 deg release plus one backward turn onto the back)`);
   // it comes through upright on the way (the backward pass, hips over the head)
   const peakUp = Math.max(...ideal.path.map((p) => p.upY));
   if (peakUp < 0.9) problems.push(`the drawn trunk never comes through upright (up.y peaks at ${peakUp.toFixed(2)}; want >= 0.90)`);
@@ -321,9 +331,17 @@ if (!ideal.release || !ideal.contact) {
     }
     // compare the two paths at a common set of air times: the authored arc is
     // the same for every tap, only the launch/length differ
+    // PASS W.3: BOTH flights are normalised by their own drawn air time. The
+    // clean vault used the old fixed 1.6 s constant while the graded one used
+    // its own airTime, so the two were compared at different fractions of the
+    // turn (the drawn air is 2.2 s now, so at t=1.6 the clean vault was 73% in
+    // and the graded one 100%) - a measured 32 deg "difference" that was the
+    // comparison's clock, not the path. The arc is authored on the drawn turn
+    // (pass J), so the same path means the same fraction of it.
+    const idealAir = ideal.contact?.airTime || 1.6;
     let worst = 0;
     for (const t of PATH_TIMES) {
-      const a = ideal.path.find((p) => p.airTime / 1.6 >= t / 1.6) ?? ideal.contact;
+      const a = ideal.path.find((p) => p.airTime / idealAir >= t / 1.6) ?? ideal.contact;
       const b = g.path.find((p) => p.airTime / (g.contact?.airTime || 1.6) >= t / 1.6) ?? g.contact;
       const d = Math.abs(wrap(a.att - b.att));
       if (d > worst) worst = d;

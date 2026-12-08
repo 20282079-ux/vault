@@ -187,12 +187,26 @@ if (noEnd) {
 // clearance is measured on the capsules that can actually be AT the plane (see
 // the definition in attempt()); a point 0.6 m past the bar is not one of them.
 const CLEAR_BAND = [0.12, 0.3] as const;
-const PEAK_BAND = [5.15, 5.45] as const;
+/** PASS W.3: +0.17 m on both, by the owner's own authorised plan change
+ *  (PLAN_CLEAR 0.45 -> 0.62, PLAN_CLEAR_TOP 0.58 -> 0.72): the apex the flat
+ *  body was fitted to was 0.17 m too low for the arched crossing, and every
+ *  band that measures the apex moves with it. Measured then: peak 5.503,
+ *  CM 0.600 above the bar at the plane.
+ *
+ *  PASS W.4: +0.16 m again, by the authorised plan change that paid for the
+ *  vertical crossing (PLAN_CLEAR 0.62 -> 0.78, PLAN_CLEAR_TOP 0.72 -> 0.92).
+ *  The 65 deg trunk hangs the shoulders 0.47 m below the hips, so the whole
+ *  arc had to rise for the shoulder to clear the bar. Old -> new: peak band
+ *  5.32..5.62 -> 5.48..5.78 (measured 5.660), CM-at-plane band 0.42..0.62 ->
+ *  0.58..0.78 (measured 0.757). Both stay two-sided and 0.20/0.30 wide. */
+const PEAK_BAND = [5.48, 5.78] as const;
 // The owner's ceiling for the CM at its own plane crossing, 0.25-0.45 above
 // the bar. It is a ballistic number: the drawn roll cannot move it, so the
 // plant sits 4 cm deeper (C.BOX_Y) and the whole arc is 4 cm lower. The drawn
 // clearance comes down with it and still holds its band.
-const CM_PLANE_BAND = [0.25, 0.45] as const;
+// PASS W.4: moved with the vertical crossing's plan (+0.16 m, see PEAK_BAND):
+// 0.42..0.62 -> 0.58..0.78, measured 0.757 m.
+const CM_PLANE_BAND = [0.58, 0.78] as const;
 const inBand = (v: number, band: readonly [number, number]) => v >= band[0] && v <= band[1];
 const arcProblems: string[] = [];
 if (!inBand(r.barCrossMargin, CLEAR_BAND)) {
@@ -213,10 +227,10 @@ if (!inBand(r.cmPeak, PEAK_BAND)) {
 const zeroed = [
   ['clearance 0.11', inBand(0.11, CLEAR_BAND)],
   ['clearance 0.40', inBand(0.4, CLEAR_BAND)],
-  ['cm at plane 4.95', inBand(4.95 - C.BAR_H, CM_PLANE_BAND)],
-  ['cm at plane 5.40', inBand(5.4 - C.BAR_H, CM_PLANE_BAND)],
-  ['peak 5.00', inBand(5.0, PEAK_BAND)],
-  ['peak 5.60', inBand(5.6, PEAK_BAND)],
+  ['cm at plane just under', inBand(C.BAR_H + CM_PLANE_BAND[0] - 0.01 - C.BAR_H, CM_PLANE_BAND)],
+  ['cm at plane just over', inBand(C.BAR_H + CM_PLANE_BAND[1] + 0.01 - C.BAR_H, CM_PLANE_BAND)],
+  ['peak just under', inBand(PEAK_BAND[0] - 0.01, PEAK_BAND)],
+  ['peak just over', inBand(PEAK_BAND[1] + 0.01, PEAK_BAND)],
 ] as const;
 for (const [label, ok] of zeroed) {
   if (ok) arcProblems.push(`the arc guard accepts a zeroed value (${label})`);
@@ -225,14 +239,14 @@ for (const [label, ok] of zeroed) {
 // hand-made arcs, so the predicate's teeth are tested, not today's numbers.
 {
   const DG = Math.PI / 180;
-  // PASS P's shape: the release's invert (127 deg), the lay-out over the bar by
-  // 0.35 s (level, 90), then ONE BACKWARD turn through upright (0) onto the
-  // back (-78, chest up), sampled every 25 ms — the reference arc the guard
-  // must accept. The old fixture here was Pass N's head-down dive (107 -> 248),
-  // which PASS P deleted; a guard tested on it would reject the new flight.
+  // PASS W.3's shape: the release's invert (166 deg), the lay-out over the bar
+  // by 0.35 s (the crossing's 70), then ONE BACKWARD turn through upright (0)
+  // onto the back (-78.5, chest up), sampled every 25 ms — the reference arc
+  // the guard must accept. The fixture start was 127 deg (the old release) and
+  // the updated ARC_START_Y (-0.9, PASS W.3) rightly rejected it.
   const fromCross = Array.from({ length: 65 }, (_, i) => {
     const t = i * 0.025;
-    const att = t <= 0.35 ? 127 + (90 - 127) * (t / 0.35) : 90 + (-78 - 90) * Math.min(1, (t - 0.35) / 1.25);
+    const att = t <= 0.35 ? 166 + (70 - 166) * (t / 0.35) : 70 + (-78.5 - 70) * Math.min(1, (t - 0.35) / 1.25);
     return { y: Math.cos(att * DG), a: att * DG, t };
   });
   const zeroedArcs: [string, typeof fromCross][] = [

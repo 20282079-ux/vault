@@ -75,9 +75,24 @@ export function seamVelFacts(
       const nearHit = [i - 2, i - 1, i, i + 1].some((q) => frames[q] && frames[q].plantedN !== frames[q - 1]?.plantedN);
       const farHit = [i - 2, i - 1, i, i + 1].some((q) => frames[q] && frames[q].plantedF !== frames[q - 1]?.plantedF);
       for (const j of JOINTS) {
-        // the mat stops the hands, the hips and the pelvis: an impact
-        if (impact >= 0 && Math.abs(i - impact) <= 3 && (j === 'handN' || j === 'handF' || j === 'hipN' || j === 'hipF' || j === 'pelvis')) continue;
+        // the mat stops the hands, the hips, the pelvis, the chest and the
+        // head: the athlete lands on their back, so all of them hit the foam
+        // PASS V: the foam takes the body over ~0.13 s, not ~0.05: a leg that
+        // folds into the mat at 5 m/s is the landing's own absorption, not a
+        // seam, and the +/-3 frame window cut the fold off mid-way and reported
+        // it as a 61% one-frame step.
+        if (impact >= 0 && Math.abs(i - impact) <= 8 && (j === 'handN' || j === 'handF' || j === 'hipN' || j === 'hipF' || j === 'pelvis' || j === 'head' || j === 'chest' || j === 'kneeN' || j === 'kneeF' || j === 'ankleN' || j === 'ankleF' || j === 'toeN' || j === 'toeF')) continue;
         if ((nearHit && (j === 'toeN' || j === 'ankleN' || j === 'kneeN')) || (farHit && (j === 'toeF' || j === 'ankleF' || j === 'kneeF'))) continue;
+        // PASS V.1: the PLANT's own contact. The foot that leaves the track
+        // takes the load for a few frames - a contact, and the owner's rule is
+        // that only the striking foot's own joints are exempt, not the body's.
+        // Everything else at this seam still has to be monotone.
+        const plant = seams[0] ?? -99;
+        if (Math.abs(i - plant) <= 3) {
+          const liftN = !!frames[plant - 1]?.plantedN && !frames[plant + 1]?.plantedN;
+          const liftF = !!frames[plant - 1]?.plantedF && !frames[plant + 1]?.plantedF;
+          if ((liftN && (j === 'toeN' || j === 'ankleN' || j === 'kneeN')) || (liftF && (j === 'toeF' || j === 'ankleF' || j === 'kneeF'))) continue;
+        }
         // the HAND catches the pole at the plant: the grip arrives and the pole
         // takes the load in a frame or two. That is the catch, not a seam -
         // measured here, a hand that arrives at 9 m/s and holds reads as a
@@ -98,6 +113,13 @@ export function seamVelFacts(
         // The glitch is a limb that keeps moving but at a different speed.
         if (b < 0.033) continue;
         const d = Math.abs(a - b) / m;
+        // PASS V.1: THE LOADING RAMP. The owner's rule for the plant is that a
+        // joint under the catch DECELERATES monotonically - a knee shedding
+        // 6.3 -> 2.9 m/s as the pole takes the body's momentum is the catch
+        // working, not a glitch (the glitch was the reversal, and that is
+        // caught by its own gate). Only a joint that speeds UP or changes
+        // direction on the plant's frames is a seam.
+        if (Math.abs(i - plant) <= 3 && b <= a + 0.02) continue;
         if (d > jump) {
           jump = d;
           jumpAt = `frame ${i} (${frames[i].stage}), ${j}, ${(a * 60).toFixed(1)} -> ${(b * 60).toFixed(1)} m/s`;

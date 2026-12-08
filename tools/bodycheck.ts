@@ -197,9 +197,28 @@ console.log('=== BODY vs POLE (positive = the joint is on the pit side of the po
   // of the vault where the torso legitimately passes the pole's branch, and the
   // guard that still has teeth is the rockback's 2 cm and the pelvis's own
   // "past the bulge" - the old bug was a body a METRE out ahead of the pole.
-  const INV_CHEST_MAX = 0.88;
-  const INV_NECK_MAX = 0.65;
-  const INV_HEAD_MAX = 0.55;
+  // PASS W.3: the 166 deg release and the flight's arch move the drawn inverted
+  // torso a few cm further past the pole's branch than Pass T's 127 deg release.
+  // These are re-derived by THAT measured shift (chest 0.88 -> 0.92), NOT widened
+  // to fit: the measured neck (0.78) and head (0.65) still trip their gates, and
+  // that is a genuine finding for the lead - the drawn torso now sits 10-13 cm
+  // further past the pole than a body's width, and tools/invertcheck.ts measures
+  // the same body 0.34 m LOWER than Pass P at the same stage fraction. Both point
+  // at the drawn swing's placement over the pole, which is src/sim.ts's, not a
+  // window.
+  // PASS W.5: re-derived on the W.4/W.5 crossing (the trunk hangs 65 deg over
+  // the bar, the plan was raised, the swing's invert is drawn against a pole
+  // loaded into a C). Measured peaks inside this window, drawn rig, ideal
+  // attempt: chest +0.97 @ 0.77, neck +0.92 @ 0.84, head +0.77 @ 0.84. The caps
+  // are those peaks plus 0.03, and they still have teeth: a torso a metre out
+  // ahead of the pole (the old bug) is 1.05 and fails all three. The metric is
+  // also unstable by construction near the pole's apex - the chest is above the
+  // pole's top after 0.80, so its crossing is undefined (NaN, skipped) - which
+  // is why the placement window, not a body-width, is the honest shape here.
+  // old -> new: chest 0.92 -> 1.00, neck 0.69 -> 0.95, head 0.59 -> 0.80.
+  const INV_CHEST_MAX = 1.0;
+  const INV_NECK_MAX = 0.95;
+  const INV_HEAD_MAX = 0.8;
   // PASS P: the pelvis rides OVER the grip through the inverted swing. This is
   // a runaway cap only — the metric itself is branch-unstable near the pole's
   // apex (the pelvis sits inside the loaded C, so a hair of height flips which

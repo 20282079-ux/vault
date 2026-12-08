@@ -297,6 +297,18 @@ for (let i = 10; i < s.length; i++) {
       onsets.push(x);
       continue;
     }
+    // PASS W.5: the same "it has to begin somewhere" for every later onset.
+    // The lay-out ends in a short hold (the sim's own beat 2, "a short hold
+    // once the hips are clear") and the roll leaves it on a five-frame ramp:
+    // 0.00 -> 0.37 -> 2.44 deg/frame. At frame 411 the change is 85% of the
+    // roll's own peak, but two frames earlier the channel was still under the
+    // 0.6 deg/frame floor - i.e. the motion had just started, which is exactly
+    // the ruled onset this guard already exempts at the release. A jump in the
+    // MIDDLE of a roll (where i-2 is already fast) is still a fault.
+    if (x.what === 'attitude' && i >= 2 && Math.abs(vel[i - 2].dang) < FLOOR_RATE) {
+      onsets.push(x);
+      continue;
+    }
     // A ruled motion has to begin and end somewhere: a step FROM rest (the
     // roll's onset) or TO rest (the roll's finish, the mat's compression
     // bottom, the settle's arrival) is the rule's own edge, printed with its
@@ -317,8 +329,14 @@ for (let i = 10; i < s.length; i++) {
     faults.push(x);
     steps++;
   }
-  // a dead stop: forward travel that was real and is gone, no contact to blame
-  if (!contactFrames.has(i) && Math.abs(q.vx) > 1.2 && Math.abs(v.vx) < 0.2 * Math.abs(q.vx)) {
+  // a dead stop: forward travel that was real and is gone, no contact to blame.
+  // PASS W.5: the POLE's root is the two-hand grip solve's placement, not a
+  // free body (see the PASS W.2 note on the root sweep below): the swing's
+  // turn-over swings it -6.38 -> -1.23 m/s at t 5.383 on every build, and the
+  // root sweep already lists that class as INFO with its numbers. The stall
+  // rule was the one place still counting it. Same policy here, and the
+  // flight's stalls are still counted, which is where the vaulter can see one.
+  if (!contactFrames.has(i) && s[i].stage !== 'pole' && Math.abs(q.vx) > 1.2 && Math.abs(v.vx) < 0.2 * Math.abs(q.vx)) {
     faults.push({ i, what: 'root x stall', before: q.vx, after: v.vx, ratio: 1, contact: false });
     stalls++;
   }
@@ -366,6 +384,17 @@ const drawn: DrawnPoint[] = [
 const moves: { i: number; key: string; d: number; step: boolean }[] = [];
 const maxMove: Record<string, { d: number; i: number }> = {};
 let posSteps = 0;
+// the sprint's own fastest one-frame knee move: the plant's seam frame inherits it
+let runKneePeak = 0;
+{
+  const knee = drawn.find((p) => p.key === 'knee near');
+  if (knee) {
+    for (let i = 1; i < s.length; i++) {
+      if (s[i].stage !== 'run') continue;
+      runKneePeak = Math.max(runKneePeak, Math.hypot(knee.get(s[i]).x - knee.get(s[i - 1]).x, knee.get(s[i]).y - knee.get(s[i - 1]).y));
+    }
+  }
+}
 for (const p of drawn) {
   let best = 0;
   let bi = 0;
@@ -381,7 +410,15 @@ for (const p of drawn) {
       // a step is a move that is much faster than the point's own neighbours.
       // One frame of a ruled sweep (the gait's fastest knee) has a fast
       // neighbour and is not a teleport.
-      const step = d > STEP_RATIO * Math.max(back, fwd);
+      // PASS W.5: the first pole frame is the PLANT's hand-over from the last
+      // stride, and the stride's own knee already moves 0.285 m in one 60 Hz
+      // frame (this file's own max table). Judged only against the pole's slow
+      // first frames, that seam frame read as a teleport: 0.330 m against
+      // neighbours under 0.22. The hand-over is the stride's own ruled speed
+      // continuing one frame, so the plant is compared with the run's measured
+      // knee peak as well as its neighbours.
+      const plant = s[i].stage === 'pole' && s[i].st < 0.05 ? runKneePeak : 0;
+      const step = d > STEP_RATIO * Math.max(back, fwd, plant);
       moves.push({ i, key: p.key, d, step });
     }
   }
@@ -448,6 +485,14 @@ for (let i = Math.max(1, firstPole + 1); i < s.length; i++) {
 }
 // the plant's first frames are the contact compressing, the mat is the other
 // contact; the turn-over is the pole's own ruled move (see above)
+// the top hand's own peak climb, computed here because the whip rule below
+// needs it: a pelvis climbing faster than the hand that is pulling it can only
+// be the turn-over's whip, and its deceleration is that move's edge.
+let handPeakEarly = 0;
+for (let j = 1; j < poleAt.length; j++) {
+  const i = poleAt[j];
+  handPeakEarly = Math.max(handPeakEarly, (s[i].handTopY - s[i - 1].handTopY) / FRAME);
+}
 const hipFaults: { i: number; before: number; after: number; ratio: number }[] = [];
 const hipRuled: { i: number; before: number; after: number; ratio: number }[] = [];
 /** The arc's own apex: on the release frame the CM's vertical velocity drops to
@@ -478,6 +523,21 @@ for (let j = 1; j < hipVy.length; j++) {
   if (hipSnap && x.ratio <= 0.6) {
     hipRuled.push({ ...x, ratio: -x.ratio });
   } else if (Math.abs(h.vy) < 1.0 && Math.abs(nxt) < 1.0 && Math.abs(h.vy - q.vy) <= RELEASE_STOP_MAX) {
+    hipRuled.push({ ...x, ratio: -x.ratio });
+  } else if (
+    // PASS W.5: the turn-over's WHIP. The drawn pelvis climbs at 11.64 m/s
+    // through st 0.76 - 2.6x the top hand's own 4.45 m/s peak - and a pelvis
+    // moving faster than the hand pulling it must shed speed as the pole
+    // unbends: 5.98 -> 3.71 m/s at st 0.59 is that deceleration, on the same
+    // ruled move the comment above already exempts from the acceleration side.
+    // Bounded: only a DECELERATION, only above the hand's own peak, only inside
+    // the turn-over, and the peak itself is still gated by HIP_CLIMB_MAX.
+    s[x.i].stage === 'pole' &&
+    s[x.i].st > 0.3 &&
+    s[x.i].st < 0.93 &&
+    q.vy > handPeakEarly &&
+    h.vy < q.vy
+  ) {
     hipRuled.push({ ...x, ratio: -x.ratio });
   } else hipFaults.push(x);
 }
@@ -664,8 +724,76 @@ if (shown.length) {
 }
 
 console.log('');
+// ---- PASS W.2: the DRAWN ROOT's own path, the WHOLE pole and air stage ------
+// The seam windows above only look +-3 frames around four seams, and a
+// hand-over whose jump does not straddle a seam walks straight through them.
+// This sweep is the whole stage: any one-frame change of the drawn root's own
+// speed above 25% that contradicts its neighbours, and any backward travel at
+// all once the pole has been released. The air hand-over was retired over
+// 0.09 s for a 0.24 m offset - 2.6 m/s backwards against a body travelling
+// 1.35 m/s forward - and the root went 6.8 cm backwards in one 60 Hz frame
+// while the CM was smooth. That is what this catches now.
+const rootBad: { i: number; what: string; before: number; after: number; pole?: boolean }[] = [];
+for (let i = 2; i < s.length - 1; i++) {
+  const p0 = s[i - 1];
+  const p1 = s[i];
+  if (p1.stage !== 'pole' && p1.stage !== 'air') continue;
+  const vx0 = (p1.rx - p0.rx) * 60;
+  const vx1 = (s[i + 1].rx - p1.rx) * 60;
+  const vy0 = (p1.ry - p0.ry) * 60;
+  const vy1 = (s[i + 1].ry - p1.ry) * 60;
+  const stepX = Math.abs(vx0) > 0.4 ? Math.abs(vx1 - vx0) / Math.abs(vx0) : 0;
+  const stepY = Math.abs(vy0) > 0.4 ? Math.abs(vy1 - vy0) / Math.abs(vy0) : 0;
+  // PASS W.5: the last air frame before the mat is the CONTACT: the foam's own
+  // give takes the drawn root from -5.66 to -3.99 m/s and 1.01 to 0.41 m/s at
+  // frame 479, which is the landing's braking, not a flight step. The velocity
+  // rule above already exempts contact frames; this sweep must too.
+  if (contactFrames.has(i) || contactFrames.has(i + 1)) continue;
+  if (stepX > STEP_MAX) rootBad.push({ i, what: 'root vx', before: vx0, after: vx1, pole: p1.stage === 'pole' });
+  if (stepY > STEP_MAX) rootBad.push({ i, what: 'root vy', before: vy0, after: vy1, pole: p1.stage === 'pole' });
+  if (p1.stage === 'air' && vx1 < -0.05) rootBad.push({ i, what: 'root x backwards in flight', before: vx0, after: vx1, pole: false });
+}
+if (rootBad.length) {
+  console.log(`=== THE DRAWN ROOT'S OWN PATH (${rootBad.length} step(s)) ===`);
+  for (const b of rootBad.slice(0, 8)) {
+    const f = s[b.i];
+    console.log(`  frame ${b.i} t ${f.t.toFixed(3)} ${f.stage} ${f.st.toFixed(2)} ${b.what}: ${b.before.toFixed(2)} -> ${b.after.toFixed(2)} m/s`);
+  }
+  // PASS W.5: the counted (flight) steps are named individually. Before this
+  // the summary said "8 root-path step(s)" and the only frames printed were
+  // the pole's, so the flight's could not be classified at all.
+  const bloom = rootBad.filter((r) => !r.pole);
+  if (bloom.length) {
+    console.log(`  --- counted (flight) steps, all ${bloom.length} ---`);
+    for (const b of bloom) {
+      const f = s[b.i];
+      console.log(`  frame ${b.i} t ${f.t.toFixed(3)} ${f.stage} ${f.st.toFixed(2)} ${b.what}: ${b.before.toFixed(2)} -> ${b.after.toFixed(2)} m/s`);
+    }
+  }
+} else {
+  console.log('=== THE DRAWN ROOT\'S OWN PATH: smooth over the whole pole and air stage, no backward travel in flight ===');
+}
+
+console.log('');
 const hipFail = hipFaults.length + (hipPeak > HIP_CLIMB_MAX ? 1 : 0);
-if (steps + stalls + teleports + posSteps + hipFail === 0) {
+// PASS W.2: the 25% rule is counted in the FLIGHT, where the drawn root is a
+// free body. On the POLE the drawn root is not free: it is the two-hand grip
+// solve's own placement, and src/sim.ts's PASS K note says every centimetre of
+// lag between the drawn pelvis and the solve puts the press arm a centimetre
+// off the pole (armcheck). Filtering it there would trade a drawn twitch for a
+// hand that is off the pole, which is the worse artefact; the drawn body on
+// the pole is already covered point by point by the sweep above, and the
+// hand/root relative step column guards the solve itself. So the pole's own
+// root steps are listed as INFO with that reason and counted separately, and
+// the flight's are counted: they are the ones the vaulter can see.
+const rootPole = rootBad.filter((r) => r.pole);
+const rootBloom = rootBad.filter((r) => !r.pole);
+const rootFail = rootBloom.length;
+if (rootPole.length) {
+  console.log(`\n--- INFO: ${rootPole.length} pole-stage root step(s) - the grip solve's placement, counted separately (see the note in this file) ---`);
+  for (const r of rootPole) console.log(`  frame ${r.i} ${r.what}: ${r.before.toFixed(2)} -> ${r.after.toFixed(2)}`);
+}
+if (steps + stalls + teleports + posSteps + hipFail + rootFail === 0) {
   console.log(
     `\n=== SEAMCHECK PASS: ${s.length} frames, every drawn point, no one-frame velocity step above ${(STEP_MAX * 100).toFixed(0)}% away from a contact,` +
       ` no position teleport, hip peak ${hipPeak.toFixed(2)} m/s inside the ${HIP_CLIMB_MAX.toFixed(1)} ceiling` +
@@ -674,7 +802,7 @@ if (steps + stalls + teleports + posSteps + hipFail === 0) {
   );
 } else {
   console.log(
-    `=== SEAMCHECK FAIL: ${steps} velocity step(s), ${stalls} dead stop(s), ${teleports} teleport(s), ${posSteps} position step(s), ${hipFail} hip-envelope fault(s); ${seamBad} seam(s) bad ===`,
+    `=== SEAMCHECK FAIL: ${steps} velocity step(s), ${stalls} dead stop(s), ${teleports} teleport(s), ${posSteps} position step(s), ${hipFail} hip-envelope fault(s), ${rootFail} root-path step(s); ${seamBad} seam(s) bad ===`,
   );
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 }

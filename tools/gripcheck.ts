@@ -42,13 +42,30 @@ const SHOULDER = 2 * L.shoulderHalf;
 /** The plant is the pole stage's first 0.12 s: the carry must stay split up to
  *  the moment both hands are on the pole's authored grip. */
 const PLANT_END = 0.12;
-/** PASS T: the pole stage keeps the authored grip until the close starts. */
-const CLOSE_START = C.GRIP_CLOSE_START;
+/** PASS T: the pole stage keeps the authored grip until the close starts.
+ *  PASS W.3: the close is a TABLE time (src/sim.ts reads `stageTime / clockK`
+ *  against C.GRIP_CLOSE_START), so its real start is the table time times the
+ *  clock: at 4.90 the grip is 4.10 m and clockK = sqrt(4.10 / 5.08) = 0.899, so
+ *  the hands close at 0.647 s, not 0.72. Reading the raw constant sampled 0.07 s
+ *  of the close and called the closing pair a collapsed grip (0.355 m).
+ *  A function, because C.TURN_IDEAL (= 1.0 * clockK) is only set on reset(). */
+const CLOSE_START = (): number => C.GRIP_CLOSE_START * C.TURN_IDEAL;
 /** the coaching stub and competition grip, with the owner's tolerances */
 const STUB = 0.25;
 const STUB_TOL = 0.05;
-const GRIP = 0.6;
+/**
+ * PASS W.3: the reference is the grip the SIM AUTHORS (the plan's own gap), not
+ * a literal 0.60. They used to be the same number; the plan now scales the gap
+ * with the pole (src/sim.ts: gap = clamp(0.60 * (0.62 + 0.38k), 0.52, 0.68)),
+ * so at 4.90 it authors 0.372 m while the rig's two-hand solve draws 0.549 m -
+ * the hands miss their authored points by 0.177 m and this guard must say so
+ * against the authored value, not against the coaching 0.60 that happens to sit
+ * near what the solve draws. Read at run time: reset() sets it.
+ */
+const GRIP = (): number => C.GRIP_GAP;
 const GRIP_TOL = 0.05;
+/** the coaching band this guard still reports the drawn grip against */
+const COACH = 0.6;
 
 type Row = {
   stage: string;
@@ -108,7 +125,7 @@ function sample(): Row[] {
     sim.step(DT);
     const f = sim.frame();
     const carrying = f.stage === 'run' || (f.stage === 'pole' && f.phaseTime <= PLANT_END);
-    const held = f.stage === 'pole' && f.phaseTime > PLANT_END && f.phaseTime <= CLOSE_START;
+    const held = f.stage === 'pole' && f.phaseTime > PLANT_END && f.phaseTime <= CLOSE_START();
     if (!carrying && !held) {
       if (out.length) break;
       continue;
@@ -202,12 +219,12 @@ const seamSplit = (r: Row[]): number => {
 const FACTS: Fact[] = [
   {
     key: 'grip width',
-    ok: (r) => Math.abs(minOf(r, 'along') - GRIP) <= GRIP_TOL && Math.abs(Math.max(...r.map((x) => x.along)) - GRIP) <= GRIP_TOL,
-    detail: `along-pole ${Math.min(...rows.map((x) => x.along)).toFixed(3)}..${Math.max(...rows.map((x) => x.along)).toFixed(3)} m vs the ${GRIP.toFixed(2)} +- ${GRIP_TOL.toFixed(2)} m competition grip`,
+    ok: (r) => Math.abs(minOf(r, 'along') - GRIP()) <= GRIP_TOL && Math.abs(Math.max(...r.map((x) => x.along)) - GRIP()) <= GRIP_TOL,
+    detail: `along-pole ${Math.min(...rows.map((x) => x.along)).toFixed(3)}..${Math.max(...rows.map((x) => x.along)).toFixed(3)} m vs the authored ${GRIP().toFixed(3)} +- ${GRIP_TOL.toFixed(2)} m grip (coaching ${COACH.toFixed(2)})`,
   },
   {
     key: 'world split',
-    ok: (r) => minOf(r, 'world') >= GRIP - GRIP_TOL - 0.01,
+    ok: (r) => minOf(r, 'world') >= GRIP() - GRIP_TOL - 0.01,
     detail: `world min ${minOf(rows, 'world').toFixed(3)} m`,
   },
   {
@@ -236,7 +253,7 @@ const FACTS: Fact[] = [
   },
   {
     key: 'no plant collapse',
-    ok: (r) => seamSplit(r) >= GRIP - 0.10,
+    ok: (r) => seamSplit(r) >= GRIP() - 0.10,
     detail: `worst separation across the plant hand-over ${seamSplit(rows).toFixed(3)} m`,
   },
 ];

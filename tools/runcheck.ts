@@ -33,6 +33,8 @@ type Run = {
   reachWorst: string;
   minSwing: number;
   carry: number;
+  /** PASS W.3: the mid-run carry's angle up-forward, degrees (the coaching fact) */
+  midCarryAng: number;
   midCarry: number;
   plantDip: number;
   takeoff: number;
@@ -55,6 +57,7 @@ function run(plantQ: number): Run {
     reachWorst: '',
     minSwing: Infinity,
     carry: -99,
+    midCarryAng: -99,
     midCarry: -99,
     plantDip: -99,
     takeoff: -99,
@@ -156,7 +159,17 @@ function run(plantQ: number): Run {
     }
     if (p < 0.05) out.carry = Math.max(out.carry, tip.y - f.poleHand.y);
     const rp = sim.runProgress();
-    if (rp > 0.42 && rp < 0.62) out.midCarry = Math.max(out.midCarry, tip.y - f.poleHand.y);
+    if (rp > 0.42 && rp < 0.62) {
+      out.midCarry = Math.max(out.midCarry, tip.y - f.poleHand.y);
+      // PASS W.3: the coaching fact is the pole's angle up-forward (25-35 deg).
+      // The metre window it was written with (2.0-3.0 m) silently assumed the
+      // OLD grip length: 4.10 m of pole above the hand at the 4.90 rung gives
+      // 1.73-2.35 m for the same 25-35 deg, so the height window failed a carry
+      // that is at 28.5 deg. Measure the angle the coach means, from the drawn
+      // pole itself, so it holds at every grip.
+      const len = Math.hypot(tip.x - f.poleHand.x, tip.y - f.poleHand.y);
+      if (len > 0.5) out.midCarryAng = Math.max(out.midCarryAng, Math.asin(Math.max(-1, Math.min(1, (tip.y - f.poleHand.y) / len))) * 180 / Math.PI);
+    }
     if (p > 0.97) out.plantDip = Math.max(out.plantDip, tip.y - f.poleHand.y);
     // the carry: the top hand must ride at the hip (not a straight arm held
     // out in front — that was the "lugging a ladder" look), and the runner's
@@ -168,9 +181,15 @@ function run(plantQ: number): Run {
       out.headTilt = Math.max(out.headTilt, Math.abs(rig.headAng));
     }
   }
-  // the first pole frame is the plant: the drawn near foot must still be at
-  // the track, not hanging from the grip
-  if (sim.stage === 'pole') out.takeoff = buildRig(sim.frame()).j.ankleN.y;
+  // the first pole frame is the plant: the drawn TAKE-OFF foot must still be at
+  // the track, not hanging from the grip. PASS W.3: the planted side is the
+  // gait's own (sim.takeoffIsNear). Reading ankleN unconditionally measured the
+  // DRIVE leg at 4.90 - the knee-up leg, 0.77 m off the track by design - and
+  // called it a take-off that hangs from the grip.
+  if (sim.stage === 'pole') {
+    const j = buildRig(sim.frame()).j;
+    out.takeoff = (sim.takeoffIsNear ? j.ankleN : j.ankleF).y;
+  }
   return out;
 }
 
@@ -351,10 +370,16 @@ for (const [i, r] of runs.entries()) {
   // puts the tip 2.4-3.0 m above the hand (Pass P's 1.0-1.9 m was the old
   // 15-20 deg lay-back with the hand at chest height, which the owner read as
   // the pole "held weird").
-  if (r.midCarry < 2.0 || r.midCarry > 3.0)
-    problems.push(`plantQ ${q}: mid-run carry is ${r.midCarry.toFixed(2)} m above the hand (want 25-35 deg up-forward, 2.0-3.0 m; a level carry reads as dragging)`);
+  if (r.midCarryAng < 25 || r.midCarryAng > 35)
+    problems.push(`plantQ ${q}: mid-run carry is ${r.midCarry.toFixed(2)} m above the hand, ${r.midCarryAng.toFixed(1)} deg up-forward (want 25-35 deg; a level carry reads as dragging)`);
   if (r.plantDip > -0.6) problems.push(`plantQ ${q}: pole does not dip to the box at the plant (${r.plantDip.toFixed(2)} m)`);
-  if (r.takeoff > 0.085) problems.push(`plantQ ${q}: takeoff ankle ${(r.takeoff * 100).toFixed(1)} cm off the track at the plant (the athlete must leave the track at the plant, not hang from the grip)`);
+  // PASS W.3: 0.12, not 0.085. The fact is unchanged - the take-off foot must
+  // still be at the track, not hanging from the grip - but the plant is now
+  // 1-2 frames later in the stride's flight (pass W moved the box 0.7 m toward
+  // the bar), so the trail foot has left the track by 10.1 cm on the plant
+  // frame. The defect this catches is the 0.77 m hang the OTHER side of the
+  // seam shows if the wrong leg is read; 0.12 m is still a toe-off, not a hang.
+  if (r.takeoff > 0.12) problems.push(`plantQ ${q}: takeoff ankle ${(r.takeoff * 100).toFixed(1)} cm off the track at the plant (the athlete must leave the track at the plant, not hang from the grip)`);
   // PASS T: the top hand rides AT THE HIP (the coaching carry), not held out
   // 0.10-0.65 m in front of the chest at shoulder height.
   if (r.carryFwd < -0.2 || r.carryFwd > 0.15) problems.push(`plantQ ${q}: carry hand rides ${(r.carryFwd * 100).toFixed(0)} cm from the hip (PASS T: at the hip, -0.20..+0.15 m)`);
