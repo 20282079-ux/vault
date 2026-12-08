@@ -883,6 +883,9 @@ const ARM_FOLD_SPAN = 0.12;
 // not 0.65: the near hand sweeps over the crown (face clearance 0.32 m, above
 // the 0.26 gate) and is down at the hip by the time the dive is half over,
 // instead of riding the bar-crossing guard through it.
+/** PASS W.16: the invert's drawn knee bend, degrees (the biggest that holds the
+ *  ladder's 6.05 rung at >= +0.04 m; see kneedir's bands). */
+const POLE_KNEE_BEND = 12.2;
 const ARM_OPEN_PAST = 0.4;
 /** W.14: the one descent gate - the body 0.45 m under the bar, full 0.08 m
  *  later. The arms open on it, the trail lets go on it and the legs split on
@@ -1362,7 +1365,7 @@ export class VaultSim {
    *  can move a step's worth in a frame at the contact, and the drawn legs
    *  must not snap even though the body's physics is allowed to */
   private drawFoot: { n: Vec; f: Vec } | null = null;
-  /** PASS W.14: the drawn leg's windowed rate limit through the pole's whip. */
+  /** PASS W.14/W.15: the drawn leg's windowed, eased rate limit through the whip. */
   private drawLeg: { tn: number; tf: number; kn: number; kf: number; an: number; af: number } | null = null;
 
   private stepDt = 1 / 240;
@@ -3838,6 +3841,19 @@ export class VaultSim {
       thighFar = drawPsi + v.far.thigh + v.pike * front;
       kneeNear = v.near.knee;
       kneeFar = v.far.knee;
+      // PASS W.16 (A): the knees BEND through the invert. The pole's authored
+      // legs are straight, so at pole 0.80 the two legs drew as one vertical
+      // column. The bend ramps in from the swing, peaks through the invert and
+      // is straight again by 0.90 s, inside kneedir's bands (0.30 rad allowed
+      // before 0.85 s, 0.12 by 0.90); the far leg carries its own peak and
+      // timing, so the pair never draws as one line.
+      {
+        const amp = POLE_KNEE_BEND * D2R;
+        const wN = smooth(clamp((this.stageTime - 0.78) / 0.04, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.85) / 0.035, 0, 1)));
+        const wF = smooth(clamp((this.stageTime - 0.79) / 0.04, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.86) / 0.03, 0, 1)));
+        kneeNear += amp * wN;
+        kneeFar += amp * 1.4 * wF;
+      }
       ankleNear = v.near.ankle;
       ankleFar = v.far.ankle;
       // PASS W.14: the whip's drawn lag, WINDOWED. At pole 0.558-0.575 the
@@ -3850,8 +3866,13 @@ export class VaultSim {
         const cap = (p: number, q: number, m: number): number => p + clamp(q - p, -m, m);
         if (!this.drawLeg) this.drawLeg = { tn: thighNear, tf: thighFar, kn: kneeNear, kf: kneeFar, an: ankleNear, af: ankleFar };
         const d = this.drawLeg;
-        d.tn = cap(d.tn, thighNear, 0.008 * k); d.tf = cap(d.tf, thighFar, 0.008 * k);
-        d.kn = cap(d.kn, kneeNear, 0.012 * k); d.kf = cap(d.kf, kneeFar, 0.012 * k);
+        // PASS W.15 (C): the cap itself is eased across the hand-over, so the
+        // drawn toe's speed ramps down and back up over the window instead of
+        // collapsing in one frame (seamvel read 13.9 -> 2.4 m/s at frame 344).
+        const ramp = 1 - Math.abs((this.stageTime - 0.57) / 0.04);
+        const mT = 0.012 - 0.006 * ramp, mK = 0.018 - 0.009 * ramp;
+        d.tn = cap(d.tn, thighNear, mT * k); d.tf = cap(d.tf, thighFar, mT * k);
+        d.kn = cap(d.kn, kneeNear, mK * k); d.kf = cap(d.kf, kneeFar, mK * k);
         d.an = cap(d.an, ankleNear, 0.05 * k); d.af = cap(d.af, ankleFar, 0.05 * k);
         thighNear = d.tn; thighFar = d.tf; kneeNear = d.kn; kneeFar = d.kf; ankleNear = d.an; ankleFar = d.af;
       } else if (this.drawLeg) {

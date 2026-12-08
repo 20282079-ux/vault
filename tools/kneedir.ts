@@ -28,9 +28,16 @@ import { buildRig } from '../src/rig';
 const DT = 1 / 240;
 const SWING_BAND: [number, number] = [0.66, 0.97];
 // 0.12 rad is 7 deg: through the top the legs are the long I (the pike folds at
-// the HIPS, see pikecheck). ce57c7d drew 0.30 rad (17 deg) here — a visible
+// the HIPS, see pikecheck). ce57c7d drew 0.30 rad (17 deg) there — a visible
 // kink at the near knee that the owner read as a knee bending backwards.
+// PASS W.16 (owner's decision): the rule is right for the TOP and wrong for the
+// swing into it, so it is banded. 0.66-0.85 s the drawn knee may reach 0.30 rad
+// (the invert's own bend), linear taper 0.30 -> 0.12 over 0.85-0.90, and the old
+// 0.12 from 0.90 to 0.97, where the legs are the long I over the bar.
 const KNEE_OPEN_MAX = 0.12;
+const KNEE_BAND_MAX = 0.3;
+const kneeOpenMax = (t: number): number =>
+  t < 0.85 ? KNEE_BAND_MAX : t < 0.9 ? KNEE_BAND_MAX + (KNEE_OPEN_MAX - KNEE_BAND_MAX) * ((t - 0.85) / 0.05) : KNEE_OPEN_MAX;
 const STEP_MAX = 0.35;
 const AUTHORED_MIN = -0.005;
 
@@ -168,7 +175,7 @@ console.log(`  worst frame step ${f4(worstJump.d)} rad at ${worstJump.stage} ${w
 console.log(`  (the landing is out of the fact's scope: its legs are IK-solved onto the mat and`);
 console.log(`   fold past the point where the body-frame sign is a hinge direction — recorded here:`);
 console.log(`   the deepest landing fold reads ${landSide.side.toFixed(3)} m off the leg's chord at ${landSide.t.toFixed(2)} s, and the landing is unchanged this pass)`);
-console.log(`  (a knee at 0.10 rad is 6 deg of flexion; the swing's long I keeps it under ${KNEE_OPEN_MAX})`);
+console.log(`  (a knee at 0.10 rad is 6 deg of flexion; the swing's long I keeps it under ${KNEE_OPEN_MAX} from 0.90 s on)`);
 
 type Fact = { key: string; ok: (r: Row[]) => boolean; detail: string };
 const FACTS: Fact[] = [
@@ -191,9 +198,9 @@ const FACTS: Fact[] = [
     key: 'legs long at top',
     ok: (r) => {
       const b = r.filter((x) => x.stage === 'pole' && x.t >= SWING_BAND[0] - 1e-9 && x.t <= SWING_BAND[1] + 1e-9);
-      return b.every((x) => x.step <= KNEE_OPEN_MAX);
+      return b.every((x) => x.step <= kneeOpenMax(x.t) + 1e-9);
     },
-    detail: `most folded ${worstSwing.step.toFixed(3)} rad at ${worstSwing.t.toFixed(2)} s (want <= ${KNEE_OPEN_MAX})`,
+    detail: `most folded ${worstSwing.step.toFixed(3)} rad at ${worstSwing.t.toFixed(2)} s (want <= the band: ${KNEE_BAND_MAX} before 0.85 s, taper to ${KNEE_OPEN_MAX} by 0.90)`,
   },
   {
     key: 'no knee jump',
