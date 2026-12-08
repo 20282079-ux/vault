@@ -10,6 +10,14 @@
 //
 // The pin only exists while he holds the pole, so the phases are the plant, the
 // invert, the press and the LAST PINNED FRAME (the release), not the crossing.
+//
+// PASS W.40: the ledger now carries the three numbers a pinned build is judged
+// on as well as the grip itself - `topHand` (is the drawn top hand higher at
+// every gated frame), `axis` (the release's long axis in degrees off vertical,
+// the acute angle of the drawn trunk to the world vertical, 0 = vertical) and
+// `barGap` (the drawn body's clearance to the crossbar in metres, negative
+// when the body is through the bar). A gate that cannot print them is how the
+// last three passes fooled themselves.
 import { VaultSim, C } from '../src/sim';
 import { buildRig, gripShoulders, L } from '../src/rig';
 import { polePoint } from '../src/pole';
@@ -46,7 +54,7 @@ while (sim.stage !== 'done') {
     const st = sim.stage;
     const t = sim.stageTime;
     let tag = '';
-    if (st === 'pole') tag = t < 0.06 ? '' : t < 0.12 ? 'plant' : t < 0.84 ? '' : t < 0.92 ? 'invert' : t < 0.93 ? 'press' : t < 0.95 ? '' : 'lastPinned';
+    if (st === 'pole') tag = t < 0.06 ? '' : t < 0.12 ? 'plant' : t < 0.84 ? '' : t < 0.86 ? 'invert' : t < 0.88 ? 'lastPinned' : t < 0.92 ? 'press' : t < 0.93 ? 'press' : t < 0.95 ? '' : 'press';
     if (st === 'air' && t < 0.02) tag = 'release';
     if (tag && !rows.some((q) => q.tag === tag)) {
       const j: any = rigOf(f).j;
@@ -64,6 +72,15 @@ while (sim.stage !== 'done') {
         return m;
       };
       const offF = shaftDist(j.handF);
+      // TOP HAND HIGHER: on the shaft the upper hand must stay above the lower
+      // one on screen or the grip reads as crossed hands.
+      const topHigher = j.handN.y > j.handF.y;
+      // LONG AXIS: the drawn trunk (root -> chest) against the world vertical.
+      // The ACUTE angle, so a body that is vertical either way up reads 0; this
+      // is the number the release's attitude is judged on.
+      const trunk = { x: j.chest.x - f.root.x, y: j.chest.y - f.root.y };
+      const angUp = (Math.atan2(trunk.x, trunk.y) * 180) / Math.PI; // 0 = straight up
+      const axis = Math.abs(angUp) > 90 ? 180 - Math.abs(angUp) : Math.abs(angUp);
       // WIDEST PIN: the largest gap g down the SHAFT whose seat is within one
       // arm of the far shoulder. The seat is a real pole point (polePoint on
       // the drawn bend), not a chord, so a bent pole cannot fool it.
@@ -84,14 +101,19 @@ while (sim.stage !== 'done') {
       const di = { x: f.handTop.x - C.BOX_X, y: f.handTop.y - C.BOX_Y };
       const dlp = Math.hypot(di.x, di.y) || 1;
       const b2s = Math.abs((f.root.x - C.BOX_X) * (-di.y / dlp) + (f.root.y - C.BOX_Y) * (di.x / dlp));
+      // BAR GAP: the drawn body's CLEARANCE to the crossbar, as a real distance
+      // (the bar is a disc of radius BAR_R at BAR_X/BAR_H in this side view). The
+      // old version only counted a capsule that was already vertically under the
+      // bar's plane, so it printed '-' for the whole pole phase; a distance is
+      // defined on every frame and negative means the body is through the bar.
       let gap = Infinity;
       const seg = (a: any, b: any, ra: number, rb: number): void => {
-        for (let i = 0; i <= 8; i++) {
-          const k = i / 8;
+        for (let i = 0; i <= 16; i++) {
+          const k = i / 16;
           const x = a.x + (b.x - a.x) * k;
           const y = a.y + (b.y - a.y) * k;
           const r = ra + (rb - ra) * k;
-          if (Math.abs(x - C.BAR_X) < C.BAR_R + r) gap = Math.min(gap, y + r - C.BAR_H);
+          gap = Math.min(gap, Math.hypot(x - C.BAR_X, y - C.BAR_H) - (C.BAR_R + r));
         }
       };
       seg(j.chest, j.pelvis, 0.14, 0.15);
@@ -111,16 +133,18 @@ while (sim.stage !== 'done') {
         tt,
         b2s,
         gap,
+        topHigher,
+        axis,
       });
     }
   }
   sim.step(1 / 240);
 }
 const pad = (s: string | number, n: number): string => String(s).padStart(n);
-console.log('phase    t     grip   handOff  topElb  botElb  nearReachOver  widestPin  nearestShaft  torsoThigh  bodyToShaft');
+console.log('phase    t     grip   handOff  topElb  botElb  nearReachOver  widestPin  nearestShaft  torsoThigh  bodyToShaft  topHand  axis   barGap');
 for (const r of rows) {
   console.log(
-    `${r.tag.padEnd(9)}${pad(r.t, 5)}  ${r.split.toFixed(3)}  ${pad((r.off * 100).toFixed(1) + 'cm', 6)}  ${pad(r.top.toFixed(0), 5)}  ${pad(r.low.toFixed(0), 5)}  ${pad((r.reach * 100).toFixed(1) + 'cm', 11)}  ${pad(r.widest.toFixed(3), 8)} m ${pad(r.nearest.toFixed(3), 8)} m  ${pad(r.tt.toFixed(0), 9)}  ${pad(r.b2s.toFixed(3), 10)}`,
+    `${r.tag.padEnd(9)}${pad(r.t, 5)}  ${r.split.toFixed(3)}  ${pad((r.off * 100).toFixed(1) + 'cm', 6)}  ${pad(r.top.toFixed(0), 5)}  ${pad(r.low.toFixed(0), 5)}  ${pad((r.reach * 100).toFixed(1) + 'cm', 11)}  ${pad(r.widest.toFixed(3), 8)} m ${pad(r.nearest.toFixed(3), 8)} m  ${pad(r.tt.toFixed(0), 9)}  ${pad(r.b2s.toFixed(3), 10)}  ${pad(r.topHigher ? 'yes' : 'NO', 7)}  ${pad(r.axis.toFixed(0) + 'deg', 6)}  ${pad(r.gap.toFixed(3), 6)}`,
   );
 }
 const worst = rows.reduce((a, b) => (b.widest < a.widest ? b : a), rows[0]);
@@ -133,9 +157,27 @@ const gate = rows.filter((r) => r.tag !== 'press');
 // over-reach on EVERY gated row, the last pinned frame included. An off<=3cm
 // row whose far shoulder is 0.75 m out is a drawn hand on a 13 cm
 // over-length arm, which is the lie this pass exists to end.
-const bad = gate.filter((r) => r.widest < 0.44 || r.reach > 0 || r.off > 0.03);
+// W.40: the top hand must be higher on every gated frame, the release's long
+// axis must be within 40 deg of vertical, and any frame whose body reaches the
+// bar must clear it by 5 cm.
+const bad = gate.filter(
+  (r) => r.widest < 0.44 || r.reach > 0 || r.off > 0.03 || !r.topHigher || r.axis > 40 || r.gap < 0.05,
+);
 if (rows.some((r) => r.tag === 'press')) console.log('NOTE: the press is EXCLUDED from this gate this pass (21.6 cm out of reach; next pass).');
 if (bad.length) {
-  console.log(`PIN NOT HELD: ${bad.map((r) => r.tag).join(', ')} cannot seat a 0.44 m grip or the drawn hand is > 3 cm off the shaft`);
+  console.log(
+    `PIN NOT HELD: ${bad
+      .map((r) => {
+        const why: string[] = [];
+        if (r.widest < 0.44) why.push('seat<0.44');
+        if (r.reach > 0) why.push('over-reach');
+        if (r.off > 0.03) why.push('hand off shaft');
+        if (!r.topHigher) why.push('top hand not higher');
+        if (r.axis > 40) why.push(`axis ${r.axis.toFixed(0)} deg`);
+        if (r.gap < 0.05) why.push(`bargap ${r.gap.toFixed(3)}`);
+        return `${r.tag} (${why.join(', ')})`;
+      })
+      .join('; ')}`,
+  );
   process.exitCode = 1;
 }
