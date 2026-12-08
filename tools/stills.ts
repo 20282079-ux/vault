@@ -8,7 +8,7 @@
 //
 //   npx tsx tools/stills.ts
 //
-// writes shots/pass-w.19/*.png: one per phase of the perfect vault at the DEFAULT
+// writes shots/pass-w.20/*.png: one per phase of the perfect vault at the DEFAULT
 // rung, the athlete over a 5.90 and a 6.05 bar, one clearly missed attempt, and
 // the crossing strip (five drawn frames around the bar's plane).
 import { createCanvas } from '@napi-rs/canvas';
@@ -19,7 +19,7 @@ import { buildRig } from '../src/rig';
 
 const W = 1280;
 const H = 760;
-const OUT = 'shots/pass-w.19';
+const OUT = 'shots/pass-w.20';
 /** the game's default rung: the ladder's own plan is read at this bar */
 const DEFAULT_BAR = 4.9;
 const HZ = 240;
@@ -440,8 +440,14 @@ for (const bar of [5.9, 6.05]) {
 
 console.log(`\n${picks.length + 4} stills in ${OUT}/`);
 
-// PASS W.19: the fly strip - air 0.30-0.60, seven frames, so the free hands can be read.
+// PASS W.20: the crown close strip - pole 0.555-0.575, five frames, pre/post the
+// eased arch, so the drawn crown's rise can be read frame by frame.
+for (const k of [0.555, 0.560, 0.562, 0.565, 0.575]) {
+  const f = perfect[Math.round(k * HZ) + poleStart];
+  if (f) shoot(`20-crown-${f.st.toFixed(3)}`, f, `PASS W - CROWN ${f.st.toFixed(3)} S`, `POLE  ${f.st.toFixed(3)} S IN`);
+}
+// PASS W.20: the fly strip - air 0.30-0.60, seven frames, so the free hands can be read.
 for (const k of [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]) {
   const f = perfect[Math.round(k * HZ) + firstOf(perfect, 'air')];
-  if (f) shoot(`19-fly-${String(Math.round(k * 100)).padStart(3, '0')}`, f, `PASS W - FLY ${k.toFixed(2)} S`, `AIR  ${f.st.toFixed(3)} S IN`);
+  if (f) shoot(`20-fly-${String(Math.round(k * 100)).padStart(3, '0')}`, f, `PASS W - FLY ${k.toFixed(2)} S`, `AIR  ${f.st.toFixed(3)} S IN`);
 }

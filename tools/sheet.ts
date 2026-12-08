@@ -21,7 +21,7 @@
 //     That is the check that catches a device-pixel-ratio multiply, which is
 //     what silently shrank the body in the W.5 sheet.
 //
-//   npx tsx tools/sheet.ts   ->  shots/pass-w.19/mondo-sheet.png
+//   npx tsx tools/sheet.ts   ->  shots/pass-w.20/mondo-sheet.png
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { C, Frame, VaultSim } from '../src/sim';
@@ -30,7 +30,7 @@ import { Cam, Renderer, SceneExtras } from '../src/render';
 
 const W = 1280;
 const H = 760;
-const OUT = 'shots/pass-w.19';
+const OUT = 'shots/pass-w.20';
 const HZ = 240;
 /** the one scale both halves are drawn at */
 const SCALE = 157;

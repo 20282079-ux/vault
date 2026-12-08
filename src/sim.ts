@@ -850,27 +850,24 @@ const ARM_FLY_ANG: readonly [number, number][] = [
  *  grip (its shoulder sits behind the near one), so the two hands read as a
  *  pair instead of one limb. */
 const ARM_FLY_ANG_FAR = 0.08;
-/** PASS W.19: the flight's free hands, out of the face between air 0.40 and
- *  0.55 s (p 0.175-0.235): the table's own line holds the hand 0.20 m from the
- *  head there, so the flight dips the arm out on that window and back. Signed
- *  off crossing pose untouched: the key is the flight's, and the crossing, the
- *  descent arm and the landing guard are outside it. The hold runs to air
- *  0.83 s on purpose: ending it on the asked 0.55 s puts the hand back to
- *  0.20 m at air 0.60 (the table's guard line), and that is the number the
- *  owner's window was widened over. */
-const ARM_FLY_OUT = 0.62;
+/** PASS W.19/W.20: the flight's free hands, out of the face. The key runs
+ *  p 0.135-0.400 (air 0.31-0.92 s) at ARM_FLY_OUT 0.92 rad: the owner's own
+ *  window is 0.40-0.55 s, and the hold runs past it because ending there puts
+ *  the hand back to 0.20 m of the head at air 0.60 s. Crossing, descent arm and
+ *  the landing guard are outside the key. */
+const ARM_FLY_OUT = 0.92;
 const ARM_FLY_OUT_KEY: readonly [number, number][] = [
-  [0.150, 0],
-  [0.175, 1],
-  [0.360, 1],
-  [0.430, 0],
+  [0.100, 0],
+  [0.135, 1],
+  [0.400, 1],
+  [0.470, 0],
 ];
 // up to p 0.34 only: from there the fold owns the radius (the guard's 0.28), so
 // keys past this are unreachable and the table stops here
 const ARM_FLY_RAD: readonly [number, number][] = [
   [0.0, 0.53],
-  [0.3, 0.56],
-  [0.53, 0.56],
+  [0.22, 0.47],
+  [0.53, 0.47],
 ];
 /** The flight's fold to the chest guard, on the turn's own progress. It starts
  *  as early as the crossbar allows — p 0.22, where the shoulders are still at
@@ -886,12 +883,6 @@ const ARM_FLY_RAD: readonly [number, number][] = [
 // only come in once the bar is behind: the fold now starts at p 0.30 (air
 // 0.44 s), a quarter of a second after the hips are at the plane.
 const ARM_FOLD_FROM = 0.30;
-/** PASS W.18: the drawn pelvis's velocity follow. MEASURED AND OFF: it spreads
- *  the swing's kick (vx 4.18 then 9.56 across f327-328 instead of 10.32 in one
- *  frame) but the lag costs 1.5 cm of drawn clearance - the ladder's worst rung
- *  drops from 6.05 +0.064 to 6.05 +0.049, under its floor - and it leaves the
- *  release's toe collapse at 76%. See PASS-W.18.md. */
-const ROOT_FOLLOW = false;
 const ARM_FOLD_SPAN = 0.12;
 /** Pass M: the guard is a bar-crossing pose, not the fall's. The hands clear the
  *  bar's plane at p ~0.25; once they are past it (p 0.38) the arms keep going
@@ -1386,9 +1377,6 @@ export class VaultSim {
    *  can move a step's worth in a frame at the contact, and the drawn legs
    *  must not snap even though the body's physics is allowed to */
   private drawFoot: { n: Vec; f: Vec } | null = null;
-  /** PASS W.18: the drawn pelvis, velocity-limited (physics untouched). */
-  private rootSmooth: { x: number; y: number; vx: number; vy: number; tx: number; ty: number } | null = null;
-  private drawnRootNow: Vec | null = null;
   /** PASS W.14/W.15: the drawn leg's windowed, eased rate limit through the whip. */
   private drawLeg: { tn: number; tf: number; kn: number; kf: number; an: number; af: number } | null = null;
 
@@ -3646,7 +3634,13 @@ export class VaultSim {
         const c = Math.cos((deg * Math.PI) / 180);
         return Math.sqrt(L.upperArm * L.upperArm + L.foreArm * L.foreArm - 2 * L.upperArm * L.foreArm * c);
       };
-      const drawCurl = curlAt(this.psi, this.stageTime / this.clockK);
+      // PASS W.20: the solve must use the SAME arch the frame draws. It read the
+      // table clock (stageTime / clockK) while the frame's curl is
+      // curlAt(psi, stageTime), so at the invert the solve's shoulders sat 8.4 cm
+      // from the drawn ones and the rig had to stretch the forearm to keep the
+      // hands on the pole (armcheck's pressArms, and the 1 cm grip gap).
+      const archK = smooth(clamp((this.stageTime - 0.58) / 0.05, 0, 1));
+      const drawCurl = lerp(curlAt(this.psi, this.stageTime / this.clockK), curlAt(this.psi, this.stageTime), archK);
       // Both hands stay on the pole through the swing; the turn-over brings
       // them together and the air seam takes them off.
       const twoHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, drawCurl, twist, this.gripBranch ?? undefined);
@@ -4500,32 +4494,6 @@ export class VaultSim {
     // frame may be built more than once for the same step), so a stage seam can
     // hand the body over at the speed it was actually drawn at.
     if (this.poseStamp !== this.stageTime) {
-      // PASS W.18: the drawn PELVIS, velocity-limited. Every drawn pelvis path
-      // (run/plant, pole, release hand-over) is shaped here, once per sim step,
-      // before the frame is assembled: no frame may change the pelvis's speed by
-      // more than 20%, so the swing's kick and the release's deceleration spread
-      // over the frames around them instead of landing in one. The physics is
-      // untouched - only what is drawn.
-      if (ROOT_FOLLOW && st === 'pole') {
-        const dtS = Math.max(1e-4, this.time - this.drawT);
-        const dt0 = Math.max(1e-4, this.time - this.drawT);
-        const v0 = this.drawRootV ?? { x: 0, y: 0 };
-        const s = this.rootSmooth ?? (this.rootSmooth = { x: root.x, y: root.y, vx: v0.x, vy: v0.y, tx: root.x - v0.x * dt0, ty: root.y - v0.y * dt0 });
-        {
-        const tvx = (root.x - s.tx) / dtS;
-        const tvy = (root.y - s.ty) / dtS;
-        const maxD = 0.2 * Math.max(Math.hypot(s.vx, s.vy), Math.hypot(tvx, tvy), 0.8);
-        let dvx = tvx - s.vx, dvy = tvy - s.vy;
-        const dd = Math.hypot(dvx, dvy);
-        if (dd > maxD) { dvx *= maxD / dd; dvy *= maxD / dd; }
-        s.vx += dvx; s.vy += dvy;
-        s.x += s.vx * dtS; s.y += s.vy * dtS;
-        s.tx = root.x; s.ty = root.y;
-        this.drawnRootNow = { x: s.x, y: s.y };
-        }
-      } else {
-        this.drawnRootNow = null;
-      }
       if (this.drawRoot) {
         const dtD = Math.max(1e-4, this.time - this.drawT);
         this.drawRootV = { x: (root.x - this.drawRoot.x) / dtD, y: (root.y - this.drawRoot.y) / dtD };
@@ -4539,7 +4507,7 @@ export class VaultSim {
       onMat: st === 'land' || st === 'done',
       time: this.time,
       phaseTime: this.stageTime,
-      root: this.drawnRootNow ?? root,
+      root,
       up,
       fwd,
       front,
