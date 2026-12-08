@@ -1858,7 +1858,7 @@ export class VaultSim {
       // 0.25 m butt-stub through the bib the whole way. The bow is the coaching
       // uppercut's own path (up the front of the chest), and it keeps the butt
       // outside the torso until the hand is above it.
-      x: this.hipX + lerp(-0.06, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.07 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
+      x: this.hipX + lerp(-0.09, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.07 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
       y: lerp(this.hipY + 0.06, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
@@ -1915,7 +1915,10 @@ export class VaultSim {
     // of the far arm entirely.
     // PASS W.19: 28 deg (was 31): at 31 the carried shaft's butt end ran 1 cm
     // into the near thigh at t 0.59 on every plantQ row; 28 clears it.
-    const carried = (-28 + roll) * D2R;
+    // PASS W.21: 25 deg, and the grip 3 cm further back, so the carrying arm sits
+    // a touch longer and the shaft's box end rides over the near thigh's swing
+    // instead of through it (runcheck's t 4.13 fact: -0.002 -> +0.032 m).
+    const carried = (-25 + roll) * D2R;
     const bx = C.BOX_X - hand.x;
     // aim the drawn tip at the box's mouth (the front lip at the surface),
     // not its floor: a fixed-length pole aimed at the floor crossed the runway

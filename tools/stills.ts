@@ -19,7 +19,7 @@ import { buildRig } from '../src/rig';
 
 const W = 1280;
 const H = 760;
-const OUT = 'shots/pass-w.20';
+const OUT = 'shots/pass-w.21';
 /** the game's default rung: the ladder's own plan is read at this bar */
 const DEFAULT_BAR = 4.9;
 const HZ = 240;
@@ -445,6 +445,16 @@ console.log(`\n${picks.length + 4} stills in ${OUT}/`);
 for (const k of [0.555, 0.560, 0.562, 0.565, 0.575]) {
   const f = perfect[Math.round(k * HZ) + poleStart];
   if (f) shoot(`20-crown-${f.st.toFixed(3)}`, f, `PASS W - CROWN ${f.st.toFixed(3)} S`, `POLE  ${f.st.toFixed(3)} S IN`);
+}
+// PASS W.21: the run strip - t 4.10-4.16 at all three plant qualities, the frames
+// where the carried shaft crossed the near thigh (runcheck's t 4.13 fact).
+for (const [qTag, q] of [['100', 1], ['075', 0.75], ['045', 0.45]] as const) {
+  const run = q === 1 ? perfect : attempt(DEFAULT_BAR, undefined, undefined, 1, q);
+  for (const t of [4.1, 4.12, 4.14, 4.16]) {
+    let best = run[0];
+    for (const f of run) if (Math.abs(f.time - t) < Math.abs(best.time - t)) best = f;
+    shoot(`21-run-q${qTag}-${t.toFixed(2)}`, best, `PASS W.21 - RUN q${qTag} ${t.toFixed(2)} S`, 'CARRIED POLE AT THE NEAR THIGH');
+  }
 }
 // PASS W.20: the fly strip - air 0.30-0.60, seven frames, so the free hands can be read.
 for (const k of [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]) {
