@@ -48,6 +48,98 @@ export interface Bounds {
   maxY: number;
 }
 
+// ---- PASS W.22: the peak shot -------------------------------------------
+// The run-in puts the athlete's centre 23% of the way across the frame (the
+// run's lead). Through the turn and the crossing the framing used to be fitted
+// around the gear alone (box + bar + pit), which slid the athlete from that 23%
+// to the middle of the frame — the camera running "0.17 m further over the bar
+// than the vaulter". The peak shot ANCHORS the athlete at the run-in share and
+// sizes the frame to hold the bar, its standards and the pit top; the push-in
+// to it is a zoom, never a cut of the anchor.
+const RUN_SHARE = 0.23;
+/** air kept clear above the bar and below the pit top at the peak. The bottom
+ *  pad is the larger of the two: the pit top and the plant box sit on the
+ *  frame's floor, and camcheck's safe area keeps them off the edge. */
+const PEAK_PAD_TOP = 0.12;
+/** floor pad while the plant box is the frame's ground reference */
+const PEAK_PAD_BOX = 0.42;
+/** floor pad once the pit top is the floor (the box has left the shot) */
+const PEAK_PAD_FLOOR = 0.12;
+
+/** The peak shot: the drawn athlete at RUN_SHARE of the frame's width, the gear
+ *  inside the same frame, sized as tight as the gear allows. */
+function peakShot(f: Frame, view: Viewport, gear: Vec[]): Framing {
+  const b = athleteBounds(f);
+  const ax = (b.minX + b.maxX) / 2;
+  let lo = b.minY;
+  let hi = b.maxY;
+  let xl = b.minX;
+  let xr = b.maxX;
+  for (const g of gear) {
+    lo = Math.min(lo, g.y);
+    hi = Math.max(hi, g.y);
+    xl = Math.min(xl, g.x);
+    xr = Math.max(xr, g.x);
+  }
+  // the plant box sits below the pit top: while it is in the shot its safe area
+  // sets the floor pad
+  const boxIn = gear.some((g) => g.y < 0);
+  lo -= boxIn ? PEAK_PAD_BOX : PEAK_PAD_FLOOR;
+  hi += PEAK_PAD_TOP;
+  // the width the anchor needs: the left room is RUN_SHARE of the frame, the
+  // right room the rest of it
+  // a margin on both sides, so a gear point at the frame's edge (the plant box
+  // at the crossing) still clears the safe area while the camera eases
+  const m = 0.3;
+  const wL = (ax - xl + m) / RUN_SHARE;
+  const wR = (xr - ax + m) / (1 - RUN_SHARE);
+  const Hw = Math.max(hi - lo, Math.max(wL, wR) * view.H / view.W);
+  const scale = view.H / Hw;
+  return { x: ax + (0.5 - RUN_SHARE) * (view.W / scale), y: (lo + hi) / 2, scale };
+}
+
+/** the bar, its two standards and the pit top: what the peak shot must hold */
+function peakGear(): Vec[] {
+  return [
+    { x: C.BAR_X, y: C.BAR_H },
+    { x: C.BAR_X - C.STAND_W, y: C.BAR_H },
+    { x: C.BAR_X + C.STAND_W, y: C.BAR_H },
+    { x: C.MAT_X, y: C.MAT_TOP },
+  ];
+}
+
+/** Anchor an existing framing on the athlete at the run-in share, clamped so the
+ *  gear that framing already holds stays inside it. Used where the peak shot
+ *  would have to widen past the framing's own fit (the flight's apex, where the
+ *  plant box and the raised body together are taller than the peak's gear). */
+function anchorTo(base: Framing, f: Frame, view: Viewport, gear: Vec[]): Framing {
+  const b = athleteBounds(f);
+  const ax = (b.minX + b.maxX) / 2;
+  const Ww = view.W / base.scale;
+  let x = ax + (0.5 - RUN_SHARE) * Ww;
+  let xl = b.minX;
+  let xr = b.maxX;
+  for (const g of gear) {
+    xl = Math.min(xl, g.x);
+    xr = Math.max(xr, g.x);
+  }
+  const m = 0.2;
+  const left = x - Ww / 2;
+  const right = x + Ww / 2;
+  if (left > xl - m) x -= left - (xl - m);
+  if (right < xr + m) x += xr + m - right;
+  return { x, y: base.y, scale: base.scale };
+}
+
+/** mix two framings: the anchor and the size, never a cut */
+function mixFraming(a: Framing, b: Framing, w: number): Framing {
+  return {
+    x: lerp(a.x, b.x, w),
+    y: lerp(a.y, b.y, w),
+    scale: Math.exp(lerp(Math.log(a.scale), Math.log(b.scale), w)),
+  };
+}
+
 /** the camera closes this fraction of the gap to its framing each second */
 const FOLLOW = 7;
 /** the zoom eases slower than the pan: a zoom change must read as a push, not
@@ -307,6 +399,36 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
       framing.scale = lerp(framing.scale, scale, k);
       framing.y = lerp(framing.y, (hi + lo) / 2, k);
     }
+    return framing;
+  }
+  // PASS W.22: the peak shot. A beat after the plant, through the turn and the
+  // crossing, the athlete keeps the run-in share of the frame and the frame is
+  // sized to read the body with the bar, its standards and the pit top inside
+  // it. The plant pose keeps its signed-off framing (the blend holds it for the
+  // first 0.10 s) and the flight hands back to the fall framing late in the
+  // release-to-box beat, so the landing's own shot is untouched.
+  if (sim.stage === 'pole') {
+    const w = smooth(clamp((sim.stageTime - 0.10) / 0.22, 0, 1));
+    if (w > 0) {
+      const gear = peakGear();
+      // the plant box is the ground the climb rose from: keep it in shot, so the
+      // release does not have to pull the frame down to find it again
+      gear.push({ x: C.BOX_X, y: C.BOX_Y });
+      const peak = peakShot(f, view, gear);
+      return mixFraming(framing, peak.scale >= framing.scale ? peak : anchorTo(framing, f, view, gear), w);
+    }
+  } else if (sim.stage === 'air') {
+    const w = 1 - smooth(clamp((sim.stageTime - 0.3 * AIR_DRAW) / (0.2 * AIR_DRAW), 0, 1));
+    if (w > 0) {
+      const gear = peakGear();
+      // the plant box is the crossing's ground reference: it is required in the
+      // shot for the first half-second of the flight (camcheck's own window) and
+      // leaves the frame by the time the vaulter is at the top of the arc, where
+      // the frame's floor is the pit top instead
+      if (sim.stageTime < 0.52) gear.push({ x: C.BOX_X, y: C.BOX_Y });
+      const peak = peakShot(f, view, gear);
+      return mixFraming(framing, peak.scale >= framing.scale ? peak : anchorTo(framing, f, view, gear), w);
+    }
   }
   return framing;
 }
@@ -318,6 +440,8 @@ export class Camera {
   shake = 0;
   /** the drawn athlete's middle, from the previous frame (the motion on screen) */
   private prev: Vec | null = null;
+  /** the framing's own position last frame (the motion the camera rides) */
+  private prevGoal: Framing | null = null;
 
   /** Cut straight to the framing (a new attempt, a mode change). */
   cut(sim: VaultSim, f: Frame, view: Viewport, opts: CameraOptions = {}): void {
@@ -326,6 +450,7 @@ export class Camera {
     this.y = goal.y;
     this.scale = goal.scale;
     this.prev = bodyCentre(f);
+    this.prevGoal = goal;
   }
 
   /** Ride the athlete's own motion (fed forward, so no pan rate can out-run a
@@ -338,11 +463,47 @@ export class Camera {
     const dx = s.x - this.prev.x;
     const dy = s.y - this.prev.y;
     this.prev = s;
+    // PASS W.22: ride only what the FRAMING is riding. Feeding the drawn body's
+    // motion forward keeps a 9.2 m/s run in shot, but while the vaulter climbed
+    // the framing stood still (it holds the gear) and the feed-forward carried
+    // the camera up to 1.1 m past it: the eye ran over the bar ahead of the
+    // athlete and the plant box slid off the bottom of the shot. The share of
+    // the body's motion the goal itself makes is the share the camera rides.
+    if (!this.prevGoal) this.prevGoal = goal;
+    const ride = (body: number, goalMove: number) =>
+      Math.abs(body) < 1e-6 ? 0 : body * clamp(goalMove / body, 0, 1);
+    // ...and only on the pole and the flight: the landing keeps its signed-off
+    // ride, so no framing change can step the shot as the body meets the foam
+    const peakStage = sim.stage === 'pole' || sim.stage === 'air';
+    const rx = peakStage ? ride(dx, goal.x - this.prevGoal.x) : dx;
+    const ry = peakStage ? ride(dy, goal.y - this.prevGoal.y) : dy;
+    // the zoom ride is the peak shot's: the landing's own framing keeps the
+    // signed-off ease, so a stage change there cannot step the shot
+    const zoomRide = sim.stage === 'pole' || sim.stage === 'air' ? goal.scale / this.prevGoal.scale : 1;
+    this.prevGoal = goal;
     const k = 1 - Math.exp(-dt * FOLLOW);
-    this.x += dx + (goal.x - this.x) * k;
-    this.y += dy + (goal.y - this.y) * k;
+    const x0 = this.x;
+    const y0 = this.y;
+    this.x += rx + (goal.x - this.x) * k;
+    this.y += ry + (goal.y - this.y) * k;
+    // A framing change may never read as a cut: in one frame the camera moves
+    // no further than the athlete's own drawn motion plus a small margin, so the
+    // pan is always attributable to the vaulter (camcheck's own contract).
+    const bodyStep = Math.hypot(dx, dy);
+    const step = Math.hypot(this.x - x0, this.y - y0);
+    const maxStep = bodyStep + 0.15;
+    if (step > maxStep) {
+      const f2 = maxStep / step;
+      this.x = x0 + (this.x - x0) * f2;
+      this.y = y0 + (this.y - y0) * f2;
+    }
     const kz = 1 - Math.exp(-dt * FOLLOW_ZOOM);
     const prevScale = this.scale;
+    // PASS W.22: the zoom rides the framing's own curve too. Easing alone left
+    // the camera 9% tight through the release, which put the plant box off the
+    // bottom of the peak shot; riding the goal's zoom keeps the shot the size
+    // the framing asks for, and the per-frame cap below still bounds it.
+    this.scale *= zoomRide;
     const log = Math.log(this.scale);
     this.scale = Math.exp(log + (Math.log(goal.scale) - log) * kz);
     // Readability floor: never frame the drawn athlete below MIN_SHARE of the

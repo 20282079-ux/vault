@@ -30,7 +30,7 @@ import { Cam, Renderer, SceneExtras } from '../src/render';
 
 const W = 1280;
 const H = 760;
-const OUT = 'shots/pass-w.21';
+const OUT = 'shots/pass-w.22';
 const HZ = 240;
 /** the one scale both halves are drawn at */
 const SCALE = 157;

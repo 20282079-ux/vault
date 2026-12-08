@@ -19,7 +19,7 @@ import { buildRig } from '../src/rig';
 
 const W = 1280;
 const H = 760;
-const OUT = 'shots/pass-w.21';
+const OUT = 'shots/pass-w.22';
 /** the game's default rung: the ladder's own plan is read at this bar */
 const DEFAULT_BAR = 4.9;
 const HZ = 240;
@@ -445,6 +445,16 @@ console.log(`\n${picks.length + 4} stills in ${OUT}/`);
 for (const k of [0.555, 0.560, 0.562, 0.565, 0.575]) {
   const f = perfect[Math.round(k * HZ) + poleStart];
   if (f) shoot(`20-crown-${f.st.toFixed(3)}`, f, `PASS W - CROWN ${f.st.toFixed(3)} S`, `POLE  ${f.st.toFixed(3)} S IN`);
+}
+// PASS W.22: the turn/apex strip - pole 0.55-0.95, the invert and the tuck the
+// peak shot is for, plus the crossing frames.
+for (const k of [0.55, 0.62, 0.7, 0.78, 0.86, 0.94]) {
+  const f = perfect[Math.round(k * HZ) + poleStart];
+  if (f) shoot(`22-apex-${String(Math.round(k * 100)).padStart(3, '0')}`, f, `PASS W.22 - APEX ${k.toFixed(2)} S`, `POLE  ${f.st.toFixed(3)} S IN`);
+}
+for (const k of [0.1, 0.25, 0.4]) {
+  const f = perfect[Math.round(k * HZ) + firstOf(perfect, 'air')];
+  if (f) shoot(`22-cross-${String(Math.round(k * 100)).padStart(3, '0')}`, f, `PASS W.22 - CROSSING ${k.toFixed(2)} S`, `AIR  ${f.st.toFixed(3)} S IN`);
 }
 // PASS W.21: the run strip - t 4.10-4.16 at all three plant qualities, the frames
 // where the carried shaft crossed the near thigh (runcheck's t 4.13 fact).
