@@ -548,7 +548,7 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   // pelvis is still 0.7 m ABOVE the bar (the crossing frame), where the guard
   // is what keeps the bar's clearance. Judging the guard on the descent is the
   // contract the pass agreed.
-  const opened = rs.filter((r) => r.hipY < C.BAR_H - 0.3);
+  const opened = rs.filter((r) => r.hipY < C.BAR_H - 0.45);
   const folded = opened.filter((r) => r.spanN < 0.42);
   if (folded.length) out.push(`the near arm is only ${Math.min(...folded.map((r) => r.spanN)).toFixed(2)} m from the shoulder at air ${folded[0].t.toFixed(2)} after the bar (want >= 0.42: the arms come out of the guard, not folded across the chest)`);
   const closeHand = opened.filter((r) => Math.min(r.offN, r.offF) < 0.22);

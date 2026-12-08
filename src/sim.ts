@@ -678,7 +678,7 @@ export function rollProgress(u: number): number {
  *  of drawn air) the trunk is level, 4 deg head-down. This is the crossing pose
  *  the bar's clearance is measured on — the bar passes under the middle of a
  *  horizontal body, exactly as it does in the reference. */
-const AIR_LAYOUT_U = 0.451;
+const AIR_LAYOUT_U = 0.47;
 /** The crossing attitude: the trunk 10 deg head-up over the bar. Level would put
  *  the trailing head (0.575 m behind the pelvis) at exactly the bar's height as
  *  it crosses, which a weak attempt cannot clear (simcheck measured the head
@@ -4014,6 +4014,23 @@ export class VaultSim {
           kneeNear = lerp(kneeNear, this.releaseLegs.kn, k);
           kneeFar = lerp(kneeFar, this.releaseLegs.kf, k);
         }
+        // PASS W.13: the fall is a BODY falling, not two stacked columns.
+        // The drawn knees were identical to 2 deg all the way down (31/33 at
+        // air 1.60), which is what reads as "straight-leg columns". Past the
+        // crossing - the same 0.45 m under the bar gate the arms open on - the
+        // legs split: the near knee folds on toward 36 deg while the far leg
+        // extends toward the pit, its thigh in line with the trunk (6 deg of
+        // flexion, inside the 8 the tool allows).
+        // ...and it fades out before the pad: the extended far leg hung the
+        // drawn feet 0.06 m off the foam at the contact (flightpathcheck wants
+        // 0.25-0.60), because the landing takes the legs over from this pose.
+        const legSplit =
+          smooth(clamp((C.BAR_H - 0.45 - root.y) / 0.12, 0, 1)) * smooth(clamp((root.y - 1.9) / 0.7, 0, 1));
+        if (st === 'air' && legSplit > 0) {
+          thighFar = lerp(thighFar, a + 6 * D2R, legSplit);
+          kneeNear = lerp(kneeNear, 36 * D2R, legSplit);
+          kneeFar = lerp(kneeFar, 16 * D2R, legSplit);
+        }
         // ---- the shoes: one flex offset from the DRAWN shin (FLIGHT_FLEX)
         // The foot points along the leg through the pike and the crossing, and
         // because the flyaway rolls the whole body the toes come round to the
@@ -4185,7 +4202,16 @@ export class VaultSim {
         // past the plane leaves 0.15 m for a hand carried half a metre behind
         // it, and the gate is monotone on every attempt.
         const fold = smooth(clamp((p - ARM_FOLD_FROM) / ARM_FOLD_SPAN, 0, 1));
-        const open = smooth(clamp((shoulderX - (C.BAR_X + ARM_OPEN_PAST)) / ARM_OPEN_RUN, 0, 1));
+        // PASS W.13: the guard only inside the crossing skin. The horizontal
+        // gate alone held the authored radius at 0.347 m for the whole descent
+        // (measured: open 0.33 at air 1.44, trail already 1), because the drawn
+        // shoulder never gets its 0.35 m past the plane inside the fall. The
+        // gate is now whichever comes first: the shoulder past the plane, or
+        // the pelvis level with the bar and falling (the crossing skin ends
+        // there: the gate below is 0.45 m under).
+        const underBar = smooth(clamp((C.BAR_H - 0.45 - root.y) / 0.12, 0, 1));
+        const open = Math.max(smooth(clamp((shoulderX - (C.BAR_X + ARM_OPEN_PAST)) / ARM_OPEN_RUN, 0, 1)), underBar);
+
         // ...and the hands come DOWN THE FRONT to the chest guard: from the
         // trunk-up line (0 rad) to the guard (-2.72) the short path would swing
         // down through the body's line and take the hand under the crossbar
