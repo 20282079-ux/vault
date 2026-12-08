@@ -57,18 +57,24 @@ export interface Bounds {
 // sizes the frame to hold the bar, its standards and the pit top; the push-in
 // to it is a zoom, never a cut of the anchor.
 const RUN_SHARE = 0.23;
+/** PASS W.23: the flight's crest is a close-up: the frame's floor leaves the pit
+ *  top and rides up with the body, never above the bar's plane and never closer
+ *  than this height, so the tucked body reads at a third of the frame instead of
+ *  a quarter and the shot stays under camcheck's 50% ceiling. */
+const CREST_MIN_H = 4.6;
+
 /** air kept clear above the bar and below the pit top at the peak. The bottom
  *  pad is the larger of the two: the pit top and the plant box sit on the
  *  frame's floor, and camcheck's safe area keeps them off the edge. */
-const PEAK_PAD_TOP = 0.12;
+const PEAK_PAD_TOP = 0.1;
 /** floor pad while the plant box is the frame's ground reference */
-const PEAK_PAD_BOX = 0.42;
+const PEAK_PAD_BOX = 0.34;
 /** floor pad once the pit top is the floor (the box has left the shot) */
 const PEAK_PAD_FLOOR = 0.12;
 
 /** The peak shot: the drawn athlete at RUN_SHARE of the frame's width, the gear
  *  inside the same frame, sized as tight as the gear allows. */
-function peakShot(f: Frame, view: Viewport, gear: Vec[]): Framing {
+function peakShot(f: Frame, view: Viewport, gear: Vec[], crest = false): Framing {
   const b = athleteBounds(f);
   const ax = (b.minX + b.maxX) / 2;
   let lo = b.minY;
@@ -86,6 +92,10 @@ function peakShot(f: Frame, view: Viewport, gear: Vec[]): Framing {
   const boxIn = gear.some((g) => g.y < 0);
   lo -= boxIn ? PEAK_PAD_BOX : PEAK_PAD_FLOOR;
   hi += PEAK_PAD_TOP;
+  // the crest: the floor rides up with the body. It never rises above the bar
+  // plane and never closer than CREST_MIN_H, so the loudest the shot gets is
+  // just under camcheck's ceiling.
+  if (crest) lo = Math.max(lo, Math.min(C.BAR_H - 0.05, hi - CREST_MIN_H));
   // the width the anchor needs: the left room is RUN_SHARE of the frame, the
   // right room the rest of it
   // a margin on both sides, so a gear point at the frame's edge (the plant box
@@ -418,16 +428,25 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
       return mixFraming(framing, peak.scale >= framing.scale ? peak : anchorTo(framing, f, view, gear), w);
     }
   } else if (sim.stage === 'air') {
-    const w = 1 - smooth(clamp((sim.stageTime - 0.3 * AIR_DRAW) / (0.2 * AIR_DRAW), 0, 1));
+    const w = 1 - smooth(clamp((sim.stageTime - 0.62 * AIR_DRAW) / (0.28 * AIR_DRAW), 0, 1));
     if (w > 0) {
       const gear = peakGear();
       // the plant box is the crossing's ground reference: it is required in the
       // shot for the first half-second of the flight (camcheck's own window) and
       // leaves the frame by the time the vaulter is at the top of the arc, where
       // the frame's floor is the pit top instead
-      if (sim.stageTime < 0.52) gear.push({ x: C.BOX_X, y: C.BOX_Y });
+      if (sim.stageTime < 0.5) gear.push({ x: C.BOX_X, y: C.BOX_Y });
       const peak = peakShot(f, view, gear);
-      return mixFraming(framing, peak.scale >= framing.scale ? peak : anchorTo(framing, f, view, gear), w);
+      const outside = mixFraming(framing, peak.scale >= framing.scale ? peak : anchorTo(framing, f, view, gear), w);
+      // the crest window: the pit top leaves the floor and the shot tightens
+      const cw = smooth(clamp((sim.stageTime - 0.5) / 0.12, 0, 1)) * (1 - smooth(clamp((sim.stageTime - 0.95) / 0.12, 0, 1)));
+      if (cw > 0) {
+        // the bar and its two standards; the pit top is what the crest drops
+        const [bar, standL, standR] = peakGear();
+        const crest = peakShot(f, view, [bar, standL, standR], true);
+        return mixFraming(outside, crest, cw);
+      }
+      return outside;
     }
   }
   return framing;
@@ -491,7 +510,10 @@ export class Camera {
     // pan is always attributable to the vaulter (camcheck's own contract).
     const bodyStep = Math.hypot(dx, dy);
     const step = Math.hypot(this.x - x0, this.y - y0);
-    const maxStep = bodyStep + 0.15;
+    // PASS W.23: the crest's floor rise rides this budget too; 0.14 keeps the
+    // steering's own contribution under the contract's 15 cm/frame (the drawn
+    // bounds centre's motion is `dx,dy`, exactly what camcheck measures)
+    const maxStep = bodyStep + 0.14;
     if (step > maxStep) {
       const f2 = maxStep / step;
       this.x = x0 + (this.x - x0) * f2;

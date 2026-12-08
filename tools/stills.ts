@@ -16,10 +16,11 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { C, Frame, VaultSim } from '../src/sim';
 import { Cam, Renderer, SceneExtras } from '../src/render';
 import { buildRig } from '../src/rig';
+import { athleteBounds, Camera as GameCamera, type Viewport } from '../src/camera';
 
 const W = 1280;
 const H = 760;
-const OUT = 'shots/pass-w.22';
+const OUT = 'shots/pass-w.23';
 /** the game's default rung: the ladder's own plan is read at this bar */
 const DEFAULT_BAR = 4.9;
 const HZ = 240;
@@ -49,6 +50,8 @@ interface Snap {
   /** the sim's own bar-hit latch (a clipped bar) */
   hit: boolean;
   psi: number;
+  /** PASS W.23: the game camera's own framing for this frame (60 Hz updates) */
+  cam: Cam;
 }
 
 /** Run one attempt and keep every drawn frame, so the phase picker can look
@@ -69,6 +72,8 @@ function attempt(bar: number, swingAtIn?: number, turnAtIn?: number, runQ = 1, p
   let swingDone = false;
   let turnDone = false;
   const out: Snap[] = [];
+  const view: Viewport = { W, H };
+  const gcam = new GameCamera();
   let guard = 0;
   while (sim.stage !== 'done' && guard++ < 6000) {
     // PASS W.5: the tap lands BEFORE the step, exactly as crosscheck.ts,
@@ -88,6 +93,9 @@ function attempt(bar: number, swingAtIn?: number, turnAtIn?: number, runQ = 1, p
     }
     sim.step(1 / HZ);
     const f = sim.frame();
+    // the stills are shot through the game's own camera, not a second framing
+    if (out.length === 0) gcam.cut(sim, f, view);
+    if (out.length % 4 === 0) gcam.update(1 / 60, sim, f, view);
     const r = buildRig(f);
     out.push({
       f: structuredClone(f),
@@ -99,6 +107,7 @@ function attempt(bar: number, swingAtIn?: number, turnAtIn?: number, runQ = 1, p
       hy: f.handTop ? f.handTop.y : NaN,
       hit: !!(sim as unknown as { barHit?: boolean }).barHit,
       psi: (sim as unknown as { psi: number }).psi,
+      cam: { x: gcam.x, y: gcam.y, scale: gcam.scale, shake: 0 },
     });
   }
   return out;
@@ -232,17 +241,10 @@ const ctx = canvas.getContext('2d');
 
 const extras: SceneExtras = { rings: [], trail: [], flash: 0, resultFade: 0, intro: 0, slow: 0 };
 
-/** a framing that keeps the athlete, the bar and the ground in shot, by phase */
+/** the game camera's framing for this frame (W.23: it is recorded in the snap) */
 function camera(k: Snap): Cam {
-  const stage = k.stage;
-  if (stage === 'run') return { x: k.f.root.x + 0.7, y: 1.75, scale: 112, shake: 0 };
-  if (stage === 'land' || stage === 'done') return { x: k.f.root.x + 0.5, y: 1.5, scale: 118, shake: 0 };
-  if (stage === 'pole') return { x: (k.f.root.x * 0.45 + C.BAR_X * 0.55), y: 3.15, scale: 94, shake: 0 };
-  // air: the athlete and the bar, always including the whole body up to the peak
-  const cx = (k.f.root.x + C.BAR_X) / 2;
-  return { x: cx, y: 4.05, scale: 78, shake: 0 };
+  return k.cam;
 }
-
 function shoot(name: string, k: Snap, caption: string, note = ''): void {
   const cam = camera(k);
   r.draw(k.f, cam, extras);
@@ -450,11 +452,11 @@ for (const k of [0.555, 0.560, 0.562, 0.565, 0.575]) {
 // peak shot is for, plus the crossing frames.
 for (const k of [0.55, 0.62, 0.7, 0.78, 0.86, 0.94]) {
   const f = perfect[Math.round(k * HZ) + poleStart];
-  if (f) shoot(`22-apex-${String(Math.round(k * 100)).padStart(3, '0')}`, f, `PASS W.22 - APEX ${k.toFixed(2)} S`, `POLE  ${f.st.toFixed(3)} S IN`);
+  if (f) shoot(`23-apex-${String(Math.round(k * 100)).padStart(3, '0')}`, f, `PASS W.23 - CREST ${k.toFixed(2)} S`, `POLE  ${f.st.toFixed(3)} S IN`);
 }
 for (const k of [0.1, 0.25, 0.4]) {
   const f = perfect[Math.round(k * HZ) + firstOf(perfect, 'air')];
-  if (f) shoot(`22-cross-${String(Math.round(k * 100)).padStart(3, '0')}`, f, `PASS W.22 - CROSSING ${k.toFixed(2)} S`, `AIR  ${f.st.toFixed(3)} S IN`);
+  if (f) shoot(`23-cross-${String(Math.round(k * 100)).padStart(3, '0')}`, f, `PASS W.23 - CROSSING ${k.toFixed(2)} S`, `AIR  ${f.st.toFixed(3)} S IN`);
 }
 // PASS W.21: the run strip - t 4.10-4.16 at all three plant qualities, the frames
 // where the carried shaft crossed the near thigh (runcheck's t 4.13 fact).
@@ -470,4 +472,66 @@ for (const [qTag, q] of [['100', 1], ['075', 0.75], ['045', 0.45]] as const) {
 for (const k of [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]) {
   const f = perfect[Math.round(k * HZ) + firstOf(perfect, 'air')];
   if (f) shoot(`20-fly-${String(Math.round(k * 100)).padStart(3, '0')}`, f, `PASS W - FLY ${k.toFixed(2)} S`, `AIR  ${f.st.toFixed(3)} S IN`);
+}
+
+
+// ---- PASS W.23: the crest, on the game camera, at the two delivery sizes ----
+function crestFrames(view: Viewport): { f: Frame; st: number; cam: Cam }[] {
+  C.BAR_H = DEFAULT_BAR;
+  const sim = new VaultSim();
+  sim.reset();
+  sim.runQ = 1;
+  const cam = new GameCamera();
+  cam.cut(sim, sim.frame(), view);
+  let swingDone = false;
+  let turnDone = false;
+  const want = [0.53, 0.66, 0.83];
+  const out: { f: Frame; st: number; cam: Cam }[] = [];
+  for (let i = 0; i < 60 * 14; i++) {
+    for (let s = 0; s < 4; s++) {
+      if (sim.stage === 'pole') {
+        if (!swingDone && sim.stageTime >= C.SWING_IDEAL) {
+          swingDone = true;
+          sim.swing();
+        }
+        if (!turnDone && sim.stageTime >= C.TURN_IDEAL) {
+          turnDone = true;
+          sim.turn();
+        }
+      }
+      sim.step(1 / 240);
+    }
+    const f = sim.frame();
+    cam.update(1 / 60, sim, f, view);
+    if (sim.stage === 'air' && want.some((t) => Math.abs(sim.stageTime - t) < 0.0085)) {
+      out.push({ f: structuredClone(f), st: sim.stageTime, cam: { x: cam.x, y: cam.y, scale: cam.scale, shake: 0 } });
+    }
+  }
+  return out;
+}
+const hostWindow = (globalThis as unknown as { window: { innerWidth: number; innerHeight: number } }).window;
+for (const [w, h, tag] of [[1024, 768, '1024x768'], [1920, 1080, '1080p']] as [number, number, string][]) {
+  // Renderer's constructor calls resize(), which sizes the canvas from
+  // window.innerWidth/innerHeight: give it the delivery size before the
+  // renderer exists, not after
+  hostWindow.innerWidth = w;
+  hostWindow.innerHeight = h;
+  const c2 = createCanvas(w, h);
+  const rr = new Renderer(c2 as unknown as HTMLCanvasElement);
+  rr.dpr = 1;
+  for (const k of crestFrames({ W: w, H: h })) {
+    rr.draw(k.f, k.cam, extras);
+    const b = athleteBounds(k.f);
+    const share = (Math.max(b.maxX - b.minX, b.maxY - b.minY) * k.cam.scale) / h;
+    const name = `23-crest-${tag}-${String(Math.round(k.st * 100)).padStart(3, '0')}`;
+    const png = c2.toBuffer('image/png');
+    // the bytes, not the projection: a size change that misses the bitmap is
+    // the one failure this render path can hide
+    const iw = png.readUInt32BE(16);
+    const ih = png.readUInt32BE(20);
+    if (iw !== w || ih !== h) throw new Error(`${name}: PNG is ${iw}x${ih}, wanted ${w}x${h}`);
+    mkdirSync(OUT, { recursive: true });
+    writeFileSync(`${OUT}/${name}.png`, png);
+    console.log(`${name.padEnd(24)} air ${k.st.toFixed(3)}  share ${(share * 100).toFixed(1)}%`);
+  }
 }
