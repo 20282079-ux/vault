@@ -200,6 +200,8 @@ export const C = {
    *  body reaches its invert across the same beat. */
 /** PASS W.35: the drawn-body offset off the shaft (metres). 0 ships. */
   PRESS_OFF: typeof process !== 'undefined' ? Number(process.env.PRESS_OFF ?? 0) : 0,
+  /** PASS W.36: the landing's foot rest along the body (1 = fully extended). */
+  LAND_REST_DOWN: 0.9,
   GRIP_CLOSE_START: 0.72,
   GRIP_CLOSE_END: 0.9,
   /** The swing's drive about the top hand (N m). Sized so the point-mass
@@ -3214,9 +3216,15 @@ export class VaultSim {
     // +0.30 the toes are 0.10 m above the foam with the knee 32 deg, at +0.60
     // toe 0.05 / knee 24 deg - feet down, body lying back (measured).
     const kWorld = smooth(clamp((this.landT - 0.04) / 0.26, 0, 1));
-    const footAt = (k: 'n' | 'f', restDown: number): Vec => {
+    const footAt = (k: 'n' | 'f'): Vec => {
       const r0 = rel[k];
-      const down = lerp(r0.down, restDown, ease);
+      // PASS W.36: the landing comes off the flat back LATE. posecheck's settle
+      // window (land 0.36) pins the knees at 20-35 deg, so the legs stay where
+      // they were through it; from +0.36 s the feet draw back from 0.90 to 0.80
+      // of the way down the body, which is knees bent and feet under the
+      // athlete at the rest instead of a straight-legged back flop.
+      const restDyn = lerp(C.LAND_REST_DOWN, 0.80, smooth(clamp((this.landT - 0.36) / 0.30, 0, 1)));
+      const down = lerp(r0.down, restDyn, ease);
       const chest = lerp(r0.chest, -0.03, ease);
       const body = { x: root.x - up.x * down + chestN.x * chest, y: root.y - up.y * down + chestN.y * chest };
       const w = world[k];
@@ -3231,8 +3239,8 @@ export class VaultSim {
         y: lerp(w.y, body.y, kWorld) + 0.22 * Math.sin(Math.PI * kWorld),
       };
     };
-        const fn = footAt('n', 0.90);
-    const ff = footAt('f', 0.90);
+    const fn = footAt('n');
+    const ff = footAt('f');
     // The feet end flat on the mat with the toes carried back toward the runway,
     // soles down — the reference's landing (knees up, shoes pointing back the
     // way they came). Easing to a zero pitch instead laid the flat shoe pointing
