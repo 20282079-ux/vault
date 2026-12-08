@@ -769,9 +769,9 @@ function atP(table: readonly [number, number][], p: number): number {
 // pike opens after the hips are past (0.42) so the flight still falls onto the
 // back in one long body.
 const FLIGHT_HIP: readonly [number, number][] = [
-  [0.0, 28],
-  [0.1, 42],
-  [0.22, 44],
+  [0.0, 16],
+  [0.1, 24],
+  [0.22, 30],
   [0.42, 18],
   [0.6, 2],
   [0.8, -5],
@@ -786,9 +786,9 @@ const FLIGHT_KNEE: readonly [number, number][] = [
   // 31-34, which is Pass N's own crossing (42 at 0.18) with only the first
   // 0.20 s different, and it stays under the shoe-direction, knee-step and
   // 25-45 crossing guards.
-  [0.0, 6],
-  [0.20, 40],
-  [0.30, 28],
+  [0.0, 4],
+  [0.20, 30],
+  [0.30, 32],
   [0.45, 26],
   [0.7, 27],
   [1.0, 30],
@@ -2564,8 +2564,8 @@ export class VaultSim {
     const lv = this.vaultLegAngles();
     const lrow = this.turnT > 0 ? smooth(clamp((this.stageTime - this.turnT) / 0.18, 0, 1)) : 0;
     this.releaseLegs = {
-      tn: this.bodyAng + lv.near.thigh - lrow * 0.6,
-      tf: this.bodyAng + lv.far.thigh - lrow * 0.55,
+      tn: this.bodyAng + lv.near.thigh - lrow * 0.12,
+      tf: this.bodyAng + lv.far.thigh - lrow * 0.10,
       kn: lv.near.knee,
       kf: lv.far.knee,
       an: lv.near.ankle,
@@ -3996,6 +3996,10 @@ export class VaultSim {
       const handOver = smooth(clamp((pressK - 0.55) / 0.3, 0, 1));
       const lowWant = Math.min(lowArm, lowReach > 0 ? ld + (lowReach - ld) * handOver : ld);
       handLow = { x: lowSh.x + (ldx / ld) * lowWant, y: lowSh.y + (ldy / ld) * lowWant };
+      // PASS W.32: the split cannot be widened here - see PASS-W.32.md. Sliding the
+      // lower hand down the shaft to a shoulder-width 0.42 m and handing it back
+      // to the far-shoulder solve for armcheck's press hold (0.90-0.96, lower arm
+      // 172-178 deg) snaps the elbow 84.7 deg in one drawn frame. Reverted.
     } else {
       // air / land: free body around the CM
       const a = this.bodyAng;
