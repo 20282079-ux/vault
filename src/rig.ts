@@ -78,6 +78,18 @@ export const L = {
    *  vanished, and the top arm had to fold to bridge the gap. */
   gripFlexStart: 0.88,
   gripFlexLen: 0.08,
+  /** The two-hand solve's own close clock, in pole-stage seconds: the same beat
+   *  the sim slides the lower hand up the shaft on (GRIP_CLOSE_START/END). With
+   *  a 0.60 m competition grip the hands close 0.6 m while the solve's lower
+   *  reach stayed at full arm length: two circles 0.604 and 0.620 m with their
+   *  centres 2 cm apart meet half a metre to the side, and the drawn body
+   *  drifted across the pole through the invert. Both reaches must meet as the
+   *  hands do. */
+  gripCloseStart: 0.72,
+  gripCloseEnd: 0.9,
+  /** the authored competition grip width: the two-hand solve's lower reach
+   *  meets the top one as the hands come inside this (see the close above) */
+  gripWidth: 0.6,
 } as const;
 
 /**
@@ -406,7 +418,15 @@ export function gripShift(
   // apart with the hands 0.08 apart (no solution), and the fallback dragged the
   // laid-out body down the pole. Both reaches meet at the top-hand reach as the
   // hands close, which keeps the solve exact through the release.
-  const close = smoothstep((t - 0.9) / 0.12);
+  // PASS T: the close is driven by the HANDS' OWN separation, not a clock. With
+  // the real 0.60 m competition grip the hands slide 0.6 m up the shaft while
+  // the lower reach stayed at full arm length: two circles 0.604 and 0.620 m
+  // with their centres a few centimetres apart do not meet, and the fallback
+  // placed the drawn body sideways across the pole through the invert (the
+  // chest 0.80 m past it at 0.90 s). Equal reaches meet at any separation, so
+  // the lower reach meets the top one as the hands do.
+  const sep = len(sub(handLow, handTop));
+  const close = smoothstep(Math.max(0, Math.min(1, (L.gripWidth - sep) / (L.gripWidth - 0.2))));
   lowReach = lowReach + (topReach - lowReach) * close;
   // In shift space the shoulders must land on circles centred at the hand
   // offsets: |s - p| = topReach, |s - q| = lowReach.

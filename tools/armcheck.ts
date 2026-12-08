@@ -78,6 +78,19 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
   let slide = 0;
   let drawnSpan = 0;
   const press: PressPoint[] = [];
+  // the DRAWN body's elbows: the renderer carries the previous drawn elbow as
+  // the IK's side hint (render.ts prevElbowN/F) and resets it on a new run, so a
+  // tool that rebuilds every frame from the body-relative fallback measures a
+  // pose the player never sees. Thread it exactly as the renderer does.
+  let prevArms: { n: { x: number; y: number }; f: { x: number; y: number } } | undefined;
+  let prevStage: string | undefined;
+  const rigOf = (f: ReturnType<typeof sim.frame>) => {
+    if (f.stage === 'run' && prevStage !== 'run') prevArms = undefined;
+    prevStage = f.stage;
+    const r = buildRig(f, prevArms);
+    prevArms = { n: r.j.elbowN, f: r.j.elbowF };
+    return r;
+  };
   let gripMin = Infinity;
   let gripMax = -Infinity;
   const probe = (tag: string): void => {
@@ -87,7 +100,7 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
     // pre-blend shoulder drew a 1.1 m arm on a 0.62 m arm through the crossing.
     if (!f.handTop) {
       if (f.armMode !== 'pole') {
-        const j = buildRig(f).j;
+        const j = rigOf(f).j;
         // the arm's own root: the arch draws the shoulder cap a couple of cm
         // off the trunk, and measuring the limb from the cap would read a
         // 0.62 m arm as 0.65 through the release's press
@@ -108,7 +121,7 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
       }
       return;
     }
-    const rig = buildRig(f);
+    const rig = rigOf(f);
     const j = rig.j;
     const spanN = Math.hypot(j.handN.x - j.shoulderN.x, j.handN.y - j.shoulderN.y);
     const spanF = Math.hypot(j.handF.x - j.shoulderF.x, j.handF.y - j.shoulderF.y);

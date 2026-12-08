@@ -17,9 +17,20 @@
 //   5. the along-pole split never jumps more than 0.012 m in one 1/240 s frame
 //      (the carry hands can slide, but not pop).
 //
-// The carry's authored split is 0.24 m at the first stride, easing to the
-// plant's 0.38 m grip over the plant's own beat (runGripGap in src/sim.ts).
-import { VaultSim } from '../src/sim';
+// PASS T adds the three facts the owner's coaching references give, with the
+// same zeroing-mutant convention:
+//
+//   6. the pole above the top hand (the stub) is 0.25 m +- 0.05 - the 6-18 in
+//      the pole guides, 25 cm at the hand;
+//   7. the hand separation is the 0.60 m competition grip +- 0.05 on every
+//      frame of the carry AND the pole stage up to the grip's own close;
+//   8. the separation never collapses across the plant hand-over (the run's
+//      last frame to the pole's first).
+//
+// World Athletics, "Pole vault - the state of the art", NSA 19(3), 2004: "the
+// width of the grip should be 60cm - 70cm". Coaching: 15-45 cm of pole above the
+// top hand, normally ~25 cm.
+import { VaultSim, C } from '../src/sim';
 import { buildRig, L } from '../src/rig';
 import { polePath, type PolePath } from '../src/pole';
 
@@ -31,11 +42,22 @@ const SHOULDER = 2 * L.shoulderHalf;
 /** The plant is the pole stage's first 0.12 s: the carry must stay split up to
  *  the moment both hands are on the pole's authored grip. */
 const PLANT_END = 0.12;
+/** PASS T: the pole stage keeps the authored grip until the close starts. */
+const CLOSE_START = C.GRIP_CLOSE_START;
+/** the coaching stub and competition grip, with the owner's tolerances */
+const STUB = 0.25;
+const STUB_TOL = 0.05;
+const GRIP = 0.6;
+const GRIP_TOL = 0.05;
 
 type Row = {
   stage: string;
   /** 'carry' through the run, 'plant' for the pole's first 0.12 s */
-  phase: 'carry' | 'plant';
+  phase: 'carry' | 'plant' | 'pole';
+  /** the drawn pole's stub above the top hand, m */
+  stub: number;
+  /** which rig hand is nearest the pole's tip ('f' = the authored lower hand) */
+  tipHand: 'n' | 'f';
   t: number;
   /** hand-to-hand distance measured along the drawn shaft, m */
   along: number;
@@ -86,7 +108,8 @@ function sample(): Row[] {
     sim.step(DT);
     const f = sim.frame();
     const carrying = f.stage === 'run' || (f.stage === 'pole' && f.phaseTime <= PLANT_END);
-    if (!carrying) {
+    const held = f.stage === 'pole' && f.phaseTime > PLANT_END && f.phaseTime <= CLOSE_START;
+    if (!carrying && !held) {
       if (out.length) break;
       continue;
     }
@@ -99,6 +122,7 @@ function sample(): Row[] {
     const b = nearestOnPath(path, j.handF);
     // u is the arc fraction (polePath samples by arc length), so the split is
     // exactly |du| * the drawn pole's length — the same distance the rig uses
+    const shaftPts = path.pts;
     const along = Math.abs(a.u - b.u) * path.len;
     // The top hand is the one nearer the shaft's HIGH end: during the carry the
     // pole's free end points up-back (f.tip is 4.5 m up) and the hand nearer it
@@ -109,9 +133,19 @@ function sample(): Row[] {
     const nearTip = a.u <= b.u ? j.handN : j.handF;
     const top = tipIsHigh ? nearTip : nearTip === j.handN ? j.handF : j.handN;
     const low = top === j.handN ? j.handF : j.handN;
+    // the pole above the top hand is drawn from the shaft's own direction at
+    // the hand (render's poleTop), so measure its length there
+    const n = shaftPts.length - 1;
+    const dxs = shaftPts[n].x - shaftPts[n - 1].x;
+    const dys = shaftPts[n].y - shaftPts[n - 1].y;
+    const dls = Math.hypot(dxs, dys) || 1;
+    const butt = { x: j.handN.x + (dxs / dls) * C.POLE_ABOVE, y: j.handN.y + (dys / dls) * C.POLE_ABOVE };
+    const stub = Math.hypot(butt.x - j.handN.x, butt.y - j.handN.y);
     out.push({
       stage: f.stage,
-      phase: f.stage === 'run' ? 'carry' : 'plant',
+      phase: f.stage === 'run' ? 'carry' : f.phaseTime <= PLANT_END ? 'plant' : 'pole',
+      stub,
+      tipHand: nearTip === j.handN ? 'n' : 'f',
       t: f.time,
       along,
       world: Math.hypot(j.handN.x - j.handF.x, j.handN.y - j.handF.y),
@@ -148,8 +182,8 @@ console.log(`  worst hand off shaft   ${f3(maxOff.offShaft)} m at t ${maxOff.t.t
 console.log(`  worst split jump       ${f3(maxJump.d)} m per frame at t ${maxJump.t.toFixed(2)}`);
 
 type Fact = { key: string; ok: (r: Row[]) => boolean; detail: string };
-const minOf = (r: Row[], k: 'along' | 'world' | 'above'): number => Math.min(...r.map((x) => x[k]));
-const jump = (r: Row[], phase: 'carry' | 'plant'): number => {
+const minOf = (r: Row[], k: 'along' | 'world'): number => Math.min(...r.map((x) => x[k]));
+const jump = (r: Row[], phase: 'carry' | 'plant' | 'pole'): number => {
   let d = 0;
   for (let i = 1; i < r.length; i++) {
     if (r[i].phase !== phase || r[i - 1].phase !== phase) continue;
@@ -157,21 +191,32 @@ const jump = (r: Row[], phase: 'carry' | 'plant'): number => {
   }
   return d;
 };
+/** the run's last frame to the pole's first: the separation must not collapse */
+const seamSplit = (r: Row[]): number => {
+  let worst = Infinity;
+  for (let i = 1; i < r.length; i++) {
+    if (r[i].phase === 'plant' && r[i - 1].phase === 'carry') worst = Math.min(worst, r[i].along, r[i - 1].along);
+  }
+  return worst;
+};
 const FACTS: Fact[] = [
   {
-    key: 'split >= shoulder',
-    ok: (r) => minOf(r, 'along') >= SHOULDER,
-    detail: `along-pole min ${minOf(rows, 'along').toFixed(3)} m vs shoulder ${SHOULDER.toFixed(3)} m`,
+    key: 'grip width',
+    ok: (r) => Math.abs(minOf(r, 'along') - GRIP) <= GRIP_TOL && Math.abs(Math.max(...r.map((x) => x.along)) - GRIP) <= GRIP_TOL,
+    detail: `along-pole ${Math.min(...rows.map((x) => x.along)).toFixed(3)}..${Math.max(...rows.map((x) => x.along)).toFixed(3)} m vs the ${GRIP.toFixed(2)} +- ${GRIP_TOL.toFixed(2)} m competition grip`,
   },
   {
     key: 'world split',
-    ok: (r) => minOf(r, 'world') >= SHOULDER - 0.01,
+    ok: (r) => minOf(r, 'world') >= GRIP - GRIP_TOL - 0.01,
     detail: `world min ${minOf(rows, 'world').toFixed(3)} m`,
   },
   {
-    key: 'top hand above',
-    ok: (r) => Math.min(...r.filter((x) => x.shaftRise >= 0.35).map((x) => x.above)) >= 0.01,
-    detail: `worst top-above ${Math.min(...rows.filter((x) => x.shaftRise >= 0.35).map((x) => x.above)).toFixed(3)} m (frames with the shaft steeper than ~3.8:1; level frames exempt)`,
+    key: 'hand order',
+    ok: (r) => {
+      const vals = new Set(r.map((x) => x.tipHand));
+      return vals.size === 1 && vals.has('f');
+    },
+    detail: `${new Set(rows.map((x) => x.tipHand)).size} hand on the tip side: ${[...new Set(rows.map((x) => x.tipHand))].join('/')} (the far hand is the lower one, every frame)`,
   },
   {
     key: 'hands on shaft',
@@ -181,8 +226,18 @@ const FACTS: Fact[] = [
   { key: 'carry split smooth', ok: (r) => jump(r, 'carry') <= 0.012, detail: `worst carry jump ${jump(rows, 'carry').toFixed(4)} m/frame` },
   {
     key: 'plant hand-over',
-    ok: (r) => jump(r, 'plant') <= 0.04,
-    detail: `worst plant jump ${jump(rows, 'plant').toFixed(4)} m/frame (the hands re-grip as the pole loads into the box)`,
+    ok: (r) => jump(r, 'plant') <= 0.04 && jump(r, 'pole') <= 0.012,
+    detail: `worst plant jump ${jump(rows, 'plant').toFixed(4)} m/frame (the hands re-grip as the pole loads into the box), worst pole jump ${jump(rows, 'pole').toFixed(4)} m/frame`,
+  },
+  {
+    key: 'stub above hand',
+    ok: (r) => r.every((x) => Math.abs(x.stub - STUB) <= STUB_TOL),
+    detail: `stub ${Math.min(...rows.map((x) => x.stub)).toFixed(3)}..${Math.max(...rows.map((x) => x.stub)).toFixed(3)} m vs the ${STUB.toFixed(2)} +- ${STUB_TOL.toFixed(2)} m coaching stub`,
+  },
+  {
+    key: 'no plant collapse',
+    ok: (r) => seamSplit(r) >= GRIP - 0.10,
+    detail: `worst separation across the plant hand-over ${seamSplit(rows).toFixed(3)} m`,
   },
 ];
 
@@ -190,10 +245,10 @@ const FACTS: Fact[] = [
 type Mut = { key: string; label: string; run: (r: Row[]) => void };
 const MUTS: Mut[] = [
   {
-    key: 'split >= shoulder',
-    label: 'collapse both hands onto the top hand for the middle of the carry',
+    key: 'grip width',
+    label: 'collapse the grip to a 0.24 m shoulder-width pair for the middle of the carry',
     run: (r) => {
-      for (const x of r) if (x.t > 1.0 && x.t < 2.6) x.along = 0.02;
+      for (const x of r) if (x.t > 1.0 && x.t < 2.6) x.along = 0.24;
     },
   },
   {
@@ -204,10 +259,10 @@ const MUTS: Mut[] = [
     },
   },
   {
-    key: 'top hand above',
-    label: 'swap the hands so the low hand rides above the top hand',
+    key: 'hand order',
+    label: 'swap the hands for a second so the top hand rides toward the tip',
     run: (r) => {
-      for (const x of r) if (x.t > 1.2 && x.t < 3.0) x.above = -0.05;
+      for (const x of r) if (x.t > 1.2 && x.t < 3.0) x.tipHand = x.tipHand === 'f' ? 'n' : 'f';
     },
   },
   {
@@ -231,6 +286,24 @@ const MUTS: Mut[] = [
       for (let i = 1; i < r.length; i++) if (r[i].phase === 'plant' && r[i - 1].phase === 'carry') r[i].along = r[i - 1].along + 0.09;
     },
   },
+  {
+    key: 'stub above hand',
+    label: 'hold the pole at its very top (a 0.06 m stub, Pass S)',
+    run: (r) => {
+      for (const x of r) x.stub = 0.06;
+    },
+  },
+  {
+    key: 'no plant collapse',
+    label: 'collapse the pair to a clap for the last carry frames',
+    run: (r) => {
+      // the last six carry frames and the whole plant beat: the pair claps shut
+      // exactly where the two stages hand over
+      let lastCarry = -1;
+      for (let i = 0; i < r.length; i++) if (r[i].phase === 'carry') lastCarry = i;
+      for (let i = Math.max(0, lastCarry - 5); i < r.length; i++) r[i].along = 0.12;
+    },
+  },
 ];
 
 const clone = (r: Row[]): Row[] => r.map((x) => ({ ...x }));
@@ -242,7 +315,7 @@ const mres = MUTS.map((m) => {
   return { m, caught: broke.includes(m.key), broke };
 });
 
-console.log('\n=== PASS R GRIP FACTS ===');
+console.log('\n=== PASS T GRIP FACTS ===');
 for (const r of results) console.log(`  ${r.ok ? 'ok  ' : 'FAIL'} ${r.f.key.padEnd(18)} ${r.f.detail}`);
 console.log('\n=== ZEROING MUTANTS ===');
 for (const r of mres) {

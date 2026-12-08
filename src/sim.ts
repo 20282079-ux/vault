@@ -61,12 +61,17 @@ export const C = {
   BOX_Y: -0.24,
 
   GRIP: 5.27, // pole arc length tip -> upper hand
-  GRIP_GAP: 0.38, // upper -> lower hand along the pole (a real two-hand grip)
-  // PASS R: 8 in of pole past the top hand, the short end of the 6-12 in the
-  // coaching sources give. At 0.30 the stub reached 0.30 m back from a carry
-  // hand held at the hip, which is inside the torso: the owner's "butt drawn
-  // across the bib". A real grip sits near the top of the pole.
-  POLE_ABOVE: 0.06, // pole sticking past the upper hand
+  // PASS T: the competition grip width. World Athletics' "Pole vault - the state
+  // of the art" (New Studies in Athletics 19(3), 2004): "the width of the grip
+  // should be 60cm - 70cm (distance measured from the thumb of the left hand to
+  // the thumb of the right hand)". Coaching sources say shoulder width plus,
+  // 50 cm minimum. Pass S's 0.38 m was a shoulder-width pair, not a vault grip.
+  GRIP_GAP: 0.6, // upper -> lower hand along the pole (the real two-hand grip)
+  // PASS T: the pole above the top hand. The coaching range is 15-45 cm (6-18
+  // in); poles are made to be held with the top hand about 25 cm from the top
+  // (Neuff pole guide; brianmac: top hand ~12 in down). Pass S's 0.06 m made the
+  // hand the very top of the pole, which is not how a pole is held.
+  POLE_ABOVE: 0.25, // pole sticking past the upper hand
   /** Measured peak chord shortening as a fraction of GRIP. A real vaulter's
    *  pole loses 26-29% of its tip-to-hand chord at peak load; that is the
    *  depth this pole is authored and measured to. The flight is tuned with it;
@@ -284,24 +289,29 @@ const PLANT_HIP_Y = 1.0015;
  *  back first, then the thigh drives the knee forward under a high heel, then
  *  the shin reaches out late; the foot lands under the body, never ahead of it
  *  in the first half of the recovery. */
+// PASS T: a SPRINT recovery, measured off real footage: the heel whips back and
+// up to the buttock (the ankle comes within ~0.25 m of the hip), the knee drives
+// forward under a high heel, and the shin reaches out late to land under the
+// body. Pass R's curve peaked 0.40 m off the track with the ankle 0.55 m behind
+// the hip - a long, low, reaching leg that reads as a fast walk.
 const SWING_DX: readonly [number, number][] = [
   [0, -0.192],
-  [0.1, -0.42],
-  [0.25, -0.55],
-  [0.4, -0.5],
-  [0.55, -0.32],
-  [0.7, -0.08],
-  [0.85, 0.15],
+  [0.08, -0.4],
+  [0.2, -0.34],
+  [0.32, -0.22],
+  [0.46, -0.08],
+  [0.6, 0.05],
+  [0.78, 0.16],
   [1, 0.268],
 ];
 const SWING_Y: readonly [number, number][] = [
   [0, 0.045],
-  [0.1, 0.2],
-  [0.25, 0.35],
-  [0.4, 0.4],
-  [0.55, 0.36],
-  [0.7, 0.28],
-  [0.85, 0.14],
+  [0.08, 0.28],
+  [0.2, 0.58],
+  [0.32, 0.78],
+  [0.46, 0.72],
+  [0.6, 0.5],
+  [0.78, 0.24],
   [1, 0.045],
 ];
 
@@ -311,7 +321,11 @@ const SWING_Y: readonly [number, number][] = [
  *  Q's 13.5 deg put the hips 12 cm behind the shoulders on every contact; the
  *  owner read the lean as a walk. */
 function runLeanAt(speedRatio: number): number {
-  return (3 + 3 * speedRatio) * D2R;
+  // PASS T: a sprinter's drive is a real forward lean. Pass R's 3-6 deg read as
+  // an upright walk on the live build; the sprint literature puts the trunk at
+  // 5-10 deg off vertical through the last strides, and the lean also brings the
+  // far shoulder over the carried pole's lower hand so that elbow can bend.
+  return (4 + 4 * speedRatio) * D2R;
 }
 
 /** How much the DRAWN body leads the physical swing toward upright through the
@@ -1287,6 +1301,12 @@ export class VaultSim {
    *  easing the up in from the frozen flight pose doubled the drawn rate; the
    *  limbs still blend, the up hands over at once. */
   private takeoffFeet: { n: FootTarget; f: FootTarget } | null = null;
+  /** the drawn feet's velocity at the takeoff (the hand-over's C1 join) */
+  private takeoffFootVel: { n: { x: number; y: number }; f: { x: number; y: number } } | null = null;
+  private prevDrawnFeet: { n: FootTarget; f: FootTarget } = {
+    n: { x: C.START_X, y: 0, planted: true },
+    f: { x: C.START_X - 1, y: 0, planted: false },
+  };
   /** bar wobble from a near miss (decays every step) */
   barWobble = 0;
   private lastWobbleT = -1;
@@ -1382,6 +1402,7 @@ export class VaultSim {
     this.drawT = 0;
     this.poseStamp = -1;
     this.takeoffFeet = null;
+    this.takeoffFootVel = null;
     this.barWobble = 0;
     this.lastWobbleT = -1;
     this.hairPts = [];
@@ -1446,10 +1467,12 @@ export class VaultSim {
     const cycleStartHip = C.START_X + cycle * 2 * C.STEP_LEN;
     // short stance, foot under the body: a longer stance or a bigger reach puts
     // the planted ankle past the leg's 0.90 m and the IK leaves it hovering
-    const stance = 0.12;
+    // PASS T: 0.09 of the cycle (two legs -> ~20% duty at top speed, inside the
+    // sprint's 20-25%; Pass R's 0.12 measured 27.9%, a jog's duty factor).
+    const stance = 0.09;
     // the plant sits a touch ahead of the hip at the contact (a sprinter lands
     // ~0.25 m in front), which is what lets the support knee stay near-straight
-    const plantX = cycleStartHip + 0.14 * C.STEP_LEN;
+    const plantX = cycleStartHip + 0.13 * C.STEP_LEN;
     if (p < stance) {
       // ankle height, so the sole sits on the track instead of through it
       return { x: plantX, y: 0.045, planted: true, ang: 0 };
@@ -1492,6 +1515,7 @@ export class VaultSim {
       if (d <= max || d < 1e-6) return next;
       return { ...next, x: prev.x + (dx / d) * max, y: prev.y + (dy / d) * max };
     };
+    this.prevDrawnFeet = { n: { ...this.footNear }, f: { ...this.footFar } };
     this.footNear = limit(this.footNear, { ...n, y: Math.max(n.y, 0) });
     this.footFar = limit(this.footFar, { ...f, y: Math.max(f.y, 0) });
   }
@@ -1564,8 +1588,15 @@ export class VaultSim {
     // while the tip was still up it dragged the pole's butt through the bib.
     // Back at hip height, then up: the butt stays under the chest on the way
     // back and the arms stay inside their reach on the way up.
-    const back = smooth(clamp((e - 0.42) / 0.3, 0, 1));
-    const rise = smooth(clamp((e - 0.72) / 0.28, 0, 1));
+    // PASS T: ONE continuous lift. Pass S moved the hand back over the hip and
+    // only then raised it, a two-phase path with a corner in it that read as
+    // "dragging the pole" into the plant. The coaching carry is one move in
+    // front of the face: the top hand leaves the hip as the last stride's free
+    // arm swings and rides up the front of the chest onto the grip. A single
+    // smooth parameter on both axes cannot corner.
+    const lift = smooth(clamp((e - 0.38) / 0.62, 0, 1));
+    const back = lift;
+    const rise = lift;
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
     const bob = Math.cos(4 * Math.PI * (phase - 0.12)) * 0.012 * (1 - e);
     return {
@@ -1578,8 +1609,18 @@ export class VaultSim {
       // circle, so near the edge of that circle the split collapsed to 3 cm.
       // The split is authored now (runGripGap), so the hand can sit where the
       // shaft needs it and the arms are solved to that.
-      x: this.hipX + lerp(0.30, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back),
-      y: lerp(lerp(1.34, 1.16, smooth(clamp((this.runProgress() - 0.05) / 0.3, 0, 1))), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
+      // PASS T: the carry hand rides AT THE HIP (the coaching carry: top hand
+      // at the hip, elbow bent, the pole's butt behind it), not 0.3-0.48 m out
+      // in front of the chest with the elbow folded at 36 deg. The plant grip is
+      // essentially above the takeoff hip, so the lift is a near-vertical ride
+      // up the front of the body - one move, in front of the face.
+      // ... and it bows forward in FRONT OF THE FACE on the way up: the plant
+      // grip sits nearly over the hip, so a straight lift would carry the pole's
+      // 0.25 m butt-stub through the bib the whole way. The bow is the coaching
+      // uppercut's own path (up the front of the chest), and it keeps the butt
+      // outside the torso until the hand is above it.
+      x: this.hipX + lerp(-0.06, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.07 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
+      y: lerp(this.hipY + 0.06, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
 
@@ -1589,13 +1630,14 @@ export class VaultSim {
    *  plant (the far arm's 0.60 m cannot cover 0.38 m along a level pole held
    *  out in front of the chest), so the carry opens to it over the plant. */
   private runGripGap(): number {
-    // one drawn split for the whole approach: 0.22 m is the rig's shoulder
-    // width plus a hand's width, it keeps the far arm's 0.67 m span inside its
-    // reach on every frame, and it never collapses. The pole stage takes the
-    // lower hand from wherever the carry left it (see its lowFrac hand-over),
-    // so the full 0.38 m pole grip is reached there, not on the run.
-    const back = smooth(clamp((smooth(this.plantT()) - 0.42) / 0.3, 0, 1));
-    return lerp(0.24, C.GRIP_GAP, back);
+    // PASS T: the competition grip width for the WHOLE approach - no shrinking,
+    // no opening at the plant. Pass S carried a 0.24 m pair (a shoulder-width
+    // clap, the owner's "hands too close") and widened it to the grip over the
+    // plant, so the separation collapsed and re-opened across the hand-over.
+    // Held at C.GRIP_GAP the carry and the pole stage are the same grip and the
+    // hand-over has nothing to move. The pole stage takes the lower hand from
+    // exactly this fraction (gripFrac), so the plant seam is a no-op.
+    return C.GRIP_GAP;
   }
 
   /** Bend the carried pole is allowed: straight until the plant, ~0.02 mid-run. */
@@ -1629,7 +1671,13 @@ export class VaultSim {
     // (0.48 m past the top hand) came down through the trailing thigh on every
     // stride; at 20-36 deg the butt rides above the knee, the shaft clears the
     // hip and the bib, and the tip is still 1.8-3.1 m above the hand.
-    const carried = (lerp(-36, -20, drop) + roll) * D2R;
+    // PASS T: carried near level (20 -> 16 deg above the ground) instead of
+    // 36 -> 20. With the top hand at the hip and a 0.60 m competition grip, the
+    // lower hand sits 0.60 m along the pole in front of the hip - a tip-down
+    // carry would put it below the reach of the far arm entirely. 18 deg reads
+    // as "roughly parallel to the ground" in a side view and keeps the far hand
+    // inside its 0.62 m arm.
+    const carried = (lerp(-31, -28, drop) + roll) * D2R;
     const bx = C.BOX_X - hand.x;
     // aim the drawn tip at the box's mouth (the front lip at the surface),
     // not its floor: a fixed-length pole aimed at the floor crossed the runway
@@ -1778,6 +1826,21 @@ export class VaultSim {
     this.takeoffFeet = {
       n: { ...this.footNear },
       f: { ...this.footFar },
+    };
+    // PASS T: the hand-over keeps the drawn feet's VELOCITY. The owner's
+    // "legs magically change velocities" was this seam: a swing foot moving at
+    // 11 m/s was held dead still for 0.06 s (the press's "drive" beat, meant for
+    // the planted foot) and then lerped onto the plant pose - a speed change of
+    // 100% in one drawn frame. The free foot now leaves with its own velocity
+    // and decelerates smoothly into the pose (a cubic Hermite), so no drawn
+    // frame changes a limb's speed by more than a few percent.
+    const vf = (p: FootTarget, q: FootTarget): { x: number; y: number } => ({
+      x: this.stepDt > 0 ? (p.x - q.x) / this.stepDt : 0,
+      y: this.stepDt > 0 ? (p.y - q.y) / this.stepDt : 0,
+    });
+    this.takeoffFootVel = {
+      n: vf(this.footNear, this.prevDrawnFeet.n),
+      f: vf(this.footFar, this.prevDrawnFeet.f),
     };
     this.stage = 'pole';
     this.stageTime = 0;
@@ -2916,7 +2979,6 @@ export class VaultSim {
       // the takeoff frame instead of being lifted to an out-of-reach grip. The
       // old last-stride "leap" hung the drawn body from the hand here, which
       // put both shoes 0.6 m in the air before the pole stage even began.
-      hang = { x: 0, y: 0 };
       // The lower hand rides the pole below the top hand at the real 0.5 m grip,
       // capped by how far down the shaft the far arm can reach. The cap is
       // solved against the reach so the IK never draws the hand short of the
@@ -2937,6 +2999,27 @@ export class VaultSim {
       const gap = this.runGripGap();
       handLow = { x: p.hand.x + dir.x * gap, y: p.hand.y + dir.y * gap };
       void shF;
+      // PASS T: the plant's hand-over, solved BEFORE the seam. With the real
+      // 0.60 m competition grip the pole stage's two-hand solve places the body
+      // up to 12 cm off the run's, and drawing the run's body to the last frame
+      // then the solve's on the next is the plant teleport the owner read
+      // (motioncheck: pelvis jumps 12 cm, run->pole #1110). The run now slides
+      // its drawn body onto the SAME solve over the plant's last beat, so the
+      // pole's first frame is exactly where the run left the pelvis, and the
+      // far arm is not left 9.5 cm short of the lower grip it is holding.
+      const arrive = smooth(clamp((this.plantT() - 0.55) / 0.45, 0, 1));
+      const plantSolve = gripShift(root, up, fwd, p.hand, handLow, 0, 0, twist, undefined);
+      hang = { x: 0, y: 0 };
+      // the drawn body slides onto the pole stage's own placement, and lands on
+      // it exactly at the takeoff: the pole's first drawn root is
+      // `cm - up*0.1 + hang` with the same CM the takeoff builds from, so the
+      // run's last frame IS that frame (no seam jump, and the far arm is not
+      // left short of the lower grip it has to hold).
+      const plantRoot = {
+        x: this.hipX + up.x * 0.09 - up.x * 0.1 + plantSolve.shift.x,
+        y: this.hipY + 0.12 - up.y * 0.1 + plantSolve.shift.y,
+      };
+      root = { x: lerp(root.x, plantRoot.x, arrive), y: lerp(root.y, plantRoot.y, arrive) };
       // arms carry the pole
       thighNear = 0;
       thighFar = 0;
@@ -3204,8 +3287,33 @@ export class VaultSim {
         // its foot pitch, so the blend has nothing left to snap at hand-over
         const poseN = legPose(hN, thighNear, kneeNear, ankleNear, fo, up);
         const poseF = legPose(hF, thighFar, kneeFar, ankleFar, fo, up);
-        footNear = { x: lerp(this.takeoffFeet.n.x, poseN.ankle.x, k), y: lerp(this.takeoffFeet.n.y, poseN.ankle.y, k), planted: false, ang: lerp(this.takeoffFeet.n.ang ?? 0, poseN.pitch, k) };
-        footFar = { x: lerp(this.takeoffFeet.f.x, poseF.ankle.x, k), y: lerp(this.takeoffFeet.f.y, poseF.ankle.y, k), planted: false, ang: lerp(this.takeoffFeet.f.ang ?? 0, poseF.pitch, k) };
+        // PASS T: a foot that is IN THE AIR leaves the track with its own
+        // velocity - a cubic Hermite from (takeoffFeet, v) to (pose, 0), which
+        // has a continuous velocity at the seam. Only the planted foot keeps
+        // the press's hold (its velocity is zero anyway: it is the drive).
+        const join = (from: FootTarget, vel: { x: number; y: number }, to: { x: number; y: number }, kk: number): { x: number; y: number } => {
+          const T = TAKEOFF_BLEND;
+          const h00 = 2 * kk ** 3 - 3 * kk ** 2 + 1;
+          const h10 = kk ** 3 - 2 * kk ** 2 + kk;
+          const h01 = -2 * kk ** 3 + 3 * kk ** 2;
+          return {
+            x: h00 * from.x + h10 * T * vel.x + h01 * to.x,
+            y: h00 * from.y + h10 * T * vel.y + h01 * to.y,
+          };
+        };
+        // Both feet join by velocity. `k` keeps the press's hold (the free
+        // foot's Hermite starts from its own velocity, so the hold is a brief
+        // deceleration rather than a dead stop), and a planted foot has zero
+        // velocity, so its hold is unchanged.
+        // no HOLD for the join: smooth(k) has zero derivative at 0, so a hold
+        // would stop a swinging foot dead (the glitch this tool catches). The
+        // Hermite starts at the foot's own velocity and eases it to the pose,
+        // which is the press's beat drawn as a deceleration.
+        const kj = clamp(this.stageTime / TAKEOFF_BLEND, 0, 1);
+        const pn = join(this.takeoffFeet.n, this.takeoffFootVel?.n ?? { x: 0, y: 0 }, poseN.ankle, kj);
+        const pf = join(this.takeoffFeet.f, this.takeoffFootVel?.f ?? { x: 0, y: 0 }, poseF.ankle, kj);
+        footNear = { ...pn, planted: false, ang: lerp(this.takeoffFeet.n.ang ?? 0, poseN.pitch, k) };
+        footFar = { ...pf, planted: false, ang: lerp(this.takeoffFeet.f.ang ?? 0, poseF.pitch, k) };
         legIK = true;
       }
       tip = { x: C.BOX_X, y: C.BOX_Y };

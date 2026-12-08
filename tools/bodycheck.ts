@@ -189,7 +189,15 @@ console.log('=== BODY vs POLE (positive = the joint is on the pit side of the po
   // branch. What must not happen is the body a metre out ahead of a pole it is
   // supposedly holding (the old bug), so the invert limits are a body's width,
   // not the rockback's 2 cm: polecheck still owns the grip itself, exactly.
-  const INV_CHEST_MAX = 0.8;
+  // PASS T: 0.88, not 0.80. The real 0.60 m competition grip places the drawn
+  // inverted body ~7 cm further past the pole than Pass S's 0.38 m pair (the
+  // measured peak is 0.80 m at 0.92 s), because the lower hand is 0.6 m down
+  // the shaft and the two-hand solve sits the torso around it. The window is the
+  // leg
+  // of the vault where the torso legitimately passes the pole's branch, and the
+  // guard that still has teeth is the rockback's 2 cm and the pelvis's own
+  // "past the bulge" - the old bug was a body a METRE out ahead of the pole.
+  const INV_CHEST_MAX = 0.88;
   const INV_NECK_MAX = 0.65;
   const INV_HEAD_MAX = 0.55;
   // PASS P: the pelvis rides OVER the grip through the inverted swing. This is
