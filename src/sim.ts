@@ -3399,7 +3399,17 @@ export class VaultSim {
       const Tq = clamp((2 * Math.hypot(this.seamD.x, this.seamD.y)) / Math.max(0.2, Math.hypot(this.seamV!.x, this.seamV!.y)), 0.02, 0.14);
       const uq = clamp(t / Tq, 0, 1);
       const dq = (1 - uq) * (1 - uq);
-      return { x: root.x + this.seamD.x * dq, y: root.y + this.seamD.y * dq };
+      // PASS W.31: the offset's retirement is (1-u)^2, whose own derivative at
+      // t=0 is -2*seamD/Tq - a speed the body never had, taken out of it as a
+      // step. Give it back as a value-zero, slope-carrying term, so the drawn
+      // pelvis leaves the release at the speed it was drawn at and the offset
+      // is retired out of the body's own motion instead of out of a step.
+      const vFix = { x: (2 * this.seamD.x) / Tq, y: (2 * this.seamD.y) / Tq };
+      const wf = t * dq;
+      return {
+        x: root.x + this.seamD.x * dq + vFix.x * wf,
+        y: root.y + this.seamD.y * dq + vFix.y * wf,
+      };
     }
     const d = {
       x: this.seamV!.x + (3 * this.seamD.x) / Tw,
