@@ -4015,7 +4015,10 @@ export class VaultSim {
         // On the AIR's clock (airTime), not stageTime: this block also draws
         // the landing, whose stageTime restarts at zero and would hand the mat
         // the press's full offset in one frame (collcheck read 0.18 m).
-        const pressFade = Math.pow(Math.max(0, 1 - this.airTime / 0.16), 3);
+        // PASS W.30: zero initial slope. The cubic started at 3/T = 3.6 m/s of
+        // backwards slide against a drawn root doing 2.1 m/s, which is the
+        // frame-343 velocity step (2.11 -> 0.67). smooth() starts at rest.
+        const pressFade = 1 - smooth(clamp(this.airTime / 0.16, 0, 1));
         root = { x: root.x + this.pressDraw.x * pressFade, y: root.y + this.pressDraw.y * pressFade };
       }
       // Pass K: the release hands the drawn pelvis over with its own position
