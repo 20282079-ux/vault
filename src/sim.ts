@@ -309,7 +309,7 @@ function curlAt(psi: number, t = 0): number {
  *  as a squat: the athlete "speed walks". A runner's hip is lowest while the
  *  support leg absorbs, then rises through toe-off and peaks in the flight. */
 function gaitHipY(p: number): number {
-  return 0.930 - 0.070 * Math.cos(4 * Math.PI * (p - 0.16)) + 0.008 * Math.sin(2 * Math.PI * (p - 0.16));
+  return 0.905 - 0.040 * Math.cos(4 * Math.PI * (p - 0.16)) + 0.005 * Math.sin(2 * Math.PI * (p - 0.16));
 }
 /** The hip's height at the takeoff stride phase, unchanged from Pass Q: the
  *  takeoff CM (and therefore the whole protected arc) is built from it, so the
@@ -1839,7 +1839,7 @@ export class VaultSim {
     // the planted ankle past the leg's 0.90 m and the IK leaves it hovering
     // PASS T: 0.09 of the cycle (two legs -> ~20% duty at top speed, inside the
     // sprint's 20-25%; Pass R's 0.12 measured 27.9%, a jog's duty factor).
-    const stance = 0.20;
+    const stance = 0.18;
     const up = { x: Math.sin(this.lean), y: Math.cos(this.lean) };
     const fwd = { x: Math.cos(this.lean), y: -Math.sin(this.lean) };
     // the plant is fixed for the whole stance, PLANT_AHEAD in front of this
@@ -2162,7 +2162,7 @@ export class VaultSim {
     // a toe-off rise, small enough that the planted foot stays on the track.
     // PASS R: 0.0725, not 0.05, so the new bob's lower takeoff value (0.929)
     // still reaches the frozen PLANT_HIP_Y (1.0015) the takeoff CM is built on.
-    this.hipY += 0.0429 * easeIn(clamp((t - 0.72) / 0.28, 0, 1));
+    this.hipY += 0.1033 * easeIn(clamp((t - 0.72) / 0.28, 0, 1));
 
     // dust on footstrike
     if (this.dust.length) {
