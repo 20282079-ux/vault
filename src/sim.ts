@@ -1956,9 +1956,15 @@ export class VaultSim {
     const nextPlantX = plantAt(cycle + 1);
     const plantY = Math.max(LIMB.foot[0], stanceY(0));
     const wl = smooth(clamp((u - 0.70) / 0.30, 0, 1));
+    // PASS W.65: the descent is eased WIDER than the reach. The drawn knee was
+    // still unfolding as the ankle dropped its last 6.7 cm in two frames at the
+    // plant (an almost-straight leg in 8 ms: kneedir's 0.473 rad pop at
+    // run 4.75 s). The foot now sinks onto the plant over the last 46% of the
+    // swing while its x still arrives at u 1. Measured: 0.355 rad/frame.
+    const wy = smooth(clamp((u - 0.54) / 0.46, 0, 1));
     const ankle = {
       x: lerp(ankleA.x, nextPlantX, wl),
-      y: lerp(ankleA.y, plantY, wl),
+      y: lerp(ankleA.y, plantY, wy),
     };
     const ikLate = ik2(hip, ankle, L.thigh, L.shin, chordBend(hip, ankle, { x: fwd.x, y: fwd.y }), 0.24);
     const knee = { x: lerp(kneeA.x, ikLate.mid.x, wl), y: lerp(kneeA.y, ikLate.mid.y, wl) };

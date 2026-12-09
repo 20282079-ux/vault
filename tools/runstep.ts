@@ -41,6 +41,8 @@ interface Sample {
 
 interface Track {
   toeOffX: number | null;
+  /** the ankle's offset behind the hip on this leg's last planted frame, m */
+  toeOffBehind: number[];
   prevPlanted: boolean;
   /** the most-forward drawn ankle offset seen while this foot is planted */
   land: number | null;
@@ -58,8 +60,8 @@ function drive(steps: number): { legs: Track[]; strikes: { near: number[]; far: 
   sim.runQ = 1;
   sim.plantQ = 1;
   const legs: Track[] = [
-    { toeOffX: null, prevPlanted: true, land: null, partial: true, rows: [] },
-    { toeOffX: null, prevPlanted: false, land: null, partial: true, rows: [] },
+    { toeOffX: null, toeOffBehind: [], prevPlanted: true, land: null, partial: true, rows: [] },
+    { toeOffX: null, toeOffBehind: [], prevPlanted: false, land: null, partial: true, rows: [] },
   ];
   const strikes: { near: number[]; far: number[] } = { near: [], far: [] };
   let below = 0;
@@ -93,7 +95,11 @@ function drive(steps: number): { legs: Track[]; strikes: { near: number[]; far: 
         t.partial = false;
         t.land = null;
       }
-      if (!planted && t.prevPlanted) t.toeOffX = sim.hipX;
+      if (!planted && t.prevPlanted) {
+        t.toeOffX = sim.hipX;
+        // the ankle behind the hip on the last planted frame (0 = under it)
+        t.toeOffBehind.push(hip.x - ankle.x);
+      }
       t.prevPlanted = planted;
       if (!planted && t.toeOffX !== null) {
         const u = (sim.hipX - t.toeOffX) / (2 * C.STEP_LEN);
@@ -164,18 +170,24 @@ const allStrikes = [...d.strikes.near, ...d.strikes.far];
 const strike = allStrikes.length ? allStrikes.reduce((n, x) => n + x, 0) / allStrikes.length : NaN;
 const strikeMin = allStrikes.length ? Math.min(...allStrikes) : NaN;
 const strikeMax = allStrikes.length ? Math.max(...allStrikes) : NaN;
+// PASS W.65: the toe-off-behind band the brief lists but no tool held.
+const behind = [...d.legs[0].toeOffBehind, ...d.legs[1].toeOffBehind];
+const behindMin = behind.length ? Math.min(...behind) : NaN;
+const behindMax = behind.length ? Math.max(...behind) : NaN;
 console.log('');
 console.log(`  thigh forward peak    ${thighMax.toFixed(1)} deg        (want >= 12)`);
 console.log(`  knee ahead mid-swing  ${kneeMid.toFixed(3)} m       (want >= 0.10, worse leg)`);
 console.log(
   `  foot strike           ${Number.isNaN(strike) ? 'n/a' : `${strike.toFixed(3)} m`} ahead of the hip (want 0.10-0.22; range ${strikeMin.toFixed(3)}..${strikeMax.toFixed(3)}; ${allStrikes.length} strikes)`,
 );
+console.log(`  toe-off ankle         ${Number.isNaN(behindMin) ? 'n/a' : `${behindMin.toFixed(3)}..${behindMax.toFixed(3)} m`} behind the hip (want 0.45-0.62; ${behind.length} toe-offs)`);
 console.log(`  feet below the track  ${d.below} frames; teleports ${d.jumps} over ${d.frames} frames`);
 
 const problems: string[] = [];
 if (!(thighMax >= 12)) problems.push(`the thigh never crosses 12 deg forward (${thighMax.toFixed(1)})`);
 if (!(kneeMid >= 0.1)) problems.push(`the knee is ${kneeMid.toFixed(3)} m ahead at mid-swing on the worse leg (want >= 0.10)`);
 if (!(strikeMin >= 0.10 && strikeMax <= 0.22)) problems.push(`the foot strikes ${strikeMin.toFixed(3)}..${strikeMax.toFixed(3)} m ahead (want 0.10-0.22: W.64's plant, a 0.90 m leg)`);
+if (!(behindMin >= 0.45 && behindMax <= 0.62)) problems.push(`the toe-off ankle is ${behindMin.toFixed(3)}..${behindMax.toFixed(3)} m behind the hip (want 0.45-0.62)`);
 if (d.below > 0) problems.push(`${d.below} drawn frames put a foot below the track`);
 if (d.jumps > 0) problems.push(`${d.jumps} foot teleports over one frame`);
 

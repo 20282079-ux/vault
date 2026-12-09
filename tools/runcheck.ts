@@ -443,7 +443,7 @@ for (const [i, r] of runs.entries()) {
 // Each fact has a zeroing mutant: a walking table must fail, so a healthy build
 // cannot pass by accident.
 {
-  type Gait = { t: number; pN: boolean; cN: boolean; cF: boolean; hipX: number; aNx: number; aNy: number; aFy: number; kneeY: number };
+  type Gait = { t: number; pN: boolean; pF: boolean; cN: boolean; cF: boolean; hipX: number; aNx: number; aNy: number; aFy: number; kneeY: number };
   const g: Gait[] = [];
   {
     const sim = new VaultSim();
@@ -460,6 +460,7 @@ for (const [i, r] of runs.entries()) {
       g.push({
         t: f.time,
         pN: !!f.footNear?.planted,
+        pF: !!f.footFar?.planted,
         cN: j.toeN.y <= 0.06,
         cF: j.toeF.y <= 0.06,
         hipX: (j.hipN.x + j.hipF.x) / 2,
@@ -537,6 +538,10 @@ for (const [i, r] of runs.entries()) {
     }
     return out.filter(Boolean).length / rows.length;
   };
+  // PASS W.65: the flight SHARE is the both-feet-off share of the approach on
+  // the sim's own flags (W.64: 61.1% over the whole approach). A per-foot
+  // complement (79%) would count single support as flight.
+  const airborneOf = (rows: Gait[]): number => rows.filter((r) => !r.pN && !r.pF).length / rows.length;
   const flights = flightsOf(g);
   const duty = dutyOf(g);
   const meanFlight = flights.reduce((a, b) => a + b, 0) / Math.max(1, flights.length) / 240;
@@ -584,6 +589,14 @@ for (const [i, r] of runs.entries()) {
       detail: `${cadence.toFixed(0)} steps/min over ${dur.toFixed(2)} s`,
     },
     {
+      key: 'flight share',
+      ok: (rows) => {
+        const air = airborneOf(rows);
+        return air >= 0.57 && air <= 0.67;
+      },
+      detail: `${(airborneOf(g) * 100).toFixed(1)}% of the approach airborne (want 57-67%: W.64's sprint; a walk is 0%)`,
+    },
+    {
       key: 'heel recovery',
       ok: (rows) => Math.max(...rows.map((r) => r.hipX - r.aNx)) >= 0.3,
       detail: `heel ${heel.toFixed(2)} m behind the hip at its deepest`,
@@ -598,13 +611,14 @@ for (const [i, r] of runs.entries()) {
   const dutyFactor = duty;
   const flightMean = meanFlight;
   const walking = (rows: Gait[]): Gait[] =>
-    rows.map((r) => ({ ...r, pN: true, cN: true, cF: true, aNy: 0.02, aFy: 0.02 }));
+    rows.map((r) => ({ ...r, pN: true, pF: true, cN: true, cF: true, aNy: 0.02, aFy: 0.02 }));
   const gaitMuts: { key: string; label: string; rows: Gait[] }[] = [
     { key: 'no double support', label: 'a walk (both feet always down)', rows: walking(g) },
     { key: 'flight every stride', label: 'a walk (both feet always down)', rows: walking(g) },
     { key: 'duty factor', label: 'a walk (both feet always down)', rows: walking(g) },
     { key: 'stride length', label: 'a 1.2 m shuffle stride', rows: g.map((r) => ({ ...r, hipX: r.hipX * 0.3 })) },
     { key: 'cadence', label: 'a 110 steps/min jog', rows: g.map((r) => ({ ...r, t: r.t * 2.6 })) },
+    { key: 'flight share', label: 'a walk (both feet always down)', rows: walking(g) },
     { key: 'heel recovery', label: 'no heel recovery (the ankle under the hip)', rows: g.map((r) => ({ ...r, aNx: r.hipX - 0.05 })) },
     { key: 'knee lift', label: 'no knee lift (the knee at 0.35 m)', rows: g.map((r) => ({ ...r, kneeY: 0.35 })) },
   ];
