@@ -1,0 +1,27 @@
+name: w65-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w65/GO]
+permissions:
+  contents: write
+concurrency: w65-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply and commit to branch w65
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git show origin/w54-publish:w65-apply.py > /tmp/w65-apply.py
+          git checkout -B w65 origin/main
+          python3 /tmp/w65-apply.py
+          git add src tools
+          git commit -m 'PASS W.65: the toe rests on the track, and the run bands re-pointed at the measured sprint'
+          git push origin w65
+          echo "w65 $(git rev-parse HEAD)"
