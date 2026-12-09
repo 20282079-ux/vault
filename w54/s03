@@ -4,4 +4,3 @@
 +const PLAN_CLEAR_TOP = 0.84;
  export function planFor(bar: number): Plan {
    const u = clamp((bar - PLAN_BASE.bar) / 1.0, 0, 1);
-
