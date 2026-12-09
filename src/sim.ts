@@ -309,7 +309,7 @@ function curlAt(psi: number, t = 0): number {
  *  as a squat: the athlete "speed walks". A runner's hip is lowest while the
  *  support leg absorbs, then rises through toe-off and peaks in the flight. */
 function gaitHipY(p: number): number {
-  return 0.905 - 0.040 * Math.cos(4 * Math.PI * (p - 0.16)) + 0.005 * Math.sin(2 * Math.PI * (p - 0.16));
+  return 0.975 - 0.025 * Math.cos(4 * Math.PI * (p - 0.06)) + 0.003 * Math.sin(2 * Math.PI * (p - 0.06));
 }
 /** The hip's height at the takeoff stride phase, unchanged from Pass Q: the
  *  takeoff CM (and therefore the whole protected arc) is built from it, so the
@@ -366,7 +366,7 @@ const SWING_THIGH: readonly [number, number][] = [
  *  far leg always reaching past it (15.6 cm of it: the strike offsets measured
  *  0.06 m near and 0.33 m far in W.52). Both legs now land the same distance
  *  ahead of their own hip. */
-const PLANT_AHEAD = 0.14;
+const PLANT_AHEAD = 0.13;
 /** PASS W.53: the LAST THIRD of the swing is an ankle path again (the thigh
  *  has led, the shin now unfolds forward to the strike), because the knee's own
  *  extension in the last two frames of a high-knee pose is a 40 deg snap. Here
@@ -1839,7 +1839,7 @@ export class VaultSim {
     // the planted ankle past the leg's 0.90 m and the IK leaves it hovering
     // PASS T: 0.09 of the cycle (two legs -> ~20% duty at top speed, inside the
     // sprint's 20-25%; Pass R's 0.12 measured 27.9%, a jog's duty factor).
-    const stance = 0.18;
+    const stance = 0.140;
     const up = { x: Math.sin(this.lean), y: Math.cos(this.lean) };
     const fwd = { x: Math.cos(this.lean), y: -Math.sin(this.lean) };
     // the plant is fixed for the whole stance, PLANT_AHEAD in front of this
@@ -2115,7 +2115,7 @@ export class VaultSim {
     // PASS W.21: 25 deg, and the grip 3 cm further back, so the carrying arm sits
     // a touch longer and the shaft's box end rides over the near thigh's swing
     // instead of through it (runcheck's t 4.13 fact: -0.002 -> +0.032 m).
-    const carried = (-55 + roll) * D2R;
+    const carried = (4 + roll) * D2R;
     const bx = C.BOX_X - hand.x;
     // aim the drawn tip at the box's mouth (the front lip at the surface),
     // not its floor: a fixed-length pole aimed at the floor crossed the runway
@@ -3739,8 +3739,23 @@ export class VaultSim {
       // the plant (see runGripGap) and the arms are solved to it, so it cannot
       // jump; gripcheck measures the split and the far arm on every frame.
       const gap = this.runGripGap();
-      handLow = { x: p.hand.x + dir.x * gap, y: p.hand.y + dir.y * gap };
-      void shF;
+      // PASS W.58: ONE HAND CARRIES, THE OTHER SWINGS. The owner's probe of
+      // W.57: the arms never move, a rigid two-hand lock at chest height. A
+      // vaulter carries the pole in the top hand at the hip and sprints with
+      // the other arm, so the far hand is free: it swings in counter-phase to
+      // the near leg and reaches for the shaft only over the plant's beat.
+      armMode = 'free';
+      handLow = undefined;
+      handFreeNear = p.hand;
+      const ph = ((this.gaitCycle() % 1) + 1) % 1;
+      const sw = -Math.cos(2 * Math.PI * ph);
+      const swingHand = {
+        x: shF.x + fwd.x * (0.10 + 0.11 * sw) + up.x * -0.36,
+        y: shF.y + fwd.y * (0.10 + 0.11 * sw) + up.y * -0.36,
+      };
+      const toPole = smooth(clamp((this.plantT() - 0.55) / 0.45, 0, 1));
+      const low = { x: p.hand.x + dir.x * gap, y: p.hand.y + dir.y * gap };
+      handFreeFar = { x: lerp(swingHand.x, low.x, toPole), y: lerp(swingHand.y, low.y, toPole) };
       // PASS T: the plant's hand-over, solved BEFORE the seam. With the real
       // 0.60 m competition grip the pole stage's two-hand solve places the body
       // up to 12 cm off the run's, and drawing the run's body to the last frame
@@ -3750,7 +3765,7 @@ export class VaultSim {
       // pole's first frame is exactly where the run left the pelvis, and the
       // far arm is not left 9.5 cm short of the lower grip it is holding.
       const arrive = smooth(clamp((this.plantT() - 0.55) / 0.45, 0, 1));
-      const plantSolve = gripShift(root, up, fwd, p.hand, handLow, 0, 0, twist, undefined);
+      const plantSolve = gripShift(root, up, fwd, p.hand, low, 0, 0, twist, undefined);
       this.plantHang = { ...plantSolve.shift };
       hang = { x: 0, y: 0 };
       // the drawn body slides onto the pole stage's own placement, and lands on
