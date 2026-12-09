@@ -717,7 +717,7 @@ export class Renderer {
     // of pole, so it continues the arc instead of hooking off on a tangent.
     // Kept in a separate point list so the grip bands stay indexed to the
     // box→hand path and mark the actual hands.
-    const topPts = poleTop(tip, hand, bendVis, C.POLE_ABOVE, 5);
+    const topPts = poleTop(tip, hand, bendVis, f.poleAbove ?? C.POLE_ABOVE, 5);
     const strokePts = [...pts, ...topPts.slice(1)];
 
     ctx.save();

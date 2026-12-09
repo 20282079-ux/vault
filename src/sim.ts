@@ -309,7 +309,7 @@ function curlAt(psi: number, t = 0): number {
  *  as a squat: the athlete "speed walks". A runner's hip is lowest while the
  *  support leg absorbs, then rises through toe-off and peaks in the flight. */
 function gaitHipY(p: number): number {
-  return 0.968 - 0.042 * Math.cos(4 * Math.PI * (p - 0.06)) + 0.008 * Math.sin(2 * Math.PI * (p - 0.06));
+  return 0.930 - 0.070 * Math.cos(4 * Math.PI * (p - 0.16)) + 0.008 * Math.sin(2 * Math.PI * (p - 0.16));
 }
 /** The hip's height at the takeoff stride phase, unchanged from Pass Q: the
  *  takeoff CM (and therefore the whole protected arc) is built from it, so the
@@ -347,10 +347,10 @@ const SWING_THIGH: readonly [number, number][] = [
   [0.06, -9],
   [0.13, 0],
   [0.22, 24],
-  [0.32, 56],
-  [0.42, 73],
-  [0.52, 74],
-  [0.62, 62],
+  [0.32, 58],
+  [0.42, 78],
+  [0.52, 84],
+  [0.62, 66],
   [0.72, 45],
   [0.82, 32],
   [0.9, 26],
@@ -366,7 +366,7 @@ const SWING_THIGH: readonly [number, number][] = [
  *  far leg always reaching past it (15.6 cm of it: the strike offsets measured
  *  0.06 m near and 0.33 m far in W.52). Both legs now land the same distance
  *  ahead of their own hip. */
-const PLANT_AHEAD = 0.11;
+const PLANT_AHEAD = 0.14;
 /** PASS W.53: the LAST THIRD of the swing is an ankle path again (the thigh
  *  has led, the shin now unfolds forward to the strike), because the knee's own
  *  extension in the last two frames of a high-knee pose is a 40 deg snap. Here
@@ -394,15 +394,15 @@ const SWING_KNEE: readonly [number, number][] = [
   [0.06, 40],
   [0.13, 70],
   [0.2, 110],
-  [0.28, 138],
-  [0.38, 150],
-  [0.5, 150],
-  [0.62, 145],
+  [0.28, 142],
+  [0.38, 154],
+  [0.5, 156],
+  [0.62, 150],
   [0.72, 132],
   [0.82, 110],
-  [0.9, 48],
-  [0.96, 52],
-  [1, 31],
+  [0.9, 40],
+  [0.96, 30],
+  [1, 8],
 ].map(([u, d]) => [u, d * D2R] as [number, number]);
 
 /** the run's forward lean at a fraction of top speed (radians). PASS R: a
@@ -1093,13 +1093,21 @@ const TAKEOFF_BLEND = 0.18;
 /** foot pitch through the run swing: toed down at toe-off, hanging, toes up for
  *  the reach; flat (0) at both ends so the stance and the swing join cleanly */
 const FOOT_PITCH: [number, number][] = [
-  [0, 0],
+  [0, -0.52],
   [0.14, -0.52],
   [0.55, -0.44],
   [0.84, 0.16],
-  [0.94, 0.14],
-  [1, 0],
+  [0.94, 0.20],
+  [1, 0.20],
 ];
+const STANCE_PITCH: [number, number][] = [
+  [0, 0.20],
+  [0.22, 0.03],
+  [0.55, 0],
+  [0.86, -0.26],
+  [1, -0.52],
+];
+const stancePitch = (u: number): number => monoCubic(STANCE_PITCH, clamp(u, 0, 1));
 
 export interface Timing {
   run: number; // 0..1 rhythm accuracy
@@ -1200,6 +1208,7 @@ export interface Frame {
   // pole
   tip: Vec;
   poleHand: Vec;
+  poleAbove?: number;
   bend: number;
 
   // run cosmetics
@@ -1830,15 +1839,17 @@ export class VaultSim {
     // the planted ankle past the leg's 0.90 m and the IK leaves it hovering
     // PASS T: 0.09 of the cycle (two legs -> ~20% duty at top speed, inside the
     // sprint's 20-25%; Pass R's 0.12 measured 27.9%, a jog's duty factor).
-    const stance = 0.09;
+    const stance = 0.20;
     const up = { x: Math.sin(this.lean), y: Math.cos(this.lean) };
     const fwd = { x: Math.cos(this.lean), y: -Math.sin(this.lean) };
     // the plant is fixed for the whole stance, PLANT_AHEAD in front of this
     // leg's own hip at the contact (p 0)
     const plantX = this.runHipAt(cycle, 0, sg).x + PLANT_AHEAD;
     if (p < stance) {
-      // ankle height, so the sole sits on the track instead of through it
-      return { x: plantX, y: 0.045, planted: true, ang: 0 };
+      const su = p / stance;
+      const pitch = stancePitch(su);
+      const y = Math.max(LIMB.foot[0], LIMB.foot[1] - Math.sin(pitch) * L.foot);
+      return { x: plantX, y, planted: true, ang: pitch };
     }
     const u = (p - stance) / (1 - stance);
     const hip = this.runHipAt(cycle, p, sg);
@@ -1856,9 +1867,10 @@ export class VaultSim {
       const c = clamp((tx * sx + ty * sy) / (tl * sl), -1, 1);
       return { th: Math.atan2(tx, -ty), kn: Math.acos(c) };
     };
-    const toe = ikPose(this.runHipAt(cycle, stance, sg), { x: plantX, y: 0.045 });
+    const toePitch = stancePitch(1);
+    const toe = ikPose(this.runHipAt(cycle, stance, sg), { x: plantX, y: Math.max(LIMB.foot[0], LIMB.foot[1] - Math.sin(toePitch) * L.foot) });
     // the pose leaves the toe-off pose over the first 6% of the swing
-    const w0 = smooth(clamp(u / 0.06, 0, 1));
+    const w0 = smooth(clamp(u / 0.14, 0, 1));
     const thA = lerp(toe.th, monoCubic(SWING_THIGH, u), w0);
     const knA = lerp(toe.kn, monoCubic(SWING_KNEE, u), w0);
     const td = thighDir(thA);
@@ -2041,8 +2053,10 @@ export class VaultSim {
       // 0.25 m butt-stub through the bib the whole way. The bow is the coaching
       // uppercut's own path (up the front of the chest), and it keeps the butt
       // outside the torso until the hand is above it.
-      x: this.hipX + lerp(-0.09, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.07 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
-      y: lerp(this.hipY + 0.06, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
+      x: lerp(Math.max(this.hipX + lerp(0.26, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.10 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift), this.hipX + 0.36),
+        this.hipX + lerp(0.26, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.10 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
+        smooth(clamp((lerp(this.hipY + 0.16, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob - 1.5) / 0.25, 0, 1))),
+      y: lerp(this.hipY + 0.16, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
 
@@ -2101,7 +2115,7 @@ export class VaultSim {
     // PASS W.21: 25 deg, and the grip 3 cm further back, so the carrying arm sits
     // a touch longer and the shaft's box end rides over the near thigh's swing
     // instead of through it (runcheck's t 4.13 fact: -0.002 -> +0.032 m).
-    const carried = (-25 + roll) * D2R;
+    const carried = (-55 + roll) * D2R;
     const bx = C.BOX_X - hand.x;
     // aim the drawn tip at the box's mouth (the front lip at the surface),
     // not its floor: a fixed-length pole aimed at the floor crossed the runway
@@ -2148,7 +2162,7 @@ export class VaultSim {
     // a toe-off rise, small enough that the planted foot stays on the track.
     // PASS R: 0.0725, not 0.05, so the new bob's lower takeoff value (0.929)
     // still reaches the frozen PLANT_HIP_Y (1.0015) the takeoff CM is built on.
-    this.hipY += 0.0725 * easeIn(clamp((t - 0.72) / 0.28, 0, 1));
+    this.hipY += 0.0429 * easeIn(clamp((t - 0.72) / 0.28, 0, 1));
 
     // dust on footstrike
     if (this.dust.length) {
@@ -3643,6 +3657,7 @@ export class VaultSim {
     let armBendFar: Vec | undefined;
     let tip = this.tip;
     let poleHand = this.handTop;
+    let poleAbove = C.POLE_ABOVE;
     let bend = this.bend;
     let hang: Vec = { x: 0, y: 0 };
     // Pass M: the flight's arch, resolved in the air branch from the drawn
@@ -3696,6 +3711,7 @@ export class VaultSim {
       tip = p.tip;
       poleHand = p.hand;
       handTop = p.hand;
+      poleAbove = lerp(0.05, C.POLE_ABOVE, smooth(clamp((this.plantT() - 0.97) / 0.03, 0, 1)));
       // both hands carry the pole. The lower grip is solved below against the
       // far arm's reach: a full 0.5 m split dragged the torso to it on a low
       // carry, while a clasped pair had to slide apart at the plant.
@@ -3747,6 +3763,9 @@ export class VaultSim {
         y: this.hipY + 0.12 - up.y * 0.1 + plantSolve.shift.y,
       };
       root = { x: lerp(root.x, plantRoot.x, arrive), y: lerp(root.y, plantRoot.y, arrive) };
+      const hintUp = lerp(-2.0, 0.55, smooth(clamp((this.plantT() - 0.75) / 0.25, 0, 1)));
+      armBendNear = { x: fwd.x + up.x * hintUp, y: fwd.y + up.y * hintUp };
+      armBendFar = { ...armBendNear };
       // arms carry the pole
       thighNear = 0;
       thighFar = 0;
@@ -4870,6 +4889,7 @@ export class VaultSim {
       armBendFar,
       tip,
       poleHand,
+      poleAbove,
       bend,
       hang,
       runSpeed: this.speed,

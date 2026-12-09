@@ -634,7 +634,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
     // near the previous elbow; when it is not (the chord has just turned over),
     // the solution nearest the previous elbow is taken, so the drawn elbow stays
     // where it was instead of teleporting 0.28 m in one tick.
-    const ref = norm(add(mul(fwd, 1), mul(up, 0.55)));
+    const ref = f.armBendNear && f.stage === 'run' ? norm(f.armBendNear) : norm(add(mul(fwd, 1), mul(up, 0.55)));
     const gripElbow = (shoulder: Vec, wrist: Vec, prev: Vec | undefined): Vec => {
       const n = chordBend(shoulder, wrist, ref);
       const a = ik2(shoulder, wrist, L.upperArm, L.foreArm, n, undefined, GRIP_IK_CLAMP).mid;
