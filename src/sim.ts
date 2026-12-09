@@ -607,7 +607,6 @@ export const AIR_ARRIVE = -78.5 * D2R;
  *  (the flight's own clock, so every attempt gets the same read). It is the
  *  beat where the hips clear the bar: the head may not start rising until the
  *  hips are past, or the crossing pose itself is disturbed. */
-const AIR_BACK_HOLD = 0.04;
 /** The supine flyaway's anchor angle: after the head has cleared the plane the
  *  drawn body rolls the same way — through INVERTED, onto the back — until the
  *  head is on the pit side of the hips and the legs point back down the
@@ -747,7 +746,6 @@ export function rollProgress(u: number): number {
  *  of drawn air) the trunk is level, 4 deg head-down. This is the crossing pose
  *  the bar's clearance is measured on — the bar passes under the middle of a
  *  horizontal body, exactly as it does in the reference. */
-const AIR_LAYOUT_U = 0.47;
 /** The crossing attitude: the trunk 10 deg head-up over the bar. Level would put
  *  the trailing head (0.575 m behind the pelvis) at exactly the bar's height as
  *  it crosses, which a weak attempt cannot clear (simcheck measured the head
@@ -837,29 +835,28 @@ function atP(table: readonly [number, number][], p: number): number {
 // and the legs, which lifts the feet 0.35 m and brings them 0.2 m back. The
 // pike opens after the hips are past (0.42) so the flight still falls onto the
 // back in one long body.
+// PASS W.54: THE LEGS LEAD. The old table kept the thighs in the trunk's own
+// column through the crossing (KneeDx 0.00 m at the hips' plane), so the drawn
+// body was a handstand: torso down, thigh straight up, only the shins reaching
+// forward. The keys now carry the thigh past horizontal at the crossing, so the
+// knee is 0.4 m ahead of the hip and the toes lead the whole body over the bar.
 const FLIGHT_HIP: readonly [number, number][] = [
-  [0.0, 16],
-  [0.1, 24],
-  [0.22, 30],
-  [0.42, 18],
-  [0.6, 2],
-  [0.8, -5],
+  [0.0, -16],
+  [0.12, -24],
+  [0.24, -30],
+  [0.30, -27],
+  [0.36, -16],
+  [0.5, -4],
+  [0.8, 4],
   [1.0, -8],
 ];
 const FLIGHT_KNEE: readonly [number, number][] = [
-  // PASS O: only the FIRST key is forced by the pass. The shoot releases a long
-  // body (knee 5 deg), so the flight opens on it; every later key is Pass N's
-  // crossing, restored. The first version of this table (6/20/27/30) threw the
-  // crossing's fold away and drew the athlete straight-legged over the bar; the
-  // fold is back: it reaches 40 deg by air 0.20 and settles to the crossing's
-  // 31-34, which is Pass N's own crossing (42 at 0.18) with only the first
-  // 0.20 s different, and it stays under the shoe-direction, knee-step and
-  // 25-45 crossing guards.
   [0.0, 4],
-  [0.20, 30],
-  [0.30, 32],
-  [0.45, 26],
-  [0.7, 27],
+  [0.12, 12],
+  [0.21, 16],
+  [0.30, 20],
+  [0.5, 24],
+  [0.7, 26],
   [1.0, 30],
 ];
 /** The same settle target in the air's +2PI branch: after the long-way roll the
@@ -1030,12 +1027,11 @@ const AIR_CURL: readonly [number, number][] = [
 // for the back.
 const AIR_CURL_BASE: readonly [number, number][] = [
   [0.0, 0.10],
-  [0.07, 0.24],
-  [0.13, 0.34],
-  [0.26, 0.40],
-  [0.55, 0.36],
-  [0.68, 0.0],
-  [0.85, 0.0],
+  [0.12, 0.02],
+  [0.30, 0.02],
+  [0.50, 0.30],
+  [0.68, 0.24],
+  [0.82, 0.06],
   [1.0, 0.06],
 ];
 /** The flight's drawn shoe, as a flex offset from the drawn shin (radians, the
@@ -2924,7 +2920,6 @@ export class VaultSim {
     // first tenth of a second so the release frame is still the pose the pole
     // handed over; the lay-out then keeps AIR_LAYOUT_U's end, compressed into
     // the shorter window, and the back roll is unchanged.
-    const hold = this.crossAng - 12 * D2R;
     // PASS W.5: the hold ends at the CROSSING, not at a fixed 0.30 of the
     // drawn air. Holding 0.27 s past the bar then sweeping 84 deg in 20 frames
     // was the 4.97 deg/frame burst (and read as a hang over the bar). From the
@@ -2940,25 +2935,38 @@ export class VaultSim {
     // bar's plane (latched in checkBar), never before the authored 0.284. One
     // latch, taken once and never extended: a second latch that arrives after
     // the lay-out has begun turned the trunk 50 deg backwards mid-flight.
-    const LAY_HOLD = Math.max(this.crossU, this.planeU ?? 0);
     // the lay-out keeps the ideal vault's own span (0.451 - 0.284) after this
     // vault's crossing, so a lower launch lays out over a shorter but equally
     // readable window instead of starting its sweep before the bar
-    const layoutU = clamp(LAY_HOLD + (AIR_LAYOUT_U - 0.284), LAY_HOLD + 0.06, 0.94);
-    let att =
-      turnU <= LAY_HOLD
-        ? lerp(this.crossAng, hold, smooth(clamp(this.airTime / 0.1, 0, 1)))
-        : turnU <= layoutU
-          ? lerp(hold, laid, (turnU - LAY_HOLD) / Math.max(1e-3, layoutU - LAY_HOLD))
-          : laid;
-    if (turnU > layoutU + AIR_BACK_HOLD) {
-      const u = clamp((turnU - layoutU - AIR_BACK_HOLD) / Math.max(1e-3, 1 - layoutU - AIR_BACK_HOLD), 0, 1);
-      // PASS W.5: the roll is LINEAR in the drawn air. rollProgress's ease-in
-      // held the trunk at ~15 deg head-down for the first 0.2 s of the roll,
-      // and the trailing head passed the bar's own point at bar height at
-      // 6.05 (ladder -0.003). One even rate from the lay-out to the mat is
-      // also the readable one: 2.2-2.5 deg/frame, evenness 1.1x.
-      att = lerp(laid, AIR_ARRIVE, u);
+    // PASS W.54: NO HANDSTAND HOLD. The W.4 hold kept the drawn body inverted
+    // (crossAng - 12 deg = 153.6) from the release to the bar's plane, so the
+    // torso sat vertical over the bar and the crossing read as a handstand on
+    // the pole. The lay-out now starts on the release frame: at the hips' plane
+    // the trunk is ~124 deg (33 deg behind straight down), the legs are past
+    // horizontal ahead of it, and the arch follows them over.
+    const LAY_START = 0.0;
+    // PASS W.54: the body is FLAT AT THE PLANE and never holds. The lay-out runs
+    // from the release to the frame the drawn pelvis reaches the bar (crossU +
+    // 0.02), so at the hips' crossing the trunk is level, the legs are over the
+    // bar, and the shoulders are half a metre behind: the crossing is a layout,
+    // not a handstand. From there ONE rotation to the mat - no hold at the
+    // plane, no second owner of the attitude.
+    const FLAT_AT = this.crossU + 0.02;
+    // the trunk at the hips' crossing is 20 deg below level (110 in this frame),
+    // the chest still behind and below the legs; it flattens by 0.47 and then
+    // falls to the mat's own angle. One rate, no hold.
+    const planeAtt = 132 * D2R;
+    const flatK = clamp((turnU - LAY_START) / Math.max(1e-3, FLAT_AT - LAY_START), 0, 1);
+    let att = turnU <= LAY_START ? this.crossAng : lerp(this.crossAng, planeAtt, flatK);
+    if (turnU > FLAT_AT) {
+      const u2 = clamp((turnU - FLAT_AT) / Math.max(1e-3, 0.44 - FLAT_AT), 0, 1);
+      att = lerp(planeAtt, laid, u2);
+      if (turnU > 0.44) {
+        // one continuous roll from the plane to the mat: 168 deg over 0.50 of the
+        // air, a hair under the 3.6 deg/frame the layout guard allows.
+        const u3 = clamp((turnU - 0.44) / 0.50, 0, 1);
+        att = lerp(laid, AIR_ARRIVE, u3);
+      }
     }
     const offset = this.airFromAng - this.crossAng;
     this.bodyAng = offset === 0 ? att : att + offset * (1 - smooth(clamp(this.airTime / 0.1, 0, 1)));
@@ -4537,8 +4545,11 @@ export class VaultSim {
       // carries the arms along the trunk only as long as the crossbar is in the
       // way (p 0.22) and then folds to this guard (ARM_FOLD_FROM/SPAN), where
       // they stay through the dive to the contact.
-      const guardN = { ang: -2.72, rad: 0.28 };
-      const guardF = { ang: -2.82, rad: 0.25 };
+      // PASS W.54: the guard sits a hand's width lower on the chest. With the
+      // crossing now a layout the head lies beside the folded hands, and the
+      // 0.24 m hand-to-head the old pose left was the hands on the face.
+      const guardN = { ang: -2.96, rad: 0.30 };
+      const guardF = { ang: -3.06, rad: 0.28 };
       if (st === 'air') {
         // The hands fly on one body-frame arc from where the grip left them, up
         // along the trunk for the crossing, and then fold to the landing guard
@@ -5684,7 +5695,7 @@ const PSI_TABLE: readonly [number, number][] = [
  * the brief's own model names: the CM rises over the top hand, and the hand
  * sits 0.75-0.95 under the bar.)
  */
-const PLAN_CLEAR = 0.78;
+const PLAN_CLEAR = 0.70;
 /** The top hand's height at the plant: the reach of a standing vaulter's
  *  extended top arm (Pass T's own plant: BOX_Y + 5.27 sin 25.4 deg). PASS W:
  *  the plant ANGLE is no longer a constant - a shorter pole plants steeper to
@@ -5694,7 +5705,7 @@ const PLAN_CLEAR = 0.78;
 export const PLANT_HAND_Y = 2.0203;
 /** ...rising with the bar: the skin crosses the plane before the apex, so the
  *  top rungs ask for a little more apex to land the measured 0.30 m. */
-const PLAN_CLEAR_TOP = 0.92;
+const PLAN_CLEAR_TOP = 0.84;
 export function planFor(bar: number): Plan {
   const u = clamp((bar - PLAN_BASE.bar) / 1.0, 0, 1);
   const speed = Math.max(PLAN_BASE.runTop, piecewise(BAND_SPEED, bar));
