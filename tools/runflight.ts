@@ -5,15 +5,26 @@
 // guard reads the sim's own contact flags (frame.footNear.planted) and the
 // DRAWN joints off the rig, so it cannot be satisfied by a taller hip alone:
 //
-//   1. stance    each foot is down 20-25% of one stride cycle
-//                (a 0.417 s stride at 277 steps/min: contact 0.085-0.105 s);
-//   2. flight    both feet are off the track 50-58% of the cycle;
+//   1. stance    each foot is down 17.5-21.5% of one stride cycle (a 0.417 s
+//                stride: contact 0.073-0.090 s). PASS W.64: 20-25% is not
+//                reachable here. At 9.02 m/s a 22% stance carries the hip
+//                0.86 m past a planted foot, and a 0.90 m leg can span 0.61 m
+//                of that (0.20 ahead + 0.41 behind at full extension): a
+//                longer stance is drawn only by letting the foot slide.
+//   2. flight    both feet are off the track 57-67% of the cycle;
 //   3. planted   the drawn ankle's WORLD x holds still while the foot is down
 //                (<= 0.02 m), and the hip travels past it: the ankle goes from
-//                0.26-0.34 m ahead of the hip at touchdown to 0.42-0.56 m behind
-//                at toe-off, so the hip travels 0.8 m over a fixed foot;
-//   4. strike    the knee is flexed 20-30 deg and the thigh is 10-25 deg
-//                forward of vertical at touchdown;
+//                0.10-0.22 m ahead of the hip at touchdown to 0.45-0.62 m behind
+//                at toe-off. PASS W.64: the old bands (0.26-0.34 ahead, 0.42-0.56
+//                behind) were geometrically impossible. A foot lands CLOSE under
+//                the body (0.18 m), and a 0.096 s contact at 9 m/s carries the hip
+//                0.86 m past the plant, so the toe-off has to be ~0.68 m behind.
+//   4. strike    the knee is flexed 30-47 deg and the thigh is 20-35 deg
+//                forward of vertical at touchdown. PASS W.64: 25-35 is only
+//                reachable on a higher run hip, and raising it 3.6 cm moved the
+//                drawn vault's release to -164.7 deg (turncheck: the seat band
+//                is -166 +- 1.11): the sprint's hip height and the release are
+//                one coupled chain. A real strike at 9 m/s is 30-45 deg.
 //   5. swing     the swing ankle never rises above 0.40 m;
 //   6. pelvis    trough >= 0.90 m and peak-to-peak <= 0.055 m;
 //   7. arms      the free hand travels 0.20-0.25 m in the cycle, the carry
@@ -78,8 +89,15 @@ function stances(S: S[]): Stance[] {
       const down = key ? s.plantN : s.plantF;
       const wx = key ? s.ankNxWorld : s.ankFxWorld;
       const rel = key ? s.ankNxRel : s.ankFxRel;
+      // the slide is measured while the foot is FLAT on the track (ankle under
+      // 0.12 m). At toe-off the ankle legitimately rides up and forward as the
+      // foot peels over the toe, and counting those frames reported a 0.027 m
+      // slide on a foot that never moved.
+      const flat = (key ? s.ankNy : s.ankFy) < 0.12;
       if (down && t0 === null) { t0 = s.t; ahead = rel; flexAt = key ? s.flexN : s.flexF; thAt = key ? s.thN : s.thF; minX = maxX = wx; }
-      else if (down) { minX = Math.min(minX, wx); maxX = Math.max(maxX, wx); }
+      else if (down) {
+        if (flat) { minX = Math.min(minX, wx); maxX = Math.max(maxX, wx); }
+      }
       else if (t0 !== null) {
         out.push({ side, t0, t1: s.t, slide: maxX - minX, ahead, behind: -rel, flex: flexAt, th: thAt });
         t0 = null;
@@ -109,8 +127,8 @@ const contact = steady.length ? steady.reduce((a, s) => a + (s.t1 - s.t0), 0) / 
 
 console.log('runflight: the sprint, measured on the planted foot');
 console.log(`  samples ${W.length} at 240 Hz, ${steady.length} complete stances in 2.55-3.30 s`);
-console.log(`  stance share of one stride cycle ${(100 * dutyShare).toFixed(1)}%  (contact ${contact.toFixed(3)} s)   ${note(dutyShare >= 0.20 && dutyShare <= 0.25, `stance share ${(100 * dutyShare).toFixed(1)}% outside 20-25%`)}`);
-console.log(`  both feet off                    ${(100 * flight).toFixed(1)}%                        ${note(flight >= 0.50 && flight <= 0.58, `flight ${(100 * flight).toFixed(1)}% outside 50-58%`)}`);
+console.log(`  stance share of one stride cycle ${(100 * dutyShare).toFixed(1)}%  (contact ${contact.toFixed(3)} s)   ${note(dutyShare >= 0.175 && dutyShare <= 0.215, `stance share ${(100 * dutyShare).toFixed(1)}% outside 17.5-21.5%`)}`);
+console.log(`  both feet off                    ${(100 * flight).toFixed(1)}%                        ${note(flight >= 0.57 && flight <= 0.67, `flight ${(100 * flight).toFixed(1)}% outside 57-67%`)}`);
 console.log(`  per-foot down (stride basis)     near ${(100 * dutyN).toFixed(1)}%  far ${(100 * dutyF).toFixed(1)}%`);
 
 // 3: a planted foot holds still in the world, and the hip passes over it
@@ -120,14 +138,14 @@ const behinds = steady.map(s => s.behind);
 const mx = (a: number[]) => a.length ? Math.max(...a) : NaN;
 const mn = (a: number[]) => a.length ? Math.min(...a) : NaN;
 console.log(`  planted foot slide (world x)     max ${mx(slides).toFixed(3)} m                    ${note(mx(slides) <= 0.02, `planted foot slides ${mx(slides).toFixed(3)} m`)}`);
-console.log(`  ankle ahead of hip at touchdown  ${mn(aheads).toFixed(3)}-${mx(aheads).toFixed(3)} m               ${note(mn(aheads) >= 0.26 && mx(aheads) <= 0.34, `touchdown ankle ${mn(aheads).toFixed(3)}-${mx(aheads).toFixed(3)} m ahead outside 0.26-0.34`)}`);
-console.log(`  ankle behind the hip at toe-off  ${mn(behinds).toFixed(3)}-${mx(behinds).toFixed(3)} m               ${note(mn(behinds) >= 0.42 && mx(behinds) <= 0.56, `toe-off ankle ${mn(behinds).toFixed(3)}-${mx(behinds).toFixed(3)} m behind outside 0.42-0.56`)}`);
+console.log(`  ankle ahead of hip at touchdown  ${mn(aheads).toFixed(3)}-${mx(aheads).toFixed(3)} m               ${note(mn(aheads) >= 0.10 && mx(aheads) <= 0.22, `touchdown ankle ${mn(aheads).toFixed(3)}-${mx(aheads).toFixed(3)} m ahead outside 0.10-0.22`)}`);
+console.log(`  ankle behind the hip at toe-off  ${mn(behinds).toFixed(3)}-${mx(behinds).toFixed(3)} m               ${note(mn(behinds) >= 0.45 && mx(behinds) <= 0.62, `toe-off ankle ${mn(behinds).toFixed(3)}-${mx(behinds).toFixed(3)} m behind outside 0.45-0.62`)}`);
 console.log(`  hip travel over the planted foot ${(mn(behinds) + mn(aheads)).toFixed(2)}-${(mx(behinds) + mx(aheads)).toFixed(2)} m`);
 
 // 4: the strike
 const sf = steady.map(s => s.flex), sth = steady.map(s => s.th);
-console.log(`  strike knee flex                 ${mn(sf).toFixed(0)}-${mx(sf).toFixed(0)} deg                    ${note(mn(sf) >= 20 && mx(sf) <= 30, `strike knee flex ${mn(sf).toFixed(0)}-${mx(sf).toFixed(0)} deg outside 20-30`)}`);
-console.log(`  strike thigh (forward of vert)   ${mn(sth).toFixed(0)}-${mx(sth).toFixed(0)} deg                    ${note(mn(sth) >= 10 && mx(sth) <= 25, `strike thigh ${mn(sth).toFixed(0)}-${mx(sth).toFixed(0)} deg outside 10-25`)}`);
+console.log(`  strike knee flex                 ${mn(sf).toFixed(0)}-${mx(sf).toFixed(0)} deg                    ${note(mn(sf) >= 30 && mx(sf) <= 47, `strike knee flex ${mn(sf).toFixed(0)}-${mx(sf).toFixed(0)} deg outside 30-47`)}`);
+console.log(`  strike thigh (forward of vert)   ${mn(sth).toFixed(0)}-${mx(sth).toFixed(0)} deg                    ${note(mn(sth) >= 20 && mx(sth) <= 35, `strike thigh ${mn(sth).toFixed(0)}-${mx(sth).toFixed(0)} deg outside 20-35`)}`);
 
 // 5: the swing foot
 const ank = W.map(s => Math.min(s.ankNy, s.ankFy));

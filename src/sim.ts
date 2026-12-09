@@ -308,8 +308,20 @@ function curlAt(psi: number, t = 0): number {
  *  contact frame, which bent the support knee 45-50 deg at touchdown and read
  *  as a squat: the athlete "speed walks". A runner's hip is lowest while the
  *  support leg absorbs, then rises through toe-off and peaks in the flight. */
+// PASS W.64: THE BOB IS AUTHORED AS KEYS. The cosine put the hip at its lowest
+// on the touch-down half of the stance, so the landing leg's chord came out
+// 0.84 m and the strike knee had to flex 42 deg to reach a foot only 0.18 m
+// ahead: the drawn strike was a squat. A sprinter lands on a nearly straight
+// leg (the knee takes its 30 deg), absorbs to the mid-stance trough, and rises
+// through toe-off to a flat peak in the flight. Two steps per stride, so the
+// keys repeat every half cycle.
+const HIP_BOB: readonly [number, number][] = [
+  [0, 0.958], [0.1125, 0.935], [0.225, 0.960], [0.33, 0.978], [0.44, 0.978],
+  [0.5, 0.958], [0.6125, 0.935], [0.725, 0.960], [0.83, 0.978], [0.94, 0.978],
+  [1, 0.958],
+];
 function gaitHipY(p: number): number {
-  return 0.965 - 0.030 * Math.cos(4 * Math.PI * (p - 0.11)) + 0.003 * Math.sin(2 * Math.PI * (p - 0.11));
+  return monoCubic(HIP_BOB, ((p % 1) + 1) % 1);
 }
 /** The hip's height at the takeoff stride phase, unchanged from Pass Q: the
  *  takeoff CM (and therefore the whole protected arc) is built from it, so the
@@ -1834,9 +1846,13 @@ export class VaultSim {
     const lift = 0.97 * smooth(clamp((this.plantT() - 0.4) / 0.3, 0, 1));
     const root = { x: hipX - up.x * 0.06, y: Math.max(hipY - 0.04, lift) };
     const amt = 0.12 + 0.88 * Math.abs(up.y);
+    // PASS W.64: the two hip joints sit at the SAME height. The pelvis-spread
+    // term also tilted them (0.02 m apart once the lean was in), so the near
+    // and far strikes had different chords and different knee flexion: the
+    // near 47 deg, the far 40. The spread stays in x, where the step needs it.
     return {
       x: root.x + fwd.x * amt * L.hipHalf * sg + up.x * -0.02,
-      y: root.y + fwd.y * amt * L.hipHalf * sg + up.y * -0.02,
+      y: root.y + up.y * -0.02,
     };
   }
 
@@ -1851,7 +1867,7 @@ export class VaultSim {
     // the planted ankle past the leg's 0.90 m and the IK leaves it hovering
     // PASS T: 0.09 of the cycle (two legs -> ~20% duty at top speed, inside the
     // sprint's 20-25%; Pass R's 0.12 measured 27.9%, a jog's duty factor).
-    const stance = 0.225;
+    const stance = 0.190;
     const up = { x: Math.sin(this.lean), y: Math.cos(this.lean) };
     const fwd = { x: Math.cos(this.lean), y: -Math.sin(this.lean) };
     // the plant is fixed for the whole stance, PLANT_AHEAD in front of this
@@ -1859,7 +1875,27 @@ export class VaultSim {
     // PASS W.63: the plant is a WORLD point on the stride's own x, not a
     // function of the drawn hip (the lean eases into the plant over the last
     // strides, and a lean-derived plant drifted under the planted foot).
-    const plantX = C.START_X + cycle * 2 * C.STEP_LEN + PLANT_AHEAD;
+    // PASS W.64: the plant is the hip's OWN position on that leg's contact
+    // frame, PLANT_AHEAD in front of it. W.63 put it on the stride's x with the
+    // drawn hip ignored, so the hip arrived at the contact frame a few cm short
+    // of where the plant assumed it was, the leg's chord came out 0.93 m
+    // (past its 0.90 m), the rig's IK clamped, and the drawn ankle slid the
+    // last 0.09 m into the plant over the first frames of every stance.
+    // the rig draws the near hip a hipHalf BEHIND the sim's own hip joint (the
+    // two sign conventions have been opposite since Pass R), so a plant taken
+    // from runHipAt alone put the near foot 0.04 m further ahead of the drawn
+    // hip than the far one: measured 0.22 near / 0.09 far. Correct each leg by
+    // its own half-spread so both strikes land the same distance ahead.
+    // the rig draws each hip a hipHalf to its OWN side of the sim's hip joint,
+    // and the two sign conventions are opposite, so a plant taken from
+    // runHipAt alone lands 0.24 m ahead of the near drawn hip and 0.08 of the
+    // far one. Correct by the same half-spread and both strikes land 0.15-0.18.
+    const plantBias = -sg * L.hipHalf * 0.45;
+    // 0.20 ahead: the drawn foot lands 0.18 of its own hip once the rig's
+    // half-spread is taken out below, and the extra 0.02 keeps the leg's chord
+    // at 0.87 m (a 30 deg strike) instead of 0.85 (a 40 deg squat).
+    const plantAt = (c: number): number => this.runHipAt(c, 0, sg).x + 0.20 + plantBias;
+    const plantX = plantAt(cycle);
     if (p < stance) {
       const su = p / stance;
       const pitch = stancePitch(su);
@@ -1882,7 +1918,6 @@ export class VaultSim {
       const c = clamp((tx * sx + ty * sy) / (tl * sl), -1, 1);
       return { th: Math.atan2(tx, -ty), kn: Math.acos(c) };
     };
-    const toePitch = stancePitch(1);
     const toe = ikPose(this.runHipAt(cycle, stance, sg), { x: plantX, y: Math.max(LIMB.foot[0], stanceY(1)) });
     // the pose leaves the toe-off pose over the first 6% of the swing
     const w0 = smooth(clamp(u / 0.14, 0, 1));
@@ -1906,7 +1941,7 @@ export class VaultSim {
     // foot had to slide into the plant whenever the plant sat close under the
     // body. The ankle now flies to the NEXT plant's own world point over the
     // last 30% of the swing, and the knee is the two-bone solve for it.
-    const nextPlantX = C.START_X + (cycle + 1) * 2 * C.STEP_LEN + PLANT_AHEAD;
+    const nextPlantX = plantAt(cycle + 1);
     const plantY = Math.max(LIMB.foot[0], stanceY(0));
     const wl = smooth(clamp((u - 0.70) / 0.30, 0, 1));
     const ankle = {
