@@ -1,0 +1,3 @@
+W.53 source bundle sha256 c0777f53da99fcce459193a3d538e484f76450ac250b7abdac89845448a211de
+Assembled from w53/c00..c07 (8 chunks, 30200 base64 chars).
+Rebuild with npx vite build --base=/vault/ and publish dist/ to gh-pages.
