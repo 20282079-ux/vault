@@ -309,7 +309,7 @@ function curlAt(psi: number, t = 0): number {
  *  as a squat: the athlete "speed walks". A runner's hip is lowest while the
  *  support leg absorbs, then rises through toe-off and peaks in the flight. */
 function gaitHipY(p: number): number {
-  return 0.975 - 0.025 * Math.cos(4 * Math.PI * (p - 0.06)) + 0.003 * Math.sin(2 * Math.PI * (p - 0.06));
+  return 0.975 - 0.025 * Math.cos(4 * Math.PI * (p - 0.02)) + 0.003 * Math.sin(2 * Math.PI * (p - 0.02));
 }
 /** The hip's height at the takeoff stride phase, unchanged from Pass Q: the
  *  takeoff CM (and therefore the whole protected arc) is built from it, so the
@@ -346,12 +346,12 @@ const SWING_THIGH: readonly [number, number][] = [
   [0, -13],
   [0.06, -9],
   [0.13, 0],
-  [0.22, 24],
-  [0.32, 58],
-  [0.42, 78],
-  [0.52, 84],
-  [0.62, 66],
-  [0.72, 45],
+  [0.22, 22],
+  [0.32, 50],
+  [0.42, 64],
+  [0.52, 66],
+  [0.62, 58],
+  [0.72, 42],
   [0.82, 32],
   [0.9, 26],
   [0.96, 24],
@@ -366,7 +366,7 @@ const SWING_THIGH: readonly [number, number][] = [
  *  far leg always reaching past it (15.6 cm of it: the strike offsets measured
  *  0.06 m near and 0.33 m far in W.52). Both legs now land the same distance
  *  ahead of their own hip. */
-const PLANT_AHEAD = 0.13;
+const PLANT_AHEAD = 0.20;
 /** PASS W.53: the LAST THIRD of the swing is an ankle path again (the thigh
  *  has led, the shin now unfolds forward to the strike), because the knee's own
  *  extension in the last two frames of a high-knee pose is a 40 deg snap. Here
@@ -393,13 +393,13 @@ const SWING_KNEE: readonly [number, number][] = [
   [0, 26],
   [0.06, 40],
   [0.13, 70],
-  [0.2, 110],
-  [0.28, 130],
-  [0.38, 136],
-  [0.5, 132],
-  [0.62, 124],
-  [0.72, 132],
-  [0.82, 110],
+  [0.2, 88],
+  [0.28, 98],
+  [0.38, 96],
+  [0.5, 98],
+  [0.62, 94],
+  [0.72, 100],
+  [0.82, 92],
   [0.9, 40],
   [0.96, 30],
   [1, 8],
@@ -1839,7 +1839,7 @@ export class VaultSim {
     // the planted ankle past the leg's 0.90 m and the IK leaves it hovering
     // PASS T: 0.09 of the cycle (two legs -> ~20% duty at top speed, inside the
     // sprint's 20-25%; Pass R's 0.12 measured 27.9%, a jog's duty factor).
-    const stance = 0.140;
+    const stance = 0.150;
     const up = { x: Math.sin(this.lean), y: Math.cos(this.lean) };
     const fwd = { x: Math.cos(this.lean), y: -Math.sin(this.lean) };
     // the plant is fixed for the whole stance, PLANT_AHEAD in front of this
@@ -2162,7 +2162,7 @@ export class VaultSim {
     // a toe-off rise, small enough that the planted foot stays on the track.
     // PASS R: 0.0725, not 0.05, so the new bob's lower takeoff value (0.929)
     // still reaches the frozen PLANT_HIP_Y (1.0015) the takeoff CM is built on.
-    this.hipY += 0.1033 * easeIn(clamp((t - 0.72) / 0.28, 0, 1));
+    this.hipY += 0.0757 * easeIn(clamp((t - 0.72) / 0.28, 0, 1));
 
     // dust on footstrike
     if (this.dust.length) {
