@@ -1,0 +1,28 @@
+name: w63-commit
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w63/GO]
+permissions:
+  contents: write
+concurrency: w63-commit
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Patch src and commit to main
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git show origin/w54-publish:w63-patch.py > /tmp/w63-patch.py
+          git checkout -B w63-main origin/main
+          python3 /tmp/w63-patch.py
+          git add src
+          git commit -m 'PASS W.63: the swing lands on the plant in world space'
+          git push origin w63-main:main
+          git fetch origin main
+          echo "main $(git rev-parse origin/main)"
