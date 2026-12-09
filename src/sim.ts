@@ -385,8 +385,8 @@ const LATE_Y: readonly [number, number][] = [
   [0.72, 0.52],
   [0.8, 0.42],
   [0.88, 0.27],
-  [0.93, 0.115],
-  [0.97, 0.068],
+  [0.93, 0.17],
+  [0.97, 0.115],
   [1, 0.045],
 ];
 const SWING_KNEE: readonly [number, number][] = [
