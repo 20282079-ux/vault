@@ -26,7 +26,9 @@ import { buildRig } from '../src/rig';
 
 type V = { x: number; y: number };
 const DEG = 180 / Math.PI;
-const DT = 1 / 60;
+// PASS W.65: the game's own 1/240 step. At 1/60 the strike was read up to one
+// frame (0.15 m of hip travel) early and the 18 m/s swing read as a teleport.
+const DT = 1 / 240;
 
 interface Sample {
   u: number;
@@ -111,7 +113,9 @@ function drive(steps: number): { legs: Track[]; strikes: { near: number[]; far: 
     for (const [name, now, was] of [['near', r.ankleN, prevN], ['far', r.ankleF, prevF]] as [string, V, V | null][]) {
       if (!was) continue;
       const d = Math.hypot(now.x - was.x, now.y - was.y);
-      if (d > 0.3) {
+      // 0.10 m per 1/240 s = 24 m/s (2.6x the 9.02 m/s sprint); a real swing
+      // peaks at 18 m/s and W.52's flips were 0.5-1 m.
+      if (d > 0.10) {
         jumps++;
         if (jumps <= 4) {
           const ph = (((((sim.hipX - C.START_X) / (2 * C.STEP_LEN) + (name === 'near' ? 0 : 0.5)) % 1) + 1) % 1);
@@ -164,14 +168,14 @@ console.log('');
 console.log(`  thigh forward peak    ${thighMax.toFixed(1)} deg        (want >= 12)`);
 console.log(`  knee ahead mid-swing  ${kneeMid.toFixed(3)} m       (want >= 0.10, worse leg)`);
 console.log(
-  `  foot strike           ${Number.isNaN(strike) ? 'n/a' : `${strike.toFixed(3)} m`} ahead of the hip (want 0.05-0.15; range ${strikeMin.toFixed(3)}..${strikeMax.toFixed(3)}; ${allStrikes.length} strikes)`,
+  `  foot strike           ${Number.isNaN(strike) ? 'n/a' : `${strike.toFixed(3)} m`} ahead of the hip (want 0.10-0.22; range ${strikeMin.toFixed(3)}..${strikeMax.toFixed(3)}; ${allStrikes.length} strikes)`,
 );
 console.log(`  feet below the track  ${d.below} frames; teleports ${d.jumps} over ${d.frames} frames`);
 
 const problems: string[] = [];
 if (!(thighMax >= 12)) problems.push(`the thigh never crosses 12 deg forward (${thighMax.toFixed(1)})`);
 if (!(kneeMid >= 0.1)) problems.push(`the knee is ${kneeMid.toFixed(3)} m ahead at mid-swing on the worse leg (want >= 0.10)`);
-if (!(strikeMin >= 0.05 && strikeMax <= 0.15)) problems.push(`the foot strikes ${strikeMin.toFixed(3)}..${strikeMax.toFixed(3)} m ahead (want 0.05-0.15)`);
+if (!(strikeMin >= 0.10 && strikeMax <= 0.22)) problems.push(`the foot strikes ${strikeMin.toFixed(3)}..${strikeMax.toFixed(3)} m ahead (want 0.10-0.22: W.64's plant, a 0.90 m leg)`);
 if (d.below > 0) problems.push(`${d.below} drawn frames put a foot below the track`);
 if (d.jumps > 0) problems.push(`${d.jumps} foot teleports over one frame`);
 

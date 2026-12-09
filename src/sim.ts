@@ -1819,6 +1819,18 @@ export class VaultSim {
     return cycle;
   }
 
+  /** PASS W.65: the drawn toe never goes below the track. The authored pitch
+   *  (toe-off -0.52 rad) is right at the toe-off's 0.19 m ankle, but at the
+   *  0.08 m contact the same pitch digs the toe 2.4 cm through the runway, and
+   *  collcheck read 0.07 m at the plant. Flatten the pitch to the steepest one
+   *  whose toe capsule still rests on the surface; the foot rolls on, not in. */
+  private footAng(ankleY: number, ang: number): number {
+    const toeY = ankleY + Math.sin(ang) * L.foot;
+    const minY = LIMB.foot[1];
+    if (toeY >= minY) return ang;
+    return Math.asin(clamp((minY - ankleY) / L.foot, -1, 1));
+  }
+
   /** world foot pitch through the swing (toe-off rolls down, the reach is toes up,
    *  contact is flat) so the foot never snaps between the planted and shin poses */
   private footPitch(u: number): number {
@@ -1900,7 +1912,7 @@ export class VaultSim {
       const su = p / stance;
       const pitch = stancePitch(su);
       const y = Math.max(LIMB.foot[0], stanceY(su));
-      return { x: plantX, y, planted: true, ang: pitch };
+      return { x: plantX, y, planted: true, ang: this.footAng(y, pitch) };
     }
     const u = (p - stance) / (1 - stance);
     const hip = this.runHipAt(cycle, p, sg);
@@ -1950,7 +1962,7 @@ export class VaultSim {
     };
     const ikLate = ik2(hip, ankle, L.thigh, L.shin, chordBend(hip, ankle, { x: fwd.x, y: fwd.y }), 0.24);
     const knee = { x: lerp(kneeA.x, ikLate.mid.x, wl), y: lerp(kneeA.y, ikLate.mid.y, wl) };
-    return { x: ankle.x, y: ankle.y, planted: false, ang: this.footPitch(u), knee, ankle };
+    return { x: ankle.x, y: ankle.y, planted: false, ang: this.footAng(ankle.y, this.footPitch(u)), knee, ankle };
   }
 
   private updateRunGeometry(): void {

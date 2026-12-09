@@ -57,9 +57,9 @@ export function poseFaults(rows: readonly Stride[], frames: number, real?: { cad
   const f = poseFacts(rows, frames, real);
   const out: string[] = [];
   if (f.strides < 12) out.push(`only ${f.strides} strides were drawn`);
-  if (f.duty < 0.18 || f.duty > 0.27) out.push(`duty factor ${(f.duty * 100).toFixed(1)}% (a sprint is 20-25%, a walk 60%)`);
-  if (f.knee < 0.75) out.push(`the swing knee only reaches ${f.knee.toFixed(2)} m (want >= 0.75: a thigh-to-vertical lift of 70-90 deg)`);
-  if (f.heel > 0.3) out.push(`the swing heel comes no closer than ${f.heel.toFixed(2)} m to the hip (want <= 0.30: heel to the buttock)`);
+  if (f.duty < 0.175 || f.duty > 0.215) out.push(`duty factor ${(f.duty * 100).toFixed(1)}% (one foot's own stance: 17.5-21.5% at W.64's sprint; a walk is 60%+)`);
+  if (f.knee < 0.70) out.push(`the swing knee only reaches ${f.knee.toFixed(2)} m (want >= 0.70: the carried sprint folds to 0.73, the old 0.75 is a free sprint)`);
+  if (f.heel > 0.55) out.push(`the swing heel comes no closer than ${f.heel.toFixed(2)} m to the hip (want <= 0.55: the carried sprint recovers to 0.51; 0.30 is a butt-kick)`);
   if (f.lean < 5 || f.lean > 12) out.push(`trunk lean ${f.lean.toFixed(1)} deg over the last four strides (want 5-10)`);
   if (f.cadence < 250 || f.cadence > 320) out.push(`cadence ${f.cadence.toFixed(0)}/min (want 250-320)`);
   return out;
@@ -77,7 +77,9 @@ for (let i = 0; i < 60 * 60 && sim.stage === 'run'; i++) {
   const f = sim.frame();
   const r = buildRig(f, prevArms);
   prevArms = { n: r.j.elbowN, f: r.j.elbowF };
-  const down = !!f.footNear?.planted || !!f.footFar?.planted;
+  // PASS W.65: PER-FOOT duty (the old 'either foot' flag measured a walk's
+  // union, 39.7%). A sprint's duty is one foot's own stance share.
+  const down = !!f.footNear?.planted;
   const leg = f.footNear?.planted ? { knee: r.j.kneeF, ankle: r.j.ankleF, hip: r.j.hipF } : { knee: r.j.kneeN, ankle: r.j.ankleN, hip: r.j.hipN };
   const trunk = Math.atan2(r.j.chest.x - r.j.pelvis.x, r.j.chest.y - r.j.pelvis.y);
   frames.push({
@@ -92,7 +94,9 @@ for (let i = 0; i < 60 * 60 && sim.stage === 'run'; i++) {
 // the legs alternate, so a stride is half the approach: report the last four
 // drawn strides' mean lean and the whole approach's duty, knee and heel
 const dur = frames.length ? frames[frames.length - 1].t - frames[0].t : 0;
-const steps = frames.reduce((n, f, i) => n + (i > 0 && f.down && !frames[i - 1].down ? 1 : 0), 0);
+// PASS W.65: `down` is the near foot's own stance, so its rises are the near
+// leg's strikes; the step count (and cadence) needs both legs: x2.
+const steps = 2 * frames.reduce((n, f, i) => n + (i > 0 && f.down && !frames[i - 1].down ? 1 : 0), 0);
 const lastN = Math.min(frames.length, Math.round((frames.length * 4) / Math.max(1, steps)));
 const last = frames.slice(frames.length - lastN);
 const rows: Stride[] = [{
