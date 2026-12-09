@@ -1,0 +1,47 @@
+name: w60-publish
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w60/GO]
+permissions:
+  contents: write
+concurrency: w60-publish
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Patch src and commit
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git show origin/w54-publish:w60-patch.py > /tmp/w60-patch.py
+          git checkout -B w60-main origin/main
+          python3 /tmp/w60-patch.py
+          git add src
+          git commit -m 'PASS W.60: the planted-foot stance holds each foot down for 0.096 s'
+          git push origin w60-main:main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build and publish
+        run: |
+          set -euo pipefail
+          npm ci
+          npx tsc --noEmit
+          npx vite build --base=/vault/
+          ls -l dist/assets
+          sha256sum dist/assets/*.js
+          git checkout -B w60-ghp origin/gh-pages
+          rm -rf assets
+          cp -r dist/assets assets
+          cp dist/index.html index.html
+          git add -A index.html assets
+          git commit -m 'PASS W.60'
+          git push origin w60-ghp:gh-pages
+          git fetch origin main gh-pages
+          echo "main $(git rev-parse origin/main)"
+          echo "gh-pages $(git rev-parse origin/gh-pages)"
