@@ -13,13 +13,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Commit the source to main
+      - name: Assemble and apply the patch
         run: |
           set -euo pipefail
+          cat w54/s0* > /tmp/sim.diff
+          wc -l /tmp/sim.diff
           git config user.name Buffy
           git config user.email buffy@freebuff
           git checkout -B w54-main origin/main
-          cat w54/s0* > /tmp/sim.diff
           git apply -v /tmp/sim.diff
           echo "blob $(git hash-object src/sim.ts)"
           git add src/sim.ts
@@ -54,6 +55,6 @@ jobs:
           git fetch origin main gh-pages
           echo "main $(git rev-parse origin/main)"
           echo "gh-pages $(git rev-parse origin/gh-pages)"
-          git ls-tree -r --name-only origin/gh-pages
           git show origin/gh-pages:index.html | grep -o '/vault/assets/index-[A-Za-z0-9_.-]*'
           git show origin/gh-pages:assets/index-*.js | wc -c
+          git show origin/gh-pages:assets/index-*.js | sha256sum
