@@ -1,0 +1,59 @@
+name: w54-publish
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w54/GO]
+permissions:
+  contents: write
+concurrency: w54-publish
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Commit the source to main
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git checkout -B w54-main origin/main
+          cat w54/s0* > /tmp/sim.diff
+          git apply -v /tmp/sim.diff
+          echo "blob $(git hash-object src/sim.ts)"
+          git add src/sim.ts
+          git commit -m "PASS W.54: the legs lead the crossing, the hips pike over the bar, the torso bends after them"
+          git push origin w54-main:main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Build the site
+        run: |
+          set -euo pipefail
+          npm ci
+          npx tsc --noEmit
+          npx vite build --base=/vault/
+          ls -l dist dist/assets
+          sha256sum dist/assets/*.js
+          grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist/index.html
+      - name: Publish gh-pages
+        run: |
+          set -euo pipefail
+          git checkout -B w54-ghp origin/gh-pages
+          rm -rf assets
+          cp -r dist/assets assets
+          cp dist/index.html index.html
+          git add -A index.html assets
+          git commit -m "PASS W.54"
+          git push origin w54-ghp:gh-pages
+      - name: Report
+        run: |
+          set -euo pipefail
+          git fetch origin main gh-pages
+          echo "main $(git rev-parse origin/main)"
+          echo "gh-pages $(git rev-parse origin/gh-pages)"
+          git ls-tree -r --name-only origin/gh-pages
+          git show origin/gh-pages:index.html | grep -o '/vault/assets/index-[A-Za-z0-9_.-]*'
+          git show origin/gh-pages:assets/index-*.js | wc -c

@@ -1,0 +1,84 @@
+diff --git a/src/sim.ts b/src/sim.ts
+index 02c3260..79d49d2 100644
+--- a/src/sim.ts
++++ b/src/sim.ts
+@@ -608,5 +608,4 @@ export const AIR_ARRIVE = -78.5 * D2R;
+  *  beat where the hips clear the bar: the head may not start rising until the
+  *  hips are past, or the crossing pose itself is disturbed. */
+-const AIR_BACK_HOLD = 0.04;
+ /** The supine flyaway's anchor angle: after the head has cleared the plane the
+  *  drawn body rolls the same way — through INVERTED, onto the back — until the
+@@ -748,5 +747,4 @@ export function rollProgress(u: number): number {
+  *  the bar's clearance is measured on — the bar passes under the middle of a
+  *  horizontal body, exactly as it does in the reference. */
+-const AIR_LAYOUT_U = 0.47;
+ /** The crossing attitude: the trunk 10 deg head-up over the bar. Level would put
+  *  the trailing head (0.575 m behind the pelvis) at exactly the bar's height as
+@@ -838,27 +836,26 @@ function atP(table: readonly [number, number][], p: number): number {
+ // pike opens after the hips are past (0.42) so the flight still falls onto the
+ // back in one long body.
++// PASS W.54: THE LEGS LEAD. The old table kept the thighs in the trunk's own
++// column through the crossing (KneeDx 0.00 m at the hips' plane), so the drawn
++// body was a handstand: torso down, thigh straight up, only the shins reaching
++// forward. The keys now carry the thigh past horizontal at the crossing, so the
++// knee is 0.4 m ahead of the hip and the toes lead the whole body over the bar.
+ const FLIGHT_HIP: readonly [number, number][] = [
+-  [0.0, 16],
+-  [0.1, 24],
+-  [0.22, 30],
+-  [0.42, 18],
+-  [0.6, 2],
+-  [0.8, -5],
++  [0.0, -16],
++  [0.12, -24],
++  [0.24, -30],
++  [0.30, -27],
++  [0.36, -16],
++  [0.5, -4],
++  [0.8, 4],
+   [1.0, -8],
+ ];
+ const FLIGHT_KNEE: readonly [number, number][] = [
+-  // PASS O: only the FIRST key is forced by the pass. The shoot releases a long
+-  // body (knee 5 deg), so the flight opens on it; every later key is Pass N's
+-  // crossing, restored. The first version of this table (6/20/27/30) threw the
+-  // crossing's fold away and drew the athlete straight-legged over the bar; the
+-  // fold is back: it reaches 40 deg by air 0.20 and settles to the crossing's
+-  // 31-34, which is Pass N's own crossing (42 at 0.18) with only the first
+-  // 0.20 s different, and it stays under the shoe-direction, knee-step and
+-  // 25-45 crossing guards.
+   [0.0, 4],
+-  [0.20, 30],
+-  [0.30, 32],
+-  [0.45, 26],
+-  [0.7, 27],
++  [0.12, 12],
++  [0.21, 16],
++  [0.30, 20],
++  [0.5, 24],
++  [0.7, 26],
+   [1.0, 30],
+ ];
+@@ -1031,10 +1028,9 @@ const AIR_CURL: readonly [number, number][] = [
+ const AIR_CURL_BASE: readonly [number, number][] = [
+   [0.0, 0.10],
+-  [0.07, 0.24],
+-  [0.13, 0.34],
+-  [0.26, 0.40],
+-  [0.55, 0.36],
+-  [0.68, 0.0],
+-  [0.85, 0.0],
++  [0.12, 0.02],
++  [0.30, 0.02],
++  [0.50, 0.30],
++  [0.68, 0.24],
++  [0.82, 0.06],
+   [1.0, 0.06],
+ ];
+@@ -2925,5 +2921,4 @@ export class VaultSim {
+     // handed over; the lay-out then keeps AIR_LAYOUT_U's end, compressed into
+     // the shorter window, and the back roll is unchanged.
+-    const hold = this.crossAng - 12 * D2R;
+     // PASS W.5: the hold ends at the CROSSING, not at a fixed 0.30 of the
+     // drawn air. Holding 0.27 s past the bar then sweeping 84 deg in 20 frames
+@@ -2941,23 +2936,36 @@ export class VaultSim {
