@@ -860,17 +860,24 @@ export class Game {
         this.runCount = 6;
         this.plantClicked = true;
       }
-      if (s.stage === 'pole' && !this.autoSwing && s.stageTime >= 0.4) {
+      // PASS W.53: the driver taps on the SIM's own ideals, never on literals.
+      // reset() scales every pole-stage beat by clockK (sqrt(grip / 5.08)), so
+      // at the opening bar the swing ideal is 0.348 s and the turn window shuts
+      // at 0.932 s. The old literals (0.4 / 1.0) swung 52 ms late and turned
+      // 129 ms after the window had closed: the perfect vault hit 4.60-5.40 on
+      // every rung but the one where clockK happened to be ~1.
+      if (s.stage === 'pole' && !this.autoSwing && s.stageTime >= C.SWING_IDEAL) {
         this.autoSwing = true;
-        this.swingQ = 1;
-        this.swingClicked = true;
         s.swing();
+        // the quality the tap actually earned, not a claimed perfect
+        this.swingQ = Math.max(0, s.swingQ);
+        this.swingClicked = true;
       }
-      if (s.stage === 'pole' && !this.autoTurn && s.stageTime >= 1.0) {
+      if (s.stage === 'pole' && !this.autoTurn && s.stageTime >= C.TURN_IDEAL) {
         this.autoTurn = true;
-        this.turnQ = 1;
-        this.turnClicked = true;
         s.turn();
+        this.turnQ = Math.max(0, s.turnQ);
+        this.turnClicked = true;
       }
       if (!isNaN(this.shotT) && s.stage === this.shotStage && s.stageTime >= this.shotT) this.paused = true;
       if (!isNaN(this.shotX) && s.stage === 'run' && s.hipX >= this.shotX) this.paused = true;

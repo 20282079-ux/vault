@@ -1,4 +1,4 @@
-import { buildRig, girdleAt, GRIP_IK_CLAMP, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, PRESS_ANGLE_FROM, PRESS_ANGLE_STOP, shinDir, thighDir } from './rig';
+import { buildRig, chordBend, girdleAt, GRIP_IK_CLAMP, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, PRESS_ANGLE_FROM, PRESS_ANGLE_STOP, shinDir, thighDir } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -322,31 +322,88 @@ const PLANT_HIP_Y = 1.0015;
  *  back first, then the thigh drives the knee forward under a high heel, then
  *  the shin reaches out late; the foot lands under the body, never ahead of it
  *  in the first half of the recovery. */
-// PASS T: a SPRINT recovery, measured off real footage: the heel whips back and
-// up to the buttock (the ankle comes within ~0.25 m of the hip), the knee drives
-// forward under a high heel, and the shin reaches out late to land under the
-// body. Pass R's curve peaked 0.40 m off the track with the ankle 0.55 m behind
-// the hip - a long, low, reaching leg that reads as a fast walk.
-const SWING_DX: readonly [number, number][] = [
-  [0, -0.192],
-  [0.08, -0.4],
-  [0.2, -0.34],
-  [0.32, -0.22],
-  [0.46, -0.08],
-  [0.6, 0.05],
-  [0.78, 0.16],
-  [1, 0.268],
+// PASS W.53: THE RECOVERY IS AUTHORED AS A THIGH CURVE, NOT AN ANKLE PATH.
+//
+// The owner: "the runner does not reach forward with the legs - they read as
+// rotating behind him", "the knee never leads: the femur stays at or behind
+// the hip". W.52 authored the recovery as the ankle's path (dx behind the hip,
+// height) and let the two-bone solve put the knee wherever the hip->ankle
+// chord's perpendicular fell. With the foot thrown 0.40 m back in the first
+// 10% of the swing, that chord pointed down-and-back, so the knee was drawn at
+// the hip's own vertical for the whole first half of the stride (measured:
+// thigh -3.8 deg at u 0.05, +3.7 at 0.25, knee 0.03 m behind .. 0.03 ahead)
+// while the foot swung back to 0.41 m behind: a pendulum behind the body.
+//
+// A sprinter's readable beat is the THIGH's forward sweep: after toe-off the
+// heel comes to the buttock while the knee drives forward past the hip, and
+// the shin only unfolds forward once the knee has led. So the pose is authored
+// as (thigh angle from vertical, positive = forward) and (knee flexion,
+// positive = the heel toward the buttock), and the ankle is DERIVED from them
+// (`legAnkle`). Both ends are pinned to the real hand-overs: u 0 is the
+// stance's own toe-off pose and u 1 the next contact's IK, so the foot neither
+// snaps at the strike nor teleports at toe-off.
+const SWING_THIGH: readonly [number, number][] = [
+  [0, -13],
+  [0.06, -9],
+  [0.13, 0],
+  [0.22, 24],
+  [0.32, 56],
+  [0.42, 73],
+  [0.52, 74],
+  [0.62, 62],
+  [0.72, 45],
+  [0.82, 32],
+  [0.9, 26],
+  [0.96, 24],
+  [1, 22],
+].map(([u, d]) => [u, d * D2R] as [number, number]);
+// the knee flexion: toe-off near straight, the heel snapping to the buttock by
+// a fifth of the swing under a knee that is already driving forward, held
+// tucked while the knee leads, then the shin whips down to the strike.
+/** How far ahead of the leg's OWN drawn hip the foot plants. The rig draws the
+ *  two hips 2*hipHalf*spread apart along the facing, so a plant measured from
+ *  the body's centre line drew the near leg always trailing its hip and the
+ *  far leg always reaching past it (15.6 cm of it: the strike offsets measured
+ *  0.06 m near and 0.33 m far in W.52). Both legs now land the same distance
+ *  ahead of their own hip. */
+const PLANT_AHEAD = 0.11;
+/** PASS W.53: the LAST THIRD of the swing is an ankle path again (the thigh
+ *  has led, the shin now unfolds forward to the strike), because the knee's own
+ *  extension in the last two frames of a high-knee pose is a 40 deg snap. Here
+ *  the ankle is authored in the hip's frame (x) and above the track (y), the
+ *  same parameterisation W.52's tail used, and the knee comes from the rigid
+ *  two-bone solve for that ankle - so the leg extends over the whole last
+ *  third and the foot arrives at the plant exactly. */
+const LATE_DX: readonly [number, number][] = [
+  [0.72, -0.114],
+  [0.8, -0.02],
+  [0.88, 0.05],
+  [0.94, 0.09],
+  [1, PLANT_AHEAD],
 ];
-const SWING_Y: readonly [number, number][] = [
-  [0, 0.045],
-  [0.08, 0.28],
-  [0.2, 0.58],
-  [0.32, 0.78],
-  [0.46, 0.72],
-  [0.6, 0.5],
-  [0.78, 0.24],
+const LATE_Y: readonly [number, number][] = [
+  [0.72, 0.52],
+  [0.8, 0.42],
+  [0.88, 0.27],
+  [0.93, 0.115],
+  [0.97, 0.068],
   [1, 0.045],
 ];
+const SWING_KNEE: readonly [number, number][] = [
+  [0, 26],
+  [0.06, 40],
+  [0.13, 70],
+  [0.2, 110],
+  [0.28, 138],
+  [0.38, 150],
+  [0.5, 150],
+  [0.62, 145],
+  [0.72, 132],
+  [0.82, 110],
+  [0.9, 48],
+  [0.96, 52],
+  [1, 31],
+].map(([u, d]) => [u, d * D2R] as [number, number]);
 
 /** the run's forward lean at a fraction of top speed (radians). PASS R: a
  *  vaulter runs TALL (Athletics SA: "the body must remain upright while
@@ -1044,6 +1101,7 @@ const FOOT_PITCH: [number, number][] = [
   [0.14, -0.52],
   [0.55, -0.44],
   [0.84, 0.16],
+  [0.94, 0.14],
   [1, 0],
 ];
 
@@ -1239,6 +1297,10 @@ export class VaultSim {
   // run
   hipX = C.START_X;
   hipY = 0.98;
+  /** PASS W.53: the run's authored swing knee/ankle per leg (world space), null
+   *  while that leg is planted and the rig's own IK draws the stance. */
+  swingKnee: { n: Vec | null; f: Vec | null } = { n: null, f: null };
+  swingAnkle: { n: Vec | null; f: Vec | null } = { n: null, f: null };
   dist = 0;
   speed = 0;
   lean = 0;
@@ -1708,8 +1770,10 @@ export class VaultSim {
     this.landFeetRel = null;
     // start in the running gait: stale feet from a previous attempt would
     // otherwise glide across the whole runway to catch up with the cycle
-    this.footNear = this.gaitFoot(0, 0);
-    this.footFar = this.gaitFoot(-0.5, 0.5);
+    this.swingKnee = { n: null, f: null };
+    this.swingAnkle = { n: null, f: null };
+    this.footNear = this.gaitFoot(0, 0, 1);
+    this.footFar = this.gaitFoot(-0.5, 0.5, -1);
     this.updateRunGeometry();
   }
 
@@ -1740,34 +1804,88 @@ export class VaultSim {
     return 0;
   }
 
-  /** world foot placement for a leg at cycle fraction p (0..1) */
-  private gaitFoot(cycle: number, p: number): FootTarget {
-    const cycleStartHip = C.START_X + cycle * 2 * C.STEP_LEN;
+  /** The rig's exact drawn hip joint for a leg at cycle fraction p, in world
+   *  space. PASS W.53: the feet are now authored against the SAME hip the rig
+   *  draws (root - 0.06 up, then +-hipHalf along the facing, then -0.02 up), so
+   *  a pose authored here lands on the drawn hip instead of beside it. */
+  private runHipAt(cycle: number, p: number, sg: 1 | -1): Vec {
+    const lean = this.lean;
+    const up = { x: Math.sin(lean), y: Math.cos(lean) };
+    const fwd = { x: Math.cos(lean), y: -Math.sin(lean) };
+    const hipX = C.START_X + (cycle + p) * 2 * C.STEP_LEN;
+    const hipY = gaitHipY(((p % 1) + 1) % 1);
+    const lift = 0.97 * smooth(clamp((this.plantT() - 0.4) / 0.3, 0, 1));
+    const root = { x: hipX - up.x * 0.06, y: Math.max(hipY - 0.04, lift) };
+    const amt = 0.12 + 0.88 * Math.abs(up.y);
+    return {
+      x: root.x + fwd.x * amt * L.hipHalf * sg + up.x * -0.02,
+      y: root.y + fwd.y * amt * L.hipHalf * sg + up.y * -0.02,
+    };
+  }
+
+  /** world foot placement for a leg at cycle fraction p (0..1). PASS W.53: a
+   *  swinging leg also returns the authored world knee and ankle, and those are
+   *  handed to the rig, so the drawn leg IS the authored pose (the rig's IK
+   *  would otherwise decide the knee from the ankle's chord, which is what drew
+   *  the pendulum). A planted leg returns no pose: the rig's IK to the fixed
+   *  plant target is the stance, unchanged. */
+  private gaitFoot(cycle: number, p: number, sg: 1 | -1): FootTarget & { knee?: Vec; ankle?: Vec } {
     // short stance, foot under the body: a longer stance or a bigger reach puts
     // the planted ankle past the leg's 0.90 m and the IK leaves it hovering
     // PASS T: 0.09 of the cycle (two legs -> ~20% duty at top speed, inside the
     // sprint's 20-25%; Pass R's 0.12 measured 27.9%, a jog's duty factor).
     const stance = 0.09;
-    // the plant sits a touch ahead of the hip at the contact (a sprinter lands
-    // ~0.25 m in front), which is what lets the support knee stay near-straight
-    const plantX = cycleStartHip + 0.13 * C.STEP_LEN;
+    const up = { x: Math.sin(this.lean), y: Math.cos(this.lean) };
+    const fwd = { x: Math.cos(this.lean), y: -Math.sin(this.lean) };
+    // the plant is fixed for the whole stance, PLANT_AHEAD in front of this
+    // leg's own hip at the contact (p 0)
+    const plantX = this.runHipAt(cycle, 0, sg).x + PLANT_AHEAD;
     if (p < stance) {
       // ankle height, so the sole sits on the track instead of through it
       return { x: plantX, y: 0.045, planted: true, ang: 0 };
     }
     const u = (p - stance) / (1 - stance);
-    // PASS R: the SPRINT recovery, authored in the hip's own frame. Pass Q's
-    // swing was a flat arc: the foot skimmed the ground at 20-30 cm for most of
-    // the swing, so both feet were near the track at once (a walk) and the knee
-    // never drove. Now the heel whips back and UP behind the hip (dx -0.42 at
-    // 10% of the swing), peaks 0.46 m off the track while the thigh drives the
-    // knee forward, and the shin reaches out late to land under the body.
-    // The keys are the ankle's offset BEHIND the hip (negative) and its height.
-    const hipX = cycleStartHip + p * 2 * C.STEP_LEN;
-    const dx = monoCubic(SWING_DX, u);
-    const y = monoCubic(SWING_Y, u);
-    const x = hipX + dx;
-    return { x, y, planted: false, ang: this.footPitch(u) };
+    const hip = this.runHipAt(cycle, p, sg);
+    // the authored pose's two ends are pinned to the poses the leg actually
+    // hands over to, solved by the rig's own IK: u 0 is this stance's toe-off,
+    // u 1 the next stride's contact
+    const ikPose = (h: Vec, t: Vec): { th: number; kn: number } => {
+      const ik = ik2(h, t, L.thigh, L.shin, chordBend(h, t, { x: fwd.x, y: fwd.y }), 0.24);
+      const tx = ik.mid.x - h.x;
+      const ty = ik.mid.y - h.y;
+      const sx = ik.end.x - ik.mid.x;
+      const sy = ik.end.y - ik.mid.y;
+      const tl = Math.hypot(tx, ty) || 1;
+      const sl = Math.hypot(sx, sy) || 1;
+      const c = clamp((tx * sx + ty * sy) / (tl * sl), -1, 1);
+      return { th: Math.atan2(tx, -ty), kn: Math.acos(c) };
+    };
+    const toe = ikPose(this.runHipAt(cycle, stance, sg), { x: plantX, y: 0.045 });
+    // the pose leaves the toe-off pose over the first 6% of the swing
+    const w0 = smooth(clamp(u / 0.06, 0, 1));
+    const thA = lerp(toe.th, monoCubic(SWING_THIGH, u), w0);
+    const knA = lerp(toe.kn, monoCubic(SWING_KNEE, u), w0);
+    const td = thighDir(thA);
+    const kneeA = { x: hip.x + td.x * L.thigh, y: hip.y + td.y * L.thigh };
+    const ankleA = legAnkle(hip, thA, knA, fwd, up);
+    // The landing is blended in WORLD space, not in angles: the hip travels
+    // 0.6 m through the last fifth of the swing, so blending toward an angle
+    // solved at the contact's own hip dragged the foot to the ground a fifth
+    // of a stride early (the drawn toe sat inside the 0.06 m contact band for
+    // 31% of the run). The ankle flies to the next plant's world point over
+    // the last 20%, and the knee follows the two-bone solve for that ankle, so
+    // the stance's own IK is already the pose on the strike frame.
+    // the last third: the ankle path takes over (x in the hip's frame, y above
+    // the track) and the knee is the rigid two-bone solve for it, so the leg
+    // unfolds forward and arrives at the plant exactly at u 1
+    const wl = smooth(clamp((u - 0.72) / 0.08, 0, 1));
+    const ankle = {
+      x: lerp(ankleA.x, hip.x + monoCubic(LATE_DX, u), wl),
+      y: lerp(ankleA.y, monoCubic(LATE_Y, u), wl),
+    };
+    const ikLate = ik2(hip, ankle, L.thigh, L.shin, chordBend(hip, ankle, { x: fwd.x, y: fwd.y }), 0.24);
+    const knee = { x: lerp(kneeA.x, ikLate.mid.x, wl), y: lerp(kneeA.y, ikLate.mid.y, wl) };
+    return { x: ankle.x, y: ankle.y, planted: false, ang: this.footPitch(u), knee, ankle };
   }
 
   private updateRunGeometry(): void {
@@ -1777,10 +1895,10 @@ export class VaultSim {
     // floor(cycle) + 0.5 teleported its target a whole stride at every boundary
     const cf = cycle + 0.5;
     const pf = ((cf % 1) + 1) % 1;
-    const n = this.gaitFoot(Math.floor(cycle), pn);
+    const n = this.gaitFoot(Math.floor(cycle), pn, 1);
     // half a stride behind: the far plants must alternate with the near's, so
     // the base index is a half-integer, not the floor of its phase
-    const f = this.gaitFoot(Math.floor(cf) - 0.5, pf);
+    const f = this.gaitFoot(Math.floor(cf) - 0.5, pf, -1);
     // never let the foot pass below ground, and never let a gait tick teleport
     // it: a step boundary can otherwise move a foot over a metre in one frame
     const limit = (prev: FootTarget, next: FootTarget): FootTarget => {
@@ -1794,8 +1912,38 @@ export class VaultSim {
       return { ...next, x: prev.x + (dx / d) * max, y: prev.y + (dy / d) * max };
     };
     this.prevDrawnFeet = { n: { ...this.footNear }, f: { ...this.footFar } };
-    this.footNear = limit(this.footNear, { ...n, y: Math.max(n.y, 0) });
-    this.footFar = limit(this.footFar, { ...f, y: Math.max(f.y, 0) });
+    // PASS W.53: a swinging leg's foot IS the authored pose's ankle: the pose is
+    // continuous in u, so the safety limiter is not applied to it (the limiter
+    // exists for a step boundary, and it capped the sprint's own heel whip into
+    // a 0.24 m stutter). A planted target keeps the limiter as before.
+    const place = (
+      prev: FootTarget,
+      next: FootTarget & { knee?: Vec; ankle?: Vec },
+      wasKnee: Vec | null,
+      hip: Vec,
+    ): { foot: FootTarget; knee: Vec | null; ankle: Vec | null } => {
+      if (!next.planted) return { foot: { ...next, y: Math.max(next.y, 0) }, knee: next.knee ?? null, ankle: next.ankle ?? null };
+      const foot = limit(prev, { ...next, y: Math.max(next.y, 0) });
+      // PASS W.53: the strike's own hand-over. The swing hands the rig an
+      // authored knee; the stance is the rig's IK for the fixed plant target.
+      // On the plant frame the leg is at the end of its reach, where a 2-bone
+      // solve's knee is ill-conditioned (the two links are collinear), and the
+      // drawn knee stepped 39 deg in one frame at the plant seam. Ease the
+      // drawn knee from the swing's last one onto the stance's own solve over
+      // three frames; the ankle and the target are unchanged, so this is the
+      // continuation the mat's legs already use, not a new pose.
+      if (!wasKnee) return { foot, knee: null, ankle: null };
+      const ik = ik2(hip, { x: foot.x, y: foot.y }, L.thigh, L.shin, chordBend(hip, { x: foot.x, y: foot.y }, { x: Math.cos(this.lean), y: -Math.sin(this.lean) }), 0.24);
+      const k = lerp(wasKnee.x, ik.mid.x, 0.5);
+      const ky = lerp(wasKnee.y, ik.mid.y, 0.5);
+      return { foot, knee: { x: k, y: ky }, ankle: null };
+    };
+    const nP = place(this.footNear, n, this.swingKnee.n, this.runHipAt(Math.floor(cycle), pn, 1));
+    const fP = place(this.footFar, f, this.swingKnee.f, this.runHipAt(Math.floor(cf) - 0.5, pf, -1));
+    this.swingKnee = { n: nP.knee, f: fP.knee };
+    this.swingAnkle = { n: nP.ankle, f: fP.ankle };
+    this.footNear = nP.foot;
+    this.footFar = fP.foot;
   }
 
   private emitFootstrike(): void {
@@ -4696,9 +4844,9 @@ export class VaultSim {
       ankleNear,
       ankleFar,
       legIK,
-      legKneeNear: st === 'land' || st === 'done' ? this.legKnee.n ?? undefined : undefined,
+      legKneeNear: st === 'land' || st === 'done' ? this.legKnee.n ?? undefined : st === 'run' ? this.swingKnee.n ?? undefined : undefined,
       legKneeFar: st === 'land' || st === 'done' ? this.legKnee.f ?? undefined : undefined,
-      legAnkleNear: st === 'land' || st === 'done' ? this.legAnkle.n ?? undefined : undefined,
+      legAnkleNear: st === 'land' || st === 'done' ? this.legAnkle.n ?? undefined : st === 'run' ? this.swingAnkle.n ?? undefined : undefined,
       legAnkleFar: st === 'land' || st === 'done' ? this.legAnkle.f ?? undefined : undefined,
       footNear,
       footFar,

@@ -616,10 +616,36 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
     // the drawn elbow flip half a metre in one frame at the plant. The elbow
     // follows the previous drawn elbow instead, and only the first frame of an
     // attempt uses a body-relative default.
-    const fallbackN = norm(add(mul(fwd, 0.3), mul(up, -0.6)));
-    const fallbackF = norm(add(mul(up, -1), mul(fwd, 0.15)));
-    elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, chordBend(shoulderN, wristN, armRef(shoulderN, wristN, prevArms?.n, fallbackN)), undefined, GRIP_IK_CLAMP).mid;
-    elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, chordBend(shoulderF, wristF, armRef(shoulderF, wristF, prevArms?.f, fallbackF)), undefined, GRIP_IK_CLAMP).mid;
+    // PASS W.53: THE CARRY'S ELBOW POINTS FORWARD - BY CONSTRUCTION, NOT BY
+    // REMEMBERING. W.52 followed the previous drawn elbow, so once the drive to
+    // the box swung the shoulder->hand chord forward-down the elbow settled
+    // 0.26 m BEHIND it and the arm read as broken at the wrist (measured: side
+    // -0.260 m and a 15.5 deg bend in the last tenth of the approach). The side
+    // reference is now the body's own forward (up a little, which is where a
+    // vaulter's top elbow rides as the hand goes to the box), so the elbow is
+    // in front of the shoulder->hand line on every frame. Where the chord is
+    // nearly PARALLEL to that reference the normal is ambiguous (both sides are
+    // perpendicular to it), and only there the previous drawn elbow decides the
+    // side - that is the one place a fixed reference flipped the elbow 180 deg.
+    // PASS W.53b: at the plant hand-over the wrist passes THROUGH shoulder height
+    // (the shoulder->wrist chord collapses to 0.072 m at t 4.52), so the chord's
+    // own normal reverses in two 240 Hz ticks and the forward solution jumps to
+    // the far side of a knife-edge. The forward side still wins whenever it is
+    // near the previous elbow; when it is not (the chord has just turned over),
+    // the solution nearest the previous elbow is taken, so the drawn elbow stays
+    // where it was instead of teleporting 0.28 m in one tick.
+    const ref = norm(add(mul(fwd, 1), mul(up, 0.55)));
+    const gripElbow = (shoulder: Vec, wrist: Vec, prev: Vec | undefined): Vec => {
+      const n = chordBend(shoulder, wrist, ref);
+      const a = ik2(shoulder, wrist, L.upperArm, L.foreArm, n, undefined, GRIP_IK_CLAMP).mid;
+      const b = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: -n.x, y: -n.y }, undefined, GRIP_IK_CLAMP).mid;
+      if (!prev) return a;
+      const da = Math.hypot(a.x - prev.x, a.y - prev.y);
+      const db = Math.hypot(b.x - prev.x, b.y - prev.y);
+      return da > 0.35 && db < da ? b : a;
+    };
+    elbowN = gripElbow(shoulderN, wristN, prevArms?.n);
+    elbowF = gripElbow(shoulderF, wristF, prevArms?.f);
   } else if (f.armMode !== 'pole' && f.handFreeNear && f.handFreeFar) {
     handN = f.handFreeNear;
     handF = f.handFreeFar;
