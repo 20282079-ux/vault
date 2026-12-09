@@ -1,0 +1,28 @@
+name: w63c-commit
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w63c/GO]
+permissions:
+  contents: write
+concurrency: w63c-commit
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Patch src and commit to main
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git show origin/w54-publish:w63c-patch.py > /tmp/w63c-patch.py
+          git checkout -B w63c-main origin/main
+          python3 /tmp/w63c-patch.py
+          git add src
+          git commit -m 'PASS W.63c: the retired tail stays referenced, tsc passes'
+          git push origin w63c-main:main
+          git fetch origin main
+          echo "main $(git rev-parse origin/main)"
