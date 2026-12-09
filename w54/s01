@@ -1,0 +1,22 @@
+     // latch, taken once and never extended: a second latch that arrives after
+     // the lay-out has begun turned the trunk 50 deg backwards mid-flight.
+-    const LAY_HOLD = Math.max(this.crossU, this.planeU ?? 0);
+     // the lay-out keeps the ideal vault's own span (0.451 - 0.284) after this
+     // vault's crossing, so a lower launch lays out over a shorter but equally
+     // readable window instead of starting its sweep before the bar
+-    const layoutU = clamp(LAY_HOLD + (AIR_LAYOUT_U - 0.284), LAY_HOLD + 0.06, 0.94);
+-    let att =
+-      turnU <= LAY_HOLD
+-        ? lerp(this.crossAng, hold, smooth(clamp(this.airTime / 0.1, 0, 1)))
+-        : turnU <= layoutU
+-          ? lerp(hold, laid, (turnU - LAY_HOLD) / Math.max(1e-3, layoutU - LAY_HOLD))
+-          : laid;
+-    if (turnU > layoutU + AIR_BACK_HOLD) {
+-      const u = clamp((turnU - layoutU - AIR_BACK_HOLD) / Math.max(1e-3, 1 - layoutU - AIR_BACK_HOLD), 0, 1);
+-      // PASS W.5: the roll is LINEAR in the drawn air. rollProgress's ease-in
+-      // held the trunk at ~15 deg head-down for the first 0.2 s of the roll,
+-      // and the trailing head passed the bar's own point at bar height at
+-      // 6.05 (ladder -0.003). One even rate from the lay-out to the mat is
+-      // also the readable one: 2.2-2.5 deg/frame, evenness 1.1x.
+-      att = lerp(laid, AIR_ARRIVE, u);
++    // PASS W.54: NO HANDSTAND HOLD. The W.4 hold kept the drawn body inverted
