@@ -66,9 +66,16 @@ const CREST_MIN_H = 4.6;
 /** air kept clear above the bar and below the pit top at the peak. The bottom
  *  pad is the larger of the two: the pit top and the plant box sit on the
  *  frame's floor, and camcheck's safe area keeps them off the edge. */
-const PEAK_PAD_TOP = 0.1;
+// PASS W.54: 0.1 -> 0.40. With the crossing now a layout the drawn athlete's
+// top can sit below the bar (the release is low, the legs are level), so the
+// bar itself became the frame's top edge and rode out of camcheck's 4% safe
+// area by 16 px at 1080p. The extra 0.3 m above the topmost drawn point puts
+// the crossbar back inside it on every viewport.
+const PEAK_PAD_TOP = 0.4;
 /** floor pad while the plant box is the frame's ground reference */
-const PEAK_PAD_BOX = 0.34;
+// PASS W.54: 0.34 -> 0.42: the box sat 0.3 px inside the 4% floor at 1024x768
+// on the flight's first frame.
+const PEAK_PAD_BOX = 0.42;
 /** floor pad once the pit top is the floor (the box has left the shot) */
 const PEAK_PAD_FLOOR = 0.12;
 
@@ -100,7 +107,9 @@ function peakShot(f: Frame, view: Viewport, gear: Vec[], crest = false): Framing
   // right room the rest of it
   // a margin on both sides, so a gear point at the frame's edge (the plant box
   // at the crossing) still clears the safe area while the camera eases
-  const m = 0.3;
+  // a gear point at the frame's side edge must clear camcheck's 4% safe area:
+  // 0.30 m was 0.7 px short at 1024x768 (the plant box at the crossing)
+  const m = 0.6;
   const wL = (ax - xl + m) / RUN_SHARE;
   const wR = (xr - ax + m) / (1 - RUN_SHARE);
   const Hw = Math.max(hi - lo, Math.max(wL, wR) * view.H / view.W);
@@ -435,7 +444,11 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
       // shot for the first half-second of the flight (camcheck's own window) and
       // leaves the frame by the time the vaulter is at the top of the arc, where
       // the frame's floor is the pit top instead
-      if (sim.stageTime < 0.5) gear.push({ x: C.BOX_X, y: C.BOX_Y });
+      // the box's own left side is the margin: measured at air 0.36 the drawn
+      // box sat 2.8% from the left edge (camcheck's safe area is 4%) while the
+      // fit held its centre only. The point is the box's near leg, not a new
+      // object in the shot.
+      if (sim.stageTime < 0.5) gear.push({ x: C.BOX_X - 0.35, y: C.BOX_Y });
       const peak = peakShot(f, view, gear);
       const outside = mixFraming(framing, peak.scale >= framing.scale ? peak : anchorTo(framing, f, view, gear), w);
       // the crest window: the pit top leaves the floor and the shot tightens
