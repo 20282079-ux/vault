@@ -1,0 +1,27 @@
+name: w67-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w67/GO]
+permissions:
+  contents: write
+concurrency: w67-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply and commit to branch w67
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git show origin/w54-publish:w67-apply.py > /tmp/w67-apply.py
+          git checkout -B w67 origin/main
+          python3 /tmp/w67-apply.py
+          git add src
+          git commit -m 'PASS W.67: the carried pole - hand at the hip, box end 30 deg up-forward'
+          git push origin w67
+          echo "w67 $(git rev-parse HEAD)"
