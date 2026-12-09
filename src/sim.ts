@@ -2127,9 +2127,14 @@ export class VaultSim {
       // 0.25 m butt-stub through the bib the whole way. The bow is the coaching
       // uppercut's own path (up the front of the chest), and it keeps the butt
       // outside the torso until the hand is above it.
-      x: lerp(Math.max(this.hipX + lerp(0.26, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.10 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift), this.hipX + 0.36),
-        this.hipX + lerp(0.26, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.10 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
-        smooth(clamp((lerp(this.hipY + 0.16, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob - 1.5) / 0.25, 0, 1))),
+      // PASS W.67: THE CARRY HAND IS AT THE HIP. The old x carried a
+      // Math.max(..., hipX + 0.36) floor, so the top hand could never come back
+      // past 36 cm in front of the hip: runcheck read "carry hand rides 36 cm
+      // from the hip" on every stride, and the pole was a level lance held out
+      // in front of the chest. The hand now starts 0.14 m ahead of the hip,
+      // where a vaulter carries it, and rides the same single lift onto the
+      // plant grip (that target is unchanged, so the hand-over is exact).
+      x: this.hipX + lerp(0.14, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.10 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
       y: lerp(this.hipY + 0.16, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
@@ -2189,7 +2194,14 @@ export class VaultSim {
     // PASS W.21: 25 deg, and the grip 3 cm further back, so the carrying arm sits
     // a touch longer and the shaft's box end rides over the near thigh's swing
     // instead of through it (runcheck's t 4.13 fact: -0.002 -> +0.032 m).
-    const carried = (4 + roll) * D2R;
+    // PASS W.67: THE BOX END RIDES UP-FORWARD. runcheck read the carried
+    // shaft at -3.5 deg: a level lance across the chest, not a vaulter's carry.
+    // 30 deg up-forward puts the box end 2.1 m above the hand and 3.6 m in
+    // front, and the butt stub trails down behind the hip clear of the bib
+    // and the near thigh (carrycheck: same problems as main, none new). The
+    // plant's aim below still takes the tip to the box exactly, and the plant
+    // hand-over is the same grip the pole stage reads.
+    const carried = (-30 + roll) * D2R;
     const bx = C.BOX_X - hand.x;
     // aim the drawn tip at the box's mouth (the front lip at the surface),
     // not its floor: a fixed-length pole aimed at the floor crossed the runway
