@@ -407,16 +407,15 @@ void LATE_DX;
 void LATE_Y;
 const SWING_KNEE: readonly [number, number][] = [
   [0, 26],
-  [0.06, 40],
-  [0.13, 70],
-  [0.2, 88],
-  [0.28, 98],
-  [0.38, 96],
-  [0.5, 98],
-  [0.62, 94],
-  [0.72, 100],
-  [0.82, 92],
-  [0.9, 40],
+  [0.10, 52],
+  [0.20, 88],
+  [0.30, 116],
+  [0.40, 128],
+  [0.52, 124],
+  [0.64, 114],
+  [0.76, 100],
+  [0.86, 70],
+  [0.92, 45],
   [0.96, 30],
   [1, 8],
 ].map(([u, d]) => [u, d * D2R] as [number, number]);
@@ -1932,7 +1931,7 @@ export class VaultSim {
     };
     const toe = ikPose(this.runHipAt(cycle, stance, sg), { x: plantX, y: Math.max(LIMB.foot[0], stanceY(1)) });
     // the pose leaves the toe-off pose over the first 6% of the swing
-    const w0 = smooth(clamp(u / 0.14, 0, 1));
+    const w0 = smooth(clamp(u / 0.20, 0, 1));
     const thA = lerp(toe.th, monoCubic(SWING_THIGH, u), w0);
     const knA = lerp(toe.kn, monoCubic(SWING_KNEE, u), w0);
     const td = thighDir(thA);
@@ -1961,7 +1960,7 @@ export class VaultSim {
     // plant (an almost-straight leg in 8 ms: kneedir's 0.473 rad pop at
     // run 4.75 s). The foot now sinks onto the plant over the last 46% of the
     // swing while its x still arrives at u 1. Measured: 0.355 rad/frame.
-    const wy = smooth(clamp((u - 0.54) / 0.46, 0, 1));
+    const wy = smooth(clamp((u - 0.44) / 0.56, 0, 1));
     const ankle = {
       x: lerp(ankleA.x, nextPlantX, wl),
       y: lerp(ankleA.y, plantY, wy),
