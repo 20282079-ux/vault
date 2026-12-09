@@ -3753,7 +3753,9 @@ export class VaultSim {
         x: shF.x + fwd.x * (0.10 + 0.11 * sw) + up.x * -0.36,
         y: shF.y + fwd.y * (0.10 + 0.11 * sw) + up.y * -0.36,
       };
-      const toPole = smooth(clamp((this.plantT() - 0.55) / 0.45, 0, 1));
+      // the reach for the shaft starts early enough that the hand moves
+      // 0.03 m per 1/240 s, not the 0.05 m whip a 0.45-plantT blend gave
+      const toPole = smooth(clamp((this.plantT() - 0.30) / 0.70, 0, 1));
       const low = { x: p.hand.x + dir.x * gap, y: p.hand.y + dir.y * gap };
       handFreeFar = { x: lerp(swingHand.x, low.x, toPole), y: lerp(swingHand.y, low.y, toPole) };
       // PASS T: the plant's hand-over, solved BEFORE the seam. With the real
