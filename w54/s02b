@@ -25,4 +25,3 @@
 +const PLAN_CLEAR = 0.70;
  /** The top hand's height at the plant: the reach of a standing vaulter's
   *  extended top arm (Pass T's own plant: BOX_Y + 5.27 sin 25.4 deg). PASS W:
-@@ -5695,5 +5706,5 @@ export const PLANT_HAND_Y = 2.0203;
