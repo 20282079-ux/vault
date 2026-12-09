@@ -1,0 +1,22 @@
++    // (crossAng - 12 deg = 153.6) from the release to the bar's plane, so the
++    // torso sat vertical over the bar and the crossing read as a handstand on
++    // the pole. The lay-out now starts on the release frame: at the hips' plane
++    // the trunk is ~124 deg (33 deg behind straight down), the legs are past
++    // horizontal ahead of it, and the arch follows them over.
++    const LAY_START = 0.0;
++    // PASS W.54: the body is FLAT AT THE PLANE and never holds. The lay-out runs
++    // from the release to the frame the drawn pelvis reaches the bar (crossU +
++    // 0.02), so at the hips' crossing the trunk is level, the legs are over the
++    // bar, and the shoulders are half a metre behind: the crossing is a layout,
++    // not a handstand. From there ONE rotation to the mat - no hold at the
++    // plane, no second owner of the attitude.
++    const FLAT_AT = this.crossU + 0.02;
++    // the trunk at the hips' crossing is 20 deg below level (110 in this frame),
++    // the chest still behind and below the legs; it flattens by 0.47 and then
++    // falls to the mat's own angle. One rate, no hold.
++    const planeAtt = 132 * D2R;
++    const flatK = clamp((turnU - LAY_START) / Math.max(1e-3, FLAT_AT - LAY_START), 0, 1);
++    let att = turnU <= LAY_START ? this.crossAng : lerp(this.crossAng, planeAtt, flatK);
++    if (turnU > FLAT_AT) {
++      const u2 = clamp((turnU - FLAT_AT) / Math.max(1e-3, 0.44 - FLAT_AT), 0, 1);
++      att = lerp(planeAtt, laid, u2);
