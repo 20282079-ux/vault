@@ -1,0 +1,28 @@
++      if (turnU > 0.44) {
++        // one continuous roll from the plane to the mat: 168 deg over 0.50 of the
++        // air, a hair under the 3.6 deg/frame the layout guard allows.
++        const u3 = clamp((turnU - 0.44) / 0.50, 0, 1);
++        att = lerp(laid, AIR_ARRIVE, u3);
++      }
+     }
+     const offset = this.airFromAng - this.crossAng;
+@@ -4538,6 +4546,9 @@ export class VaultSim {
+       // way (p 0.22) and then folds to this guard (ARM_FOLD_FROM/SPAN), where
+       // they stay through the dive to the contact.
+-      const guardN = { ang: -2.72, rad: 0.28 };
+-      const guardF = { ang: -2.82, rad: 0.25 };
++      // PASS W.54: the guard sits a hand's width lower on the chest. With the
++      // crossing now a layout the head lies beside the folded hands, and the
++      // 0.24 m hand-to-head the old pose left was the hands on the face.
++      const guardN = { ang: -2.96, rad: 0.30 };
++      const guardF = { ang: -3.06, rad: 0.28 };
+       if (st === 'air') {
+         // The hands fly on one body-frame arc from where the grip left them, up
+@@ -5685,5 +5696,5 @@ const PSI_TABLE: readonly [number, number][] = [
+  * sits 0.75-0.95 under the bar.)
+  */
+-const PLAN_CLEAR = 0.78;
++const PLAN_CLEAR = 0.70;
+ /** The top hand's height at the plant: the reach of a standing vaulter's
+  *  extended top arm (Pass T's own plant: BOX_Y + 5.27 sin 25.4 deg). PASS W:
+@@ -5695,5 +5706,5 @@ export const PLANT_HAND_Y = 2.0203;
