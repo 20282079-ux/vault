@@ -353,15 +353,33 @@ export function legPose(
 }
 
 /** The rig's exact near/far shoulder positions, before any grip body shift. */
-export function gripShoulders(root: Vec, up: Vec, fwd: Vec, curl: number, twist: number): { n: Vec; f: Vec } {
+export function gripShoulders(
+  root: Vec,
+  up: Vec,
+  fwd: Vec,
+  curl: number,
+  twist: number,
+  girdle = 0,
+): { n: Vec; f: Vec } {
   const side = mul(fwd, 0.12 + 0.88 * Math.abs(up.y));
   const spread = 1 - 0.35 * Math.abs(twist);
   const scissor = -0.09 * twist;
   const shBase = add(add(root, up, L.neckUp), fwd, bendBy(curl, L.neckUp));
+  // PASS W.49: THE SHOULDER LINE TURNS TOWARD THE SHAFT. `side` is the lateral
+  // half-width, drawn along the body's facing; as the vaulter inverts the girdle
+  // turns (`girdle` 0 -> 1, continuous), and that half-width trades out of the
+  // screen plane, so the far shoulder is placed from the shoulder centre instead
+  // of from how far the trunk leans back.
+  const half = L.shoulderHalf * spread * (1 - girdle);
   return {
-    n: add(add(shBase, side, L.shoulderHalf * spread), up, scissor),
-    f: add(add(shBase, side, -L.shoulderHalf * spread), up, -scissor),
+    n: add(add(shBase, side, half), up, scissor),
+    f: add(add(shBase, side, -half), up, -scissor),
   };
+}
+
+/** The girdle's turn clock: 0 at the plant, 1 by the invert. One owner. */
+export function girdleAt(t: number): number {
+  return smoothstep((t - 0.70) / 0.20);
 }
 
 /**
@@ -399,7 +417,7 @@ export function gripShift(
   // Use the same shoulder construction as buildRig below. The old hang
   // approximation omitted the spine's arch and the turn's shoulder scissor,
   // which left the actual shoulders up to 20 cm from the solved points.
-  const { n: topShoulder, f: lowShoulder } = gripShoulders(root, up, fwd, curl, twist);
+  const { n: topShoulder, f: lowShoulder } = gripShoulders(root, up, fwd, curl, twist, girdleAt(t));
   // The top-hand arm holds its slightly bent target all the way up.
   const topReach = L.gripTopReach;
   // The lower (press) arm is the straight one from the plant through the press.
@@ -565,7 +583,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
   const hipN = add(add(root, side, L.hipHalf * spread), up, -0.02 + hipScissor);
   const hipF = add(add(root, side, -L.hipHalf * spread), up, -0.02 - hipScissor);
   // one owner for the shoulders: the same construction the arm solve uses
-  const shoulders = gripShoulders(root, up, fwd, f.curl, tw);
+  const shoulders = gripShoulders(root, up, fwd, f.curl, tw, girdleAt(f.phaseTime));
   const shoulderN = shoulders.n;
   const shoulderF = shoulders.f;
 
@@ -584,16 +602,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
     // PASS S: the drawn grip arm goes all the way out (0.05 mm reserve, not 2 mm):
     // the press the owner asked for is a straight arm, and a 2 mm wrist stop
     // drew it 171 deg at best — a visible bend on a 0.62 m limb.
-    const gripWristReach = L.upperArm + L.foreArm - GRIP_IK_CLAMP;
-    // The press: the lower arm is held at its full reach (drawn nearly
-    // straight) by the two-hand body placement (gripShift), while the top-hand
-    // arm keeps its slight bend. Every attempt gets that same placement, so a
-    // graded tap no longer folds the body onto the pole.
-    // Solve both wrists at the grip: a short wrist hack folded the top elbow
-    // even when the shoulder was at full reach, and the drawn forearm is long
-    // enough to meet the palm there anyway.
-    const wristN = along(shoulderN, handN, Math.min(gripWristReach, len(sub(handN, shoulderN))));
-    const wristF = along(shoulderF, handF, Math.min(gripWristReach, len(sub(handF, shoulderF))));
+    // PASS W.38: THE WRIST SITS ON THE GRIP. The old clamp pulled the wrist in
+    // to the arm's reach whenever the seat was further out, which drew a hand
+    // that was not on the pole (the 35-43 cm error pinscheck reports) - it
+    // existed to stop a hand being drawn beyond the arm, and the pose now
+    // guarantees the reach instead (the trunk-pitch solve in sim.ts). When the
+    // two disagree the SEAT wins: the hand is drawn where it is clamped to.
+    const wristN = handN;
+    const wristF = handF;
     // Through the carry, plant and swing the arm hangs along the pole and sweeps
     // through every direction, so no fixed body-relative hint stays
     // perpendicular to the shoulder->hand chord; a hint that went parallel let

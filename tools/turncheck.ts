@@ -86,6 +86,9 @@ interface S {
   g: number;
   t: number;
   pitch: number; // deg, the brief's sign: -127 = the invert
+  lean: number; // deg, the pin's own seat lean on this frame (0 outside the pole)
+  table: number; // deg, the AUTHORED trunk angle before the seat lean (+ invert)
+  seatX: number; // m, the drawn near shoulder -> near hand span on this frame (the arm the pin seats)
   front: number;
   twist: number;
   rootY: number;
@@ -97,6 +100,19 @@ interface S {
   toes: number; // pelvis -> toe (near), m
   upY: number;
 }
+
+/** PASS W.51: the release band, DERIVED, in one place.
+ *  The drawn end is the table's angle plus the pin's seat lean. pincheck owns both
+ *  tolerances this could come from: the seat column is gated to 5 mm
+ *  (tools/pincheck.ts: `widestDrawn < seatG - 0.005`) and the drawn arm to 1 cm of
+ *  slack (`armDraw > arm + 0.01`). A tolerance e metres tilts the drawn trunk by
+ *  e / span. The 0.6 floor stays for the table's share; the lean is NOT in the band,
+ *  which is why the clause can fail on it. The arm term is printed but NOT gated:
+ *  whether it belongs in the release band is the user's decision (see the doc). */
+const REL_SEAT_TOL = 0.005;
+const REL_ARM_TOL = 0.01;
+const REL_FLOOR = 0.6;
+const releaseBand = (span: number, tol: number): number => REL_FLOOR + (tol / Math.max(0.05, Math.abs(span))) * R2D;
 
 const problems: string[] = [];
 const lines: string[] = [];
@@ -166,6 +182,9 @@ function collect(p: { runQ: number; plantQ: number; swingAt: number | null; turn
         t: sim.stageTime,
         // the brief's sign: -127 deg at the invert
         pitch: Math.atan2(up.x, up.y) * R2D,
+      lean: (sim as unknown as { pinTh: number }).pinTh * R2D,
+      table: (sim as unknown as { drawnPitch: number }).drawnPitch * R2D,
+      seatX: Math.hypot(rig.handN.x - rig.shoulderN.x, rig.handN.y - rig.shoulderN.y),
         front: f.front,
         twist: f.twist,
         rootY: f.root.y,
@@ -316,6 +335,16 @@ const swingFacts = (s: S[]): Fired[] => {
   if (Math.abs(top.pitch - TOP_PITCH) > TOP_TOL) {
     out.push({ key: 'top-hold', msg: `the top of the swing is at ${top.pitch.toFixed(0)} deg (want ${TOP_PITCH} +- ${TOP_TOL}: the trunk vertical)` });
   }
+  // (d) the release state, on the DRAWN angle (see §6). It lives here as well so the
+  // mutant set can show it failing, and it reads the same band function the report
+  // prints, so the two cannot drift apart.
+  {
+    const last = s[s.length - 1];
+    const band = releaseBand(last.seatX, REL_SEAT_TOL);
+    if (Math.abs(last.pitch + 166.0) > band) {
+      out.push({ key: 'release', msg: `the drawn release ends at ${last.pitch.toFixed(1)} deg (want -166.0 +- ${band.toFixed(2)})` });
+    }
+  }
   // one direction up, one back: a step back shows as a reversal
   let reversals = 0;
   let revAt = 0;
@@ -465,6 +494,15 @@ for (const f of fired) problems.push(f.msg);
       `out ${((Math.abs(ideal.filter((x) => x.t >= MOVE_OUT[0] && x.t <= MOVE_OUT[1]).slice(-1)[0].pitch - ideal.find((x) => x.t >= MOVE_OUT[0])!.pitch)) / ((MOVE_OUT[1] - MOVE_OUT[0]) / FRAME)).toFixed(1)} deg/60 Hz; ` +
       `knees ${Math.max(...ideal.filter((x) => x.t >= LONG_FROM).map((x) => x.knee)).toFixed(0)} deg max, hip->ankle ${Math.min(...ideal.filter((x) => x.t >= LONG_FROM).map((x) => x.hipAnkle)).toFixed(2)} m min`,
   );
+  // PASS W.52: the settle window is printed every run, pass or fail, so a receipt can
+  // quote a number the tool shows instead of one it computes only when the gate trips.
+  {
+    const a = MOVE_OUT[0] * POLE_T;
+    const b = Math.min(MOVE_OUT[1] * POLE_T, POLE_T);
+    const wa = ideal.filter((x) => x.t >= a);
+    const settle = Math.abs(pitchAt(ideal, b) - pitchAt(ideal, a));
+    lines.push(`settle: ${a.toFixed(3)}..${b.toFixed(3)} s (${MOVE_OUT[0]}..${MOVE_OUT[1]} of the pole clock): ${settle.toFixed(2)} deg of turn (want >= ${SETTLE_MIN}); ${wa.length} samples`);
+  }
 }
 // the zeroing tests: every PASS P fact must fire on its own mutant
 {
@@ -483,6 +521,14 @@ for (const f of fired) problems.push(f.msg);
     const i = at(m, 0.9);
     for (let k = i; k < Math.min(i + 3, m.length); k++) m[k].pitch += 14;
     mutants.push(['reversal', 'a step back through the swing', m]);
+  }
+  {
+    const m = clone();
+    for (let i = m.length - 1; i >= 0 && m[i].t > 0.93; i--) {
+      m[i].pitch -= 3.0;
+      m[i].table -= 3.0;
+    }
+    mutants.push(['release', 'a trunk 3 deg under the crossing at the release', m]);
   }
   {
     const m = clone();
@@ -522,6 +568,26 @@ for (const f of fired) problems.push(f.msg);
   for (const [key, label, m] of mutants) {
     if (!swingFacts(m).some((f) => f.key === key)) problems.push(`the swing contract accepts ${label}`);
   }
+  // PASS W.52 control: a 0.7 deg shift of the drawn end MUST fail under the shipped
+  // band (margin 0.85 + 0.70 = 1.55 > 1.10), or the band is wider than it says.
+  {
+    const m = clone();
+    for (let i = m.length - 1; i >= 0 && m[i].t > 0.93; i--) {
+      m[i].pitch += 0.7;
+      m[i].table += 0.7;
+    }
+    if (!swingFacts(m).some((f) => f.key === 'release')) problems.push('the release clause does not fire on a 0.7 deg shift of the drawn end (the band is too wide)');
+  }
+  // negative control: a 0.4 deg shift must stay INSIDE the band, so a clause that
+  // fired on everything would fail here.
+  {
+    const m = clone();
+    for (let i = m.length - 1; i >= 0 && m[i].t > 0.93; i--) {
+      m[i].pitch -= 0.4;
+      m[i].table -= 0.4;
+    }
+    if (swingFacts(m).some((f) => f.key === 'release')) problems.push('the release clause fires on a 0.4 deg shift (it must stay inside the band)');
+  }
 }
 // 5. the held 3/4 beat. |front| passes 0.3..0.7 on EACH side of square-on, so a
 // whole-roll count would add two crossings and call it a hold. Measure the
@@ -560,17 +626,25 @@ for (const f of fired) problems.push(f.msg);
 }
 // 6. the release state
 {
-  const ok =
-    // PASS W.3: the release is the 166 deg invert (up.y -0.97), not 127/-0.60
-    Math.abs(release.pitch + 166.0) <= 0.6 &&
-    Math.abs(release.upY + 0.97) <= 0.01 &&
-    Math.abs(release.front + 1) <= 0.01 &&
-    Math.abs(release.twist) <= 0.01;
-  if (!ok)
-    problems.push(
-      `the release state moved: pitch ${release.pitch.toFixed(1)} up.y ${release.upY.toFixed(2)} front ${release.front.toFixed(2)} twist ${release.twist.toFixed(2)} at POLE ${release.t.toFixed(3)} (want -166.0, -0.97, -1.00, 0.00)`,
-    );
-  else lines.push(`release state: pitch -166.0 up.y -0.97 front -1.00 twist 0.00 at air ${release.t.toFixed(3)}`);
+  // PASS W.51: the clause is on the DRAWN end, and the band is derived from the
+  // mechanism that moves it (the pin's seat). See releaseBand() for the tolerances
+  // and their sources. The arm-slack band is printed beside it and is NOT gated.
+  const span = Math.abs(release.seatX);
+  const seatBound = releaseBand(span, REL_SEAT_TOL);
+  const armBound = releaseBand(span, REL_ARM_TOL);
+  const margin = Math.abs(release.pitch + 166.0);
+  const poseOk =
+    Math.abs(release.upY + 0.97) <= 0.01 && Math.abs(release.front + 1) <= 0.01 && Math.abs(release.twist) <= 0.01;
+  const ok = margin <= seatBound && poseOk;
+  const verdict = margin > seatBound ? `OVER the seat band by ${(margin - seatBound).toFixed(2)}` : `inside the seat band by ${(seatBound - margin).toFixed(2)}`;
+  const drawnLean = release.pitch + Math.abs(release.table);
+  const msg =
+    `release state: drawn end ${release.pitch.toFixed(1)} deg, authored ${-Math.abs(release.table).toFixed(1)}, drawn lean ${Math.abs(drawnLean).toFixed(2)} (solve's lean ${Math.abs(release.lean).toFixed(2)}), hand span ${span.toFixed(3)} m; crossing -166.0; ` +
+    `band ${seatBound.toFixed(2)} = 0.6 floor + pincheck's 5 mm seat tolerance / ${span.toFixed(3)} m; margin ${margin.toFixed(2)} ${verdict}; ` +
+    `(pincheck's 1 cm arm slack would give ${armBound.toFixed(2)} - printed, not gated, pending the user's ruling); ` +
+    `up.y ${release.upY.toFixed(2)} front ${release.front.toFixed(2)} twist ${release.twist.toFixed(2)} at POLE ${release.t.toFixed(3)}`;
+  if (!ok) problems.push(`the release state moved: ${msg}`);
+  else lines.push(msg);
 }
 // 7. the tap cannot add or remove a turn. formcheck's protected contract is
 // that every tap grid (ideal, none, late) draws the SAME pole-stage pose — the

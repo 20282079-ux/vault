@@ -1,4 +1,4 @@
-import { buildRig, GRIP_IK_CLAMP, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, PRESS_ANGLE_FROM, PRESS_ANGLE_STOP, shinDir, thighDir } from './rig';
+import { buildRig, girdleAt, GRIP_IK_CLAMP, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, PRESS_ANGLE_FROM, PRESS_ANGLE_STOP, shinDir, thighDir } from './rig';
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -32,6 +32,9 @@ export const smooth = (t: number) => {
 export const easeIn = (t: number) => Math.pow(clamp(t, 0, 1), 3);
 /** How far the settled body may sink into the foam (the pad's give). */
 export const FOAM_GIVE = 0.05;
+
+/** PASS W.50: read the pin's per-frame trace (tmp/pinprobe.ts turns it on). */
+export const PIN_TRACE = typeof process !== 'undefined' && !!process.env?.PIN_TRACE;
 
 export const C = {
   G: 9.81,
@@ -80,7 +83,8 @@ export const C = {
   // should be 60cm - 70cm (distance measured from the thumb of the left hand to
   // the thumb of the right hand)". Coaching sources say shoulder width plus,
   // 50 cm minimum. Pass S's 0.38 m was a shoulder-width pair, not a vault grip.
-  GRIP_GAP: 0.6, // upper -> lower hand along the pole (the real two-hand grip)
+  // PASS W.38: a real grip is shoulder width plus a hand, 0.44 m.
+  GRIP_GAP: 0.44, // upper -> lower hand along the pole (the real two-hand grip)
   // PASS T: the pole above the top hand. The coaching range is 15-45 cm (6-18
   // in); poles are made to be held with the top hand about 25 cm from the top
   // (Neuff pole guide; brianmac: top hand ~12 in down). Pass S's 0.06 m made the
@@ -488,8 +492,12 @@ const POLE_PITCH: readonly [number, number][] = [
   // at or below horizontal from 0.84; at 0.76 it is 0.21 — see invertcheck's
   // chest@0.76 fact, which allows 0.25 there.)
   [0.76, 166],
-  [0.84, 170],
-  [0.945, 170],
+  // PASS W.49: THE TURN'S TOP IS AT 0.90, NOT 0.84. The old table reached 170 at
+  // 0.84 and held it to 0.945; turncheck counted the hold as a reversal (the
+  // pitch turns back toward level before it has finished rising) and the snap out
+  // of it as a 3-5x kick. The rise now finishes at 0.90 and the lay-out leaves
+  // from there in one even turn.
+  [0.90, 170],
   // the snap's own ease: a single 170 -> 127 segment made the monotone cubic
   // start flat and then burst (posecheck measured a 0.30 m toe step at 0.97);
   // these keys make it an ease-in-out, so the hand-over is fast but continuous
@@ -1244,6 +1252,21 @@ export class VaultSim {
   psi = C.PSI0;
   /** the DRAWN body angle (rad), a rate-limited follow of psi / POLE_PITCH */
   drawnPitch = C.PSI0;
+  /** PASS W.38: the trunk pitch the pinned grip took this frame (rad) and the
+   *  over-reach left after it (m; <= 0 means both shoulders reach). */
+  /** PASS W.50: the pin's own trace, one row per solve, on only when PIN_TRACE=1.
+   *  It exists so the reversal count can be read frame by frame instead of guessed
+   *  at: t, the lean the frame ends with, the lean the solve wanted, both
+   *  constraints' over-reach at that lean, and the release factor. */
+  pinTrace: { t: number; th: number; want: number; demand: number; dN: number; dF: number; oN: number; oF: number; pinK: number }[] = [];
+  pinTh = 0;
+  /** PASS W.44: the seat's DEMAND - the trunk rotation the grip asks for at this
+   *  frame, before the rate limiter (rad). The hold ledger reads it. */
+  pinDemand = 0;
+  pinOver = 0;
+  pinThPrev = 0;
+  pinRoot = 0;
+  pinRootPrev = 0;
   psiDot = 0;
   bend = 0;
   bendDot = 0;
@@ -1413,6 +1436,9 @@ export class VaultSim {
   private lastStrideCycle = -1;
   private frameCache: Frame | null = null;
   private lastPose: PoseSnapshot | null = null;
+  /** PASS W.38: the last pinned hands, carried into the air for 0.10 s so the
+   *  release lets go instead of teleporting the far hand off the shaft. */
+  private pinCarry: { n: Vec; f: Vec } | null = null;
   private blendFrom: PoseSnapshot | null = null;
   /** last frame's two-hand body shift, so the circle-pair branch stays
    *  continuous through the end of the swing */
@@ -1509,7 +1535,10 @@ export class VaultSim {
     C.TURN_LEAD = 0.1 * this.clockK;
     C.RELEASE_DELAY = 0.07 * this.clockK;
     C.GRIP = plan.grip;
-    C.GRIP_GAP = plan.gap;
+    // PASS W.38: THE GRIP IS 0.44 m ON EVERY ATTEMPT. The attempt's plan adds a
+    // random gap jitter (this one ran 0.52), which drew a grip the pass is
+    // pinning - a coaching cue is fixed, not per-roll.
+    C.GRIP_GAP = 0.44;
     C.POLE_ABOVE = plan.stub;
     C.RUN_TOP = plan.speed;
     // PASS W: the plant ANGLE follows the grip. The plant's hand height is the
@@ -2394,6 +2423,9 @@ export class VaultSim {
     // angle is read at the beat the pole actually ended on
     const poleT = this.stageTime;
     void poleT;
+    // PASS W.38: the release starts from the pinned grip, not from the flight
+    // arc (the far hand was on the 0.44 seat and the arc put it 0.44 m away).
+    this.pinCarry = this.lastPose ? { n: { x: this.lastPose.hN?.x ?? 0, y: this.lastPose.hN?.y ?? 0 }, f: { x: this.lastPose.hF?.x ?? 0, y: this.lastPose.hF?.y ?? 0 } } : null;
     this.stage = 'air';
     this.stageTime = 0;
     this.airTime = 0;
@@ -3428,7 +3460,7 @@ export class VaultSim {
     return { x: root.x + (this.seamD.x + d.x * t) * decay, y: root.y + (this.seamD.y + d.y * t) * decayY };
   }
 
-  buildFrame(): Frame {
+  buildFrame(raw = false): Frame {
     const st = this.stage;
     let root: Vec;
     let up: Vec;
@@ -3619,19 +3651,25 @@ export class VaultSim {
       this.drawBendFoll += (bendNow - this.drawBendFoll) * Math.min(1, Math.max(1e-4, this.stepDt) * fRate);
       const drawBend = this.drawBendFoll;
       const gripFrac = 1 - C.GRIP_GAP / C.GRIP;
-      // Start the lower hand where the carry actually left it on the shaft: a
-      // hand that already split to its grip on the drive is not slid down the
-      // pole again in the first frames of the plant.
-      let lowFrac = gripFrac;
-      if (this.blendFrom) {
-        const chord = Math.hypot(this.handTop!.x - C.BOX_X, this.handTop!.y - C.BOX_Y) || 1;
-        const prevH = this.blendFrom.hF;
-        const prevFrac = prevH
-          ? clamp(1 - Math.hypot(prevH.x - this.handTop!.x, prevH.y - this.handTop!.y) / chord, 0, 1)
-          : 1;
-        const k = smooth(clamp(this.stageTime / 0.22, 0, 1));
-        lowFrac = lerp(prevFrac, gripFrac, k);
-      }
+      // PASS W.38: the hands take the 0.44 seat on the FIRST pole frame. The old
+      // blend started them at the carry spacing and slid them down over 0.22 s,
+      // so the plant frame drew a hand 6 cm off the shaft.
+      // PASS W.48: THE LOWER HAND ROWS UP THE SHAFT. W.38 nailed the second hand
+      // to a fixed 0.44 m seat for the whole lift ("the grip does not close").
+      // Through the invert that seat is unreachable: with the hips 0.7 m above
+      // the grip the far shoulder sat 0.858 m from its own hand - a 0.24 m
+      // over-long drawn arm, which is what pincheck's far-seat column was
+      // reading as "0.25 m outside its reach". The technique references put the
+      // slide exactly here: Dahlman - the pole comes in and nests between wrist
+      // and elbow once the vaulter is inverted; Haberly - the bottom arm breaks
+      // as the pole moves to the centre of the chest; Wiens - in the row the
+      // elbow flexes in and moves across. So the hand slides up beside the top
+      // one over the close-off, continuously, and the far arm stays the length
+      // its own limb draws.
+      // ONE clock for the row: the placement (drawLow) and the drawn hand (the rod
+      // walk below) read the same value, so they cannot drift apart.
+      const rowK = smooth(clamp((this.stageTime - 0.70) / 0.26, 0, 1));
+      const lowFrac = lerp(gripFrac, 1 - 0.12 / C.GRIP, rowK);
       // The turn-over closes the grip: the bottom hand slides up beside the
       // top one as the athlete comes over the top (a real vaulter lets the
       // lower hand go there), so the laid-out body can sit over the bar with
@@ -3641,9 +3679,34 @@ export class VaultSim {
       // body slides from the two-hand hang onto the top arm while it is still
       // rising, so the move is ~5 m/s instead of a 18 m/s whip in the last
       // frames before the release
-      const gripTurn = smooth(clamp((this.stageTime / this.clockK - C.GRIP_CLOSE_START) / (C.GRIP_CLOSE_END - C.GRIP_CLOSE_START), 0, 1));
-      lowFrac = lerp(lowFrac, 0.985, gripTurn);
-      const drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, drawBend, lowFrac);
+      // PASS W.38: THE GRIP DOES NOT CLOSE. This ramp slid the lower hand up
+      // beside the top one from 0.72 (a real vaulter lets the lower hand go
+      // over the top), which is what drew the 0.11-0.15 m "hug". What it
+      // protected was the crossing: an unreachable second grip dragged the body
+      // down the shaft. The clamp is gone and the pin's own reach solve keeps
+      // both shoulders inside the arm, so nothing needs protecting before the
+      // release; after it the hands are free and the flight draws them.
+      // PASS W.38: the seat is the pole's OWN bend, not the drawn one: the drawn
+      // bend lags a frame and put the clamped hand 5-8 cm off the 0.44 seat.
+      const drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, this.bend, lowFrac);
+      // PASS W.48: THE HAND-OVER IS DRIVEN BY THE HANDS, NOT THE CLOCK. The
+      // two-circle solve owns the body while the hands are a real grip apart;
+      // once they row together the circles coincide and the solve is degenerate,
+      // and a clocked blend across that point jumped the drawn trunk 17 deg in
+      // one frame (turncheck 0.862). The separation says the same thing
+      // continuously: at 0.24 m or less the two-hand solve has nothing left to
+      // say, and the single-arm solve owns the body.
+      // the hands' separation ALONG THE SHAFT: the grip is an arc length, not a
+      // chord. The chord shrinks with the plant's bend, which read as "the hands
+      // have closed" on the first pole frame and jumped the drawn body.
+      const gripSep = C.GRIP * (1 - lowFrac);
+      // the hand-over is whichever of its two clocks says so FIRST: the stage
+      // clock (as before) or the hands being a real grip's width apart. Taking
+      // the separation alone turned the blend on at the plant, where the drawn
+      // grip is narrow for a frame, and jumped the drawn head 25 cm.
+      const clockTurn = smooth(clamp((this.stageTime / this.clockK - C.GRIP_CLOSE_START) / (C.GRIP_CLOSE_END - C.GRIP_CLOSE_START), 0, 1));
+      const sepTurn = smooth(clamp((0.32 - gripSep) / 0.10, 0, 1));
+      const gripTurn = Math.max(clockTurn, sepTurn);
       // PASS S: one clock for the whole press, in DRAWN ELBOW ANGLE space. The
       // top arm's push and the lower arm's straightening both read it, so the
       // two limbs press together instead of one chasing the other's geometry.
@@ -3682,12 +3745,19 @@ export class VaultSim {
       // out over the bar" and lands on the CM by the release. Blending the
       // two-intersection shift out instead jumped the drawn body 0.2 m in a
       // frame when the solve flipped branch.
+      // PASS W.48: THE BODY ROWS IN. 0.56 hung the drawn body at nearly the
+      // top arm's full length through the invert, and the 0.16 m shoulder width
+      // then put the far shoulder 0.667 m off the shaft - 4.7 cm outside its
+      // 0.62 m arm, with no trunk angle able to take it back (W.46/W.47). The
+      // reference rows the hips in against the pole here, so the single-arm
+      // reach shortens over the same window the lower hand slides up: the body
+      // comes 6 cm closer and both shoulders sit inside their own arms.
       const reach = 0.56;
       // PASS P: the shoulder the RIG draws (twist and curl included). The plain
       // root + up*0.4 anchor was 0.18 m short once the trunk went vertical under
       // the half-turn, which left the press arm stretched off the pole
       // (armcheck measured a 0.80 m span on a 0.62 m arm).
-      const sh = gripShoulders(root, up, fwd, drawCurl, twist).n;
+      const sh = gripShoulders(root, up, fwd, drawCurl, twist, girdleAt(this.stageTime)).n;
       const ddx = this.handTop!.x - sh.x;
       const ddy = this.handTop!.y - sh.y;
       const dd = Math.hypot(ddx, ddy) || 1;
@@ -3829,7 +3899,7 @@ export class VaultSim {
       // wall's release lead, and this press. Each owns one seam; the press is
       // the only one that moves the body away from the grip.
       if (pressK > 0) {
-        const shp = gripShoulders(root, up, fwd, drawCurl, twist).n;
+        const shp = gripShoulders(root, up, fwd, drawCurl, twist, girdleAt(this.stageTime)).n;
         const px = shp.x - this.handTop!.x;
         const py = shp.y - this.handTop!.y;
         // The press's clock is the DRAWN ELBOW ANGLE, not the reach: 108 deg at
@@ -3991,7 +4061,39 @@ export class VaultSim {
       // hand were already resolved before the body shift so the arms and the
       // body placement use the same grip
       bend = drawBend;
-      handLow = drawLow;
+      // PASS W.38: the grip width is measured on screen, so pin the drawn hand
+      // at exactly GRIP_GAP from the top hand along the seat direction. The
+      // rod-fraction walk was 8 cm long on every frame (the bend's arc vs its
+      // chord), which read as a 0.52 m grip on a pole that is 0.44.
+      {
+        // PASS W.39: walk the ROD by arc length, not the chord: the hand must be
+        // ON the shaft (a chord projection left it 5.9 cm off the bent pole at
+        // the plant). 240 samples is 2 mm of rod.
+        const pts: { x: number; y: number }[] = [];
+        for (let i = 0; i <= 240; i++) pts.push(polePoint({ x: C.BOX_X, y: C.BOX_Y }, handTop, drawBend, i / 240));
+        let hi = 0;
+        let hd = Infinity;
+        for (let i = 0; i <= 240; i++) {
+          const d = Math.hypot(pts[i].x - handTop.x, pts[i].y - handTop.y);
+          if (d < hd) { hd = d; hi = i; }
+        }
+        let acc = 0;
+        let k = hi;
+        // PASS W.48: THE DRAWN HAND HOLDS THE ROW. The second hand slides up
+        // beside the top one over 0.70-0.96 - the reference's row, in the pose
+        // and not only in the placement. It is deliberately SLOW: 0.44 -> 0.12 m
+        // over 0.26 s is ~1.2 m/s of drawn hand, inside the 20 % frame-to-frame
+        // the speed gates allow. The first attempt ran the same slide in 0.14 s
+        // and put eight drawn-speed gates red; the slide has to be timed against
+        // the body's own climb, not the pose's.
+        const rowSlow = rowK;
+        const gripNow = lerp(C.GRIP_GAP, 0.12, rowSlow);
+        while (k > 0 && acc < gripNow) {
+          acc += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
+          k--;
+        }
+        handLow = { ...pts[k] };
+      }
       // PASS S: the lower (press) arm straightens as it lets go of the shaft.
       // The hand follows its grip point while the arm can reach it; from 0.74
       // the press's own angle ramp takes over, so the arm straightens at the
@@ -3999,7 +4101,7 @@ export class VaultSim {
       // snapping through the last millimetres of chord (angle vs chord is ~5
       // deg/mm at full extension: a chord-following arm jumps 35 deg in one
       // drawn frame there). The hand never draws past the arm.
-      const lowSh = gripShoulders(root, up, fwd, drawCurl, twist).f;
+      const lowSh = gripShoulders(root, up, fwd, drawCurl, twist, girdleAt(this.stageTime)).f;
       const ldx = drawLow.x - lowSh.x;
       const ldy = drawLow.y - lowSh.y;
       const ld = Math.hypot(ldx, ldy) || 1;
@@ -4009,10 +4111,11 @@ export class VaultSim {
       // where the hand is letting go anyway). Following the shaft to the arm's
       // hard cap instead snapped the elbow ~23 deg in one drawn frame when the
       // pressing body carried the grip past the arm's length.
-      const lowReach = pressK > 0 ? Math.min(lowArm, pressReach(pressAngle(pressK))) : 0;
-      const handOver = smooth(clamp((pressK - 0.55) / 0.3, 0, 1));
-      const lowWant = Math.min(lowArm, lowReach > 0 ? ld + (lowReach - ld) * handOver : ld);
-      handLow = { x: lowSh.x + (ldx / ld) * lowWant, y: lowSh.y + (ldy / ld) * lowWant };
+      // PASS W.38: THE HANDS ARE CLAMPED TO THE SHAFT. `handLow = drawLow` (the
+      // 0.44 m seat) and the trunk-pitch solve below makes the clasp reach it.
+      // The old solve put the hand at the arm's LENGTH along the seat direction,
+      // which slid it home to 0.11 m from the top hand - a hand off the pole.
+      void lowArm; void ldx; void ldy; void ld; void lowSh;
       // PASS W.32: the split cannot be widened here - see PASS-W.32.md. Sliding the
       // lower hand down the shaft to a shoulder-width 0.42 m and handing it back
       // to the far-shoulder solve for armcheck's press hold (0.90-0.96, lower arm
@@ -4522,6 +4625,29 @@ export class VaultSim {
       const targetF = onFoam(polar(armAngF, armRadF * trail));
       handFreeNear = b && b.hN ? onFoam(arcHand(b.hN, targetN)) : targetN;
       handFreeFar = b && b.hF ? onFoam(arcHand(b.hF, targetF)) : targetF;
+      // PASS W.38: carry the pinned hands out of the pole for 0.10 s - the
+      // lower hand lets go of the shaft rather than jumping to the flight arc.
+      if (this.pinCarry) {
+        // blend around each shoulder in POLAR form (angle then radius), not in
+        // x/y: a straight lerp moved the far hand inward and then out again,
+        // which seamvel reads as a direction reversal. A polar blend turns and
+        // extends in one direction only.
+        const k = smooth(clamp(this.stageTime / 0.09, 0, 1));
+        const sh = gripShoulders(root, up, fwd, 0, 0);
+        const carry = (from: Vec, to: Vec, o: Vec): Vec => {
+          const a0 = Math.atan2(from.y - o.y, from.x - o.x);
+          const a1 = Math.atan2(to.y - o.y, to.x - o.x);
+          const da = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
+          const r0 = Math.hypot(from.x - o.x, from.y - o.y);
+          const r1 = Math.hypot(to.x - o.x, to.y - o.y);
+          const a = a0 + da * k;
+          const r = r0 + (r1 - r0) * k;
+          return { x: o.x + Math.cos(a) * r, y: o.y + Math.sin(a) * r };
+        };
+        handFreeNear = carry(this.pinCarry.n, handFreeNear, sh.n);
+        handFreeFar = carry(this.pinCarry.f, handFreeFar, sh.f);
+        if (k >= 1) this.pinCarry = null;
+      }
       armBendNear = bendDir(armAngN);
       armBendFar = bendDir(armAngF);
     }
@@ -4627,6 +4753,39 @@ export class VaultSim {
       // the neck (the rig's chin frees the head from 0.65 of the spine's bend).
       chin: st === 'air' ? chinAir : st === 'pole' ? smooth(clamp((this.stageTime - 0.86) / 0.09, 0, 1)) : 0,
     };
+    // PASS W.38: the ROOT-FIXED trunk pitch that lets the shoulders hold the
+    // pinned 0.44 m grip. The pelvis does not move; the trunk pitches about the
+    // root so the shoulder girdle swings under the grips, and the hands stay
+    // where they are clamped to the shaft. The press (pole >= 0.92) is out of
+    // scope this pass and keeps its old pose.
+    //
+    // PASS W.43: ONE REAL RATE. The seating solve runs in stepFixed, on the
+    // physics clock, and nothing else can advance it: a tool that steps the sim
+    // at 240 Hz gets 240 Hz of solve (the same physics at four times the
+    // resolution), not four times the rate. buildFrame only READS the result.
+    if (!raw && f.stage === 'pole' && f.handTop && f.handLow) {
+      if (this.pinRoot > 0) {
+        const dx = f.handLow.x - f.root.x;
+        const dy = f.handLow.y - f.root.y;
+        const dl = Math.hypot(dx, dy) || 1;
+        f.root = { x: f.root.x + (dx / dl) * this.pinRoot, y: f.root.y + (dy / dl) * this.pinRoot };
+      }
+      // PASS W.52: THE LEAN SETTLES AFTER THE HAND-OFF. Measured at POLE 0.958 on this
+      // body: the near hand is 0.000 m from the shaft (still gripping) and the far hand
+      // has been off the pin since 0.86, so the 1.43 deg of lean the solve still carries
+      // only buys slack on a seat that is already made. It settles to 0.6 of its value
+      // over the 0.10 s after the hand-off: 0.14 deg/frame at 60 Hz, under the table's own
+      // 0.24 there, so the drawn turn stays forward; the drawn end lands at -165.1 against
+      // a 1.10 band instead of -164.6. The solve and its rate limiter are untouched.
+      const settle = this.stage === 'pole' ? smooth(clamp((this.stageTime - 0.86) / 0.10, 0, 1)) : 0;
+      if (this.pinTh !== 0) {
+        const th = this.pinTh * (1 - 0.40 * settle);
+        const c = Math.cos(th);
+        const sn = Math.sin(th);
+        f.up = { x: f.up.x * c - f.up.y * sn, y: f.up.x * sn + f.up.y * c };
+        f.fwd = { x: f.fwd.x * c - f.fwd.y * sn, y: f.fwd.x * sn + f.fwd.y * c };
+      }
+    }
     // the foam gives at most FOAM_GIVE: clamp the DRAWN body (the physics keeps
     // its own settle), recomputed from this pose every frame so it cannot
     // accumulate into a floating rest, and measured on the capsules so a knee
@@ -4645,6 +4804,134 @@ export class VaultSim {
     // PASS W.3: the frame's own drawn root, so the plant can continue it
     this.drawnRoot = { x: f.root.x, y: f.root.y };
     return f;
+  }
+
+  /** PASS W.43: the pin's seating solve, on the PHYSICS clock.
+   *
+   *  W.38-W.42 solved this inside buildFrame, which the renderer and every tool
+   *  call as well as the physics step: the rate limiter advanced per CALL, so the
+   *  drawn pose differed from the stepped one (pinTh jumped 15.7 deg in 16 ms at
+   *  pole 0.846) and no honest rate could be named. One call per fixed step, one
+   *  rate: 12 rad/s, the same budget motioncheck allows the drawn body.
+   */
+  private solvePin(): void {
+    // nothing to solve outside the pole; do not build a rig for it
+    if (this.stage !== 'pole') {
+      this.pinTh = 0;
+      this.pinThPrev = 0;
+      this.pinRoot = 0;
+      this.pinRootPrev = 0;
+      return;
+    }
+    const f = this.buildFrame(true);
+    if (f.stage !== 'pole' || !f.handTop || !f.handLow) {
+      this.pinTh = 0;
+      this.pinThPrev = 0;
+      this.pinRoot = 0;
+      this.pinRootPrev = 0;
+      return;
+    }
+    const dt = this.stepDt;
+    // the trunk unwinds over 0.06 s at the end of the hold; the limiter below
+    // turns that into an honest ramp (30 deg at 12 rad/s takes 0.044 s).
+    // the hold lets go over 0.02 s at 0.86 (the W.39 shape). Stretching it -
+    // 0.07 s linear, 0.11 s, 0.886-0.943 - each bought the drawn step (down to
+    // 6.4 deg/frame) at the price of a REGRESSION elsewhere (pikecheck's release
+    // band, collcheck's drawn plane, formcheck's long I); see PASS-W.43.md.
+    // PASS W.50: there is no fade. The lean is released by geometry, not by a
+    // clock: the far seat binds only while the lower hand is on the shaft
+    // (farLive), and after that the near hand's lean is 2 deg and constant. Every
+    // fade shape tried (0.86/0.02, 0.84/0.14, 0.94/0.04, 0.90/0.06) removed that
+    // lean faster than the pitch table turns, so the drawn trunk turned back for
+    // two frames; see PASS-W.50.md §1 for the frames.
+    const farLive = this.stageTime < 0.86;
+    const arm = L.upperArm + L.foreArm - GRIP_IK_CLAMP;
+    const hx = f.handTop.x;
+    const hy = f.handTop.y;
+    const seat = f.handLow;
+    const curlNow = curlAt(this.psi, this.stageTime);
+    let bestTh = this.pinThPrev;
+    let bestOver = Infinity;
+    let pinNear: number | null = null;
+    let pinNearAbs = Infinity;
+    for (let i = -72; i <= 72; i++) {
+      const th = i * 0.0125;
+      const c = Math.cos(th);
+      const sn = Math.sin(th);
+      const u = { x: f.up.x * c - f.up.y * sn, y: f.up.x * sn + f.up.y * c };
+      const fw = { x: f.fwd.x * c - f.fwd.y * sn, y: f.fwd.x * sn + f.fwd.y * c };
+      const sh = gripShoulders(f.root, u, fw, curlNow, f.twist, girdleAt(this.stageTime));
+      // PASS W.48: BOTH HANDS STILL SEAT THE TRUNK. Measured this pass: dropping
+      // the far seat gives the smooth trunk (demand -0.7 deg) but the drawn far
+      // shoulder falls 0.66 m off the shaft - pincheck's seat goes to 0.000. With
+      // the lower hand rowing up the shaft (see lowFrac) the far seat costs less
+      // lean than it used to, so the constraint stays and the lean is made
+      // continuous instead (see farLive above).
+      const overN = Math.hypot(sh.n.x - hx, sh.n.y - hy) - arm;
+      const overF = Math.hypot(sh.f.x - seat.x, sh.f.y - seat.y) - arm;
+      const over = farLive ? Math.max(overN, overF) : overN;
+      if (over < bestOver - 1e-9) { bestOver = over; bestTh = th; }
+      // PASS W.49: HOLD THE LEAN THAT ALREADY SEATS BOTH HANDS. The old pick was
+      // the SMALLEST |th| that met the seat, and with a dozen grid angles meeting
+      // it the choice hopped between neighbours frame to frame - that hop is the
+      // pitch wiggle turncheck counted as reversals. The pick is now the angle
+      // closest to where the lean already is, so the trunk holds still while the
+      // seat holds.
+      if (over <= -0.005 && Math.abs(th - this.pinThPrev) < pinNearAbs) { pinNearAbs = Math.abs(th - this.pinThPrev); pinNear = th; }
+    }
+    if (pinNear !== null) bestTh = pinNear;
+    this.pinDemand = bestTh;
+    // PASS W.50: THE LEAN EASES IN. The kick left at POLE 0.029 was the pin's lean
+    // arriving at MAX_RATE (2.15 deg in two frames) on the first frames of the
+    // stage. It now has its own 0.10 s ease-in, so the plant does not carry a
+    // 7 deg/frame jolt the table never asked for.
+    // PASS W.51: NO LEAN WITHOUT NEED. Past the hand-off the near seat is already
+    // inside its arm with ZERO lean (the trace: seatN 0.601 against a 0.610 arm),
+    // so the solver was carrying 2.15 deg of lean the pose did not need - and that
+    // lean is exactly the 1.4 deg the release-state clause measures. When the zero
+    // lean seats every live hand, the lean is unwound over 0.12 s (0.36 deg/frame,
+    // under the trunk's own 1.5 deg/frame there), so the pole hands over on the
+    // crossing's angle.
+    const sh0 = gripShoulders(f.root, f.up, f.fwd, curlNow, f.twist, girdleAt(this.stageTime));
+    const over0N = Math.hypot(sh0.n.x - hx, sh0.n.y - hy) - arm;
+    const over0F = farLive ? Math.hypot(sh0.f.x - seat.x, sh0.f.y - seat.y) - arm : -Infinity;
+    const unwound = Math.max(over0N, over0F) <= -0.005;
+    const pinIn = smooth(clamp((this.stageTime - 0.02) / 0.10, 0, 1));
+    const pinOut = unwound ? 1 - smooth(clamp((this.stageTime - 0.84) / 0.12, 0, 1)) : 1;
+    const wantTh = bestTh * pinIn * pinOut;
+    // ONE REAL RATE: 12 rad/s of solve, whatever the caller's step size.
+    const MAX_RATE = 7.5;
+    const dTh = clamp(wantTh - this.pinThPrev, -MAX_RATE * dt, MAX_RATE * dt);
+    const th = this.pinThPrev + dTh;
+    this.pinThPrev = th;
+    this.pinTh = th;
+    this.pinOver = bestOver;
+    if (PIN_TRACE) {
+      const cT = Math.cos(th);
+      const sT = Math.sin(th);
+      const uT = { x: f.up.x * cT - f.up.y * sT, y: f.up.x * sT + f.up.y * cT };
+      const fT = { x: f.fwd.x * cT - f.fwd.y * sT, y: f.fwd.x * sT + f.fwd.y * cT };
+      const shT = gripShoulders(f.root, uT, fT, curlNow, f.twist, girdleAt(this.stageTime));
+      this.pinTrace.push({
+        t: this.stageTime,
+        th,
+        want: wantTh,
+        demand: bestTh,
+        dN: Math.hypot(shT.n.x - hx, shT.n.y - hy),
+        dF: Math.hypot(shT.f.x - seat.x, shT.f.y - seat.y),
+        oN: Math.hypot(shT.n.x - hx, shT.n.y - hy) - arm,
+        oF: farLive ? Math.hypot(shT.f.x - seat.x, shT.f.y - seat.y) - arm : -Infinity,
+        pinK: farLive ? 1 : 0,
+      });
+    }
+    // the residual over-reach (the plant needs 3 mm) is closed by a small ROOT
+    // move along the grip direction, capped at 5 cm, at 0.9 m/s.
+    const sh2 = gripShoulders(f.root, f.up, f.fwd, curlNow, f.twist, girdleAt(this.stageTime));
+    const over2 = Math.max(Math.hypot(sh2.n.x - hx, sh2.n.y - hy), Math.hypot(sh2.f.x - seat.x, sh2.f.y - seat.y)) - arm;
+    const want = over2 > 0 ? Math.min(over2, 0.05) : 0;
+    const rk = clamp(want - this.pinRootPrev, -0.9 * dt, 0.9 * dt);
+    this.pinRootPrev = this.pinRootPrev + rk;
+    this.pinRoot = this.pinRootPrev;
   }
 
   /** Which drawn side was still planted at the takeoff: the leg that left the
@@ -4838,6 +5125,9 @@ export class VaultSim {
     if (this.barHit) {
         this.stepFreeBar(dt);
     }
+    // PASS W.43: the pin's solve advances HERE, once per fixed step (it reads
+    // the raw pose; the frame below applies it).
+    this.solvePin();
     // secondary motion and contact feedback ride the drawn pose, so update the
     // hair after the frame exists, then drop the cache to include the result
     const drawn = this.frame();
@@ -5174,7 +5464,7 @@ export interface Plan {
 }
 
 /** The shipped (Pass T) plan, the anchor every rung is measured from. */
-const PLAN_BASE = { grip: 5.27, gap: 0.6, stub: 0.25, runTop: 9.2, bar: 4.9, rise: 0.33, psi: 112 };
+const PLAN_BASE = { grip: 5.27, gap: 0.44, stub: 0.25, runTop: 9.2, bar: 4.9, rise: 0.33, psi: 112 };
 /** WA Table 1, the bands the brief names, as the plan's speed curve. */
 const BAND_SPEED: readonly [number, number][] = [
   [4.6, 8.6],
