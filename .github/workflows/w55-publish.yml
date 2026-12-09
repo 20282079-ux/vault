@@ -18,8 +18,9 @@ jobs:
           set -euo pipefail
           git config user.name Buffy
           git config user.email buffy@freebuff
+          git show origin/w54-publish:w55-patch.py > /tmp/w55-patch.py
           git checkout -B w55-main origin/main
-          python3 w55-patch.py
+          python3 /tmp/w55-patch.py
           git add src
           git commit -m 'PASS W.55: the carry holds the pole clear of the body and the run has a real support phase'
           git push origin w55-main:main
