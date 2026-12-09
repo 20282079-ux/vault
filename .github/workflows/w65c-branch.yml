@@ -1,0 +1,27 @@
+name: w65c-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w65c/GO]
+permissions:
+  contents: write
+concurrency: w65c-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply and commit to branch w65
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git show origin/w54-publish:w65c-apply.py > /tmp/w65c-apply.py
+          git checkout -B w65 origin/w65
+          python3 /tmp/w65c-apply.py
+          git add src tools
+          git commit -m 'PASS W.65c: the descent ease (kneedir 0.355), the toe-off and flight bands'
+          git push origin w65
+          echo "w65 $(git rev-parse HEAD)"
