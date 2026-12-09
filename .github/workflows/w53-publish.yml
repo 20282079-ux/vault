@@ -1,0 +1,65 @@
+name: w53-publish
+on:
+  push:
+    branches: [w53-publish]
+    paths: [w53/GO]
+permissions:
+  contents: write
+concurrency: w53-publish
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Assemble the source bundle
+        run: |
+          set -euo pipefail
+          cat w53/c* | tr -d '\r\n' | base64 -d > /tmp/w53.txz
+          echo "c0777f53da99fcce459193a3d538e484f76450ac250b7abdac89845448a211de  /tmp/w53.txz" | sha256sum -c -
+          mkdir -p /tmp/src && tar xJf /tmp/w53.txz -C /tmp/src && ls -l /tmp/src
+      - name: Commit the source to main
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git checkout -B w53-main origin/main
+          git apply -v /tmp/src/src.diff
+          cp /tmp/src/PASS-W.53.md PASS-W.53.md
+          for f in drivecheck runstep carryelbow stills-w53; do cp /tmp/src/$f.ts tools/$f.ts; done
+          git add src/sim.ts src/rig.ts src/game.ts tools/drivecheck.ts tools/runstep.ts tools/carryelbow.ts tools/stills-w53.ts PASS-W.53.md
+          git commit -m "PASS W.53: the perfect vault clears every rung, the runner drives the knee forward, the top elbow stays in front"
+          git push origin w53-main:main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Build the site
+        run: |
+          set -euo pipefail
+          npm ci
+          npx tsc --noEmit
+          npx vite build --base=/vault/
+          ls -l dist dist/assets
+          sha256sum dist/assets/*.js
+          grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist/index.html
+      - name: Publish gh-pages
+        run: |
+          set -euo pipefail
+          git checkout -B w53-ghp origin/gh-pages
+          rm -rf assets
+          cp -r dist/assets assets
+          cp dist/index.html index.html
+          git add -A index.html assets
+          git commit -m "PASS W.53"
+          git push origin w53-ghp:gh-pages
+      - name: Report
+        run: |
+          set -euo pipefail
+          git fetch origin main gh-pages
+          echo "main $(git rev-parse origin/main)"
+          echo "gh-pages $(git rev-parse origin/gh-pages)"
+          git ls-tree -r --name-only origin/gh-pages
+          git show origin/gh-pages:index.html | grep -o '/vault/assets/index-[A-Za-z0-9_.-]*'
+          git show origin/gh-pages:assets/index-*.js | wc -c
