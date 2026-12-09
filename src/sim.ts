@@ -309,7 +309,7 @@ function curlAt(psi: number, t = 0): number {
  *  as a squat: the athlete "speed walks". A runner's hip is lowest while the
  *  support leg absorbs, then rises through toe-off and peaks in the flight. */
 function gaitHipY(p: number): number {
-  return 0.975 - 0.025 * Math.cos(4 * Math.PI * (p - 0.02)) + 0.003 * Math.sin(2 * Math.PI * (p - 0.02));
+  return 0.960 - 0.025 * Math.cos(4 * Math.PI * (p - 0.11)) + 0.003 * Math.sin(2 * Math.PI * (p - 0.11));
 }
 /** The hip's height at the takeoff stride phase, unchanged from Pass Q: the
  *  takeoff CM (and therefore the whole protected arc) is built from it, so the
@@ -366,7 +366,7 @@ const SWING_THIGH: readonly [number, number][] = [
  *  far leg always reaching past it (15.6 cm of it: the strike offsets measured
  *  0.06 m near and 0.33 m far in W.52). Both legs now land the same distance
  *  ahead of their own hip. */
-const PLANT_AHEAD = 0.20;
+const PLANT_AHEAD = 0.30;
 /** PASS W.53: the LAST THIRD of the swing is an ankle path again (the thigh
  *  has led, the shin now unfolds forward to the strike), because the knee's own
  *  extension in the last two frames of a high-knee pose is a 40 deg snap. Here
@@ -378,16 +378,16 @@ const LATE_DX: readonly [number, number][] = [
   [0.72, -0.114],
   [0.8, -0.02],
   [0.88, 0.05],
-  [0.94, 0.09],
+  [0.94, 0.14],
   [1, PLANT_AHEAD],
 ];
 const LATE_Y: readonly [number, number][] = [
   [0.72, 0.52],
   [0.8, 0.42],
   [0.88, 0.27],
-  [0.93, 0.17],
-  [0.97, 0.115],
-  [1, 0.045],
+  [0.93, 0.20],
+  [0.97, 0.14],
+  [1, 0.10],
 ];
 const SWING_KNEE: readonly [number, number][] = [
   [0, 26],
@@ -1096,18 +1096,26 @@ const FOOT_PITCH: [number, number][] = [
   [0, -0.52],
   [0.14, -0.52],
   [0.55, -0.44],
-  [0.84, 0.16],
-  [0.94, 0.20],
-  [1, 0.20],
+  [0.84, -0.10],
+  [0.94, -0.35],
+  [1, -0.52],
 ];
 const STANCE_PITCH: [number, number][] = [
-  [0, 0.20],
-  [0.22, 0.03],
-  [0.55, 0],
-  [0.86, -0.26],
+  [0, -0.52],
+  [0.3, -0.03],
+  [0.7, -0.30],
   [1, -0.52],
 ];
 const stancePitch = (u: number): number => monoCubic(STANCE_PITCH, clamp(u, 0, 1));
+/** PASS W.60: the planted ankle's own height through the stance (m): 0.10 at
+ *  touchdown (a ball strike), 0.055 flat at mid-stance, 0.22 at toe-off. */
+const STANCE_Y: [number, number][] = [
+  [0, 0.10],
+  [0.3, 0.055],
+  [0.7, 0.10],
+  [1, 0.22],
+];
+const stanceY = (u: number): number => monoCubic(STANCE_Y, clamp(u, 0, 1));
 
 export interface Timing {
   run: number; // 0..1 rhythm accuracy
@@ -1839,7 +1847,7 @@ export class VaultSim {
     // the planted ankle past the leg's 0.90 m and the IK leaves it hovering
     // PASS T: 0.09 of the cycle (two legs -> ~20% duty at top speed, inside the
     // sprint's 20-25%; Pass R's 0.12 measured 27.9%, a jog's duty factor).
-    const stance = 0.150;
+    const stance = 0.225;
     const up = { x: Math.sin(this.lean), y: Math.cos(this.lean) };
     const fwd = { x: Math.cos(this.lean), y: -Math.sin(this.lean) };
     // the plant is fixed for the whole stance, PLANT_AHEAD in front of this
@@ -1848,7 +1856,7 @@ export class VaultSim {
     if (p < stance) {
       const su = p / stance;
       const pitch = stancePitch(su);
-      const y = Math.max(LIMB.foot[0], LIMB.foot[1] - Math.sin(pitch) * L.foot);
+      const y = Math.max(LIMB.foot[0], stanceY(su));
       return { x: plantX, y, planted: true, ang: pitch };
     }
     const u = (p - stance) / (1 - stance);
@@ -1868,7 +1876,7 @@ export class VaultSim {
       return { th: Math.atan2(tx, -ty), kn: Math.acos(c) };
     };
     const toePitch = stancePitch(1);
-    const toe = ikPose(this.runHipAt(cycle, stance, sg), { x: plantX, y: Math.max(LIMB.foot[0], LIMB.foot[1] - Math.sin(toePitch) * L.foot) });
+    const toe = ikPose(this.runHipAt(cycle, stance, sg), { x: plantX, y: Math.max(LIMB.foot[0], stanceY(1)) });
     // the pose leaves the toe-off pose over the first 6% of the swing
     const w0 = smooth(clamp(u / 0.14, 0, 1));
     const thA = lerp(toe.th, monoCubic(SWING_THIGH, u), w0);
@@ -1942,8 +1950,8 @@ export class VaultSim {
       // continuation the mat's legs already use, not a new pose.
       if (!wasKnee) return { foot, knee: null, ankle: null };
       const ik = ik2(hip, { x: foot.x, y: foot.y }, L.thigh, L.shin, chordBend(hip, { x: foot.x, y: foot.y }, { x: Math.cos(this.lean), y: -Math.sin(this.lean) }), 0.24);
-      const k = lerp(wasKnee.x, ik.mid.x, 0.5);
-      const ky = lerp(wasKnee.y, ik.mid.y, 0.5);
+      const k = lerp(wasKnee.x, ik.mid.x, 0.9);
+      const ky = lerp(wasKnee.y, ik.mid.y, 0.9);
       return { foot, knee: { x: k, y: ky }, ankle: null };
     };
     const nP = place(this.footNear, n, this.swingKnee.n, this.runHipAt(Math.floor(cycle), pn, 1));
