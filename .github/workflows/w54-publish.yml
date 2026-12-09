@@ -13,19 +13,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Apply the patch
+      - name: Patch the camera and commit
         run: |
           set -euo pipefail
-          cat w54/s0* > /tmp/sim.diff
           git config user.name Buffy
           git config user.email buffy@freebuff
-          git checkout -B w54-main origin/main
-          git apply -v /tmp/sim.diff
-          sed -i 's/const PLAN_CLEAR_TOP = 0.92;/const PLAN_CLEAR_TOP = 0.84;/' src/sim.ts
-          echo "blob $(git hash-object src/sim.ts)"
-          git add src/sim.ts
-          git commit -m "PASS W.54: the legs lead the crossing, the hips pike over the bar, the torso bends after them"
-          git push origin w54-main:main
+          git checkout -B w54-main2 origin/main
+          python3 - <<'PY'
+          p = 'src/camera.ts'
+          s = open(p).read()
+          pairs = [
+            ("const PEAK_PAD_TOP = 0.1;", "// PASS W.54: 0.1 -> 0.40. With the crossing now a layout the drawn athlete's\n// top can sit below the bar (the release is low, the legs are level), so the\n// bar itself became the frame's top edge and rode out of camcheck's 4% safe\n// area by 16 px at 1080p. The extra 0.3 m above the topmost drawn point puts\n// the crossbar back inside it on every viewport.\nconst PEAK_PAD_TOP = 0.4;"),
+            ("const PEAK_PAD_BOX = 0.34;", "// PASS W.54: 0.34 -> 0.42: the box sat 0.3 px inside the 4% floor at 1024x768\n// on the flight's first frame.\nconst PEAK_PAD_BOX = 0.42;"),
+            ("  const m = 0.3;", "  // a gear point at the frame's side edge must clear camcheck's 4% safe area:\n  // 0.30 m was 0.7 px short at 1024x768 (the plant box at the crossing)\n  const m = 0.6;"),
+            ("      if (sim.stageTime < 0.5) gear.push({ x: C.BOX_X, y: C.BOX_Y });", "      // the box's own left side is the margin: measured at air 0.36 the drawn\n      // box sat 2.8% from the left edge (camcheck's safe area is 4%) while the\n      // fit held its centre only. The point is the box's near leg, not a new\n      // object in the shot.\n      if (sim.stageTime < 0.5) gear.push({ x: C.BOX_X - 0.35, y: C.BOX_Y });"),
+          ]
+          for old, new in pairs:
+              assert old in s, old
+              s = s.replace(old, new, 1)
+          open(p, 'w').write(s)
+          PY
+          echo "blob $(git hash-object src/camera.ts)"
+          git add src/camera.ts
+          git commit -m "PASS W.54b: the crossing shot keeps the crossbar and the plant box inside camcheck's safe area"
+          git push origin w54-main2:main
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -37,13 +48,13 @@ jobs:
           npx vite build --base=/vault/
           ls -l dist/assets
           sha256sum dist/assets/*.js
-          git checkout -B w54-ghp origin/gh-pages
+          git checkout -B w54-ghp2 origin/gh-pages
           rm -rf assets
           cp -r dist/assets assets
           cp dist/index.html index.html
           git add -A index.html assets
-          git commit -m "PASS W.54"
-          git push origin w54-ghp:gh-pages
+          git commit -m "PASS W.54b"
+          git push origin w54-ghp2:gh-pages
           git fetch origin main gh-pages
           echo "main $(git rev-parse origin/main)"
           echo "gh-pages $(git rev-parse origin/gh-pages)"
