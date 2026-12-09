@@ -309,7 +309,7 @@ function curlAt(psi: number, t = 0): number {
  *  as a squat: the athlete "speed walks". A runner's hip is lowest while the
  *  support leg absorbs, then rises through toe-off and peaks in the flight. */
 function gaitHipY(p: number): number {
-  return 0.960 - 0.025 * Math.cos(4 * Math.PI * (p - 0.11)) + 0.003 * Math.sin(2 * Math.PI * (p - 0.11));
+  return 0.965 - 0.030 * Math.cos(4 * Math.PI * (p - 0.11)) + 0.003 * Math.sin(2 * Math.PI * (p - 0.11));
 }
 /** The hip's height at the takeoff stride phase, unchanged from Pass Q: the
  *  takeoff CM (and therefore the whole protected arc) is built from it, so the
@@ -366,7 +366,7 @@ const SWING_THIGH: readonly [number, number][] = [
  *  far leg always reaching past it (15.6 cm of it: the strike offsets measured
  *  0.06 m near and 0.33 m far in W.52). Both legs now land the same distance
  *  ahead of their own hip. */
-const PLANT_AHEAD = 0.30;
+const PLANT_AHEAD = 0.18;
 /** PASS W.53: the LAST THIRD of the swing is an ankle path again (the thigh
  *  has led, the shin now unfolds forward to the strike), because the knee's own
  *  extension in the last two frames of a high-knee pose is a 40 deg snap. Here
@@ -1110,10 +1110,10 @@ const stancePitch = (u: number): number => monoCubic(STANCE_PITCH, clamp(u, 0, 1
 /** PASS W.60: the planted ankle's own height through the stance (m): 0.10 at
  *  touchdown (a ball strike), 0.055 flat at mid-stance, 0.22 at toe-off. */
 const STANCE_Y: [number, number][] = [
-  [0, 0.10],
+  [0, 0.08],
   [0.3, 0.055],
   [0.7, 0.10],
-  [1, 0.22],
+  [1, 0.19],
 ];
 const stanceY = (u: number): number => monoCubic(STANCE_Y, clamp(u, 0, 1));
 
@@ -1852,7 +1852,10 @@ export class VaultSim {
     const fwd = { x: Math.cos(this.lean), y: -Math.sin(this.lean) };
     // the plant is fixed for the whole stance, PLANT_AHEAD in front of this
     // leg's own hip at the contact (p 0)
-    const plantX = this.runHipAt(cycle, 0, sg).x + PLANT_AHEAD;
+    // PASS W.63: the plant is a WORLD point on the stride's own x, not a
+    // function of the drawn hip (the lean eases into the plant over the last
+    // strides, and a lean-derived plant drifted under the planted foot).
+    const plantX = C.START_X + cycle * 2 * C.STEP_LEN + PLANT_AHEAD;
     if (p < stance) {
       const su = p / stance;
       const pitch = stancePitch(su);
@@ -1894,10 +1897,17 @@ export class VaultSim {
     // the last third: the ankle path takes over (x in the hip's frame, y above
     // the track) and the knee is the rigid two-bone solve for it, so the leg
     // unfolds forward and arrives at the plant exactly at u 1
-    const wl = smooth(clamp((u - 0.72) / 0.08, 0, 1));
+    // PASS W.63: THE LAST THIRD IS A WORLD-SPACE PATH. The old tail was authored
+    // in the hip's frame (LATE_DX/LATE_Y), so its end moved with the hip and the
+    // foot had to slide into the plant whenever the plant sat close under the
+    // body. The ankle now flies to the NEXT plant's own world point over the
+    // last 30% of the swing, and the knee is the two-bone solve for it.
+    const nextPlantX = C.START_X + (cycle + 1) * 2 * C.STEP_LEN + PLANT_AHEAD;
+    const plantY = Math.max(LIMB.foot[0], stanceY(0));
+    const wl = smooth(clamp((u - 0.70) / 0.30, 0, 1));
     const ankle = {
-      x: lerp(ankleA.x, hip.x + monoCubic(LATE_DX, u), wl),
-      y: lerp(ankleA.y, monoCubic(LATE_Y, u), wl),
+      x: lerp(ankleA.x, nextPlantX, wl),
+      y: lerp(ankleA.y, plantY, wl),
     };
     const ikLate = ik2(hip, ankle, L.thigh, L.shin, chordBend(hip, ankle, { x: fwd.x, y: fwd.y }), 0.24);
     const knee = { x: lerp(kneeA.x, ikLate.mid.x, wl), y: lerp(kneeA.y, ikLate.mid.y, wl) };
