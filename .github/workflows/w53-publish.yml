@@ -18,7 +18,9 @@ jobs:
           set -euo pipefail
           cat w53/c* | tr -d '\r\n' | base64 -d > /tmp/w53.txz
           echo "c0777f53da99fcce459193a3d538e484f76450ac250b7abdac89845448a211de  /tmp/w53.txz" | sha256sum -c -
-          mkdir -p /tmp/src && tar xJf /tmp/w53.txz -C /tmp/src && ls -l /tmp/src
+          mkdir -p /tmp/src
+          xz -dc /tmp/w53.txz | tar xzf - -C /tmp/src
+          ls -l /tmp/src
       - name: Commit the source to main
         run: |
           set -euo pipefail
