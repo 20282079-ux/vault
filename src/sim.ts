@@ -389,6 +389,10 @@ const LATE_Y: readonly [number, number][] = [
   [0.97, 0.14],
   [1, 0.10],
 ];
+// PASS W.63: retired by the world-space tail; kept as the record of the old
+// hip-frame path so the type check stays clean.
+void LATE_DX;
+void LATE_Y;
 const SWING_KNEE: readonly [number, number][] = [
   [0, 26],
   [0.06, 40],
