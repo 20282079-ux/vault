@@ -1,0 +1,7 @@
+ /** ...rising with the bar: the skin crosses the plane before the apex, so the
+ *  top rungs ask for a little more apex to land the measured 0.30 m. */
+-const PLAN_CLEAR_TOP = 0.92;
++const PLAN_CLEAR_TOP = 0.84;
+ export function planFor(bar: number): Plan {
+   const u = clamp((bar - PLAN_BASE.bar) / 1.0, 0, 1);
+
