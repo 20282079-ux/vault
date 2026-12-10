@@ -15,10 +15,10 @@
 //
 //   leg    at rest (land 0.45..0.62) both knees must be BENT by at least 12
 //          deg (a straight leg reads 4) and both calf lines must rest on the
-//          foam: the mid-shin skin at most 0.06 m above the pad's top (the
-//          0.05 m the foam gives plus 1 cm of drawn tolerance). The old
-//          rest folded the knees to 60 deg and lifted the calves 0.09 m off the
-//          mat; the new rest measures 0.03-0.05.
+//          foam: the mid-shin skin at most 0.09 m above the pad's DRAWN top (the
+//          dent the body presses, see the note on CALF_MAX). The old rest
+//          folded the knees to 60 deg and lifted the calves 0.09 m off the mat;
+//          the W.74 rest measured 0.03-0.05 against the old flat line.
 //
 //   settle the pose must MOVE over land 0.01..0.45: the drawn attitude rolls
 //          at least 2.0 deg (a few degrees), the pelvis sinks at least 12 mm
@@ -40,7 +40,7 @@
 // Every gate is proven with a mutant that goes red.
 //
 //   npx tsx tools/settlecheck.ts
-import { C, VaultSim, FOAM_GIVE } from '../src/sim';
+import { C, VaultSim, FOAM_GIVE, matDentProfile } from '../src/sim';
 import { buildRig } from '../src/rig';
 
 const DT = 1 / 240;
@@ -52,7 +52,13 @@ const HAND_MAT = 0.1;
 const LEG_FROM = 0.45;
 const LEG_TO = 0.62;
 const KNEE_MIN = 12;
-const CALF_MAX = 0.06;
+// PASS W.90: the reference is the DRAWN dent now - the mat's top under the body,
+// which follows the body's lowest skin so nothing clips through it. The old
+// 0.06 was measured against the mat's flat line while the foam clamp held the
+// body's lowest 5 cm under that line: the same drawn leg therefore reads ~3 cm
+// higher against the dent (the far leg, authored 2 cm higher, measures 0.07).
+// 0.09 keeps the W.74 fact (a calf left 0.16 m off the mat still fails).
+const CALF_MAX = 0.09;
 const ARM_SKIN_MIN = -FOAM_GIVE;
 const ROLL_MIN = 2;
 const SINK_MIN = 0.012;
@@ -74,6 +80,8 @@ type Row = {
   /** the drawn attitude's angle, degrees */
   ang: number;
   root: Joint;
+  /** PASS W.90: the drawn foam's dent under the body, metres, and its centre */
+  dent: number;
   j: ReturnType<typeof buildRig>['j'];
 };
 
@@ -102,12 +110,16 @@ while (sim.time < 18) {
     const f = sim.frame();
     const r = buildRig(f, prevArms);
     prevArms = { n: r.j.elbowN, f: r.j.elbowF };
-    rows.push({ t: sim.landT, ang: (Math.atan2(f.up.x, f.up.y) * 180) / Math.PI, root: { ...f.root }, j: r.j });
+    rows.push({ t: sim.landT, ang: (Math.atan2(f.up.x, f.up.y) * 180) / Math.PI, root: { ...f.root }, dent: f.matDent, j: r.j });
   }
   if (sim.stage === 'done') break;
 }
 
-const surf = C.MAT_TOP;
+// PASS W.90: the pad's drawn surface at x - the mat's top under the body minus
+// the dent the body has pressed into it (see src/sim.ts). The hand and calf
+// bands are about resting ON the foam, so they measure this surface, not the
+// mat's original line: the body now sinks 0.22-0.30 m into the pad.
+const surfAt = (r: Row, x: number): number => C.MAT_TOP - (r.dent > 0 ? r.dent * matDentProfile(x - r.root.x) : 0);
 const kneeFlex = (hip: Joint, kn: Joint, an: Joint): number => {
   const u = { x: hip.x - kn.x, y: hip.y - kn.y };
   const v = { x: an.x - kn.x, y: an.y - kn.y };
@@ -116,7 +128,7 @@ const kneeFlex = (hip: Joint, kn: Joint, an: Joint): number => {
   return 180 - (Math.acos(c) * 180) / Math.PI;
 };
 /** the calf's drawn skin: the shin's midpoint less the drawn shin radius */
-const calfSkin = (kn: Joint, an: Joint): number => (kn.y + an.y) / 2 - 0.076 - surf;
+const calfSkin = (r: Row, kn: Joint, an: Joint): number => (kn.y + an.y) / 2 - 0.076 - surfAt(r, (kn.x + an.x) / 2);
 /** the arm's drawn skin: the upper arm and forearm capsules, the same chain the
  *  renderer's prev-elbow keeps (the posecheck's skin rebuilds the rig without
  *  that chain, so it cannot see a drawn elbow under the pad) */
@@ -128,7 +140,7 @@ const armSkin = (r: Row): number => {
       seg(r.j.elbowN, r.j.handN, 0.045, 0.048),
       seg(r.j.shoulderF, r.j.elbowF, 0.062, 0.048),
       seg(r.j.elbowF, r.j.handF, 0.045, 0.048),
-    ) - surf
+    ) - surfAt(r, r.root.x)
   );
 };
 const maxStep = (rs: Row[], from: number, to: number): { d: number; at: number; k: string } => {
@@ -164,7 +176,7 @@ const faults = (rs: Row[]): string[] => {
       ['near', r.j.handN],
       ['far', r.j.handF],
     ] as const) {
-      const d = h.y - surf;
+      const d = h.y - surfAt(r, h.x);
       if (d > HAND_MAT) {
         out.push(`the ${name} hand is ${d.toFixed(2)} m above the mat at land ${r.t.toFixed(2)} (want <= ${HAND_MAT}: the arms rest on the mat)`);
       }
@@ -188,7 +200,7 @@ const faults = (rs: Row[]): string[] => {
       if (flex < KNEE_MIN) {
         out.push(`the ${name} leg is straight at rest (knee ${flex.toFixed(0)} deg at land ${r.t.toFixed(2)}; want >= ${KNEE_MIN}: knees up and folded a little)`);
       }
-      const calf = calfSkin(kn, an);
+      const calf = calfSkin(r, kn, an);
       if (calf > CALF_MAX) {
         out.push(`the ${name} calf is ${calf.toFixed(2)} m above the mat at rest (land ${r.t.toFixed(2)}; want <= ${CALF_MAX}: both calves rest on the mat)`);
       }
@@ -260,7 +272,7 @@ if (rows.length) {
   for (const w of [0.02, 0.1, 0.2, 0.32, 0.46, 0.62, 0.9, 1.1]) {
     const r = pick(w);
     console.log(
-      `  ${r.t.toFixed(3)}  ${(r.j.handN.y - surf).toFixed(2).padStart(6)}  ${(r.j.handF.y - surf).toFixed(2).padStart(6)}  ${(r.j.handN.y - r.j.shoulderN.y).toFixed(2).padStart(6)}  ${(r.j.handF.y - r.j.shoulderF.y).toFixed(2).padStart(6)}  ${kneeFlex(r.j.hipN, r.j.kneeN, r.j.ankleN).toFixed(0).padStart(5)}  ${kneeFlex(r.j.hipF, r.j.kneeF, r.j.ankleF).toFixed(0).padStart(5)}  ${calfSkin(r.j.kneeN, r.j.ankleN).toFixed(2).padStart(5)}  ${calfSkin(r.j.kneeF, r.j.ankleF).toFixed(2).padStart(5)}  ${armSkin(r).toFixed(2).padStart(5)}  ${r.ang.toFixed(0)}`,
+      `  ${r.t.toFixed(3)}  ${(r.j.handN.y - surfAt(r, r.j.handN.x)).toFixed(2).padStart(6)}  ${(r.j.handF.y - surfAt(r, r.j.handF.x)).toFixed(2).padStart(6)}  ${(r.j.handN.y - r.j.shoulderN.y).toFixed(2).padStart(6)}  ${(r.j.handF.y - r.j.shoulderF.y).toFixed(2).padStart(6)}  ${kneeFlex(r.j.hipN, r.j.kneeN, r.j.ankleN).toFixed(0).padStart(5)}  ${kneeFlex(r.j.hipF, r.j.kneeF, r.j.ankleF).toFixed(0).padStart(5)}  ${calfSkin(r, r.j.kneeN, r.j.ankleN).toFixed(2).padStart(5)}  ${calfSkin(r, r.j.kneeF, r.j.ankleF).toFixed(2).padStart(5)}  ${armSkin(r).toFixed(2).padStart(5)}  ${r.ang.toFixed(0)}`,
     );
   }
   const sw = rows.filter((r) => r.t >= 0.01 && r.t <= 0.45);
@@ -283,6 +295,7 @@ const clone = (): Row[] =>
     t: r.t,
     ang: r.ang,
     root: { ...r.root },
+    dent: r.dent,
     j: {
       ...r.j,
       pelvis: { ...r.j.pelvis },
@@ -319,14 +332,14 @@ const mutants: Mutant[] = [
     name: 'a hand left 0.14 m off the mat at the rest',
     want: 'above the mat',
     mutate: (rs) => {
-      for (const r of at(rs, HAND_FROM, ARM_TO)) r.j.handN = { x: r.j.handN.x, y: surf + 0.14 };
+      for (const r of at(rs, HAND_FROM, ARM_TO)) r.j.handN = { x: r.j.handN.x, y: surfAt(r, r.j.handN.x) + 0.14 };
     },
   },
   {
     name: 'the far elbow drawn 0.10 m into the pad at the rest',
     want: 'into the pad',
     mutate: (rs) => {
-      for (const r of at(rs, HAND_FROM, ARM_TO)) r.j.elbowF = { x: r.j.elbowF.x, y: surf - 0.1 };
+      for (const r of at(rs, HAND_FROM, ARM_TO)) r.j.elbowF = { x: r.j.elbowF.x, y: surfAt(r, r.j.elbowF.x) - 0.1 };
     },
   },
   {

@@ -4,7 +4,7 @@
 // still caught. Checks: bar knocks are real contacts and never missed, the
 // athlete lands inside the pit without being slid into it, nothing sinks
 // through the foam, and no foot goes under the runway.
-import { VaultSim, C, bodySegments, barPlaneClearance, segClearance, matSurfaceAt, type Frame } from '../src/sim';
+import { VaultSim, C, bodySegments, barPlaneClearance, segClearance, matSurfaceAt, foamTopAt, type Frame } from '../src/sim';
 
 /** Independent of the sim's checks; the shape itself is shared with the game. */
 function drawn(f: Frame) {
@@ -97,9 +97,13 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
         }
       }
       if (sim.stage === 'land' || sim.stage === 'done') {
+        // PASS W.90: the foam's top is the DRAWN one, dented where the body
+        // presses (foamTopAt), not the mat's original line: with the dent the
+        // body sits ~0.26 m under that line while it rests on the drawn surface.
         const mx = (s.a.x + s.b.x) / 2;
-        if (matSurfaceAt(mx) > 0) {
-          const depth = C.MAT_TOP - Math.min(s.a.y - s.ra, s.b.y - s.rb);
+        const top = matSurfaceAt(mx) > 0 ? foamTopAt(mx, f.matDent, f.root.x) : 0;
+        if (top > 0) {
+          const depth = top - Math.min(s.a.y - s.ra, s.b.y - s.rb);
           if (depth > run.mat) {
             run.mat = depth;
             run.matKey = s.key;
@@ -131,11 +135,10 @@ function attempt(plantQ: number, swingT: number, turnT: number): Run {
     run.bad.push(`cleared with the HUD margin ${run.margin.toFixed(2)} m but the drawn plane measures ${run.plane.toFixed(2)} m`);
   if (run.barHit && run.contact < -0.01) run.bad.push('bar knocked without a drawn capsule touching it');
   if (!run.barHit && run.contact > 0.02) run.bad.push(`a drawn ${run.contactKey} goes ${run.contact.toFixed(2)} m through the standing bar`);
-  // the foam is soft and the pit takes the body in: the land's own dent model
-  // gives up to ~0.2 m under the impact, and a leg folding through the roll
-  // briefly presses the thigh into it. Above that the body is going through
-  // the mat rather than into it.
-  if (run.mat > 0.16) run.bad.push(`body ${run.mat.toFixed(2)} m into the foam (${run.matKey} at ${run.matAt})`);
+  // the foam is soft: the body presses the DRAWN surface down and rests in it,
+  // so the depth is measured against that surface (foamTopAt). The 5 cm band
+  // covers the one-step lag of the dent behind the pose; deeper is a clip.
+  if (run.mat > 0.05) run.bad.push(`body ${run.mat.toFixed(2)} m through the drawn foam (${run.matKey} at ${run.matAt})`);
   if (run.floor < -0.03) run.bad.push(`part ${(-run.floor).toFixed(2)} m under the runway (${run.floorKey})`);
   if (!r) run.bad.push('the attempt never reached its done stage');
   if (run.landX < C.MAT_X - C.MAT_HALF || run.landX > C.MAT_X + C.MAT_HALF)

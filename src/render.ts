@@ -1,7 +1,7 @@
 // Canvas renderer. Purely procedural: stadium, equipment, pole arc and athlete
 // are all drawn from the simulation frame and the rig joints.
 
-import { C, type Frame, type Vec, clamp, lerp, matSurfaceAt } from './sim';
+import { C, type Frame, type Vec, clamp, lerp, matSurfaceAt, matDentProfile, MAT_DENT_MAX } from './sim';
 import { polePath, polePointOn, poleTop } from './pole';
 import { buildRig, L, type Rig, LIMB , bendBy } from './rig';
 
@@ -417,6 +417,18 @@ export class Renderer {
     const r = Math.min(10, this.px(0.09));
     const w = x1 - x0;
 
+    // PASS W.90: THE MAT'S DRAWN TOP DIPS UNDER THE BODY. The dent is the real
+    // sink in metres, centred on the drawn pelvis, flat under the whole body and
+    // eased back to the mat's own top by 1.45 m - the same profile the rig's
+    // foot targets use, so the feet stand on the foam the player sees. It
+    // follows the body's lowest skin (the sim owns that), so the body reads as
+    // sinking into the foam and never clips through the surface.
+    const dent = clamp(f.matDent, 0, MAT_DENT_MAX);
+    const worldX = (px: number): number => (px - this.W / 2) / this.cam.scale + this.cam.x;
+    const dipAt = (px: number): number =>
+      dent > 0.001 ? this.px(dent * matDentProfile(worldX(px) - f.root.x)) : 0;
+    const SEGS = 60;
+
     // contact shadow on the track
     ctx.fillStyle = 'rgba(6,10,16,0.34)';
     ctx.fillRect(x0 + this.px(0.06), bottom - this.px(0.025), w - this.px(0.12), this.px(0.045));
@@ -428,7 +440,15 @@ export class Renderer {
     g.addColorStop(0.35, PAL.mat);
     g.addColorStop(1, PAL.matSide);
     ctx.fillStyle = g;
-    roundRect(ctx, x0, top, w, bottom - top, r);
+    ctx.beginPath();
+    ctx.moveTo(x0, top + dipAt(x0));
+    for (let i = 1; i <= SEGS; i++) {
+      const px = lerp(x0, x1, i / SEGS);
+      ctx.lineTo(px, top + dipAt(px));
+    }
+    ctx.lineTo(x1, bottom);
+    ctx.lineTo(x0, bottom);
+    ctx.closePath();
     ctx.fill();
 
     // dark plinth along the track
@@ -440,23 +460,19 @@ export class Renderer {
     ctx.fillRect(x0 + this.px(0.04), bottom - plinth, w - this.px(0.08), Math.max(1, this.px(0.012)));
 
     // landing surface: a thick light foam rim that actually gives under the
-    // body, so the top edge dips instead of a straight line under a stain
-    const dent = clamp(f.matDent, 0, 1);
+    // body. The band follows the dip at a constant thickness, so a 0.25 m sink
+    // cannot invert it.
     const rimH = Math.max(6, this.px(0.13));
-    const dentCx = this.sx(f.root.x);
-    const dentRx = this.px(0.78);
-    const dipAt = (x: number): number =>
-      dent > 0.01 ? dent * this.px(0.075) * Math.exp(-Math.pow((x - dentCx) / dentRx, 2)) : 0;
     ctx.fillStyle = PAL.matTop;
     ctx.beginPath();
-    const SEGS = 48;
-    ctx.moveTo(x0, top + dipAt(x0));
-    for (let i = 1; i <= SEGS; i++) {
+    for (let i = 0; i <= SEGS; i++) {
       const px = lerp(x0, x1, i / SEGS);
       ctx.lineTo(px, top + dipAt(px));
     }
-    ctx.lineTo(x1, top + rimH);
-    ctx.lineTo(x0, top + rimH);
+    for (let i = SEGS; i >= 0; i--) {
+      const px = lerp(x0, x1, i / SEGS);
+      ctx.lineTo(px, top + dipAt(px) + rimH);
+    }
     ctx.closePath();
     ctx.fill();
     // the rim's lit lip follows the dip, so the compressed foam still catches light
@@ -469,27 +485,27 @@ export class Renderer {
       ctx.lineTo(px, top + dipAt(px) + this.px(0.014));
     }
     ctx.stroke();
-    if (dent > 0.01) {
+    if (dent > 0.005) {
       const dx = this.sx(f.root.x);
-      const dw = this.px(0.85);
-      const dd = Math.max(2, this.px(0.075 * dent));
-      const gd = ctx.createRadialGradient(dx, top, 0, dx, top, dw);
-      gd.addColorStop(0, `rgba(6,16,20,${0.5 * dent})`);
-      gd.addColorStop(0.7, `rgba(6,16,20,${0.22 * dent})`);
+      const dw = this.px(0.95);
+      const depth = clamp(dent / MAT_DENT_MAX, 0, 1);
+      const dd = Math.max(2, this.px(0.5 * dent + 0.02));
+      const dy = top + dipAt(dx) + this.px(0.012);
+      const gd = ctx.createRadialGradient(dx, dy, 0, dx, dy, dw);
+      gd.addColorStop(0, `rgba(6,16,20,${0.28 + 0.22 * depth})`);
+      gd.addColorStop(0.7, `rgba(6,16,20,${0.12 + 0.1 * depth})`);
       gd.addColorStop(1, 'rgba(6,16,20,0)');
       ctx.fillStyle = gd;
       ctx.beginPath();
-      ctx.ellipse(dx, top + this.px(0.012), dw, dd, 0, 0, Math.PI * 2);
+      ctx.ellipse(dx, dy, dw, dd, 0, 0, Math.PI * 2);
       ctx.fill();
       // the foam's crease catches the light on its far side
-      ctx.strokeStyle = `rgba(255,255,255,${0.18 * dent})`;
+      ctx.strokeStyle = `rgba(255,255,255,${0.08 + 0.1 * depth})`;
       ctx.lineWidth = Math.max(1, this.px(0.014));
       ctx.beginPath();
-      ctx.ellipse(dx, top + this.px(0.012), dw * 0.86, dd * 0.8, 0, Math.PI * 0.05, Math.PI * 0.95);
+      ctx.ellipse(dx, dy, dw * 0.86, dd * 0.8, 0, Math.PI * 0.05, Math.PI * 0.95);
       ctx.stroke();
     }
-    ctx.fillStyle = 'rgba(255,255,255,0.2)';
-    ctx.fillRect(x0 + this.px(0.05), top, w - this.px(0.1), Math.max(1, this.px(0.02)));
 
     // seams between foam blocks
     ctx.strokeStyle = 'rgba(6,12,18,0.22)';
@@ -497,7 +513,7 @@ export class Renderer {
     for (let i = 1; i < 6; i++) {
       const x = lerp(x0, x1, i / 6);
       ctx.beginPath();
-      ctx.moveTo(x, top + this.px(0.16));
+      ctx.moveTo(x, top + dipAt(x) + this.px(0.16));
       ctx.lineTo(x, bottom - plinth);
       ctx.stroke();
     }
@@ -506,9 +522,9 @@ export class Renderer {
     const capW = Math.max(3, this.px(0.05));
     for (const ex of [x0, x1 - capW]) {
       ctx.fillStyle = '#2b3a44';
-      ctx.fillRect(ex, top, capW, bottom - top);
+      ctx.fillRect(ex, top + dipAt(ex), capW, bottom - (top + dipAt(ex)));
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.fillRect(ex, top, Math.max(1, this.px(0.012)), bottom - top);
+      ctx.fillRect(ex, top + dipAt(ex), Math.max(1, this.px(0.012)), bottom - (top + dipAt(ex)));
     }
 
     // small maker tag low on the near end, not a sponsor band across the face;

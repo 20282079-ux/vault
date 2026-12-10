@@ -1,5 +1,5 @@
 // Verifies that no joint teleports between frames, especially at phase seams.
-import { VaultSim, C, D2R, CROSS_ANGLE, SUPINE_ANGLE, AIR_DRAW, FOAM_GIVE, bodySegments, matSurfaceAt } from '../src/sim';
+import { VaultSim, C, D2R, CROSS_ANGLE, SUPINE_ANGLE, AIR_DRAW, FOAM_GIVE, bodySegments, matSurfaceAt, foamTopAt } from '../src/sim';
 import { buildRig, L, LIMB } from '../src/rig';
 import { arcFacts, arcFaults, type ArcSample } from './arcguard';
 
@@ -561,8 +561,25 @@ while (sim.time < 14) {
     // read off the same segments the collision audit uses. The landing used to
     // float 14 cm above the foam while a toe went through it, and no tool
     // could see either half of that.
-    const lowest = Math.min(...bodySegments(f).map((s) => Math.min(s.a.y - s.ra, s.b.y - s.rb)));
-    matPose.skin = Math.min(matPose.skin, lowest - matSurfaceAt(f.root.x));
+    // PASS W.90: the pad's surface is the DRAWN one, dent and all: the mat takes
+    // the body's weight, so the skin rests on the depressed foam, not on the
+    // mat's original line. The dent follows the body, so a mat that stops
+    // following (the old 7.5 cm dip) reads as the body through the pad here.
+    let lowest = Infinity;
+    let lowX = f.root.x;
+    for (const s of bodySegments(f)) {
+      const a = s.a.y - s.ra;
+      const b = s.b.y - s.rb;
+      if (a < lowest) {
+        lowest = a;
+        lowX = s.a.x;
+      }
+      if (b < lowest) {
+        lowest = b;
+        lowX = s.b.x;
+      }
+    }
+    matPose.skin = Math.min(matPose.skin, lowest - foamTopAt(lowX, f.matDent, f.root.x));
     // the hair's DRAWN extent: every link plus the widest stroke's half width
     matPose.hair = Math.max(matPose.hair, ...f.hair.map((p) => Math.hypot(p.x - r.j.head.x, p.y - r.j.head.y) + 0.043));
   }

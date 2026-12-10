@@ -69,7 +69,7 @@ const bendOf = (S: V, E: V, H: V): number => {
   return 180 - (Math.acos(clamp01(dot(u, v) / (len(u) * len(v) || 1))) * 180) / Math.PI;
 };
 
-type Row = { t: number; n: number; f: number; hnx: number; hny: number; hfx: number; hfy: number };
+type Row = { t: number; n: number; f: number; hnx: number; hny: number; hfx: number; hfy: number; dent: number };
 type F = { air: Row[]; land: Row[] };
 
 // the ideal attempt: one practiced form (tools/formcheck.ts proves every tap
@@ -105,6 +105,9 @@ while (sim.time < 18) {
     hny: j.handN.y,
     hfx: j.handF.x,
     hfy: j.handF.y,
+    // PASS W.90: the mat's drawn surface under the hands is the dented one, not
+    // the mat's flat line (the body rests 0.22-0.30 m into the foam)
+    dent: sim.frame().matDent,
   });
 }
 
@@ -182,8 +185,8 @@ const measure = (fr: F): Rep => {
     landHold: hold(fr.land.filter((r) => r.t <= LAND_HOLD_TO)),
     reachN: range(fr.air, 'n'),
     reachF: range(fr.air, 'f'),
-    matGapN: matRow ? matRow.hny - C.MAT_TOP : Infinity,
-    matGapF: matRow ? matRow.hfy - C.MAT_TOP : Infinity,
+    matGapN: matRow ? matRow.hny - (C.MAT_TOP - matRow.dent) : Infinity,
+    matGapF: matRow ? matRow.hfy - (C.MAT_TOP - matRow.dent) : Infinity,
     slideN: range(giveRows, 'hnx'),
     slideF: range(giveRows, 'hfx'),
     giveN: range(giveRows, 'n'),

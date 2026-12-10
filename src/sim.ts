@@ -33,6 +33,55 @@ export const easeIn = (t: number) => Math.pow(clamp(t, 0, 1), 3);
 /** How far the settled body may sink into the foam (the pad's give). */
 export const FOAM_GIVE = 0.05;
 
+// PASS W.90: THE MAT ABSORBS THE FALL. On W.89 the drawn body met the foam at
+// 5.9 m/s, ACCELERATED to 8.8 on the next frame (the pad's clamp caught the
+// pelvis) and was dead in 0.008 s: a hard stop, not a landing. The mat now
+// takes the fall itself, on the drawn root's own clock:
+//
+//   v(t) = v0 * (1 - u)^q,  u = t / MAT_SINK_T,  q = v0*T/SINK - 1
+//
+// so the downward speed leaves the fall's own value and decays to zero with no
+// frame where it rises, and the integral is the sink:
+//   s(t) = SINK * (1 - (1 - u)^(q+1)).
+// The pelvis ends SINK in the foam, then the foam gives MAT_LIFT back over
+// 0.16 s (the body's weight settling) and the rest is still. The mat's DRAWN
+// top follows the body's own lowest skin (see matDent), so the body reads as
+// sinking into the foam and never clips through its surface.
+const MAT_SINK_T = 0.22; // s: the brief's 0.15-0.25 s
+const MAT_SINK_MIN = 0.22; // m: the brief's 0.22-0.30 m pelvis sink
+const MAT_SINK_MAX = 0.3;
+/** the foam gives this much back as the body's weight settles (no rebound) */
+const MAT_LIFT = 0.012;
+/** the deepest the drawn foam may give (the pad is 0.8 m thick) */
+export const MAT_DENT_MAX = 0.36;
+/** the drawn surface sits this far under the body's lowest skin: the body
+ *  rests IN the dent, never through it */
+const MAT_DENT_CLEAR = 0.008;
+
+/** The dent's shape along x: flat under the whole body, eased out to the mat's
+ *  own top by 1.45 m from the press. Shared by the rig's foot targets, the
+ *  renderer and the landing guards, so they all see one surface. */
+export function matDentProfile(dx: number): number {
+  const d = Math.abs(dx);
+  if (d <= 0.9) return 1;
+  if (d >= 1.45) return 0;
+  const u = 1 - (d - 0.9) / 0.55;
+  return u * u * (3 - 2 * u);
+}
+
+/** The drawn foam's top at x with a dent `dent` metres deep centred on `atX`. */
+export function foamTopAt(x: number, dent: number, atX: number): number {
+  const base = matSurfaceAt(x);
+  if (base <= 0 || dent <= 0) return base;
+  return base - dent * matDentProfile(x - atX);
+}
+
+/** W.90's check-only mutation (tools/matcheck.ts sets it on the global, so the
+ *  unchanged base can still import this tool and fail on its own facts). */
+function matMutant(): string | null {
+  return (globalThis as { __vaultrMatMut?: string }).__vaultrMatMut ?? null;
+}
+
 /** PASS W.50: read the pin's per-frame trace (tmp/pinprobe.ts turns it on). */
 export const PIN_TRACE = typeof process !== 'undefined' && !!process.env?.PIN_TRACE;
 
@@ -1389,7 +1438,9 @@ export interface Frame {
   barWobble: number;
   /** ponytail chain (world points, root anchored) for secondary motion */
   hair: Vec[];
-  /** 0..1 how far the foam is pressed in under the landing body */
+  /** PASS W.90: how deep the foam's drawn top is pressed in under the landing
+   *  body, in METRES (0 = the mat's own top). The dent follows the body's
+   *  lowest skin, so the body sinks into the foam and never clips through it. */
   matDent: number;
   /** 0..1 how far the box pad is pressed in under the planted pole */
   boxDent: number;
@@ -1464,9 +1515,7 @@ export class VaultSim {
    *  read where the body is actually drawn, and the drawn root lags the CM by
    *  the seam's own hand-over offset early in the flight */
   drawnRootX = 0;
-  /** Pass K: the CM's vertical speed at the mat contact, so the mat's
-   *  compression starts at the fall's own speed instead of at rest. */
-  landFallV = 0;
+
 
   // run
   hipX = C.START_X;
@@ -1651,7 +1700,17 @@ export class VaultSim {
   private drawLeg: { tn: number; tf: number; kn: number; kf: number; an: number; af: number } | null = null;
 
   private stepDt = 1 / 240;
+  /** the foam's drawn dent, in METRES (W.90), centred on the drawn pelvis */
   private matDent = 0;
+  /** the drawn root's y on the contact frame: the absorb's anchor */
+  private landRootY0 = 0;
+  /** the absorb's own numbers, solved on the contact (see matSinkAt) */
+  private landSinkT = MAT_SINK_T;
+  private landSinkA = 0;
+  private landSinkQ = 1;
+  /** the landT the drawn knee flexion was last advanced at (buildFrame runs more
+   *  than once a step: the dent's measure must not double-step the flexion) */
+  private flexAt = { n: -1, f: -1 };
   private boxDent = 0;
   barHit = false;
   cleared = false;
@@ -3358,6 +3417,9 @@ export class VaultSim {
 
     this.peak = Math.max(this.peak, this.cm.y);
 
+    // the previous drawn frame, for the mat's contact speed (buildFrame below
+    // overwrites lastFrameRoot with this frame)
+    const prevRoot = this.lastFrameRoot;
     const frame = this.buildFrame();
     this.checkBar(frame);
 
@@ -3371,12 +3433,25 @@ export class VaultSim {
       // the mat teleported the body metres at contact, and the pit now reaches
       // far enough that normal landings arrive on the foam anyway
       this.landSurface = matSurfaceAt(this.cm.x);
-      // Pass K: the compression starts at the fall's own speed; the mat's
-      // spring decelerates the CM over the landing's first frames instead of
-      // the root stopping dead on the contact frame.
-      this.landFallV = this.cmVel.y;
-      this.landImpact = clamp(-this.cmVel.y / 8, 0, 1.4);
+      // PASS W.90: the absorb is anchored on the DRAWN root's last frame - the
+      // body the player sees - not on the hidden CM: its own speed is what must
+      // decay without a rise, and its own line is what the first land frame
+      // continues. The fall's speed is the drawn root's, measured from the
+      // previous frame (5.87 m/s on the ideal vault).
+      const dts = prevRoot ? this.time - prevRoot.t : 0;
+      const drawnV0 = prevRoot && dts > 1e-4 ? (prevRoot.y - frame.root.y) / dts : 0;
+      const v0d = clamp(drawnV0 > 0.3 && drawnV0 < 20 ? drawnV0 : -this.cmVel.y, 0.5, 20);
+      this.landImpact = clamp(v0d / 8, 0, 1.4);
       this.landingSpeed = Math.hypot(this.cmVel.x, this.cmVel.y);
+      // the mat's give: 0.22-0.30 m of pelvis sink, deeper for a harder fall;
+      // the track does not give (a miss past the pit lands hard)
+      const onFoam = this.landSurface > 0;
+      this.landSinkT = onFoam ? MAT_SINK_T : 0.08;
+      this.landSinkA = onFoam ? clamp(0.2 + 0.09 * this.landImpact, MAT_SINK_MIN, MAT_SINK_MAX) : 0.03;
+      this.landSinkQ = clamp((v0d * this.landSinkT) / this.landSinkA - 1, 1.2, 8);
+      this.landRootY0 = frame.root.y;
+      this.matDent = 0;
+      this.flexAt = { n: -1, f: -1 };
       this.landY = this.cm.y;
       // the foam grabs: kill most of the forward slide on impact
       this.cmVel.x *= 0.3;
@@ -3427,15 +3502,21 @@ export class VaultSim {
         // here, so the contact has no step in the drawn joint
         this.landFlex = { n: frame.kneeNear, f: frame.kneeFar };
         this.landFlexDraw = { n: null, f: null };
+        // PASS W.90: kept relative to the contact frame's root, so the hand-over
+        // onto the foot target stays rigid while the mat sinks the body (an
+        // absolute capture would hold the feet up and stretch the legs).
+        const relFoot = (p: Vec): Vec => ({ x: p.x - frame.root.x, y: p.y - frame.root.y });
         this.drawnFeet = {
-          n: legAnkle(hip('n'), frame.thighNear, frame.kneeNear, frame.fwd, frame.up),
-          f: legAnkle(hip('f'), frame.thighFar, frame.kneeFar, frame.fwd, frame.up),
+          n: relFoot(legAnkle(hip('n'), frame.thighNear, frame.kneeNear, frame.fwd, frame.up)),
+          f: relFoot(legAnkle(hip('f'), frame.thighFar, frame.kneeFar, frame.fwd, frame.up)),
         };
-        this.legAnkle = { n: this.drawnFeet.n, f: this.drawnFeet.f };
+        this.legAnkle = { n: { x: this.drawnFeet.n.x + frame.root.x, y: this.drawnFeet.n.y + frame.root.y }, f: { x: this.drawnFeet.f.x + frame.root.x, y: this.drawnFeet.f.y + frame.root.y } };
       }
+      // also root-relative (W.90): the mat's sink must move the feet with the
+      // body on every path, and an absolute capture does not
       this.landFeetWorld = {
-        n: { x: an?.x ?? frame.root.x, y: an?.y ?? frame.root.y },
-        f: { x: af?.x ?? frame.root.x, y: af?.y ?? frame.root.y },
+        n: { x: (an?.x ?? frame.root.x) - frame.root.x, y: (an?.y ?? frame.root.y) - frame.root.y },
+        f: { x: (af?.x ?? frame.root.x) - frame.root.x, y: (af?.y ?? frame.root.y) - frame.root.y },
       };
       this.stage = 'land';
       this.stageTime = 0;
@@ -3444,6 +3525,9 @@ export class VaultSim {
       this.drawFoot = null;
       this.cmVel.x *= 0.42;
       this.cmVel.y = 0;
+      // the foam's first press: the dent the LAND pose itself draws at landT 0,
+      // so the mat's very first frame is already under the body
+      this.matDent = this.dentTarget();
       // foam dust where the body hits
       const puff = 4 + Math.round(this.landImpact * 7);
       for (let i = 0; i < puff; i++) {
@@ -3630,13 +3714,25 @@ export class VaultSim {
     return lerp(c, 13 * D2R, e);
   }
 
+  /** PASS W.90: the drawn sink into the foam, in metres, at land time t. The
+   *  speed decays monotonically from the contact's own (see the constants), and
+   *  after the bottom the foam gives MAT_LIFT back once, slowly: a settle, not
+   *  an oscillation. The check-only mutants live here so tools/matcheck.ts can
+   *  prove each of its facts has teeth. */
+  private matSinkAt(t: number): number {
+    const mut = matMutant();
+    const T = mut === 'fast' ? 0.03 : this.landSinkT;
+    const u = clamp(t / T, 0, 1);
+    let s = this.landSinkA * (1 - Math.pow(1 - u, this.landSinkQ + 1));
+    if (t > T) s -= MAT_LIFT * (1 - Math.exp(-(t - T) / 0.16));
+    if (mut === 'shallow') s *= 0.08 / Math.max(1e-6, this.landSinkA);
+    if (mut === 'spike' && t > 1 / 480 && t <= 1.5 / 240) s += 0.012;
+    if (mut === 'rebound' && t > 0.3) s += 0.02 * Math.sin((2 * Math.PI * (t - 0.3)) / 0.5);
+    return s;
+  }
+
   private stepLand(dt: number): void {
     this.landT += dt;
-    // foam gives under the body: peak on impact, recover as the athlete settles
-    const press = smooth(clamp(this.landT / 0.08, 0, 1));
-    this.matDent = this.landSurface > 0
-      ? Math.min(1, (0.35 + 0.65 * this.landImpact) * press * Math.exp(-Math.max(0, this.landT - 0.3) * 1.4))
-      : 0;
     this.cmVel.x *= Math.exp(-dt * 4.2);
     this.cm.x += this.cmVel.x * dt;
     // the body keeps the place it landed on. On the foam the pad's edge stops
@@ -3646,35 +3742,19 @@ export class VaultSim {
     if (this.landSurface > 0) {
       this.cm.x = clamp(this.cm.x, C.MAT_X - C.MAT_HALF, C.MAT_X + C.MAT_HALF);
     }
-    // absorb: the mat takes the fall. Pass K: instead of the old drop, which
-    // reached the rest height on a smoothstep and so zeroed the CM's fall
-    // velocity on the contact frame, the CM compresses into the foam as a
-    // critically damped spring from (landY, landFallV): it keeps its fall for
-    // the first frames, is decelerated by the mat over ~0.25 s, and settles.
-    const rest = this.landSurface + 0.15;
-    // The travel the matt gives: the CM's own drop to the rest height plus the
-    // foam's give (the dip the mat has always drawn). It is not much — a body
-    // that arrives supine has its CM almost at the rest height — so the
-    // compression is short and hard, like the foam it is.
-    const sink = 0.14 * this.landImpact;
-    const d0 = Math.max(0.05, sink + Math.max(0, rest - this.landY));
-    // PASS W.84: the CM keeps its fall speed on the contact frame exactly as
-    // before. A 2.6 m/s cap was tried and reverted: it made the foam's sink
-    // read 3 mm against settlecheck's 12. The knee does not need it — the
-    // landing's own solve authors the flexion (see flexFloor), so the 3.6 cm
-    // first-frame drop moves the whole leg down instead of straightening it.
-    const v0 = Math.max(0.2, Math.abs(Math.min(0, this.landFallV)));
-    // Pass K: constant deceleration over exactly that travel. The CM keeps the
-    // fall's own speed on the contact frame (root.y does not zero in one
-    // frame), comes to rest at the bottom of the compression, then the foam
-    // gives it back over 0.22 s. No clamp, no snap.
-    const landD = 2 * d0 / v0;
-    const dec = (v0 * v0) / (2 * d0);
-    const ct = Math.min(this.landT, landD);
-    const low = this.landY - d0;
-    const rise = smooth(clamp((this.landT - landD) / 0.22, 0, 1));
-    this.cm.y = this.landT <= landD ? this.landY - v0 * ct + 0.5 * dec * ct * ct : lerp(low, rest, rise);
-    this.cm.y = Math.max(this.cm.y, this.landSurface + 0.12);
+    // PASS W.90: the mat absorbs the fall. The CM follows the SAME sink curve
+    // as the drawn root (matSinkAt), so the camera and the drawn body agree and
+    // the body keeps sinking to the bottom of the compression instead of being
+    // clamped at a rest height two frames in. No clamp, no rise: the speed is
+    // monotone from the contact's own value to zero over MAT_SINK_T.
+    this.cm.y = this.landY - this.matSinkAt(this.landT);
+    // the mat's DRAWN top follows the body's lowest drawn skin: measured on the
+    // capsules, it gives at once (so the surface is never above the body) and
+    // recovers slowly (the foam's own spring-back). This is what makes the body
+    // read as sinking INTO the foam, and what keeps it from clipping through.
+    const dentWanted = this.dentTarget();
+    if (dentWanted > this.matDent) this.matDent = dentWanted;
+    else this.matDent += (dentWanted - this.matDent) * (1 - Math.exp(-dt / 0.12));
     // Settle onto the back: the rest is the flyaway's own attitude plus the
     // little give — head toward the pit, legs back toward the runway, chest up.
     // The pull is speed-capped: a crash arrival can still be head-down at
@@ -3764,6 +3844,23 @@ export class VaultSim {
    *  up) as the torso settles on the foam. Kept out of buildFrame so the landing
    *  failure paths (a head-down crash arrival) stay separate from the shared
    *  draw path. */
+  /** PASS W.90: how deep the foam's drawn top must sit under the drawn body, at
+   *  this step's pose, so no part of it is ever above the surface. Measured on
+   *  the capsules (the same silhouette the foam clamp and the eye use). The
+   *  arms are excluded on purpose: their own target is clamped ON the drawn
+   *  surface (onFoam), so a dent measured from a hand would chase itself down.
+   *  The trunk, head and legs press the foam. */
+  private dentTarget(): number {
+    if (this.landSurface <= 0) return 0;
+    const fp = this.buildFrame(true);
+    let lowest = Infinity;
+    for (const sg of bodySegments(fp)) {
+      if (sg.key.startsWith('upperarm') || sg.key.startsWith('forearm') || sg.key.startsWith('hand')) continue;
+      lowest = Math.min(lowest, sg.a.y - sg.ra, sg.b.y - sg.rb);
+    }
+    return clamp(this.landSurface - lowest + MAT_DENT_CLEAR, 0, MAT_DENT_MAX);
+  }
+
   private landLegs(
     root: Vec,
     up: Vec,
@@ -3801,7 +3898,8 @@ export class VaultSim {
     // slowed over more of the settle so the drawn knee cannot pop a frame.
     // plain fwd, matching the offsets captured at the contact (see rel())
     const chestN = { x: fwd.x, y: fwd.y };
-    const world = this.landFeetWorld!;
+    const worldRel = this.landFeetWorld!;
+    const world = { n: { x: worldRel.n.x + root.x, y: worldRel.n.y + root.y }, f: { x: worldRel.f.x + root.x, y: worldRel.f.y + root.y } };
     // the feet rest on the foam until the roll is over, then fold to their
     // body-frame rest under the athlete
     // the planted feet are handed to the body frame early and slowly: the
@@ -3882,11 +3980,15 @@ export class VaultSim {
     // The landing's drawn body used to be floated 14 cm above the foam because
     // the toe went through it; with the shoe held on the pad the body sits at
     // its true height and the foam takes 5 cm, not 15.
-    const pad = (p: number): number => this.landSurface + 0.05 - Math.min(0, Math.sin(p)) * L.foot;
+    // PASS W.90: the pad the feet stand on is the mat's DRAWN surface, dent and
+    // all: the legs sink with the body, so the landing's own leg pose (and the
+    // knees' 33 -> 12 -> 34 bend) is the same crossed pose, just lower.
+    const foam = (x: number): number => (this.landSurface > 0 ? foamTopAt(x, this.matDent, root.x) : 0);
+    const pad = (x: number, p: number): number => foam(x) + FOAM_GIVE - Math.min(0, Math.sin(p)) * L.foot;
     const shoeOnPad = (target: Vec, p: number, drawn?: Vec | null): { y: number; ang: number } => {
-      const y = Math.max(target.y, pad(p));
+      const y = Math.max(target.y, pad(target.x, p));
       const low = drawn ? Math.min(y, drawn.y) : y;
-      const need = clamp((this.landSurface + 0.05 - low) / L.foot, -1, 1);
+      const need = clamp((foam(target.x) + FOAM_GIVE - low) / L.foot, -1, 1);
       if (Math.sin(p) >= need) return { y, ang: p };
       const a = Math.asin(need);
       return { y, ang: Math.cos(p) >= 0 ? a : -Math.PI - a };
@@ -3914,8 +4016,8 @@ export class VaultSim {
     const outK = smooth(clamp(this.landT / 0.18, 0, 1));
     const fnOut = legOut(fn, lerp(0.06, 0.44, outK));
     const ffOut = legOut(ff, lerp(0.06, 0.38, outK));
-    fn.x = fnOut.x; fn.y = Math.max(fnOut.y, pad(angN));
-    ff.x = ffOut.x; ff.y = Math.max(ffOut.y, pad(angF));
+    fn.x = fnOut.x; fn.y = Math.max(fnOut.y, pad(fnOut.x, angN));
+    ff.x = ffOut.x; ff.y = Math.max(ffOut.y, pad(ffOut.x, angF));
     const legW = lerp(94, 86, settle) * D2R;
     return {
       near: { x: fn.x, y: fn.y, planted: true, ang: angN, flip: true },
@@ -4713,6 +4815,11 @@ export class VaultSim {
         ? { x: lerp(this.seamHip.x, hipOwn.x, wHip), y: lerp(this.seamHip.y, hipOwn.y, wHip) }
         : hipOwn;
       root = { x: this.cm.x + hip.x, y: this.cm.y + hip.y - airSink(this) };
+      // PASS W.90: on the mat the pelvis's height is the ABSORB's, anchored on
+      // the contact frame's own drawn root (one owner of the drawn height): the
+      // body sinks as a whole, so every local joint of the landing pose - the
+      // knees' 33 -> 12 -> 34 bend, the arms, the head - is untouched.
+      if (st === 'land' || st === 'done') root.y = this.landRootY0 - this.matSinkAt(this.landT);
       // The flight's root is the CM's, and the pole's last drawn root is
       // wherever its grip solve left it: seamBlend (below) is the only hand-over
       // on this branch now that the plant's seamOffset is pole-side only.
@@ -4871,8 +4978,10 @@ export class VaultSim {
         // disagreed by ~0.2 m and the knee snapped.
                 const hand = st === 'land' ? smooth(clamp(this.landT / 0.14, 0, 1)) : 1;
         if (this.drawnFeet && hand < 1) {
-          footNear = { ...footNear, x: lerp(this.drawnFeet.n.x, footNear.x, hand), y: lerp(this.drawnFeet.n.y, footNear.y, hand) };
-          footFar = { ...footFar, x: lerp(this.drawnFeet.f.x, footFar.x, hand), y: lerp(this.drawnFeet.f.y, footFar.y, hand) };
+          const dfN = { x: this.drawnFeet.n.x + root.x, y: this.drawnFeet.n.y + root.y };
+          const dfF = { x: this.drawnFeet.f.x + root.x, y: this.drawnFeet.f.y + root.y };
+          footNear = { ...footNear, x: lerp(dfN.x, footNear.x, hand), y: lerp(dfN.y, footNear.y, hand) };
+          footFar = { ...footFar, x: lerp(dfF.x, footFar.x, hand), y: lerp(dfF.y, footFar.y, hand) };
         }
         // The land's foot path can cover a step's distance in one frame at the
         // contact (the feet come in from the pike and fold to the rest). The
@@ -4940,7 +5049,12 @@ export class VaultSim {
           const want = Math.max(nat, this.flexFloor(k));
           const last = this.landFlexDraw[k];
           const maxD = 1.2 * D2R * Math.max(1, this.stepDt * 240);
-          const flex = last === null ? want : clamp(want, last - maxD, last + maxD);
+          // W.90: buildFrame runs more than once a step (the dent's measure is one),
+          // so the flexion advances at most once per landT - the drawn leg's rate
+          // limit is a clock, not a call count
+          const advance = st !== 'land' || this.landT !== this.flexAt[k];
+          const flex = last === null || !advance ? (last ?? want) : clamp(want, last - maxD, last + maxD);
+          if (advance) this.flexAt[k] = this.landT;
           this.landFlexDraw[k] = flex;
           const chord = Math.sqrt(Math.max(1e-4, t * t + s * s + 2 * t * s * Math.cos(flex)));
           // a body flat on the foam bends its knees toward the sky: the higher
@@ -5211,8 +5325,16 @@ export class VaultSim {
       };
       // a head-first arrival leaves the shoulders below the pelvis, so an
       // unclamped hand target would land inside the foam; the hands stay on top
-      const surf = this.landSurface;
-      const onFoam = (p: Vec): Vec => ({ x: p.x, y: Math.max(p.y, surf + 0.04) });
+      // PASS W.90: the hands rest on the DRAWN foam - the dented top on the mat,
+      // the flat surface in the air - so they sink with the body instead of
+      // being pinned 0.25 m above it by the mat's original line.
+      const onFoam = (p: Vec): Vec => {
+        if (st !== 'land' && st !== 'done') return { x: p.x, y: Math.max(p.y, this.landSurface + 0.04) };
+        // the forearm's own capsule (the elbow end is the thickest part) is the
+        // deepest part of the arm near the hand, so the hand's centre is held
+        // that far above the drawn surface
+        return { x: p.x, y: Math.max(p.y, foamTopAt(p.x, this.matDent, root.x) + LIMB.foreArm[0] + 0.004) };
+      };
       const shoulderReach = L.upperArm + L.foreArm - 0.02;
       const arcHand = (from: Vec, to: Vec): Vec => {
         const rf = Math.hypot(from.x - shoulder.x, from.y - shoulder.y);
@@ -5279,8 +5401,11 @@ export class VaultSim {
       const trail = st === 'air' ? lerp(1, TRAIL, trailIn * (1 - clearGate)) : 1;
       const targetN = onFoam(polar(armAngN, armRadN * trail));
       const targetF = onFoam(polar(armAngF, armRadF * trail));
-      handFreeNear = b && b.hN ? onFoam(arcHand(b.hN, targetN)) : targetN;
-      handFreeFar = b && b.hF ? onFoam(arcHand(b.hF, targetF)) : targetF;
+      // PASS W.90: the floor applies on BOTH paths. The unblended branch used to
+      // skip it, and with the mat's dent the far hand (authored lower than the
+      // near one) then sank 15 mm into the drawn foam.
+      handFreeNear = onFoam(b && b.hN ? arcHand(b.hN, targetN) : targetN);
+      handFreeFar = onFoam(b && b.hF ? arcHand(b.hF, targetF) : targetF);
       // PASS W.38: carry the pinned hands out of the pole for 0.10 s - the
       // lower hand lets go of the shaft rather than jumping to the flight arc.
       if (this.pinCarry) {
@@ -5478,14 +5603,13 @@ export class VaultSim {
         f.fwd = { x: f.fwd.x * c - f.fwd.y * sn, y: f.fwd.x * sn + f.fwd.y * c };
       }
     }
-    // the foam gives at most FOAM_GIVE: clamp the DRAWN body (the physics keeps
-    // its own settle), recomputed from this pose every frame so it cannot
-    // accumulate into a floating rest, and measured on the capsules so a knee
-    // between hip and ankle is held up too
+    // PASS W.90: the mat's give is now the whole absorb (the dent follows the
+    // body, see stepLand), so the clamp no longer holds the body at a fixed
+    // 5 cm: it only stops a limb going through the pit's own floor. The track
+    // stays hard (its surface is 0, so nothing may go below it).
     if (f.stage === 'land' || f.stage === 'done') {
       const surf = matSurfaceAt(f.root.x);
-      // only the foam gives; the track is hard
-      const padGive = surf > 0 ? surf - FOAM_GIVE : 0;
+      const padGive = surf > 0 ? surf - MAT_DENT_MAX : 0;
       for (let i = 0; i < 2; i++) {
         let low = Infinity;
         for (const sg of bodySegments(f)) low = Math.min(low, sg.a.y - sg.ra, sg.b.y - sg.rb);
