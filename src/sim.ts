@@ -948,10 +948,11 @@ const FLIGHT_KNEE: readonly [number, number][] = [
  *  legSplit's 36/16 and hold inside 2 deg for 0.48 s of the drop; the air now
  *  keeps a slow flex/extend - one cycle every 0.52 s, a 6 deg swing plus a
  *  third of it on the double rate - and the far (trail) leg leads the near by
- *  0.11 s, so the pair never mirrors. The window opens at 1.27 s, before the
- *  brief's 1.30 s hold window, so the knees are already moving when it starts,
- *  and it runs to the air's last frame (the land's stage seam blends from the
- *  drawn legs). */
+ *  0.11 s, so the pair never mirrors. W.84 moved the window's start from
+ *  1.27 s to 0.80 s: the bar is crossed at ~0.63, the legs stay long through
+ *  it, and W.83's own 1.3 s hold fact hid a 0.379 s plateau from air 0.99 to
+ *  1.37 (the owner measured it). It runs to the air's last frame (the land's
+ *  stage seam blends from the drawn legs). */
 const KNEE_PUMP = { from: 0.8, ramp: 0.12, cycle: 0.52, swing: 6, lead: 0.11 };
 /** The same settle target in the air's +2PI branch: after the long-way roll the
  *  drawn body sits near +277 deg, so the mat's give must be measured in that
@@ -1620,6 +1621,8 @@ export class VaultSim {
   private legKnee: { n: Vec | null; f: Vec | null } = { n: null, f: null };
   /** The air's last drawn knee flexion, caught by the landing's own solve. */
   private landFlex: { n: number; f: number } | null = null;
+  /** The land's drawn flexion (radians), rate-limited once per step. */
+  private landFlexDraw: { n: number | null; f: number | null } = { n: null, f: null };
   private legAnkle: { n: Vec | null; f: Vec | null } = { n: null, f: null };
   /** the landT the mat legs were solved at: buildFrame is called more than once
    *  in a step (collision builds), and only the first may advance the knee */
@@ -3330,6 +3333,7 @@ export class VaultSim {
         // the flexion the flight last DREW: the landing's knee floor starts
         // here, so the contact has no step in the drawn joint
         this.landFlex = { n: frame.kneeNear, f: frame.kneeFar };
+        this.landFlexDraw = { n: null, f: null };
         this.drawnFeet = {
           n: legAnkle(hip('n'), frame.thighNear, frame.kneeNear, frame.fwd, frame.up),
           f: legAnkle(hip('f'), frame.thighFar, frame.kneeFar, frame.fwd, frame.up),
@@ -3517,15 +3521,20 @@ export class VaultSim {
   /** PASS W.84: the land's knee floor, in radians. The flight's own last
    *  flexion at the contact, eased to a 12 deg catch by land 0.15 s, then
    *  released over another 0.1 s (the landing's own fold has taken it over by
-   *  then). The drawn flexion follows this line; the foot gives up at most a
-   *  centimetre of its authored path to keep it. */
+   *  then). The drawn flexion follows this line; the foot gives up whatever
+   *  the authored path asks beyond that chord (measured 5.8 cm at the seam on
+   *  a normal vault, 7.4 on a miss — the base's own gap, not new). */
   private flexFloor(k: 'n' | 'f'): number {
     const c = this.landFlex ? this.landFlex[k] : 13 * D2R;
-    // the DRAWN clock: landT runs a step ahead of the frame it is drawn on
+    // the DRAWN clock: landT runs a step ahead of the frame it is drawn on.
+    // The floor does NOT release: W.84's first cut let it go at 0.15 s and the
+    // knee straightened again at land 0.217 (3.4 deg, a 17.8 deg 60 Hz step)
+    // where the W.73 fold's foot path is past the leg's 0.90 m reach. 13 deg is
+    // the landing's own rest contract (settlecheck demands >= 12 at rest), so
+    // holding it costs the pose nothing.
     const t = this.stageTime;
     const e = smooth(clamp(t / 0.15, 0, 1));
-    const g = smooth(clamp((t - 0.15) / 0.1, 0, 1));
-    return (1 - g) * lerp(c, 13 * D2R, e);
+    return lerp(c, 13 * D2R, e);
   }
 
   private stepLand(dt: number): void {
@@ -3556,11 +3565,11 @@ export class VaultSim {
     // compression is short and hard, like the foam it is.
     const sink = 0.14 * this.landImpact;
     const d0 = Math.max(0.05, sink + Math.max(0, rest - this.landY));
-    // PASS W.84 kept the CM's own fall here: capping it (a 2.6 m/s give) made
-    // the foam's sink read 3 mm against settlecheck's 12, so the hips keep the
-    // speed they land with. The knee no longer needs the cap: the landing's
-    // own solve authors the flexion (see flexFloor), so a 3.6 cm drop in one
-    // frame now moves the whole leg down instead of straightening it.
+    // PASS W.84: the CM keeps its fall speed on the contact frame exactly as
+    // before. A 2.6 m/s cap was tried and reverted: it made the foam's sink
+    // read 3 mm against settlecheck's 12. The knee does not need it — the
+    // landing's own solve authors the flexion (see flexFloor), so the 3.6 cm
+    // first-frame drop moves the whole leg down instead of straightening it.
     const v0 = Math.max(0.2, Math.abs(Math.min(0, this.landFallV)));
     // Pass K: constant deceleration over exactly that travel. The CM keeps the
     // fall's own speed on the contact frame (root.y does not zero in one
@@ -4865,7 +4874,15 @@ export class VaultSim {
           const t = L.thigh;
           const s = L.shin;
           const nat = Math.PI - Math.acos(clamp((t * t + s * s - cl * cl) / (2 * t * s), -1, 1));
-          const flex = Math.max(nat, this.flexFloor(k));
+          // the floor catches the contact; the DRAWN flexion is rate-limited once
+          // per step (1.2 deg a 240 Hz frame), so where the authored foot path
+          // comes back inside the leg's reach the knee cannot take the jump in
+          // one frame (W.84's first cut did: 11.7 deg at land 0.23)
+          const want = Math.max(nat, this.flexFloor(k));
+          const last = this.landFlexDraw[k];
+          const maxD = 1.2 * D2R * Math.max(1, this.stepDt * 240);
+          const flex = last === null ? want : clamp(want, last - maxD, last + maxD);
+          this.landFlexDraw[k] = flex;
           const chord = Math.sqrt(Math.max(1e-4, t * t + s * s + 2 * t * s * Math.cos(flex)));
           // a body flat on the foam bends its knees toward the sky: the higher
           // of the two mirrored knees is the continuous one (they meet when the

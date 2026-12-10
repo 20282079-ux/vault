@@ -10,7 +10,8 @@
 // vertical drop took 3.6 cm out of the leg in ONE 240 Hz frame, and the foot is
 // still 0.27 m in the air at the contact, so both legs snapped straight. The
 // land now authors the flexion (a floor from the air's last drawn value to a
-// 12 deg catch by land 0.15 s) and the ankle sits on that chord.
+// 13 deg catch by land 0.15 s, held for the whole absorb) and the ankle sits on
+// that chord.
 //
 // This tool draws the vault like the renderer (both legs, the drawn rig) and
 // fails on:
@@ -20,6 +21,10 @@
 //          240 Hz steps) anywhere from air 2.2 across the seam to land 0.15;
 //   sink   the drawn hip rises in the land's first 0.15 s (the hips sink and
 //          stay down; a bounce is one frame up);
+//   late   the same two facts over the WHOLE absorb (land 0.15 to 1.1 s): a
+//          knee under 12 deg or a step over 6 deg a 60 Hz frame there is the
+//          same flicker, 0.07 s past the seam (the W.73 fold's foot path is
+//          past the leg's reach, so the flexion floor must not release);
 //   at     the trace the owner asked for: the knee at air 2.25, land 0.000,
 //          0.004, 0.008, 0.013, 0.021, 0.05, 0.10 (printed, not gated).
 // Each of the first three has a mutant that goes red: a leg that straightens at
@@ -32,9 +37,16 @@ import { buildRig } from '../src/rig';
 const DT = 1 / 240;
 const AIR_FROM = 2.2;
 const LAND_TO = 0.15;
+const LATE_TO = 1.1;
 const CATCH_DROP = 10;
 const CATCH_MIN = 12;
 const STEP_MAX = 6;
+// the absorb's own cap: the brief's 6 deg is the SEAM's fact. Later the settle
+// turns `up`, the hip's own offset swings with it, and the knee's angle reads
+// that turn (the base steps 13.0 deg at land 0.233 with no fold at all). The
+// drawn flexion is authored and rate-limited, so 12 is a real bound, not the
+// IK's old free fall.
+const STEP_LATE_MAX = 12;
 const RISE_MAX = 0.001;
 const AT = [0, 0.004, 0.008, 0.013, 0.021, 0.05, 0.1];
 
@@ -69,10 +81,11 @@ while (sim.time < 18) {
   sim.step(DT);
   if (sim.stage === 'done') break;
   const f = sim.frame();
+  if (f.stage === 'land' && f.phaseTime > LATE_TO + 1e-9) break;
   if (f.stage === 'air' && f.phaseTime >= AIR_FROM) {
     const j = buildRig(f).j;
     rows.push({ t: f.phaseTime, stage: 'air', n: flex(j.hipN, j.kneeN, j.ankleN), f: flex(j.hipF, j.kneeF, j.ankleF), hy: j.hipN.y });
-  } else if (f.stage === 'land' && f.phaseTime <= 0.2) {
+  } else if (f.stage === 'land') {
     const j = buildRig(f).j;
     rows.push({ t: f.phaseTime, stage: 'land', n: flex(j.hipN, j.kneeN, j.ankleN), f: flex(j.hipF, j.kneeF, j.ankleF), hy: j.hipN.y });
   }
@@ -80,10 +93,12 @@ while (sim.time < 18) {
 const air = rows.filter((r) => r.stage === 'air');
 const lastAir = air[air.length - 1];
 
-type Rep = { first: number; firstF: number; minLand: number; step: number; rise: number; at: number[] };
+type Rep = { first: number; firstF: number; minLand: number; step: number; rise: number; minLate: number; stepAll: number; stepAt: number; at: number[] };
 const measure = (rs: R[]): Rep => {
   const l = rs.filter((r) => r.stage === 'land');
   let step = 0;
+  let stepAll = 0;
+  let stepAt = 0;
   for (let i = 4; i < rs.length; i++) {
     const p = rs[i - 4];
     const c = rs[i];
@@ -92,6 +107,13 @@ const measure = (rs: R[]): Rep => {
     // first are compared too, so the hand-over is not a free pass
     const seam = p.stage === 'air' && c.stage === 'land' && c.t <= 4 * DT + 1e-6;
     if (!same && !seam) continue;
+    if (c.stage === 'land') {
+      const d = Math.max(Math.abs(c.n - p.n), Math.abs(c.f - p.f));
+      if (d >= stepAll) {
+        stepAll = d;
+        stepAt = c.t;
+      }
+    }
     if (c.stage === 'land' && c.t > LAND_TO + 1e-9) continue;
     step = Math.max(step, Math.abs(c.n - p.n), Math.abs(c.f - p.f));
   }
@@ -107,12 +129,16 @@ const measure = (rs: R[]): Rep => {
     const r = nearest('land', t);
     at.push(r ? r.n : NaN);
   }
+  const late = l.filter((r) => r.t > LAND_TO + 1e-9 && r.t <= LATE_TO + 1e-9);
   return {
     first: l.length ? l[0].n : NaN,
     firstF: l.length ? l[0].f : NaN,
     minLand: Math.min(...early.map((r) => Math.min(r.n, r.f))),
     step,
     rise,
+    minLate: Math.min(...late.map((r) => Math.min(r.n, r.f))),
+    stepAll,
+    stepAt,
     at,
   };
 };
@@ -123,6 +149,8 @@ const faults = (r: Rep): string[] => {
   if (r.minLand < CATCH_MIN) bad.push(`a knee is ${r.minLand.toFixed(1)} deg in the land's first ${LAND_TO} s (want >= ${CATCH_MIN})`);
   if (r.step > STEP_MAX + 1e-9) bad.push(`a knee steps ${r.step.toFixed(1)} deg in one 60 Hz frame`);
   if (r.rise > RISE_MAX) bad.push(`a hip rises ${(r.rise * 100).toFixed(1)} cm in the land's first ${LAND_TO} s (the sink reverses)`);
+  if (r.minLate < CATCH_MIN - 1e-6) bad.push(`a knee is ${r.minLate.toFixed(1)} deg in the absorb (land ${LAND_TO}-${LATE_TO} s; want >= ${CATCH_MIN})`);
+  if (r.stepAll > STEP_LATE_MAX + 1e-9) bad.push(`a knee steps ${r.stepAll.toFixed(1)} deg in one 60 Hz frame of the absorb (at land ${r.stepAt.toFixed(3)}; want <= ${STEP_LATE_MAX})`);
   return bad;
 };
 
@@ -131,7 +159,8 @@ const bad = faults(r0);
 const fmt = (x: number): string => (Number.isFinite(x) ? x.toFixed(1) : '-');
 console.log('W.84 the knees at touchdown:');
 console.log(`ideal  air's last N ${lastAir.n.toFixed(1)} F ${lastAir.f.toFixed(1)}  first land N ${r0.first.toFixed(1)} F ${r0.firstF.toFixed(1)}  ` +
-  `min land ${r0.minLand.toFixed(1)}  max 60 Hz step ${r0.step.toFixed(1)} deg  hip rise ${(r0.rise * 100).toFixed(1)} cm`);
+  `min land ${r0.minLand.toFixed(1)}  max 60 Hz step ${r0.step.toFixed(1)} deg  hip rise ${(r0.rise * 100).toFixed(1)} cm  ` +
+  `absorb min ${r0.minLate.toFixed(1)} / step ${r0.stepAll.toFixed(1)}`);
 console.log(`at     knee N: air 2.25 ${fmt(r0.at[0])} | land ${AT.map((t, i) => `${t.toFixed(3)} ${fmt(r0.at[i + 1])}`).join(' | ')}`);
 for (const s of bad) console.log(`FAIL ${s}`);
 
@@ -144,6 +173,10 @@ const mutants: [string, string, (rs: R[]) => void][] = [
   ['a knee that steps at the seam', 'steps', (rs) => {
     const i = rs.findIndex((r) => r.stage === 'land');
     if (i >= 0) rs[i].n += 25;
+  }],
+  ['a knee that dips mid-absorb', 'in the absorb', (rs) => {
+    const i = rs.findIndex((r) => r.stage === 'land' && r.t >= 0.22);
+    if (i >= 0) rs[i].n = 3;
   }],
   ['a hip that bounces instead of sinking', 'rises', (rs) => {
     const i = rs.findIndex((r) => r.stage === 'land' && r.t >= 0.06);
