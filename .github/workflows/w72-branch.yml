@@ -22,6 +22,6 @@ jobs:
           git checkout -B w72 origin/main
           python3 /tmp/w72-apply.py
           git add src tools
-          git commit -m 'PASS W.72: the carried pole clears the thigh (the hand's height is the owner)'
+          git commit -m "PASS W.72: the carried pole clears the thigh (the hand's height is the owner)"
           git push -f origin w72
           echo "w72 $(git rev-parse HEAD)"
