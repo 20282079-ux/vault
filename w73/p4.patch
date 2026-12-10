@@ -48,5 +48,5 @@ index e7e658e..789a6e4 100644
 +    // PAST it to prove the gate: -40 no longer is the defect.
 +    ['a leg folded back past the arch', good.map((r) => (afterBar(r) ? { ...r, hipN: -110 } : r)), m, landSpine],
      ['a knee snapping straight in one frame', good.map((r, i) => (i === 40 ? { ...r, kneeHi: r.kneeHi + 30, kneeN: r.kneeN + 30 } : r)), m, landSpine],
-     ['hands folded to the chest past the bar', good.map((r) => (afterBar(r) ? { ...r, spanN: 0.62, spanF: 0.28, offN: 0.12, offF: 0.12 } : r)), m, landSpine],
+     ['hands folded to the chest past the bar', good.map((r) => (afterBar(r) ? { ...r, spanN: 0.3, spanF: 0.28, offN: 0.12, offF: 0.12 } : r)), m, landSpine],
      // PASS W.3: the mutant must hit the frames the fact is measured on (BODY_CLEAR,
