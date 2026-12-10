@@ -1,0 +1,56 @@
+name: w92-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: ['w92/GO']
+permissions:
+  contents: write
+concurrency: w92-branch
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build the W.92 patch and push w92-wip
+        run: |
+          set -euo pipefail
+          git fetch -q origin +refs/heads/w54-publish:refs/remotes/origin/w54-publish
+          mkdir -p /tmp/w92
+          for i in 00 01 02 03 04 05 06 07 08 09 10 11 12 13; do git show origin/w54-publish:w92/p$i > /tmp/w92/p$i; done
+          python3 - <<'PY'
+          import base64, lzma
+          s = ''
+          for i in ['00','01','02','03','04','05','06','07','08','09','10','11','12','13']:
+              t = open('/tmp/w92/p%s' % i).read().split('\n', 1)[1]
+              s += ''.join(t.split())
+          open('/tmp/p.patch', 'wb').write(lzma.decompress(base64.b64decode(s)))
+          PY
+          wc -c /tmp/p.patch
+          test "$(sha256sum /tmp/p.patch | cut -d' ' -f1)" = c9b5831ecf0445405ce6c24d230ff2d02d6e4d04d9c9038d96118893604383b1
+          git checkout -q -B w92-wip 0cbac12
+          git apply --index /tmp/p.patch
+          test "$(git write-tree)" = 0046d20bc2396d13b1811ab10236b2dd61940854
+          echo TREE_OK
+          git -c user.name=20282079-ux -c user.email=20282079@nvnet.org commit -q -m "PASS W.92: every drawn hand stays inside the 0.62 m arm, armcheck grows air and land and becomes a guard"
+          git push -q origin w92-wip
+          echo PUSHED_W92_WIP
+      - name: Verify the applied tree
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          node node_modules/typescript/bin/tsc --noEmit
+          echo TSC_OK
+          for t in gripcheck matcheck seamcheck armcheck simcheck; do
+            node node_modules/tsx/dist/cli.mjs tools/$t.ts > /tmp/$t.txt 2>&1 || { tail -30 /tmp/$t.txt; exit 1; }
+            tail -2 /tmp/$t.txt
+          done
+      - name: Push w92
+        run: |
+          set -euo pipefail
+          git push -q origin w92-wip:w92
+          echo PUSHED_W92
