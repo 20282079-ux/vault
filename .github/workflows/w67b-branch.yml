@@ -1,0 +1,27 @@
+name: w67b-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w67b/GO]
+permissions:
+  contents: write
+concurrency: w67b-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply and commit to branch w67
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git show origin/w54-publish:w67b-apply.py > /tmp/w67b-apply.py
+          git checkout -B w67 origin/w67
+          python3 /tmp/w67b-apply.py
+          git add src
+          git commit -m 'PASS W.67b: the carry lift lands before the aim, the free arm clears the hip hand'
+          git push origin w67
+          echo "w67 $(git rev-parse HEAD)"
