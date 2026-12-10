@@ -1,0 +1,30 @@
+name: w77-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w77/GO]
+permissions:
+  contents: write
+concurrency: w77-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build branch w77 from main d8c1827
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff.local
+          git checkout -B w77 d8c1827
+          git show origin/w54-publish:tools/headcheck.ts > tools/headcheck.ts
+          test "$(git hash-object tools/headcheck.ts)" = "4bad7e70ade8a9efda9db968670923d27389725a"
+          git show origin/w54-publish:w77/p1.patch > /tmp/w77-p1.patch
+          git apply --index /tmp/w77-p1.patch
+          git add src tools
+          git commit -m "PASS W.77: the head and the neck through the plant, the swing and the invert (the head leads the plant, keeps the bar in sight, tucks its chin and drops back; the neck's clearances and every other band hold)" -m "🤖 Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          test "$(git rev-parse HEAD^{tree})" = "0c82722944b234a765ff17ad94972144b0aaa70c"
+          git push -f origin w77
+          echo "w77 $(git rev-parse HEAD)"
