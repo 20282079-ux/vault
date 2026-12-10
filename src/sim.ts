@@ -1404,6 +1404,9 @@ export class VaultSim {
 
   plantQ = 1;
   runQ = 1;
+  /** PASS W.72 test hook: the old carry's numbers, for the runcheck's mutant.
+   *  The game never sets it; null = the authored carry. */
+  carryOverride: { x0: number; y0: number; tilt: number } | null = null;
   swingQ = -1;
   turnQ = -1;
   clickedSwing = false;
@@ -2169,11 +2172,22 @@ export class VaultSim {
       // Math.max(..., hipX + 0.36) floor, so the top hand could never come back
       // past 36 cm in front of the hip: runcheck read "carry hand rides 36 cm
       // from the hip" on every stride, and the pole was a level lance held out
-      // in front of the chest. The hand now starts 0.14 m ahead of the hip,
+      // in front of the chest. The hand now starts at the waist's front (0.06 m ahead),
       // where a vaulter carries it, and rides the same single lift onto the
       // plant grip (that target is unchanged, so the hand-over is exact).
-      x: this.hipX + lerp(0.14, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.10 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
-      y: lerp(this.hipY + 0.06, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
+      // PASS W.72: THE AUTHORED HAND HEIGHT IS THE OWNER. W.67 raised the carry
+      // to 30 deg for the box end's look; at 30 the 0.25 m butt stub runs back
+      // and DOWN from a hand at the hip's height, so its free end (0.16-0.25 m
+      // past the hand) sits at the hip's back, inside the thigh's capsule. The
+      // hand's path and the leg's swing are both right; the hand's HEIGHT is
+      // the owner. The tilt stays at 30 deg (W.67's value, inside the 25-35 deg
+      // fact, and the legcheck's 0.899 lives on the 30 deg line) and the hand
+      // rides at the waist's front (hip + 0.22, 0.06 m ahead): the stub's free
+      // end passes over the hip's back instead of through it, and the shaft
+      // above the hand clears the near hip's own capsule. The plant's grip
+      // target is unchanged, so the hand-over is exact.
+      x: this.hipX + lerp(this.carryOverride?.x0 ?? 0.06, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.10 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
+      y: lerp(this.hipY + (this.carryOverride?.y0 ?? 0.22), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
 
@@ -2236,10 +2250,21 @@ export class VaultSim {
     // shaft at -3.5 deg: a level lance across the chest, not a vaulter's carry.
     // 30 deg up-forward puts the box end 2.1 m above the hand and 3.6 m in
     // front, and the butt stub trails down behind the hip clear of the bib
-    // and the near thigh (carrycheck: same problems as main, none new). The
+    // and the near thigh (W.72 found the stub inside the near thigh: the hand
+    // was too low). The
     // plant's aim below still takes the tip to the box exactly, and the plant
     // hand-over is the same grip the pole stage reads.
-    const carried = (-30 + roll) * D2R;
+    // PASS W.72: the carried pole's butt stub (0.25 m past the top hand) was
+    // drawn through the thigh on every stride: at W.67's 30 deg the stub runs
+    // back and DOWN from a hand at the hip's height, so its free end
+    // (0.16-0.25 m past the hand) sat at the hip's back, inside the thigh's
+    // capsule. The hand's path and the leg's swing are both right; the hand's
+    // HEIGHT is the owner. The tilt stays at 30 deg (W.67's value, inside the
+    // 25-35 deg fact; the legcheck's 0.899 lives on the 30 deg line), and the
+    // hand rides at the waist's front, so the stub passes over the hip's back
+    // instead of through it. The butt stays 0.25 m and the plant's aim below is
+    // unchanged.
+    const carried = (-(this.carryOverride?.tilt ?? 30) + roll) * D2R;
     const bx = C.BOX_X - hand.x;
     // aim the drawn tip at the box's mouth (the front lip at the surface),
     // not its floor: a fixed-length pole aimed at the floor crossed the runway
