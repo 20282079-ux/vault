@@ -1,0 +1,27 @@
+name: w69-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w69/GO]
+permissions:
+  contents: write
+concurrency: w69-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply and commit to branch w69
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git show origin/w54-publish:w69-apply.py > /tmp/w69-apply.py
+          git checkout -B w69 origin/main
+          python3 /tmp/w69-apply.py
+          git add src
+          git commit -m 'PASS W.69: the last plant lands under the leg (0.065 m ankle, no clamp)'
+          git push origin w69
+          echo "w69 $(git rev-parse HEAD)"
