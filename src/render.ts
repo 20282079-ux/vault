@@ -99,6 +99,10 @@ export class Renderer {
   private side = 1;
   // the last drawn elbows, so the arm IK keeps the elbow on its side from frame
   // to frame instead of flipping when the shoulder->hand chord crosses an axis
+  /** W.94: the last frame before the current stage (the seam walk's source). */
+  private seamRef?: { stage: string; pose: Record<string, { x: number; y: number }>; root?: { x: number; y: number }; up?: { x: number; y: number }; fwd?: { x: number; y: number }; curl?: number };
+  private prevFrame?: Frame;
+  private prevJoints?: Record<string, { x: number; y: number }>;
   private prevElbowN?: { x: number; y: number };
   private prevElbowF?: { x: number; y: number };
   /** PASS W.78: the drawn run elbows' previous directions from their shoulders,
@@ -839,6 +843,10 @@ export class Renderer {
       this.prevElbowDirN = undefined;
       this.prevElbowDirF = undefined;
     }
+    if (this.prevStage !== undefined && this.prevStage !== f.stage && this.prevJoints && this.prevFrame) {
+      this.seamRef = { stage: this.prevStage, pose: this.prevJoints, root: this.prevFrame.root, up: this.prevFrame.up, fwd: this.prevFrame.fwd, curl: this.prevFrame.curl };
+    }
+    this.prevFrame = f;
     this.prevStage = f.stage;
     const rig = buildRig(
       f,
@@ -848,9 +856,13 @@ export class Renderer {
             f: this.prevElbowF,
             dn: this.prevElbowDirN,
             df: this.prevElbowDirF,
+            seam: this.seamRef,
           }
-        : undefined,
+        : this.seamRef
+          ? { n: f.root, f: f.root, dn: undefined, df: undefined, seam: this.seamRef }
+          : undefined,
     );
+    this.prevJoints = rig.j as unknown as Record<string, { x: number; y: number }>;
     this.prevElbowN = rig.j.elbowN;
     this.prevElbowF = rig.j.elbowF;
     this.prevElbowDirN = norm2(rig.j.elbowN, rig.j.shoulderN);

@@ -331,6 +331,18 @@ export const ARM_STEP = 0.025;
  *  so a fast press later in the swing is no slip of the pen. */
 export const ARM_HANDOVER = 0.2;
 
+/** W.94: the drawn pose's hand-over at a stage seam, in seconds. Every drawn
+ *  joint is a blend from the stage before's last frame across this window (see
+ *  the walk at the end of buildRig), so no joint can step at a boundary. */
+export const SEAM_WALK = 0.08;
+
+/** W.94 test-only drawn defects for tools/seamarm.ts; null in the game. */
+export type SeamMutant = 'kneepop' | 'knee05' | 'armflip' | 'armfast' | 'armlate';
+let seamMutant: SeamMutant | null = null;
+export function setSeamMutant(m: SeamMutant | null): void {
+  seamMutant = m;
+}
+
 /** The seam-arm guard's own teeth: force the old one-frame flip, a 0.06 m
  *  elbow step at the seam, or a flip two frames later. `null` is the game. */
 export type ArmMutant = 'flip' | 'fast' | 'late';
@@ -595,7 +607,37 @@ export function gripShift(
   return { shift: capped, preferred };
 }
 
-export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: Vec }): Rig {
+export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number } }): Rig {
+  // W.94: at a stage seam the BODY comes over as a body. Blending the drawn
+  // joints one by one would stretch the arm's bones (the elbow solve belongs to
+  // the shoulder it was solved from); blending the frame's own root/up/fwd/curl
+  // input instead keeps every bone exact and every joint on the trunk continuous.
+  // The limbs' targets (feet, hands) are handed over by the sim; the legs get the
+  // joint walk at the end of this function.
+  const seamIn = prevArms?.seam;
+  if (seamIn && seamIn.stage !== f.stage && f.phaseTime < SEAM_WALK) {
+    const k = smoothstep(Math.min(1, Math.max(0, f.phaseTime / SEAM_WALK)));
+    const mix = (b: Vec | undefined, c: Vec): Vec => (b ? { x: b.x + (c.x - b.x) * k, y: b.y + (c.y - b.y) * k } : c);
+    const c0 = seamIn.curl;
+    f = {
+      ...f,
+      root: mix(seamIn.root, f.root),
+      up: mix(seamIn.up, f.up),
+      fwd: mix(seamIn.fwd, f.fwd),
+      curl: typeof c0 === 'number' ? c0 + (f.curl - c0) * k : f.curl,
+    };
+    // the hands' TARGETS come over on the same walk: the drawn elbows re-solve
+    // from the blended hands (W.93's own elbow walk still decides their side), so
+    // the arm keeps its bones while the hand stops stepping at the boundary.
+    const hN = seamIn.pose.handN;
+    const hF = seamIn.pose.handF;
+    if (hN && hF) {
+      if (f.handTop) f.handTop = mix(hN, f.handTop);
+      if (f.handLow) f.handLow = mix(hF, f.handLow);
+      if (f.handFreeNear) f.handFreeNear = mix(hN, f.handFreeNear);
+      if (f.handFreeFar) f.handFreeFar = mix(hF, f.handFreeFar);
+    }
+  }
   const up = norm(f.up);
   // keep the body frame orthonormal: a sheared torso is what makes a rig look
   // broken when the body twists
@@ -993,27 +1035,96 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   const shoulderLine = Math.atan2(shoulderN.x - pelvis.x, shoulderN.y - pelvis.y);
   const headAng = useTurn ? shoulderLine + headTurn : (f.stage === 'run' ? -0.02 : bodyAng) + look;
 
+  const joints = {
+    pelvis,
+    chest,
+    neck,
+    head,
+    shoulderN,
+    shoulderF,
+    elbowN,
+    elbowF,
+    handN,
+    handF,
+    hipN,
+    hipF,
+    kneeN,
+    kneeF,
+    ankleN,
+    ankleF,
+    toeN,
+    toeF,
+  };
+  // W.94: NO DRAWN JOINT POPS AT A STAGE SEAM. Every stage boundary used to be a
+  // hand-over between two solvers, and the frame on the far side drew the new
+  // solver's pose at once: the landing's knee stepped 0.28 m, the plant's
+  // pelvis 0.04, the release's chest/toes 0.04. The sources are fixed where they
+  // belonged (the mat's knee continues the air's, the release hands over the
+  // pole's last DRAWN pose and curl, the plant's pelvis eases in), and this walk
+  // is the guarantee on top: for the first 0.08 s of a stage every drawn joint
+  // is a blend from the last frame of the stage before, so no joint can step at
+  // the boundary no matter what the solvers do. It is draw-only: it runs when the
+  // caller passes the seam (the app and tools/seamarm.ts do), and a build with no
+  // history - every other guard - is exactly the frame's own pose.
+  const seam = prevArms?.seam;
+  if (seam && seam.stage !== f.stage && f.phaseTime < SEAM_WALK) {
+    const k = smoothstep(Math.min(1, Math.max(0, f.phaseTime / SEAM_WALK)));
+    const src = seam.pose;
+    const dst = joints as unknown as Record<string, Vec>;
+    const LEGS = new Set(['hipN', 'hipF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF']);
+    for (const key of Object.keys(dst)) {
+      if (!LEGS.has(key)) continue; // the body and arms come over on the frame's own root/up (above)
+      const a = src[key];
+      if (!a) continue;
+      const b = dst[key];
+      dst[key] = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+    }
+  }
+  // W.94 test-only mutants (tools/seamarm.ts): the landing's knee pop as it was
+  // drawn before this pass, and a 0.05 m knee step at the landing seam. Applied
+  // AFTER the walk, so each is a real drawn step at the boundary.
+  if (seamMutant && f.stage === 'pole' && f.phaseTime < 1 / 240 && (seamMutant === 'armflip' || seamMutant === 'armfast')) {
+    const chordOne = (sh: Vec, el: Vec, ha: Vec, how: 'mirror' | 'step'): Vec => {
+      if (how === 'step') return { x: el.x + 0.06 * (sh.x - el.x) / (Math.hypot(el.x - sh.x, el.y - sh.y) || 1) * -1, y: el.y };
+      const cx = ha.x - sh.x;
+      const cy = ha.y - sh.y;
+      const l2 = cx * cx + cy * cy || 1;
+      const t = ((el.x - sh.x) * cx + (el.y - sh.y) * cy) / l2;
+      return { x: 2 * (sh.x + cx * t) - el.x, y: 2 * (sh.y + cy * t) - el.y };
+    };
+    joints.elbowN = chordOne(joints.shoulderN, joints.elbowN, joints.handN, seamMutant === 'armflip' ? 'mirror' : 'step');
+    joints.elbowF = chordOne(joints.shoulderF, joints.elbowF, joints.handF, seamMutant === 'armflip' ? 'mirror' : 'step');
+  }
+  if (seamMutant === 'armlate' && f.stage === 'pole' && Math.abs(f.phaseTime - 2 / 240) < 1 / 480) {
+    const mirror = (sh: Vec, el: Vec, ha: Vec): Vec => {
+      const cx = ha.x - sh.x;
+      const cy = ha.y - sh.y;
+      const l2 = cx * cx + cy * cy || 1;
+      const t = ((el.x - sh.x) * cx + (el.y - sh.y) * cy) / l2;
+      return { x: 2 * (sh.x + cx * t) - el.x, y: 2 * (sh.y + cy * t) - el.y };
+    };
+    joints.elbowN = mirror(joints.shoulderN, joints.elbowN, joints.handN);
+    joints.elbowF = mirror(joints.shoulderF, joints.elbowF, joints.handF);
+  }
+  if (seamMutant && f.stage === 'land' && f.phaseTime < 1 / 240) {
+    if (seamMutant === 'kneepop') {
+      const mir = (hip: Vec, ank: Vec, kn: Vec): Vec => {
+        const cx = ank.x - hip.x;
+        const cy = ank.y - hip.y;
+        const l2 = cx * cx + cy * cy || 1;
+        const t = ((kn.x - hip.x) * cx + (kn.y - hip.y) * cy) / l2;
+        return { x: 2 * (hip.x + cx * t) - kn.x, y: 2 * (hip.y + cy * t) - kn.y };
+      };
+      joints.kneeN = mir(joints.hipN, joints.ankleN, joints.kneeN);
+      joints.kneeF = mir(joints.hipF, joints.ankleF, joints.kneeF);
+    } else {
+      joints.kneeN = { x: joints.kneeN.x + 0.05, y: joints.kneeN.y };
+      joints.kneeF = { x: joints.kneeF.x + 0.05, y: joints.kneeF.y };
+    }
+  }
+
   return {
-    j: {
-      pelvis,
-      chest,
-      neck,
-      head,
-      shoulderN,
-      shoulderF,
-      elbowN,
-      elbowF,
-      handN,
-      handF,
-      hipN,
-      hipF,
-      kneeN,
-      kneeF,
-      ankleN,
-      ankleF,
-      toeN,
-      toeF,
-    },
+    j: joints,
     up,
     fwd,
     front: f.front,

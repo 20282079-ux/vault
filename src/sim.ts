@@ -1623,6 +1623,12 @@ export class VaultSim {
   private airFromAng = 0;
   private releaseCurl = 0;
   private releaseLegs: { tn: number; tf: number; kn: number; kf: number; an: number; af: number } | null = null;
+  /** W.94: the pole pose the release actually DREW (angles and curl), captured at
+   *  the stage flip. The authored `releaseLegs` above is up to 3 cm away from it
+   *  (drawPsi, the drawLeg cap), which is the toe/chest step at the seam. */
+  private seamLegs: { thN: number; thF: number; knN: number; knF: number; anN: number; anF: number } | null = null;
+  private seamCurl: number | null = null;
+  private drawCurlNow = 0;
   /** the hands as the pole left them, in the flight's own arc coordinates, so
    *  the arc starts at the grip itself instead of a chord through the shoulder */
   private releaseArms: { n: { ang: number; rad: number }; f: { ang: number; rad: number } } | null = null;
@@ -2011,6 +2017,9 @@ export class VaultSim {
     this.cmSeam = null;
     this.rollSeam = null;
     this.releaseLegs = null;
+    this.seamLegs = null;
+    this.seamCurl = null;
+    this.drawCurlNow = 0;
     this.pelvisPrev = null;
     this.dip = 0;
     this.crossU = 0;
@@ -2653,9 +2662,12 @@ export class VaultSim {
     // track. They are handed over to the authored plant pose by the takeoff
     // blend in buildFrame, so the shoes leave the track with the leg drive
     // instead of being lifted onto a hang before the jump starts.
+    // W.94: the hand-over starts from the feet the run last DREW, not from the
+    // step that hit the box: the stage flip swallows a tick, and a swing foot
+    // moving at 9 m/s then stepped 0.038 m on the pole's first drawn frame.
     this.takeoffFeet = {
-      n: { ...this.footNear },
-      f: { ...this.footFar },
+      n: { ...this.prevDrawnFeet.n },
+      f: { ...this.prevDrawnFeet.f },
     };
     // PASS T: the hand-over keeps the drawn feet's VELOCITY. The owner's
     // "legs magically change velocities" was this seam: a swing foot moving at
@@ -3120,6 +3132,14 @@ export class VaultSim {
     // what the taps change. On the ideal vault psi IS plan.psiRel and poleT is
     // TURN_IDEAL + RELEASE_DELAY, so the ideal hand-over is unchanged.
     this.releaseCurl = curlAt(this.plan.psiRel * D2R, C.TURN_IDEAL + C.RELEASE_DELAY);
+    // W.94: THE RELEASE HANDS OVER WHAT THE POLE LAST DREW. lastPose is the last
+    // built (pole) frame's drawn pose; its legs carry drawPsi and the drawLeg
+    // cap, and its curl is the trunk the chest/shoulders were drawn with. Using
+    // them makes the air's first frame the pole's last frame, so the drawn
+    // chest, shoulders, ankles and toes cannot step at the seam.
+    const lp = this.lastPose;
+    this.seamLegs = lp ? { thN: lp.thN, thF: lp.thF, knN: lp.knN, knF: lp.knF, anN: lp.anN, anF: lp.anF } : null;
+    this.seamCurl = this.drawCurlNow;
     // the flyaway roll's own duration: tight, so the 199 deg turn onto the back
     // is done in the air instead of leaving the athlete floating upright
     const lv = this.vaultLegAngles();
@@ -4395,6 +4415,7 @@ export class VaultSim {
       // hands on the pole (armcheck's pressArms, and the 1 cm grip gap).
       const archK = smooth(clamp((this.stageTime - 0.58) / 0.05, 0, 1));
       const drawCurl = lerp(curlAt(this.psi, this.stageTime / this.clockK), curlAt(this.psi, this.stageTime), archK);
+      this.drawCurlNow = drawCurl;
       // Both hands stay on the pole through the swing; the turn-over brings
       // them together and the air seam takes them off.
       const twoHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, drawCurl, twist, this.gripBranch ?? undefined);
@@ -4865,6 +4886,13 @@ export class VaultSim {
       const headDrawn = root.x + up.x * HEAD_LEVER;
       const archGate = smooth(clamp((headDrawn - (C.BAR_X + 0.35)) / 0.35, 0, 1));
       curlAir = atP(AIR_CURL_BASE, p) + (atP(AIR_CURL, p) - atP(AIR_CURL_BASE, p)) * archGate;
+      // W.94: the trunk's curl hands over from the pole's own drawn value over
+      // 0.14 s. The pole's last drawn curl is ~0.19 rad and the flight opens at
+      // 0.10, which drew the chest and both shoulders 0.032-0.036 m lower in one
+      // 1/240 s frame at the release.
+      if (this.seamCurl !== null && this.stageTime < 0.14) {
+        curlAir = lerp(this.seamCurl, curlAir, smooth(clamp(this.stageTime / 0.14, 0, 1)));
+      }
       // PASS W.3: the tuck rides the arch itself - at the crossing's 0.34 rad
       // the chin is fully to the chest, and it opens again as the arch opens
       // for the back, so the landing keeps a neutral head.
@@ -4893,10 +4921,13 @@ export class VaultSim {
         // tuck is already pulling them in.
         if (this.releaseLegs) {
           const k = 1 - smooth(clamp(t / LEG_HANDOVER_TIME, 0, 1));
-          thighNear = lerp(thighNear, this.releaseLegs.tn, k);
-          thighFar = lerp(thighFar, this.releaseLegs.tf, k);
-          kneeNear = lerp(kneeNear, this.releaseLegs.kn, k);
-          kneeFar = lerp(kneeFar, this.releaseLegs.kf, k);
+          const to = this.seamLegs
+            ? { tn: this.seamLegs.thN, tf: this.seamLegs.thF, kn: this.seamLegs.knN, kf: this.seamLegs.knF }
+            : this.releaseLegs;
+          thighNear = lerp(thighNear, to.tn, k);
+          thighFar = lerp(thighFar, to.tf, k);
+          kneeNear = lerp(kneeNear, to.kn, k);
+          kneeFar = lerp(kneeFar, to.kf, k);
         }
         // PASS W.13: the fall is a BODY falling, not two stacked columns.
         // The drawn knees were identical to 2 deg all the way down (31/33 at
