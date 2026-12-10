@@ -1,0 +1,29 @@
+diff --git a/src/rig.ts b/src/rig.ts
+index db84b6a..b3dd06b 100644
+--- a/src/rig.ts
++++ b/src/rig.ts
+@@ -781,7 +781,22 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
+   // so the landing faces the way they came in instead of staring at the sky.
+   const bodyAng = Math.atan2(up.x, up.y);
+   const look = f.onMat ? -0.95 * smoothstep((f.phaseTime - 0.12) / 0.42) : 0;
+-  const headAng = (f.stage === 'run' ? -0.02 : bodyAng) + look;
++  // PASS W.77: THE HEAD TURNS ON ITS NECK. The drawn head was welded to the
++  // trunk for the whole pole stage (its angle was the body's own up-angle), so
++  // the part a player looks at could not move on its own neck. The pole's
++  // frame now carries a head turn against the pelvis->near-shoulder line (the
++  // owner's measure): the look-up at the top hand through the plant, the bar
++  // kept in sight while the trunk rotates under it, the chin's tuck as the
++  // hips come over, the drop back to the pit over the bar. The turn is the
++  // drawn head's own angle, like the run's level head and the landing's
++  // look-back; the skull's centre stays on the trunk's line, so the neck's
++  // length and every clearance W.76 had are preserved. The turn's last key is
++  // the W.76 angle at the release, so the pole->air seam does not move. The
++  // run, the flight's chin and the landing's look-back are untouched.
++  const useTurn = f.stage === 'pole';
++  const headTurn = useTurn ? (f.headPitch ?? 0) : 0;
++  const shoulderLine = Math.atan2(shoulderN.x - pelvis.x, shoulderN.y - pelvis.y);
++  const headAng = useTurn ? shoulderLine + headTurn : (f.stage === 'run' ? -0.02 : bodyAng) + look;
+ 
+   return {
+     j: {
+@@ -299,6 +299,53 @@ function curlAt(psi: number, t = 0): number {
