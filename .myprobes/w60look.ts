@@ -4,7 +4,7 @@ import { VaultSim, type Frame } from '../src/sim';
 import { Renderer, type Cam, type SceneExtras } from '../src/render';
 import { buildRig } from '../src/rig';
 
-const W = 900, H = 520, OUT = process.env.OUT ?? 'shots/w67m';
+const W = 720, H = 620, OUT = 'shots/w66m';
 (globalThis as unknown as { window: unknown }).window = { devicePixelRatio: 1, innerWidth: W, innerHeight: H, addEventListener(){}, removeEventListener(){} };
 const extras: SceneExtras = { rings: [], trail: [], flash: 0, resultFade: 0, intro: 0, slow: 0 };
 const canvas = createCanvas(W, H);
@@ -33,7 +33,7 @@ const sideCam = (f: Frame, heightM: number, zoom = 1): Cam => {
   return { x: p.x, y: p.y - heightM * 0.02, scale: (H / heightM) * zoom, shake: 0 };
 };
 
-const T0 = Number(process.env.T0 ?? 3.30), SPAN = Number(process.env.SPAN ?? 0.72), N = Number(process.env.N ?? 8);
+const T0 = 2.52, SPAN = 0.44, N = 12;
 const sim = new VaultSim(); sim.reset(); sim.runQ = 1; sim.plantQ = 1;
 const shots: Shot[] = []; const close: Shot[] = [];
 let i = 0;
@@ -41,10 +41,10 @@ while (sim.stage === 'run' && i++ < 240 * 20) {
   const want = T0 + (shots.length * SPAN) / N;
   if (sim.stageTime >= want && shots.length < N) {
     const f = sim.frame(); const fr = structuredClone(f) as Frame;
-    shots.push({ f: fr, cam: sideCam(f, 3.4), label: `t ${sim.stageTime.toFixed(3)}` });
-    close.push({ f: structuredClone(f), cam: sideCam(f, 1.5, 1.5), label: `t ${sim.stageTime.toFixed(3)}` });
+    shots.push({ f: fr, cam: sideCam(f, 2.6), label: `t ${sim.stageTime.toFixed(3)}` });
+    if (shots.length <= 6 || shots.length === 12) close.push({ f: structuredClone(f), cam: sideCam(f, 1.5, 1.6), label: `t ${sim.stageTime.toFixed(3)}` });
   }
   sim.step(1 / 240);
 }
-strip('wide', shots, 4);
-strip('hip', close, 4);
+strip('stride-12', shots, 4);
+strip('strike-close', close, 4);
