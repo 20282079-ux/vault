@@ -107,10 +107,10 @@ const flyaway = {
 // -SUPINE_ANGLE.
 const arcSamples: ArcSample[] = [];
 // the rest on the mat: head east of the hips, the legs laid back at the
-// runway (both ankles west of the hips), body flat. The SHINS are near
-// vertical here because the knees are up and the soles are planted — the
-// reference's own landing — so the shin readout is data, not a threshold; the
-// arrival frame in the flyaway block is where the shins still point west.
+// runway (both ankles west of the hips), body flat. PASS W.74: the relaxed
+// rest lays the shins near FLAT (knees a little up, the calves on the foam), so
+// the shin readout is data, not a threshold; the arrival frame in the flyaway
+// block is where the shins still point west.
 const matPose = { n: 0, head: 9, ankle: -9, shin: -9, upY: 9, hair: 0, limbGap: 9, limbAt: '', skin: 99 };
 // the per-joint crossing of the bar plane, interpolated between air frames:
 // the feet first, the head (and its crown) last — the owner's order, and what

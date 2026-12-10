@@ -1009,18 +1009,32 @@ const ARM_OPEN_PAST = 0.4;
 const DESCENT_GATE = (rootY: number): number => clamp((C.BAR_H - 0.45 - rootY) / 0.08, 0, 1);
 const ARM_OPEN_RUN = 0.32;
 // Pass M: the near arm comes out of the guard the short way round — up over the
-// crown and down the front to the hip; the far arm opens up/back for balance.
-// Both are clear of the bar by ARM_OPEN_PAST. ang is measured from the body's
-// up toward its BACK normal, so 3.64 rad leaves the near hand at the front of
-// the hip (0.23 m off the trunk's centreline, 0.42 m down it): out of the
-// guard, on the sky side, never under the back.
+// crown and down the front to the hip; the far arm opens out along the body's
+// own line for balance. Both are clear of the bar by ARM_OPEN_PAST. ang is
+// measured from the body's up toward its BACK normal, so 3.72 rad leaves the
+// near hand at the front of the hip (0.23 m off the trunk's centreline, 0.42 m
+// down it): out of the guard, on the sky side, never under the back.
+// PASS W.74: the far arm does NOT stay up behind the shoulder into the mat.
+// Its old open (5.06 rad) carried the far hand 0.44 m above its shoulder at the
+// contact - the flag the owner called out - and the arm's chord then swept
+// through vertical on the settle: the drawn elbow either followed it 0.09 m
+// INTO the foam or flipped sides in one frame. The far arm opens along the
+// body's own line instead (3.70 rad: out to the chest side, just above its
+// shoulder at the contact, 0.24 m clear of the body's axis so tuckcheck's
+// after-the-bar 0.22 still owns the descent), and the settle to the mat is one
+// continuous bend with the elbow above the foam on the sky side.
 const ARM_OPEN_N = { ang: 3.72, rad: 0.54 };
-const ARM_OPEN_F = { ang: 5.06, rad: 0.45 };
-/** The mat's rest. ARM_OPEN_N (3.64) and this (3.33) are in the same
- *  revolution, so the settle from the open hip pose to beside the waist is a
- *  short move down the front, not a sweep round the body. */
-const ARM_REST_N = { ang: -2.95 + Math.PI * 2, rad: 0.286 };
-const ARM_REST_F = { ang: -3.02 + Math.PI * 2, rad: 0.27 };
+const ARM_OPEN_F = { ang: 3.7, rad: 0.45 };
+/** The mat's rest. ARM_OPEN_N (3.72) and this are in the same revolution, so
+ *  the settle from the open hip pose to beside the waist is a short move down
+ *  the front, not a sweep round the body. PASS W.74: the old rest sat at
+ *  187-191 deg, which put the hands 0.14-0.16 m above the pad - the arms held
+ *  beside the body in the air. The rest now points them down the body's own
+ *  line toward the feet (149-147 deg): the hand target lands on the foam, so
+ *  both arms come down onto the mat and the elbows and shoulders soften onto
+ *  it, and the open's short way there stays out of the head. */
+const ARM_REST_N = { ang: 2.6, rad: 0.286 };
+const ARM_REST_F = { ang: 2.56, rad: 0.28 };
 /** The flight's own spine: the vaulter arches over the bar. The pole hands
  *  over its release arch (0.32 rad); the flight opens it into a slight arch
  *  through the crossing — which is what lifts the crown clear of the bar: with
@@ -3602,10 +3616,16 @@ export class VaultSim {
       const r0 = rel[k];
       // PASS W.36: the landing comes off the flat back LATE. posecheck's settle
       // window (land 0.36) pins the knees at 20-35 deg, so the legs stay where
-      // they were through it; from +0.36 s the feet draw back from 0.90 to 0.80
-      // of the way down the body, which is knees bent and feet under the
-      // athlete at the rest instead of a straight-legged back flop.
-      const restDyn = lerp(C.LAND_REST_DOWN, 0.80, smooth(clamp((this.landT - 0.36) / 0.30, 0, 1)));
+      // they were through it.
+      // PASS W.74: the rest does NOT draw the feet back under the athlete. The
+      // W.36 rest (0.80 of the way down the body) folded the knees to 60 deg
+      // and lifted the shins off the foam: the drawn calf sat 0.09 m above the
+      // pad, the "nearly straight, floating" leg the owner called out. The rest
+      // now holds 0.88 of the way down - the knees a little up, the shins 14-16
+      // deg, the calves' skin on the foam (measured 0.02-0.04 m, inside the
+      // 0.05 m the pad gives) - and the knees read 25-30 deg: bent, relaxed,
+      // both calves and both feet on the mat.
+      const restDyn = lerp(C.LAND_REST_DOWN, 0.88, smooth(clamp((this.landT - 0.36) / 0.30, 0, 1)));
       const down = lerp(r0.down, restDyn, ease);
       const chest = lerp(r0.chest, -0.03, ease);
       const body = { x: root.x - up.x * down + chestN.x * chest, y: root.y - up.y * down + chestN.y * chest };
@@ -4843,11 +4863,18 @@ export class VaultSim {
         armRadF = lerp(lerp(lerp(Math.min(sF.rad, reach), flyRad, raise), guardF.rad, fold), ARM_OPEN_F.rad, open) - dip;
         armFree = true;
       } else {
-        // on the mat the hands come down onto the foam, then settle beside the
-        // waist. Authored in the body's own frame, so a crash that only pivots
-        // flat after contact carries the arms with the chest instead of
-        // pinning them to the world.
-        const settle = smooth(clamp((this.landT - 0.3) / 0.45, 0, 1));
+        // on the mat the hands come down onto the foam at once, then rest
+        // beside the waist. Authored in the body's own frame, so a crash that
+        // only pivots flat after contact carries the arms with the chest
+        // instead of pinning them to the world.
+        // PASS W.74: the arm settle is the CONTACT's, not the half-second
+        // after it. The old clock (0.30-0.75 s) held the open far arm - the
+        // flight's carry-over, 0.44 m above its shoulder - through the first
+        // half-second of the rest, so the drawn arm stood off the mat like a
+        // flag to land 0.62. Both arms now come down over +0.01..+0.30 s (the
+        // measured hand-over is 0.03 m per 1/120 s frame, far under the joint
+        // guard), so the hands are on the foam by +0.30 and stay there.
+        const settle = smooth(clamp((this.landT - 0.01) / 0.29, 0, 1));
         // Pass M: the flight hands over the OPEN pose (near hand at the front
         // of the hip, far arm up/behind the shoulder), not the bar-crossing
         // guard. The mat then relaxes them down beside the waist — the same
