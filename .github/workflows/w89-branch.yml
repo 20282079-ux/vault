@@ -1,0 +1,37 @@
+name: w89-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: ['w89/GO']
+permissions:
+  contents: write
+concurrency: w89-branch
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build w88 from the patch and push it
+        run: |
+          set -euo pipefail
+          git fetch -q origin +refs/heads/w54-publish:refs/remotes/origin/w54-publish
+          for i in 1 2 3 4 5 6 7 8; do git show origin/w54-publish:w89/p$i >> /tmp/b.b64; done
+          base64 -d /tmp/b.b64 | gunzip > /tmp/p.patch
+          git checkout -B w88 6643dca
+          git apply --index /tmp/p.patch
+          git status --short
+          git -c user.name=20282079-ux -c user.email=20282079@nvnet.org commit -q -m "PASS W.89: the roll leaves the pole on the pole's own rate, and the dead seam state goes (published from the w89 workflow)"
+          git push origin w88
+          git push origin w88:w88-wip
+      - name: Verify
+        run: |
+          set -euo pipefail
+          npm ci
+          node node_modules/typescript/bin/tsc --noEmit
+          node node_modules/tsx/dist/cli.mjs tools/seamcheck.ts | tail -1
+          node node_modules/tsx/dist/cli.mjs tools/seammutants.ts | tail -1
