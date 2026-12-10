@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""PASS W.72 on main dbe9b4a: the carried pole rides over the thigh."""
+"""PASS W.72 on main dbe9b4a: the carried pole clears the thigh (the hand's height is the owner)."""
 import os
 import subprocess
 import tempfile
 
 PATCH = r"""diff --git a/src/sim.ts b/src/sim.ts
-index b342cea..5618d18 100644
+index b342cea..1713d41 100644
 --- a/src/sim.ts
 +++ b/src/sim.ts
 @@ -1404,6 +1404,9 @@ export class VaultSim {
@@ -18,29 +18,39 @@ index b342cea..5618d18 100644
    swingQ = -1;
    turnQ = -1;
    clickedSwing = false;
-@@ -2172,8 +2175,18 @@ export class VaultSim {
-       // in front of the chest. The hand now starts 0.14 m ahead of the hip,
+@@ -2169,11 +2172,22 @@ export class VaultSim {
+       // Math.max(..., hipX + 0.36) floor, so the top hand could never come back
+       // past 36 cm in front of the hip: runcheck read "carry hand rides 36 cm
+       // from the hip" on every stride, and the pole was a level lance held out
+-      // in front of the chest. The hand now starts 0.14 m ahead of the hip,
++      // in front of the chest. The hand now starts at the waist's front (0.06 m ahead),
        // where a vaulter carries it, and rides the same single lift onto the
        // plant grip (that target is unchanged, so the hand-over is exact).
 -      x: this.hipX + lerp(0.14, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.10 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
 -      y: lerp(this.hipY + 0.06, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
-+      // PASS W.72: THE CARRY'S LINE IS THE OWNER. W.67 raised the carry to 30
-+      // deg for the box end's look; at 30 the 0.25 m butt stub runs back and
-+      // DOWN from a hand at the hip's height, so its free end (0.16-0.25 m past
-+      // the hand) sits at the hip's back, inside the thigh's capsule. The hand's
-+      // path and the leg's swing are both right; the pole's line is the owner.
-+      // The carry is back at 25 deg (W.21's value, inside the 25-35 deg fact)
-+      // and the hand rides at the waist's front (hip + 0.22, 0.06 m ahead): the
-+      // stub's free end passes over the hip's back instead of through it, and
-+      // the shaft above the hand clears the near hip's own capsule. The plant's
-+      // grip target is unchanged, so the hand-over is exact.
++      // PASS W.72: THE AUTHORED HAND HEIGHT IS THE OWNER. W.67 raised the carry
++      // to 30 deg for the box end's look; at 30 the 0.25 m butt stub runs back
++      // and DOWN from a hand at the hip's height, so its free end (0.16-0.25 m
++      // past the hand) sits at the hip's back, inside the thigh's capsule. The
++      // hand's path and the leg's swing are both right; the hand's HEIGHT is
++      // the owner. The tilt stays at 30 deg (W.67's value, inside the 25-35 deg
++      // fact, and the legcheck's 0.899 lives on the 30 deg line) and the hand
++      // rides at the waist's front (hip + 0.22, 0.06 m ahead): the stub's free
++      // end passes over the hip's back instead of through it, and the shaft
++      // above the hand clears the near hip's own capsule. The plant's grip
++      // target is unchanged, so the hand-over is exact.
 +      x: this.hipX + lerp(this.carryOverride?.x0 ?? 0.06, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.10 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
 +      y: lerp(this.hipY + (this.carryOverride?.y0 ?? 0.22), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
      };
    }
  
-@@ -2239,7 +2252,15 @@ export class VaultSim {
-     // and the near thigh (carrycheck: same problems as main, none new). The
+@@ -2236,10 +2250,21 @@ export class VaultSim {
+     // shaft at -3.5 deg: a level lance across the chest, not a vaulter's carry.
+     // 30 deg up-forward puts the box end 2.1 m above the hand and 3.6 m in
+     // front, and the butt stub trails down behind the hip clear of the bib
+-    // and the near thigh (carrycheck: same problems as main, none new). The
++    // and the near thigh (W.72 found the stub inside the near thigh: the hand
++    // was too low). The
      // plant's aim below still takes the tip to the box exactly, and the plant
      // hand-over is the same grip the pole stage reads.
 -    const carried = (-30 + roll) * D2R;
@@ -48,16 +58,18 @@ index b342cea..5618d18 100644
 +    // drawn through the thigh on every stride: at W.67's 30 deg the stub runs
 +    // back and DOWN from a hand at the hip's height, so its free end
 +    // (0.16-0.25 m past the hand) sat at the hip's back, inside the thigh's
-+    // capsule. The hand's path and the leg's swing are both right; the pole's
-+    // line is the owner. The carry is back at 25 deg (W.21's value, inside the
-+    // 25-35 deg fact), so the stub rides over the hip's back instead of
-+    // through it. The butt stays 0.25 m and the plant's aim below is unchanged.
-+    const carried = (-(this.carryOverride?.tilt ?? 25) + roll) * D2R;
++    // capsule. The hand's path and the leg's swing are both right; the hand's
++    // HEIGHT is the owner. The tilt stays at 30 deg (W.67's value, inside the
++    // 25-35 deg fact; the legcheck's 0.899 lives on the 30 deg line), and the
++    // hand rides at the waist's front, so the stub passes over the hip's back
++    // instead of through it. The butt stays 0.25 m and the plant's aim below is
++    // unchanged.
++    const carried = (-(this.carryOverride?.tilt ?? 30) + roll) * D2R;
      const bx = C.BOX_X - hand.x;
      // aim the drawn tip at the box's mouth (the front lip at the surface),
      // not its floor: a fixed-length pole aimed at the floor crossed the runway
 diff --git a/tools/runcheck.ts b/tools/runcheck.ts
-index 9dabe14..64b0ae6 100644
+index 9dabe14..218112e 100644
 --- a/tools/runcheck.ts
 +++ b/tools/runcheck.ts
 @@ -48,13 +48,20 @@ type Run = {
@@ -96,9 +108,9 @@ index 9dabe14..64b0ae6 100644
        if (thighSkin === Infinity) thighSkin = 9;
        if (bibSkin === Infinity) bibSkin = 9;
 +      // PASS W.72: the same shaft against BOTH thighs, the torso (hips to
-+      // shoulder) and the head, on every drawn frame of the carry and of the
-+      // pole stage. The carry's hand path and the legs' swing are physical;
-+      // this is the pole's line against the body's own skin.
++      // shoulder) and the head, on every sampled swing frame of the carry (the
++      // pole-thigh row's own window). The carry's hand path and the legs' swing
++      // are physical; this is the pole's line against the body's own skin.
 +      // PASS W.72: the same window as the pole-thigh row (the carry, rp < 0.9).
 +      // The last 10% is the plant's own aim: the shaft is meant to pass the
 +      // chest and the face there (the existing pole-bib note), and the plant is
@@ -186,14 +198,15 @@ index 9dabe14..64b0ae6 100644
    }
    // PASS W.70: one sample per drawn stance; the contact and the toe-off are the
    // first and last frames of each run, so a hover or a sink shows by name.
-@@ -260,7 +343,24 @@ export interface SeamSample {
+@@ -260,7 +343,25 @@ export interface SeamSample {
    poleThigh: number;
    /** the carried pole's closest approach to the bib's skin */
    poleBib: number;
 +  /** PASS W.72: the pole's closest approach to each body part's skin, over the
-+   *  whole approach (the carry) and the whole pole stage. The pole is the drawn
-+   *  shaft from the butt (POLE_ABOVE past the top hand) to the tip; the hand's
-+   *  own grip (within GRIP_CLEAR of the hand) is not measured. */
++   *  carry's sampled swing frames (the pole-thigh row's window). The pole stage
++   *  has its own row (see Run.poleStageParts). The pole is the drawn shaft from
++   *  the butt (POLE_ABOVE past the top hand) to the tip; the hand's own grip
++   *  (within GRIP_CLEAR of the hand) is not measured. */
 +  poleParts: Record<PolePart, number>;
  }
 +export type PolePart = 'thighN' | 'thighF' | 'torso' | 'head';
@@ -204,14 +217,14 @@ index 9dabe14..64b0ae6 100644
 + *  EXISTING pole-bib's -0.03: the hand holds the pole at the hip, so the grip
 + *  is inside the torso's skin by construction (the bib's own note), and the
 + *  drawn pole may sit at the skin but not inside it. The 0.02 thigh margin is
-+ *  not available at the hip; the drawn pole is 3.9 cm outside the torso's
-+ *  skin at the worst frame. */
++ *  not available at the hip; the drawn pole is 0.3 cm outside the torso's
++ *  skin at the worst frame (3.3 cm inside the -0.03 m gate). */
 +export const POLE_PART_CLEAR = 0.02;
-+export const POLE_PART_GATE: Record<PolePart, number> = { thighN: 0.02, thighF: 0.02, torso: -0.03, head: 0.02 };
++export const POLE_PART_GATE: Record<PolePart, number> = { thighN: POLE_PART_CLEAR, thighF: POLE_PART_CLEAR, torso: -0.03, head: POLE_PART_CLEAR };
  
  const sub = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y });
  const segDist = (p: Vec, a: Vec, b: Vec): number => {
-@@ -289,6 +389,9 @@ export function seamFacts(samples: readonly SeamSample[]): {
+@@ -289,6 +390,9 @@ export function seamFacts(samples: readonly SeamSample[]): {
    poleThighAt: string;
    poleBib: number;
    poleBibAt: string;
@@ -221,7 +234,7 @@ index 9dabe14..64b0ae6 100644
  } {
    let heelBelow = Infinity;
    let heelBehind = 0;
-@@ -303,6 +406,8 @@ export function seamFacts(samples: readonly SeamSample[]): {
+@@ -303,6 +407,8 @@ export function seamFacts(samples: readonly SeamSample[]): {
    let poleThighAt = '';
    let poleBib = Infinity;
    let poleBibAt = '';
@@ -230,7 +243,7 @@ index 9dabe14..64b0ae6 100644
    for (const s of samples) {
      // the recovery's own peak: the highest heel that is BEHIND the hip. A
      // frame with the foot in front is the reach, not the recovery.
-@@ -331,6 +436,12 @@ export function seamFacts(samples: readonly SeamSample[]): {
+@@ -331,6 +437,12 @@ export function seamFacts(samples: readonly SeamSample[]): {
        poleBib = s.poleBib;
        poleBibAt = `t=${s.t.toFixed(2)}`;
      }
@@ -243,7 +256,7 @@ index 9dabe14..64b0ae6 100644
    }
    return {
      heelBelow: heelBelow === Infinity ? 0 : heelBelow,
-@@ -347,6 +458,8 @@ export function seamFacts(samples: readonly SeamSample[]): {
+@@ -347,6 +459,8 @@ export function seamFacts(samples: readonly SeamSample[]): {
      poleThighAt,
      poleBib,
      poleBibAt,
@@ -252,7 +265,7 @@ index 9dabe14..64b0ae6 100644
    };
  }
  
-@@ -381,11 +494,22 @@ export function seamFaults(samples: readonly SeamSample[]): string[] {
+@@ -381,11 +495,22 @@ export function seamFaults(samples: readonly SeamSample[]): string[] {
    // fact fails only when the shaft is drawn more than 3 cm inside the bib.
    if (f.poleBib < -0.03)
      out.push(`the carried pole is drawn ${(-f.poleBib * 100).toFixed(0)} cm into the bib (${f.poleBibAt}; want it clear by 0.03 m)`);
@@ -276,7 +289,7 @@ index 9dabe14..64b0ae6 100644
  
  console.log('=== APPROACH (contact, pole drop) ===');
  for (const [i, r] of runs.entries()) {
-@@ -452,7 +576,33 @@ for (const [i, r] of runs.entries()) {
+@@ -452,7 +577,33 @@ for (const [i, r] of runs.entries()) {
        `shin-up frames ${f.shinUpFrames}  sole normal up-most ${f.soleUp.toFixed(2)}  hip-band frames ${f.hipBandFrames}  ` +
        `knee overlap ${f.kneeOverlap.toFixed(3)} m  pole-thigh ${f.poleThigh.toFixed(3)} m (${f.poleThighAt})  pole-bib ${f.poleBib.toFixed(3)} m (${f.poleBibAt})`,
    );
@@ -310,7 +323,7 @@ index 9dabe14..64b0ae6 100644
  }
  // every seam fact must be able to fail: feed the same measurement a pose that
  // breaks it and require the guard to say so
-@@ -469,6 +619,12 @@ for (const [i, r] of runs.entries()) {
+@@ -469,6 +620,12 @@ for (const [i, r] of runs.entries()) {
      ['a flat knee seam', base.map((s) => ({ ...s }))],
      ['a pole drawn across the thigh', base.map((s) => ({ ...s, poleThigh: -0.05 }))],
      ['a pole drawn across the bib', base.map((s) => ({ ...s, poleBib: -0.1 }))],
