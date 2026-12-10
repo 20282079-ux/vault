@@ -6179,8 +6179,15 @@ export interface BodySeg {
 
 /** The drawn body as tapered capsules, so a limb is tested along its whole
  *  length with the thickness the player actually sees. */
-export function bodySegments(f: Frame): BodySeg[] {
-  const r = buildRig(f);
+export function bodySegments(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: Vec }): BodySeg[] {
+  // PASS W.92: the drawn body is the CHAIN's body. A bare buildRig invents its
+  // own elbow side on the flight frames (the renderer carries the previous
+  // elbow's direction), so the arm capsule the plane clearance was measuring
+  // was one the player never sees.
+  return bodySegmentsOf(buildRig(f, prevArms));
+}
+
+export function bodySegmentsOf(r: ReturnType<typeof buildRig>): BodySeg[] {
   const j = r.j;
   const seg: BodySeg[] = [];
   const add = (a: Vec, b: Vec, ra: number, rb: number, key: string) => seg.push({ a, b, ra, rb, key });

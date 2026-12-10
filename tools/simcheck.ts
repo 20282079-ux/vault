@@ -1,4 +1,5 @@
-import { VaultSim, C, CROSS_ANGLE, bodySegments, barPlaneClearance } from '../src/sim';
+import { VaultSim, C, CROSS_ANGLE, bodySegmentsOf, barPlaneClearance } from '../src/sim';
+import { buildRig } from '../src/rig';
 import { arcFacts, arcFaults, type ArcSample } from './arcguard';
 
 interface RunOpts {
@@ -39,6 +40,25 @@ function attempt(o: RunOpts = {}) {
   // head (with its crown) has passed the plane
   const arcSamples: ArcSample[] = [];
   const trajectory: number[][] = [];
+  // PASS W.92: the drawn pose is the renderer's chain, not a bare buildRig.
+  // The chain carries the previous elbow and its direction; without it the
+  // flight's elbow is solved to the other side of its chord and the plane
+  // clearance was measured on an arm nobody sees.
+  let prevArms: { n: { x: number; y: number }; f: { x: number; y: number }; dn?: { x: number; y: number }; df?: { x: number; y: number } } | undefined;
+  let chainStage: string | undefined;
+  const chainOf = (fr: ReturnType<typeof sim.frame>): typeof prevArms => {
+    if (fr.stage === 'run' && chainStage !== 'run') prevArms = undefined;
+    chainStage = fr.stage;
+    return prevArms;
+  };
+  const stepChain = (fr: ReturnType<typeof sim.frame>, r: ReturnType<typeof buildRig>): void => {
+    const nd = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+      const l = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      return { x: (a.x - b.x) / l, y: (a.y - b.y) / l };
+    };
+    prevArms = { n: r.j.elbowN, f: r.j.elbowF, dn: nd(r.j.elbowN, r.j.shoulderN), df: nd(r.j.elbowF, r.j.shoulderF) };
+    void fr;
+  };
 
   while (sim.time < 14) {
     const prevStage = sim.stage;
@@ -58,6 +78,11 @@ function attempt(o: RunOpts = {}) {
     }
     if (prevStage === 'pole' && sim.stage === 'air') tRelease = sim.time;
     if (prevStage === 'air' && sim.stage === 'land') tLand = sim.time;
+    // advance the renderer's chain on EVERY drawn frame, so the air's first
+    // frame inherits the pole's last elbow exactly as the game does
+    const fc = sim.frame();
+    const rc = buildRig(fc, chainOf(fc));
+    stepChain(fc, rc);
     if (sim.stage === 'air') {
       // the CM's own plane: its height where the CM's x passes the bar, which
       // is the number the owner's 0.25-0.45 band is about
@@ -66,8 +91,9 @@ function attempt(o: RunOpts = {}) {
         cmPlaneD = d;
         cmPlane = sim.cm.y;
       }
-      const f = sim.frame();
-      for (const sg of bodySegments(f)) {
+      const f = fc;
+      const rr = rc;
+      for (const sg of bodySegmentsOf(rr)) {
         const m = barPlaneClearance(sg);
         if (m === null) continue;
         if (m < barClear) {

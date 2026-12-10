@@ -487,6 +487,53 @@ for (const bar of [5.9, 6.05]) {
   console.log('12-grip-strip  8 cells: carry, plant, bend, swing, release (zoomed on the grip)');
 }
 
+// ---- PASS W.92: the arm strip - the run, the swing, the invert and the
+// release, zoomed on the shoulders and elbows, so the reach can be seen and not
+// only measured.
+{
+  const cells: [string, number][] = [
+    ['RUN t 3.0', perfect.findIndex((k) => k.stage === 'run' && k.time >= 3.0)],
+    ['RUN t 4.6 (PLANT)', perfect.findIndex((k) => k.stage === 'run' && k.time >= 4.6)],
+    ['SWING 0.30', atStageTime(perfect, 'pole', 0.3)],
+    ['SWING 0.55', atStageTime(perfect, 'pole', 0.55)],
+    ['INVERT 0.75', atStageTime(perfect, 'pole', 0.75)],
+    ['INVERT 0.90', atStageTime(perfect, 'pole', 0.9)],
+    ['RELEASE 0.96', atStageTime(perfect, 'pole', 0.96)],
+    ['FLIGHT 0.04', airStart >= 0 ? airStart + 10 : -1],
+  ];
+  const cols = 4;
+  const cellW = 640;
+  const cellH = 380;
+  const strip = createCanvas(cellW * cols, cellH * 2);
+  const sctx = strip.getContext('2d');
+  sctx.fillStyle = '#0a1018';
+  sctx.fillRect(0, 0, cellW * cols, cellH * 2);
+  cells.forEach(([label, i], n) => {
+    const k = perfect[i];
+    if (!k) return;
+    const gj = buildRig(k.f).j;
+    const sx = (gj.shoulderN.x + gj.shoulderF.x) / 2;
+    const sy = (gj.shoulderN.y + gj.shoulderF.y) / 2;
+    r.draw(k.f, { x: sx + 0.08, y: sy - 0.08, scale: 500, shake: 0 }, extras);
+    const cx = (n % cols) * cellW;
+    const cy = Math.floor(n / cols) * cellH;
+    sctx.drawImage(canvas as unknown as Parameters<typeof sctx.drawImage>[0], 0, 0, W, H, cx, cy, cellW, cellH);
+    sctx.fillStyle = 'rgba(8,14,24,0.78)';
+    sctx.fillRect(cx, cy, cellW, 26);
+    sctx.fillStyle = '#f2ead6';
+    sctx.font = 'bold 15px monospace';
+    sctx.fillText(label, cx + 12, cy + 18);
+    const armN = Math.hypot(gj.handN.x - gj.shoulderN.x, gj.handN.y - gj.shoulderN.y);
+    const armF = Math.hypot(gj.handF.x - gj.shoulderF.x, gj.handF.y - gj.shoulderF.y);
+    sctx.fillStyle = 'rgba(233,225,205,0.85)';
+    sctx.font = '12px monospace';
+    sctx.fillText(`t ${k.time.toFixed(2)} s   arms ${armN.toFixed(2)} / ${armF.toFixed(2)} m of 0.62`, cx + 12, cy + cellH - 10);
+  });
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(`${OUT}/13-arm-strip.png`, strip.toBuffer('image/png'));
+  console.log('13-arm-strip  8 cells: run, swing, invert, release, flight (zoomed on the shoulders)');
+}
+
 console.log(`\n${picks.length + 4} stills in ${OUT}/`);
 
 // PASS W.20: the crown close strip - pole 0.555-0.575, five frames, pre/post the

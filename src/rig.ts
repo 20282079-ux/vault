@@ -627,7 +627,23 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   // own clock ramped it 0 -> 1 again at land 0.70-0.90, drifting the drawn
   // elbows 2 cm through the rest (settlecheck's still gate). A body at rest
   // holds its shoulder line.
-  const shoulders = gripShoulders(root, up, fwd, f.curl, tw, f.onMat ? 1 : girdleAt(f.phaseTime));
+  // PASS W.92: THE SHOULDER LINE SQUARES TO THE BAR OVER THE PLANE. The lateral
+  // half-width is drawn along `fwd`, the chest's depth axis, so in a side view
+  // it can only show as much as the chest's facing shows: at the crossing the
+  // chest goes edge-on (f.front -> 0) and a full-width shoulder line then put
+  // the far shoulder 0.09 m under the bar's plane (simcheck's upperarmf). The
+  // width trades out with |front|, the same depth cue the renderer already
+  // squashes the bib and the face through, so the drawn body is square to the
+  // camera exactly when it is edge-on to it.
+  // PASS W.92: the FLIGHT holds the release's squared shoulder line. The air's
+  // own phase clock starts at 0, so reading it there snapped the girdle from
+  // the pole's 1 back to 0 on the first flight frame and re-collapsed it by
+  // air 0.90 - after the crossing, where the wide shoulder line put the far
+  // shoulder 0.07 m lower than the near one and its arm's skin 0.092 m under
+  // the bar's plane. The flight hands over at 1 (as the mat's own note says),
+  // so the shoulders stay square to the bar through the crossing.
+  const girdlePole = f.onMat || f.stage === 'air' ? 1 : girdleAt(f.phaseTime);
+  const shoulders = gripShoulders(root, up, fwd, f.curl, tw, girdlePole);
   // PASS W.76: THE BOTTOM ARM'S PUSH. The pin holds the near shoulder->top-hand
   // span to the same millimetres, so the drawn near elbow could only wiggle
   // 23..31 deg through the up-swing - the extension the owner asked for was not
@@ -640,7 +656,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     f.stage === 'pole'
       ? -0.008 * smoothstep((f.phaseTime - 0.4) / 0.16) * (1 - smoothstep((f.phaseTime - 0.66) / 0.12))
       : 0;
-  const shoulderN = add(shoulders.n, { x: 0, y: nearPeel });
+  const shoulderN0 = add(shoulders.n, { x: 0, y: nearPeel });
   // PASS W.76: THE TOP ARM'S ELBOW KEEPS WORKING. The pin seats the lower hand
   // and holds its span to within a couple of millimetres, so the drawn far
   // elbow sat on a 0.22 s plateau at one angle (armswingcheck's move fact) -
@@ -653,7 +669,27 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     f.stage === 'pole'
       ? -0.012 * smoothstep((f.phaseTime - 0.22) / 0.22) * (1 - smoothstep((f.phaseTime - 0.72) / 0.14))
       : 0;
-  const shoulderF = add(shoulders.f, up, farPeel);
+  // PASS W.92: THE DRAWN SHOULDER SEATS THE HAND. Every hand the rig draws is
+  // the target the frame hands it; a target beyond the limb was drawn as a
+  // stretched arm (the free arm reached 0.780 m on a 0.62 m arm at the release
+  // hand-over, and the grip's far arm 0.654 m at the release). The shoulder is
+  // the joint that can give: a shoulder rides on the trunk by a few cm, so it
+  // takes up to SEAT_PULL toward its own hand, and only what is left over is
+  // taken off the hand (which is then exactly on the arm's reach circle, so no
+  // frame draws a hand beyond the bone). The pole's own 3.4 cm is inside
+  // SEAT_PULL, so the grip hand never moves off its seat.
+  const SEAT_PULL = 0.05;
+  const seat = (sh: Vec, ha: Vec, reach: number): { sh: Vec; ha: Vec } => {
+    const v = sub(ha, sh);
+    const d = len(v);
+    if (d <= reach + 1e-9) return { sh, ha };
+    const pull = Math.min(d - reach, SEAT_PULL);
+    const sh2 = add(sh, norm(v), pull);
+    return d - pull > reach ? { sh: sh2, ha: add(sh2, norm(v), reach) } : { sh: sh2, ha };
+  };
+  const shoulderF0 = add(shoulders.f, up, farPeel);
+  let shoulderN = shoulderN0;
+  let shoulderF = shoulderF0;
 
   // ---- arms: the wrist stops just short of the grip so the palm covers the pole
   const wristReach = L.upperArm + L.foreArm - 0.012;
@@ -663,8 +699,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   let elbowF: Vec;
 
   if (gripping && f.handTop && f.handLow) {
-    handN = f.handTop;
-    handF = f.handLow;
+    // the seat moves the SHOULDER, never the grip hand (see SEAT_PULL)
+    const sN = seat(shoulderN, f.handTop, GRIP_TARGET_REACH);
+    const sF = seat(shoulderF, f.handLow, GRIP_TARGET_REACH);
+    shoulderN = sN.sh;
+    shoulderF = sF.sh;
+    handN = sN.ha;
+    handF = sF.ha;
     // the grip wrist solves all the way to the palm: 12 mm of "wrist short of
     // the grip" cost the top elbow ~22 deg of extension on its own
     // PASS S: the drawn grip arm goes all the way out (0.05 mm reserve, not 2 mm):
@@ -728,8 +769,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     elbowN = gripElbow(shoulderN, wristN, prevArms?.n);
     elbowF = gripElbow(shoulderF, wristF, prevArms?.f);
   } else if (f.armMode !== 'pole' && f.handFreeNear && f.handFreeFar) {
-    handN = f.handFreeNear;
-    handF = f.handFreeFar;
+    const sN = seat(shoulderN, f.handFreeNear, wristReach);
+    const sF = seat(shoulderF, f.handFreeFar, wristReach);
+    shoulderN = sN.sh;
+    shoulderF = sF.sh;
+    handN = sN.ha;
+    handF = sF.ha;
     // on the mat the arms lie almost horizontal: a body-relative hint ends up
     // parallel to the arm and can flip an elbow under it, into the foam, so
     // bend both elbows toward the sky there
