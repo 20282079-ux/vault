@@ -855,21 +855,44 @@ function atP(table: readonly [number, number][], p: number): number {
 // body was a handstand: torso down, thigh straight up, only the shins reaching
 // forward. The keys now carry the thigh past horizontal at the crossing, so the
 // knee is 0.4 m ahead of the hip and the toes lead the whole body over the bar.
+// PASS W.73: THE LEGS GO OVER THE BAR AND DROP. W.54 carried the legs UP
+// through the crossing (the ankles 0.55 m above the pelvis); the owner's
+// reverse C has the pelvis highest at the plane and the legs long and ahead,
+// already below it: the hip opens to -72 deg at the plane (the thigh 80 deg in
+// the world, level-and-ahead, the knees 0), the trunk-to-leg 108 deg - the
+// tightest bar-clearance value in the Gudelj et al. 2013 sample (n=71, min 108,
+// mean 123.4) - and holds that shape while the torso follows. The drop is the
+// drawn shape, not a tolerance: the ankles sit 0.14 m below the pelvis at the
+// plane and the toes keep dropping. The late keys return to the landing's own
+// leg hand-over (the feet raised, the ankles 0.20+ m above the hips at the
+// contact), unchanged.
+// The -72 plateau is 0.26-0.32, not one key at 0.284: the plane arrives at a
+// slightly different fraction on each bar (the air's length changes with the
+// release height), and the owner's "pelvis above both ankles AT THE PLANE"
+// must hold on the whole ladder, not only the 4.90 rung (crosscheck: 5.90 was
+// +0.05 above the hips with a single key).
 const FLIGHT_HIP: readonly [number, number][] = [
   [0.0, -16],
-  [0.12, -18],
-  [0.24, -12],
-  [0.30, -14],
-  [0.36, -12],
-  [0.5, -4],
-  [0.8, 4],
+  [0.20, -15],
+  [0.24, -45],
+  [0.26, -72],
+  [0.32, -72],
+  [0.5, -70],
+  [0.62, -50],
+  [0.78, -20],
+  [0.9, 0],
   [1.0, -8],
 ];
+// PASS W.73: the knees stay LONG through the drop (0 deg at the plane - the
+// legs are straight - 22-26 after), so the legs read extended ahead, not
+// folded; the knee's re-bend stays under the tuckcheck's 6 deg/frame cap.
 const FLIGHT_KNEE: readonly [number, number][] = [
   [0.0, 4],
   [0.12, 20],
   [0.21, 24],
-  [0.30, 26],
+  [0.26, 0],
+  [0.32, 8],
+  [0.4, 22],
   [0.5, 24],
   [0.7, 26],
   [1.0, 30],
@@ -1040,10 +1063,18 @@ const AIR_CURL: readonly [number, number][] = [
 // the release, -0.34 (19 deg, shoulders below the hips, chest open) at p 0.13
 // where the hips cross the plane, deepening to -0.50 over the bar and closing
 // for the back.
+// PASS W.73: the arch opens INTO the plane, not after it. The W.1/W.3 table held
+// the crossing at 0.02 rad (the drawn spine 1.1 deg - a slab). The owner's
+// reverse C needs the spine visibly bent at the plane: 0.38 rad at the plane
+// (the drawn neck 14.1 deg off the trunk, measured - the landing's own is 10.4),
+// the bend then easing to the AIR_CURL's 0.20 through the fall. The grow is
+// smooth (<1 deg per 60 Hz frame), so the bend is a bend, not a kink.
 const AIR_CURL_BASE: readonly [number, number][] = [
   [0.0, 0.10],
-  [0.12, 0.02],
-  [0.30, 0.02],
+  [0.12, 0.10],
+  [0.20, 0.16],
+  [0.28, 0.38],
+  [0.42, 0.38],
   [0.50, 0.30],
   [0.68, 0.24],
   [0.82, 0.06],
@@ -4578,8 +4609,17 @@ export class VaultSim {
         // ...and it fades out before the pad: the extended far leg hung the
         // drawn feet 0.06 m off the foam at the contact (flightpathcheck wants
         // 0.25-0.60), because the landing takes the legs over from this pose.
+        // PASS W.73: the W.54 legs at the bar were already in line with the
+        // trunk, so the W.14 split's far-leg target (a + 6 deg) was a few
+        // degrees away and the 0.08 m gate could hand it over in three frames.
+        // The W.73 reverse C holds the thighs 72 deg toward the pit, so the same
+        // target is a 56 deg unfold: the old gate snapped the far toe 0.53 m in
+        // one 1/120 frame (posecheck's teleport gate). The split now also waits
+        // on the air's own clock (1.30-1.48 s, smooth) so the unfold is a real
+        // 0.18 s move; the gate's endpoints, the arms, the trail and the
+        // landing's hand-over are unchanged.
         const legSplit =
-          smooth(DESCENT_GATE(root.y)) * smooth(clamp((root.y - 1.9) / 0.7, 0, 1));
+          smooth(clamp((C.BAR_H - 0.45 - root.y) / 0.3, 0, 1)) * smooth(clamp((root.y - 1.9) / 0.7, 0, 1)) * smooth(clamp((t - 1.3) / 0.18, 0, 1));
         if (st === 'air' && legSplit > 0) {
           thighFar = lerp(thighFar, a + 6 * D2R, legSplit);
           kneeNear = lerp(kneeNear, 36 * D2R, legSplit);
