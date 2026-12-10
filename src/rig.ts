@@ -589,8 +589,32 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
   // elbows 2 cm through the rest (settlecheck's still gate). A body at rest
   // holds its shoulder line.
   const shoulders = gripShoulders(root, up, fwd, f.curl, tw, f.onMat ? 1 : girdleAt(f.phaseTime));
-  const shoulderN = shoulders.n;
-  const shoulderF = shoulders.f;
+  // PASS W.76: THE BOTTOM ARM'S PUSH. The pin holds the near shoulder->top-hand
+  // span to the same millimetres, so the drawn near elbow could only wiggle
+  // 23..31 deg through the up-swing - the extension the owner asked for was not
+  // in the solve. The drawn near shoulder sinks 8 mm as the hips rise (the
+  // body's own press against the pole, well under a pixel in the side stills),
+  // and the elbow eases out over the push (the W.75 pose runs 29-31 deg of
+  // flex there, this one 22-26).
+  // It is drawn gear only: the sim's pin and the turncheck's seat are untouched.
+  const nearPeel =
+    f.stage === 'pole'
+      ? -0.008 * smoothstep((f.phaseTime - 0.4) / 0.16) * (1 - smoothstep((f.phaseTime - 0.66) / 0.12))
+      : 0;
+  const shoulderN = add(shoulders.n, { x: 0, y: nearPeel });
+  // PASS W.76: THE TOP ARM'S ELBOW KEEPS WORKING. The pin seats the lower hand
+  // and holds its span to within a couple of millimetres, so the drawn far
+  // elbow sat on a 0.22 s plateau at one angle (armswingcheck's move fact) -
+  // the mannequin look's last piece. The drawn far shoulder carries a 12 mm
+  // authored peel through the press - a shoulder's own sway, one pixel in the
+  // game's side stills, not a new pose - so the top elbow keeps easing long
+  // instead of freezing; it returns by the release, where the pin's seat and
+  // the turncheck's band own the frame.
+  const farPeel =
+    f.stage === 'pole'
+      ? -0.012 * smoothstep((f.phaseTime - 0.22) / 0.22) * (1 - smoothstep((f.phaseTime - 0.72) / 0.14))
+      : 0;
+  const shoulderF = add(shoulders.f, up, farPeel);
 
   // ---- arms: the wrist stops just short of the grip so the palm covers the pole
   const wristReach = L.upperArm + L.foreArm - 0.012;
@@ -640,10 +664,23 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
     // the solution nearest the previous elbow is taken, so the drawn elbow stays
     // where it was instead of teleporting 0.28 m in one tick.
     const ref = f.armBendNear && f.stage === 'run' ? norm(f.armBendNear) : norm(add(mul(fwd, 1), mul(up, 0.55)));
+    // PASS W.76: THE ELBOW NEVER CROSSES THE CHORD. Through the pole stage the
+    // elbow stays on the plant's own side of the shoulder-hand chord. The old
+    // body-relative hint flips its half-plane as the body inverts, and the drawn
+    // elbow teleported across the chord and bent backwards: the far one by
+    // 0.21 m at pole 0.29 and the near by 0.16 m at 0.475, each a hinge bending
+    // the wrong way for the rest of the swing. A real elbow hinges one way, and
+    // the plant's own side is that way. The carry (stage run) keeps the
+    // previous-elbow rule for its hand-over knife-edge.
     const gripElbow = (shoulder: Vec, wrist: Vec, prev: Vec | undefined): Vec => {
       const n = chordBend(shoulder, wrist, ref);
       const a = ik2(shoulder, wrist, L.upperArm, L.foreArm, n, undefined, GRIP_IK_CLAMP).mid;
       const b = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: -n.x, y: -n.y }, undefined, GRIP_IK_CLAMP).mid;
+      if (f.stage === 'pole') {
+        const side = (e: Vec): number =>
+          (wrist.x - shoulder.x) * (e.y - shoulder.y) - (wrist.y - shoulder.y) * (e.x - shoulder.x);
+        return side(a) <= 0 ? a : b;
+      }
       if (!prev) return a;
       const da = Math.hypot(a.x - prev.x, a.y - prev.y);
       const db = Math.hypot(b.x - prev.x, b.y - prev.y);
