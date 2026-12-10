@@ -1,0 +1,30 @@
+name: w75-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w75/GO]
+permissions:
+  contents: write
+concurrency: w75-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build branch w75 from main f39fc53
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff.local
+          git checkout -B w75 f39fc53
+          git show origin/w54-publish:tools/swinglegscheck.ts > tools/swinglegscheck.ts
+          test "$(git hash-object tools/swinglegscheck.ts)" = "ae1d137b74127c042a433adcdc2a8098a29dd1b3"
+          git show origin/w54-publish:w75/p1.patch > /tmp/w75-p1.patch
+          git apply --index /tmp/w75-p1.patch
+          git add src tools
+          git commit -m "PASS W.75: the legs through the rockback and the swing (a real pendulum, both knees moving, the release kept)" -m "🤖 Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          test "$(git rev-parse HEAD^{tree})" = "fb708a386dca53729356cfff33097ae7bb9e0760"
+          git push -f origin w75
+          echo "w75 $(git rev-parse HEAD)"
