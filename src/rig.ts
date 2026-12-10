@@ -749,6 +749,40 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       const elbowDirN = norm(sub(elbowN, shoulderN));
       const swayN = 0.046 * Math.sin((2 * Math.PI * f.phaseTime) / 0.30) + 0.012 * Math.sin((4 * Math.PI * f.phaseTime) / 0.30);
       elbowN = add(elbowN, elbowDirN, swayN);
+    } else if (f.stage === 'air') {
+      // PASS W.81: THE FLIGHT'S ELBOW SIDE IS THE HANGING SIDE, ONE OWNER.
+      // The old rule eased toward the previous elbow, and as the hand swept
+      // past the shoulder the previous elbow ended up on the other side of the
+      // new shoulder-hand chord: the solve followed it and the drawn upper arm
+      // teleported up to 100 deg in one 240 Hz frame, three times a fall. The
+      // two IK solutions are mirror elbows about the chord's MIDPOINT, so the
+      // side is HELD, the run's rule: the solve takes the mirror solution
+      // nearer the previous elbow's direction and only turns with the arm, so
+      // it never jumps across the chord when the chord itself turns over. A
+      // world or body axis flips at the crossing; the previous elbow does
+      // not. The direction from the shoulder is capped at the run's 4.5 deg a
+      // frame, so a fast hand-over cannot teleport it either.
+      const airElbow = (shoulder: Vec, wrist: Vec, prevDir: Vec | undefined): Vec => {
+        const a = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: 1, y: 0 }).mid;
+        const b = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: -1, y: 0 }).mid;
+        let solved: Vec;
+        if (prevDir) {
+          const na = (a.x - shoulder.x) * prevDir.x + (a.y - shoulder.y) * prevDir.y;
+          const nb = (b.x - shoulder.x) * prevDir.x + (b.y - shoulder.y) * prevDir.y;
+          solved = na >= nb ? a : b;
+        } else {
+          solved = a.y <= b.y ? a : b;
+        }
+        const sd = sub(solved, shoulder);
+        if (!prevDir || Math.hypot(sd.x, sd.y) < 1e-6) return solved;
+        const da = Math.atan2(sd.y, sd.x) - Math.atan2(prevDir.y, prevDir.x);
+        const turn = Math.atan2(Math.sin(da), Math.cos(da));
+        if (Math.abs(turn) <= RUN_ELBOW_STEP) return solved;
+        const ang = Math.atan2(prevDir.y, prevDir.x) + Math.sign(turn) * RUN_ELBOW_STEP;
+        return add(shoulder, { x: Math.cos(ang), y: Math.sin(ang) }, L.upperArm);
+      };
+      elbowN = airElbow(shoulderN, wristN, prevArms?.dn);
+      elbowF = airElbow(shoulderF, wristF, prevArms?.df);
     } else {
       const refN = lyingArm ? { x: 0, y: 1 } : armRef(shoulderN, wristN, prevArms?.n, f.armBendNear ?? norm(add(mul(up, -1), fwd, 0.5)));
       const refF = lyingArm ? { x: 0, y: 1 } : armRef(shoulderF, wristF, prevArms?.f, f.armBendFar ?? norm(add(mul(up, -1), fwd, -0.5)));
