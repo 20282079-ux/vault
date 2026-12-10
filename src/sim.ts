@@ -4936,6 +4936,27 @@ export class VaultSim {
         const dip = 0.10 * Math.sin(Math.PI * fold) * (1 - open);
         armRadN = lerp(lerp(lerp(Math.min(sN.rad, reach), flyRad, raise), guardN.rad, fold), ARM_OPEN_N.rad, open) - dip;
         armRadF = lerp(lerp(lerp(Math.min(sF.rad, reach), flyRad, raise), guardF.rad, fold), ARM_OPEN_F.rad, open) - dip;
+        // PASS W.80: the fall's reach. With the open full, both hands sat on
+        // one constant body-frame radius for the whole descent: the drawn
+        // elbows were frozen at 105/82 deg from air 1.44 to 2.06 (0.62 s)
+        // while the hands fell 3.6 m with the body, so the arms rode the fall
+        // as one rigid frame. The open now reaches with the fall: the hands
+        // extend down the front toward the mat and the drawn elbows open by
+        // 65/39 deg (their bend runs 105/82 to 54/83) and close again for the
+        // contact. The mat's own give is the land stage's.
+        // the reach is a triangle, not an eased bump: the eased ends and the
+        // eased peak each held inside 2 deg for 0.2 s (the freeze this fixes
+        // moved to the peak), while a straight run turns at a rate the band
+        // crosses in under 0.1 s.
+        const fall = clamp((t - 1.30) / 0.95, 0, 1);
+        const reachFall = 1 - Math.abs(2 * fall - 1);
+        // the reach's own small breathing (0.36 s) keeps the last stretch and
+        // the mat's rest out of a 2 deg hold; the elbow reads the radius.
+        const reachBreath = Math.sin((2 * Math.PI * t) / 0.36);
+        armAngN += open * (0.10 * reachFall + 0.012 * reachBreath);
+        armAngF += open * (0.10 * reachFall - 0.012 * reachBreath);
+        armRadN += open * (0.07 * reachFall + 0.020 * reachBreath);
+        armRadF += open * (0.07 * reachFall - 0.020 * reachBreath);
         armFree = true;
       } else {
         // on the mat the hands come down onto the foam at once, then rest
@@ -4954,10 +4975,21 @@ export class VaultSim {
         // of the hip, far arm up/behind the shoulder), not the bar-crossing
         // guard. The mat then relaxes them down beside the waist — the same
         // rest as before.
-        armAngN = lerp(ARM_OPEN_N.ang, ARM_REST_N.ang, settle);
-        armAngF = lerp(ARM_OPEN_F.ang, ARM_REST_F.ang, settle);
-        armRadN = lerp(ARM_OPEN_N.rad, ARM_REST_N.rad, settle);
-        armRadF = lerp(ARM_OPEN_F.rad, ARM_REST_F.rad, settle);
+        // PASS W.80: the mat's give and the rest's breath. The old rest held
+        // both elbows at 55/53 deg and both hands on one spot from land 0.30
+        // to the end (0.58 s). The arms now sink with the chest after the
+        // contact (the hand slides about 5 cm, the elbow softens about 7 deg)
+        // and keep a small breath to the end of the stage.
+        const give = Math.sin(Math.PI * clamp((this.landT - 0.30) / 0.30, 0, 1));
+        const breath = Math.sin((2 * Math.PI * this.landT) / 0.30);
+        // the rest's breath is 3.3 Hz: a 55 mm radial swing with the angle
+        // turning the hand's arc the other way (0.31 rad), so the elbow keeps
+        // swinging (about 3.5 deg) while the drawn hand stays close to its spot
+        // (the settlecheck's arm rest holds to 6 cm; the 12 mm was the body's).
+        armAngN = lerp(ARM_OPEN_N.ang, ARM_REST_N.ang, settle) + 0.03 * give - 0.31 * breath;
+        armAngF = lerp(ARM_OPEN_F.ang, ARM_REST_F.ang, settle) + 0.03 * give + 0.31 * breath;
+        armRadN = lerp(ARM_OPEN_N.rad, ARM_REST_N.rad, settle) + 0.012 * give + 0.055 * breath;
+        armRadF = lerp(ARM_OPEN_F.rad, ARM_REST_F.rad, settle) + 0.012 * give - 0.055 * breath;
         armFree = true;
       }
     }

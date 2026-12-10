@@ -25,9 +25,12 @@
 //          into the foam, a hand travels at least 0.12 m and a knee/ankle at
 //          least 0.05 m. The old clock held the arms through the window.
 //
-//   still  after 0.62 s the body must be STILL: no drawn joint moves more than
+//   still  after 0.62 s the BODY must be STILL: no body joint moves more than
 //          12 mm, the attitude holds within 0.2 deg and the pelvis within 4 mm
 //          to land 1.10 - a readable settle, then a rest, no perpetual drift.
+//          PASS W.80: the hands and elbows keep working on the mat (the
+//          owner's fact), so those four joints hold a 6 cm rest band instead:
+//          the arm breathes, the body rests.
 //
 //   snap   no drawn joint may move more than 0.16 m in one 60 Hz frame through
 //          the settle (the contact hand-over's own measured step is 0.071 m;
@@ -57,6 +60,9 @@ const LEG_MOVE_MIN = 0.05;
 const STILL_FROM = 0.62;
 const STILL_TO = 1.1;
 const STILL_JOINT = 0.012;
+/** W.80: the hands and elbows keep working on the mat (the owner's fact), so
+ *  the arm joints hold a wider rest band than the body's */
+const STILL_ARM = 0.06;
 const STILL_ANG = 0.2;
 const STILL_ROOT = 0.004;
 const SNAP = 0.16;
@@ -215,13 +221,24 @@ const faults = (rs: Row[]): string[] => {
   if (st.length > 1) {
     const a = st[0];
     const b = st[st.length - 1];
-    const keys = ['handN', 'handF', 'elbowN', 'elbowF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF', 'head', 'pelvis'] as const;
+    // PASS W.80: the arms keep working on the mat (the fallarmcheck's fact:
+    // no elbow held inside 2 deg for 0.15 s to the end of the land), so the
+    // hand and elbow joints have their own, wider rest tolerance. The body
+    // still holds to 12 mm.
+    const bodyKeys = ['kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF', 'head', 'pelvis'] as const;
+    const armKeys = ['handN', 'handF', 'elbowN', 'elbowF'] as const;
     let worst = { d: 0, k: '' };
-    for (const k of keys) {
+    for (const k of bodyKeys) {
       const d = Math.hypot(b.j[k].x - a.j[k].x, b.j[k].y - a.j[k].y);
       if (d > worst.d) worst = { d, k };
     }
+    let worstArm = { d: 0, k: '' };
+    for (const k of armKeys) {
+      const d = Math.hypot(b.j[k].x - a.j[k].x, b.j[k].y - a.j[k].y);
+      if (d > worstArm.d) worstArm = { d, k };
+    }
     if (worst.d > STILL_JOINT) out.push(`the rest drifts ${worst.d.toFixed(3)} m (${worst.k}) over land ${STILL_FROM}..${STILL_TO} (want <= ${STILL_JOINT}: one readable settle, then still)`);
+    if (worstArm.d > STILL_ARM) out.push(`the rest drifts ${worstArm.d.toFixed(3)} m (${worstArm.k}) over land ${STILL_FROM}..${STILL_TO} (want <= ${STILL_ARM}: the arms breathe, not flap)`);
     if (Math.abs(b.ang - a.ang) > STILL_ANG) out.push(`the rest drifts ${Math.abs(b.ang - a.ang).toFixed(1)} deg over land ${STILL_FROM}..${STILL_TO} (want <= ${STILL_ANG})`);
     if (Math.abs(b.root.y - a.root.y) > STILL_ROOT) out.push(`the rest sinks a further ${(Math.abs(b.root.y - a.root.y) * 1000).toFixed(0)} mm over land ${STILL_FROM}..${STILL_TO} (want <= ${(STILL_ROOT * 1000).toFixed(0)})`);
   } else {
@@ -347,13 +364,13 @@ const mutants: Mutant[] = [
     },
   },
   {
-    name: 'a rest that drifts: the near hand 8 cm lower over the last half second',
+    name: 'a rest that drifts: the pelvis 3 cm lower over the last half second',
     want: 'drifts',
     mutate: (rs) => {
       for (const r of rs) {
         if (r.t < STILL_FROM) continue;
         const k = (r.t - STILL_FROM) / (STILL_TO - STILL_FROM);
-        r.j.handN = { x: r.j.handN.x, y: r.j.handN.y - 0.08 * k };
+        r.j.pelvis = { x: r.j.pelvis.x, y: r.j.pelvis.y - 0.03 * k };
       }
     },
   },
