@@ -1328,8 +1328,6 @@ export class VaultSim {
   /** PASS W.53: the run's authored swing knee/ankle per leg (world space), null
    *  while that leg is planted and the rig's own IK draws the stance. */
   swingKnee: { n: Vec | null; f: Vec | null } = { n: null, f: null };
-  /** PASS W.68: the take-off leg's straight hand-over while the plant's feet blend */
-  takeoffLeg: { knee: Vec; ankle: Vec } | null = null;
   swingAnkle: { n: Vec | null; f: Vec | null } = { n: null, f: null };
   dist = 0;
   speed = 0;
@@ -4343,30 +4341,6 @@ export class VaultSim {
         footFar = { ...pf, planted: false, ang: lerp(this.takeoffFeet.f.ang ?? 0, poseF.pitch, k) };
         legIK = true;
       }
-      // PASS W.68: THE TAKE-OFF FOOT STAYS ON THE TRACK. At the plant the
-      // take-off foot is 0.46 m behind the drawn hip and 0.83 m below it: a
-      // 0.95 m chord for a 0.90 m leg, so the rig's IK clamped the drawn ankle
-      // 4.6 cm short (runcheck: 12.9 cm) and the athlete read as hanging from
-      // the grip. While the take-off feet blend runs, the take-off leg is drawn
-      // straight to its foot (the knee on the chord's midpoint): the take-off's
-      // own pose, the leg extended and the toe still on the track. Measured:
-      // the drawn ankle 0.082 m (was 0.129), runcheck 9 -> 6.
-      this.takeoffLeg = null;
-      if (this.takeoffFeet && this.stageTime < TAKEOFF_BLEND) {
-        const near = this.takeoffIsNear;
-        const ft = near ? footNear : footFar;
-        const sg = near ? 1 : -1;
-        const hipJ = {
-          x: root.x + fwd.x * L.hipHalf * sg + up.x * -0.02,
-          y: root.y + fwd.y * L.hipHalf * sg + up.y * -0.02,
-        };
-        if (Math.hypot(ft.x - hipJ.x, ft.y - hipJ.y) > L.thigh + L.shin) {
-          this.takeoffLeg = {
-            knee: { x: (hipJ.x + ft.x) / 2, y: (hipJ.y + ft.y) / 2 },
-            ankle: { x: ft.x, y: ft.y },
-          };
-        }
-      }
       tip = { x: C.BOX_X, y: C.BOX_Y };
       poleHand = this.handTop;
       // the load springs on in the first frames; the drawn bend and lower
@@ -5012,9 +4986,9 @@ export class VaultSim {
       ankleFar,
       legIK,
       legKneeNear: st === 'land' || st === 'done' ? this.legKnee.n ?? undefined : st === 'run' ? this.swingKnee.n ?? undefined : undefined,
-      legKneeFar: st === 'land' || st === 'done' ? this.legKnee.f ?? undefined : st === 'pole' ? this.takeoffLeg?.knee : undefined,
+      legKneeFar: st === 'land' || st === 'done' ? this.legKnee.f ?? undefined : undefined,
       legAnkleNear: st === 'land' || st === 'done' ? this.legAnkle.n ?? undefined : st === 'run' ? this.swingAnkle.n ?? undefined : undefined,
-      legAnkleFar: st === 'land' || st === 'done' ? this.legAnkle.f ?? undefined : st === 'pole' ? this.takeoffLeg?.ankle : undefined,
+      legAnkleFar: st === 'land' || st === 'done' ? this.legAnkle.f ?? undefined : undefined,
       footNear,
       footFar,
       armMode,
