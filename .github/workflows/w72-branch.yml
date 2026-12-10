@@ -1,0 +1,27 @@
+name: w72-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w72/GO]
+permissions:
+  contents: write
+concurrency: w72-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply and commit to branch w72
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git show origin/w54-publish:w72-apply.py > /tmp/w72-apply.py
+          git checkout -B w72 origin/main
+          python3 /tmp/w72-apply.py
+          git add src tools
+          git commit -m 'PASS W.72: the carried pole rides over the thigh'
+          git push origin w72
+          echo "w72 $(git rev-parse HEAD)"
