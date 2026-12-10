@@ -1,0 +1,29 @@
+name: w68b-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w68b/GO]
+permissions:
+  contents: write
+concurrency: w68b-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Revert the stretch, keep the doc
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git show origin/w54-publish:w68b-apply.py > /tmp/w68b-apply.py
+          git checkout -B w68 origin/w68
+          git show origin/main:PASS-W.68.md > PASS-W.68.md 2>/dev/null || true
+          python3 /tmp/w68b-apply.py
+          git checkout origin/w54-publish -- PASS-W.68.md 2>/dev/null || true
+          git add src PASS-W.68.md 2>/dev/null || git add src
+          git commit -m 'PASS W.68: the take-off leg stays 0.90 m - the stretch is reverted, the measurements stay'
+          git push origin w68
+          echo "w68 $(git rev-parse HEAD)"
