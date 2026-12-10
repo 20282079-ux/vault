@@ -2102,7 +2102,11 @@ export class VaultSim {
     // front of the face: the top hand leaves the hip as the last stride's free
     // arm swings and rides up the front of the chest onto the grip. A single
     // smooth parameter on both axes cannot corner.
-    const lift = smooth(clamp((e - 0.38) / 0.62, 0, 1));
+    // PASS W.67: the lift completes BEFORE the aim lands (was e 0.38-1, with the
+    // tip already aimed by plantT 0.83): the hand is up at the plant's grip by
+    // e 0.82, so the last of the aim tips the shaft down IN FRONT of the chest
+    // instead of sweeping it through the torso at prog 0.92.
+    const lift = smooth(clamp((e - 0.20) / 0.62, 0, 1));
     const back = lift;
     const rise = lift;
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
@@ -2178,7 +2182,7 @@ export class VaultSim {
     // the chest: the butt end (0.48 m behind the top hand) was drawn through the
     // bib on every stride of the old aim. The vaulter's uppercut and the tip's
     // drop are one move.
-    const aim = smooth(clamp((this.plantT() - 0.28) / 0.55, 0, 1));
+    const aim = smooth(clamp((this.plantT() - 0.45) / 0.55, 0, 1));
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
     const roll = Math.sin(4 * Math.PI * (phase - 0.12)) * 0.5 * (1 - aim);
     // PASS R: carried at 36 -> 20 deg. At Pass P's 52 the shaft's butt end
@@ -3836,8 +3840,11 @@ export class VaultSim {
       const ph = ((this.gaitCycle() % 1) + 1) % 1;
       const sw = -Math.cos(2 * Math.PI * ph);
       const swingHand = {
-        x: shF.x + fwd.x * (0.10 + 0.11 * sw) + up.x * -0.36,
-        y: shF.y + fwd.y * (0.10 + 0.11 * sw) + up.y * -0.36,
+        // PASS W.67: 0.16, not 0.10: with the carrying hand at the hip the free
+        // hand came within 0.066 m of it (main 0.189). The sprint swing now
+        // passes beside it.
+        x: shF.x + fwd.x * (0.16 + 0.11 * sw) + up.x * -0.36,
+        y: shF.y + fwd.y * (0.16 + 0.11 * sw) + up.y * -0.36,
       };
       // the reach for the shaft starts early enough that the hand moves
       // 0.03 m per 1/240 s, not the 0.05 m whip a 0.45-plantT blend gave
