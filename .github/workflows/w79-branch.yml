@@ -20,10 +20,10 @@ jobs:
           git config user.email buffy@freebuff.local
           git checkout -B w79 6c97b07
           git show origin/w54-publish:w79/p1.patch > /tmp/w79-p1.patch
-          test "$(git hash-object /tmp/w79-p1.patch)" = "4ae6dc0cb510934660c3e602af84ccdb9fc57624"
+          test "$(git hash-object /tmp/w79-p1.patch)" = "f215ecde0e1d9ab76bceccef7efb9158ba965d2f"
           git apply --index /tmp/w79-p1.patch
           git add src tools
           git commit -m "PASS W.79: the feet and the ankles through the swing and the flight (the pole's foot finishes its 150->180 point by the release, the air's ankle starts at the full point, relaxes, re-points and flexes for the landing, never parked or frozen)" -m "🤖 Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
-          test "$(git rev-parse HEAD^{tree})" = "88519fabba5f23d0928139dc207bba008f96b135"
+          test "$(git rev-parse HEAD^{tree})" = "c4eca62effc0581ee9f26cd72f9506bb9a45cb7c"
           git push -f origin w79
           echo "w79 $(git rev-parse HEAD)"
