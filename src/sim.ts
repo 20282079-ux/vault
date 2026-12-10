@@ -1699,6 +1699,14 @@ export class VaultSim {
   /** PASS W.86: the pole's last DRAWN frame (the 60 Hz one) and the speed it
    *  was drawn at; the flight's drawn root leaves on that line. */
   private seamRef: { t: number; x: number; y: number; vx: number; vy: number } | null = null;
+  /** PASS W.88: the flight's own drawn root on the seam's first frame, and the
+   *  velocity surplus the pole hands it. The hand-over is a VELOCITY bump, not
+   *  a position blend: a position blend that retires a 0.22 m gap in 0.3 s
+   *  drags the drawn root to a dead stop (0.05 m/s at air 0.23) and then
+   *  restarts it. */
+  private seamB0: { t: number; x: number; y: number } | null = null;
+  private seamSurplus: { x: number; y: number } | null = null;
+  private seamD0: { x: number; y: number } | null = null;
   /** PASS W.85: the release's wall time. The hand-over's speeds are wall
    *  speeds (the pole's 2.02 m/s is per wall second) while the air's own clock
    *  runs at 1/AIR_DRAW of the wall's: the window must be read on the wall. */
@@ -3156,9 +3164,13 @@ export class VaultSim {
       this.seamHip = lastR ? { x: lastR.x - this.cm.x, y: lastR.y - this.cm.y } : null;
       // the ref in the UNLED frame: RELEASE_LEAD is added on top of both sides
       // after this, so carrying it here double-counts it at the seam.
-      this.seamRef = h60
-        ? { t: h60.t, x: h60.x, y: h60.y - lead, vx: vD.x, vy: vD.y - vLead }
-        : null;
+      // PASS W.88: the ref's SPEED is the pole's last drawn step as drawn
+      // (vD, lead included), because the flight's own speed is measured off
+      // its own drawn frames, which carry the lead too.
+      this.seamRef = h60 ? { t: h60.t, x: h60.x, y: h60.y, vx: vD.x, vy: vD.y } : null;
+      this.seamB0 = null;
+      this.seamSurplus = null;
+      this.seamD0 = null;
       this.stepFrames.length = 0;
       this.airRootPrevX = null;
     }
@@ -3896,12 +3908,61 @@ export class VaultSim {
   private seamBlend(root: Vec): Vec {
     const ref = this.seamRef;
     if (!ref) return root;
+    if (this.stage !== 'air' && this.stage !== 'land') return root;
     const dtR = this.time - ref.t;
     if (dtR < 0) return root;
+    // PASS W.88: THE LAUNCH LINE. The flight's drawn root leaves the pole's
+    // last DRAWN frame on the pole's own drawn SPEED (2.02, 2.34 m/s) and
+    // eases onto the flight's own path, position and speed, on
+    //   v(t) = own'(t) + s * h(u),  h(u) = (1-u)(1-3u),
+    // which is 1 at u=0 and 0 at u=1: the drawn speed is the pole's at the
+    // seam and the flight's at the end, with no step either side. h's own
+    // integral over the window is exactly zero, so the drawn root ends ON the
+    // flight's own path - which is what keeps the crossing (>0.6 s) the
+    // authored flight. Nothing is re-read frame to frame: the surplus and the
+    // seam's 1 cm position offset are captured once, so the shape cannot pick
+    // up the own path's own frame noise.
+    //
+    // Why not a weight blend of the two POSITIONS (what W.85/W.86 did, and
+    // what the owner saw): the flight's path runs ~0.22 m behind the pole's
+    // last drawn root. Retiring that gap with a weight whose slope is zero at
+    // the seam puts the whole 0.22 m on the middle frames, which drags the
+    // drawn root to 0.05 m/s at air 0.23 - a dead stop in the middle of the
+    // rise - and then restarts it. Here the slow-down is spread over the
+    // whole window by construction.
+    const T = 0.63;
     const px = ref.x + ref.vx * dtR;
     const py = ref.y + ref.vy * dtR;
-    const w = 1 - smooth(clamp(dtR / 0.3, 0, 1));
-    return { x: px + (root.x - px) * (1 - w), y: py + (root.y - py) * (1 - w) };
+    if (!this.seamB0) {
+      // the seam's own frame: the pole's line, continued exactly one frame
+      this.seamB0 = { t: this.time, x: root.x, y: root.y };
+      this.seamD0 = { x: px - root.x, y: py - root.y };
+      return { x: px, y: py };
+    }
+    const tau = this.time - this.seamB0.t;
+    if (tau >= T || this.time - this.seamB0.t >= T) {
+      this.seamB0 = null;
+      this.seamSurplus = null;
+      this.seamD0 = null;
+      this.seamRef = null;
+      return root;
+    }
+    if (!this.seamSurplus) {
+      const dts = Math.max(1e-4, tau);
+      this.seamSurplus = {
+        x: ref.vx - (root.x - this.seamB0.x) / dts,
+        y: ref.vy - (root.y - this.seamB0.y) / dts,
+      };
+    }
+    const u = tau / T;
+    const I = T * (u - 2 * u * u + u * u * u);
+    const g = (1 - u) * (1 - u);
+    const sv = this.seamSurplus!;
+    const d0 = this.seamD0!;
+    return {
+      x: root.x + sv.x * I + d0.x * g,
+      y: root.y + sv.y * I + d0.y * g,
+    };
   }
 
   private seamOffset(root: Vec, vOwn: Vec): Vec {
@@ -4748,6 +4809,15 @@ export class VaultSim {
       // pole's last drawn root is wherever its grip solve left it.
       root = this.seamOffset(root, this.cmVel);
       if (this.turnWall >= 0) root = { x: root.x, y: root.y + monoCubic(RELEASE_LEAD, this.time - this.turnWall) };
+      // PASS W.88: THE LAUNCH LINE. The flight's drawn root leaves the pole on
+      // the pole's own last drawn VELOCITY line and is blended onto its own
+      // path over 0.30 s (flat at both ends, see seamBlend). Without this the
+      // first flight frame was drawn at the flight's own step (0.86, 3.28 m/s)
+      // off the pole's last drawn frame (2.02, 2.34) - the rise overshot by
+      // 5.5 cm in one frame and the forward motion stalled: the pop the owner
+      // sees the instant the pole leaves. This is the LAST root write, after
+      // the lead, so nothing overwrites it.
+      root = this.seamBlend(root);
       // PASS W.2/W.3: in the FLIGHT the drawn body is a free body - it may
       // never travel backwards. The 0.09 s hand-over retires a 0.24 m offset at
       // 2.6 m/s against 1.35 m/s of forward travel, so for two frames the
