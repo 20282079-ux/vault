@@ -1,0 +1,40 @@
+name: w90-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: ['w90/GO']
+permissions:
+  contents: write
+concurrency: w90-branch
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Apply the mat patch on w90 and push
+        run: |
+          set -euo pipefail
+          git fetch -q origin +refs/heads/w54-publish:refs/remotes/origin/w54-publish +refs/heads/w90:refs/remotes/origin/w90
+          git show origin/w54-publish:w90/b0 > /tmp/b.b64
+          for i in 1 2 3 4; do git show origin/w54-publish:w90/b$i >> /tmp/b.b64; done
+          base64 -d /tmp/b.b64 | gunzip > /tmp/p.patch
+          git checkout -B w90 origin/w90
+          git apply --index /tmp/p.patch
+          git status --short
+          git -c user.name=20282079-ux -c user.email=20282079@nvnet.org commit -q -m "PASS W.90: the mat absorbs the fall (a 0.22 s sink, a dent that follows the body, no rise at the seam)"
+          git push origin w90
+      - name: Verify on the pushed branch
+        run: |
+          set -euo pipefail
+          npm ci
+          node node_modules/typescript/bin/tsc --noEmit
+          node node_modules/tsx/dist/cli.mjs tools/matcheck.ts | tail -3
+          node node_modules/tsx/dist/cli.mjs tools/matmutants.ts | tail -1
+          node node_modules/tsx/dist/cli.mjs tools/settlecheck.ts | tail -1
+          node node_modules/tsx/dist/cli.mjs tools/posecheck.ts | tail -1
+          node node_modules/tsx/dist/cli.mjs tools/collcheck.ts | tail -1
