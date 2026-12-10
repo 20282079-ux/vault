@@ -952,7 +952,7 @@ const FLIGHT_KNEE: readonly [number, number][] = [
  *  brief's 1.30 s hold window, so the knees are already moving when it starts,
  *  and it runs to the air's last frame (the land's stage seam blends from the
  *  drawn legs). */
-const KNEE_PUMP = { from: 1.27, ramp: 0.12, cycle: 0.52, swing: 6, lead: 0.11 };
+const KNEE_PUMP = { from: 0.8, ramp: 0.12, cycle: 0.52, swing: 6, lead: 0.11 };
 /** The same settle target in the air's +2PI branch: after the long-way roll the
  *  drawn body sits near +277 deg, so the mat's give must be measured in that
  *  branch too (the old -81 deg target would have unwound the whole 199 deg
@@ -1618,6 +1618,8 @@ export class VaultSim {
    *  solutions and the one nearest last frame's knee is the only continuous
    *  choice (a hint direction is undecided when the leg is straight) */
   private legKnee: { n: Vec | null; f: Vec | null } = { n: null, f: null };
+  /** The air's last drawn knee flexion, caught by the landing's own solve. */
+  private landFlex: { n: number; f: number } | null = null;
   private legAnkle: { n: Vec | null; f: Vec | null } = { n: null, f: null };
   /** the landT the mat legs were solved at: buildFrame is called more than once
    *  in a step (collision builds), and only the first may advance the knee */
@@ -3325,6 +3327,9 @@ export class VaultSim {
           return { x: h.x + d.x * L.thigh, y: h.y + d.y * L.thigh };
         };
         this.legKnee = { n: knee('n', frame.thighNear), f: knee('f', frame.thighFar) };
+        // the flexion the flight last DREW: the landing's knee floor starts
+        // here, so the contact has no step in the drawn joint
+        this.landFlex = { n: frame.kneeNear, f: frame.kneeFar };
         this.drawnFeet = {
           n: legAnkle(hip('n'), frame.thighNear, frame.kneeNear, frame.fwd, frame.up),
           f: legAnkle(hip('f'), frame.thighFar, frame.kneeFar, frame.fwd, frame.up),
@@ -3509,6 +3514,20 @@ export class VaultSim {
     }
   }
 
+  /** PASS W.84: the land's knee floor, in radians. The flight's own last
+   *  flexion at the contact, eased to a 12 deg catch by land 0.15 s, then
+   *  released over another 0.1 s (the landing's own fold has taken it over by
+   *  then). The drawn flexion follows this line; the foot gives up at most a
+   *  centimetre of its authored path to keep it. */
+  private flexFloor(k: 'n' | 'f'): number {
+    const c = this.landFlex ? this.landFlex[k] : 13 * D2R;
+    // the DRAWN clock: landT runs a step ahead of the frame it is drawn on
+    const t = this.stageTime;
+    const e = smooth(clamp(t / 0.15, 0, 1));
+    const g = smooth(clamp((t - 0.15) / 0.1, 0, 1));
+    return (1 - g) * lerp(c, 13 * D2R, e);
+  }
+
   private stepLand(dt: number): void {
     this.landT += dt;
     // foam gives under the body: peak on impact, recover as the athlete settles
@@ -3537,6 +3556,11 @@ export class VaultSim {
     // compression is short and hard, like the foam it is.
     const sink = 0.14 * this.landImpact;
     const d0 = Math.max(0.05, sink + Math.max(0, rest - this.landY));
+    // PASS W.84 kept the CM's own fall here: capping it (a 2.6 m/s give) made
+    // the foam's sink read 3 mm against settlecheck's 12, so the hips keep the
+    // speed they land with. The knee no longer needs the cap: the landing's
+    // own solve authors the flexion (see flexFloor), so a 3.6 cm drop in one
+    // frame now moves the whole leg down instead of straightening it.
     const v0 = Math.max(0.2, Math.abs(Math.min(0, this.landFallV)));
     // Pass K: constant deceleration over exactly that travel. The CM keeps the
     // fall's own speed on the contact frame (root.y does not zero in one
@@ -4828,38 +4852,37 @@ export class VaultSim {
           const cx = foot.x - hip.x;
           const cy = foot.y - hip.y;
           const cl = Math.hypot(cx, cy) || 1;
-          const n = { x: -cy / cl, y: cx / cl };
-          const A = ik2(hip, foot, L.thigh, L.shin, n, 0.24);
-          const B = ik2(hip, foot, L.thigh, L.shin, { x: -n.x, y: -n.y }, 0.24);
-          const prev = this.legKnee[k];
-          // A body flat on the foam bends its knees toward the sky: take the
-          // higher solution. The two meet when the leg is straight, so the
-          // branch is continuous. Near full extension a millimetre of foot
-          // motion can swing the knee a long way, so the drawn knee is rate
-          // limited and the shin follows it, keeping the segment lengths.
-          const pick = A.mid.y >= B.mid.y ? A : B;
-          let knee = pick.mid;
-          if (prev) {
-            const dx = knee.x - prev.x;
-            const dy = knee.y - prev.y;
-            const d = Math.hypot(dx, dy);
-            const max = Math.max(0.004, 4 * this.stepDt);
-            if (d > max) knee = { x: prev.x + (dx / d) * max, y: prev.y + (dy / d) * max };
-          }
-          const ax = pick.end.x - knee.x;
-          const ay = pick.end.y - knee.y;
-          const al = Math.hypot(ax, ay) || 1;
-          this.legKnee[k] = knee;
-          let ankle = { x: knee.x + (ax / al) * L.shin, y: knee.y + (ay / al) * L.shin };
-          const pa = this.legAnkle[k];
-          if (pa) {
-            const adx = ankle.x - pa.x;
-            const ady = ankle.y - pa.y;
-            const ad = Math.hypot(adx, ady);
-            const max = Math.max(0.004, 5 * this.stepDt);
-            if (ad > max) ankle = { x: pa.x + (adx / ad) * max, y: pa.y + (ady / ad) * max };
-          }
-          this.legAnkle[k] = ankle;
+          const ux = cx / cl;
+          const uy = cy / cl;
+          // PASS W.84: THE LANDING CATCHES THE LEG ON A BENT KNEE. The mat's
+          // solve took the foot's own chord, so the contact's vertical drop
+          // (3.6 cm in one frame on the base) straightened both legs at once:
+          // the drawn knee flicked 33 -> 2 -> 23 deg in 12 ms, one 60 Hz frame
+          // straight and the next bent. The flexion is now authored: never
+          // below flexFloor's own line from the air's last value to 12 deg, and
+          // the ankle sits on that chord (a centimetre short of the authored
+          // path, never off the leg's length).
+          const t = L.thigh;
+          const s = L.shin;
+          const nat = Math.PI - Math.acos(clamp((t * t + s * s - cl * cl) / (2 * t * s), -1, 1));
+          const flex = Math.max(nat, this.flexFloor(k));
+          const chord = Math.sqrt(Math.max(1e-4, t * t + s * s + 2 * t * s * Math.cos(flex)));
+          // a body flat on the foam bends its knees toward the sky: the higher
+          // of the two mirrored knees is the continuous one (they meet when the
+          // leg is straight, so the branch cannot jump)
+          // the thigh's angle off the hip->ankle chord (law of cosines; the
+          // segments are 0.46/0.44, so the apex is NOT the flexion's half)
+          const th = Math.acos(clamp((t * t + chord * chord - s * s) / (2 * t * chord), -1, 1));
+          const cs = Math.cos(th);
+          const sn = Math.sin(th);
+          const kA = { x: hip.x + (ux * cs - uy * sn) * t, y: hip.y + (ux * sn + uy * cs) * t };
+          const kB = { x: hip.x + (ux * cs + uy * sn) * t, y: hip.y + (-ux * sn + uy * cs) * t };
+          // no position rate limit here any more: the flexion itself is the
+          // continuous quantity (its line is smooth and floored), so the knee
+          // and the ankle stay one rigid leg. The old 4 m/s clamp on the knee
+          // is what broke the shin's length when the authored line bent it.
+          this.legKnee[k] = kA.y >= kB.y ? kA : kB;
+          this.legAnkle[k] = { x: hip.x + ux * chord, y: hip.y + uy * chord };
         };
         side('n', footNear);
         side('f', footFar);

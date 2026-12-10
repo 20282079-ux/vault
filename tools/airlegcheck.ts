@@ -9,14 +9,17 @@
 // This tool draws the vault like the renderer (the whole air, BOTH legs, the
 // drawn rig) and fails on:
 //   hold   a knee held inside a 2 deg band for more than 0.15 s of the fall
-//          (air 1.3 to the contact): the knees flex and extend with the turn;
+//          (air 0.8 to the contact): the knees flex and extend with the turn.
+//          The window starts after the bar (crossed at air ~0.63), not at 1.3:
+//          W.83's own window hid a 0.379 s plateau through the first half of
+//          the fall, and the owner named it. The pump now starts at 0.80;
 //   step   a knee's flexion changes more than 4.5 deg in one 240 Hz frame of
 //          the air (no teleport, no flap). The first land frame is the
 //          landing's own foot-IK transient (8.6 deg, 8.3 on the base) and is
 //          not this pass's to change;
 //   lead   the far (trail) knee leads the near one by 0.03-0.30 s (the first
 //          local minimum after air 1.72; a mirror pair leads by 0.000 s);
-//   below  each drawn ankle is at or below its hip from air 1.3 to air 2.0.
+//   below  each drawn ankle is at or below its hip from air 0.8 to air 2.0.
 //          The last 0.2 s raise the feet for the landing's own fold (the W.73
 //          hand-over), so the fact stops there.
 // Each fact has a mutant that goes red: a frozen knee, a knee that flaps, the
@@ -27,7 +30,7 @@ import { VaultSim, C } from '../src/sim';
 import { buildRig } from '../src/rig';
 
 const DT = 1 / 240;
-const AIR = 1.3;
+const AIR = 0.8;
 const LEAD_FROM = 1.72;
 const BELOW_END = 2.0;
 const STEP_MAX = 4.5;
@@ -127,7 +130,7 @@ const measure = (rs: R[]): Rep => {
 };
 const faults = (r: Rep): string[] => {
   const bad: string[] = [];
-  if (r.hold > HOLD_MAX + 1e-9) bad.push(`a knee is held ${r.hold.toFixed(3)} s inside a ${BAND} deg band (air, 1.3 s on)`);
+  if (r.hold > HOLD_MAX + 1e-9) bad.push(`a knee is held ${r.hold.toFixed(3)} s inside a ${BAND} deg band (air, 0.8 s on)`);
   if (r.step > STEP_MAX + 1e-9) bad.push(`a knee steps ${r.step.toFixed(2)} deg in one frame`);
   if (r.lead < LEAD_MIN - 1e-9) bad.push(`the near leg leads the far by ${(-r.lead).toFixed(3)} s (want the far to lead by ${LEAD_MIN}-${LEAD_MAX} s)`);
   if (r.lead > LEAD_MAX + 1e-9) bad.push(`the far leg leads by ${r.lead.toFixed(3)} s (want <= ${LEAD_MAX} s)`);
@@ -137,7 +140,7 @@ const faults = (r: Rep): string[] => {
 
 const r0 = measure(late);
 const bad = faults(r0);
-console.log('W.83 the knees through the air:');
+console.log('W.83/W.84 the knees through the air (from the crossing):');
 console.log(
   `ideal  hold ${r0.hold.toFixed(3)} s  step ${r0.step.toFixed(2)} deg  lead ${r0.lead.toFixed(3)} s  ` +
     `above ${r0.above.toFixed(2)} m  near ${r0.minN.toFixed(0)}-${r0.maxN.toFixed(0)} far ${r0.minF.toFixed(0)}-${r0.maxF.toFixed(0)}  ` +
