@@ -1,0 +1,29 @@
+name: w70-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w70/GO]
+permissions:
+  contents: write
+concurrency: w70-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply and commit to branch w70
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git show origin/w54-publish:w70-apply.py > /tmp/w70-apply.py
+          git show origin/w54-publish:tools/legcheck.ts > /tmp/legcheck.ts
+          git checkout -B w70 origin/main
+          python3 /tmp/w70-apply.py
+          cp /tmp/legcheck.ts tools/legcheck.ts
+          git add src tools package.json
+          git commit -m 'PASS W.70: the stance contact is a sole fact, the reach guard is in the tree'
+          git push origin w70
+          echo "w70 $(git rev-parse HEAD)"
