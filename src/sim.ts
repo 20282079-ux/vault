@@ -991,8 +991,8 @@ const ARM_OPEN_RUN = 0.32;
 // up toward its BACK normal, so 3.64 rad leaves the near hand at the front of
 // the hip (0.23 m off the trunk's centreline, 0.42 m down it): out of the
 // guard, on the sky side, never under the back.
-const ARM_OPEN_N = { ang: 3.45, rad: 0.54 };
-const ARM_OPEN_F = { ang: 4.85, rad: 0.45 };
+const ARM_OPEN_N = { ang: 3.72, rad: 0.54 };
+const ARM_OPEN_F = { ang: 5.06, rad: 0.45 };
 /** The mat's rest. ARM_OPEN_N (3.64) and this (3.33) are in the same
  *  revolution, so the settle from the open hip pose to beside the waist is a
  *  short move down the front, not a sweep round the body. */
