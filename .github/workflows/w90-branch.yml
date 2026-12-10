@@ -16,13 +16,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Apply the mat patch on w90 and push
+      - name: Build the patch, apply it on w90, push
         run: |
           set -euo pipefail
           git fetch -q origin +refs/heads/w54-publish:refs/remotes/origin/w54-publish +refs/heads/w90:refs/remotes/origin/w90
-          git show origin/w54-publish:w90/b0 > /tmp/b.b64
-          for i in 1 2 3 4; do git show origin/w54-publish:w90/b$i >> /tmp/b.b64; done
-          base64 -d /tmp/b.b64 | gunzip > /tmp/p.patch
+          mkdir -p /tmp/p
+          for i in 0 1 2 3 4; do git show origin/w54-publish:w90/b$i > /tmp/p/b$i; done
+          git show origin/w54-publish:w90/fix > /tmp/p/fix
+          git show origin/w54-publish:w90/apply.py > /tmp/apply.py
+          python3 /tmp/apply.py /tmp/p /tmp/p.patch
           git checkout -B w90 origin/w90
           git apply --index /tmp/p.patch
           git status --short
