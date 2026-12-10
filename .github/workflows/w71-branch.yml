@@ -1,0 +1,27 @@
+name: w71-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w71/GO]
+permissions:
+  contents: write
+concurrency: w71-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply and commit to branch w71
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git show origin/w54-publish:w71-apply.py > /tmp/w71-apply.py
+          git checkout -B w71 origin/main
+          python3 /tmp/w71-apply.py
+          git add src
+          git commit -m 'PASS W.71: the bar crossing - the legs lead with the toes up, the trunk hangs and follows'
+          git push origin w71
+          echo "w71 $(git rev-parse HEAD)"
