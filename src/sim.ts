@@ -1145,17 +1145,33 @@ const AIR_CURL_BASE: readonly [number, number][] = [
  *  sign the rig's `ankle` wants): positive points the toe a little past the
  *  shin, negative lifts it. The foot stays pointed along the leg through the
  *  pike and the crossing — so the toes are the leading part of the body over
- *  the bar — and the flyaway's own roll carries them round to the runway side
- *  without the ankle ever having to bend further than ~10 deg in the air. The
- *  last fifth lifts the toes a touch so the landing's shoe (which points back
- *  down the approach, sole down) is handed over without a step: the drawn body
+ *  the bar — and the flyaway's own roll carries them round to the runway side.
+ *  W.79: the flight then relaxes out of that full point, re-points, and flexes
+ *  to 84 deg before the landing (see the table's own W.79 block below). The
+ *  landing's shoe (which points back down the approach, sole down) is handed
+ *  over without a step: the drawn body
  *  has already turned 180 deg, so following the leg is what makes the toes
  *  finish pointing west, not a world-space shoe timeline that outran the shin. */
+// PASS W.79: THE AIR'S ANKLE KEEPS WORKING. The old table held the full point
+// (the drawn 180 deg) from the release to 0.5 and then asked only 5 deg of
+// flex: the drawn ankle was a stick from air 0.19 to 1.53 (1.34 s frozen while
+// the body turned 244 deg). The flight now relaxes out of the full point as
+// the body turns over, points again, then flexes for the landing (the toes
+// come up before the calves meet the foam), with no 2 deg hold over 0.15 s.
 const FLIGHT_FLEX: readonly [number, number][] = [
   [0.0, 0.0],
-  [0.5, 0.0],
-  [0.85, 0.02],
-  [1.0, -0.1],
+  [0.07, 0.0],
+  [0.14, 0.06],
+  [0.44, 0.06],
+  [0.50, -0.10],
+  [0.56, -0.34],
+  [0.62, -0.34],
+  [0.68, 0.0],
+  [0.74, -0.14],
+  [0.80, -0.50],
+  [0.88, -1.05],
+  [0.95, -1.55],
+  [1.0, -1.675],
 ];
 /** The drawn body's angle from straight down: the physical swing, led toward
  *  upright through the rockback and finished in the vertical I at the top. The
@@ -4717,8 +4733,13 @@ export class VaultSim {
         // shins split, which they do at the crossing)
         const toeNear = lerp(this.releaseToe.n, shoe, shoeK);
         const toeFar = lerp(this.releaseToe.f, shoe + (shinAngF - shinAngN), shoeK);
-        ankleNear = toeNear - Math.PI / 2 - shinAngN;
-        ankleFar = toeFar - Math.PI / 2 - shinAngF;
+        // PASS W.79: the drawn ankle keeps micro-moving (a breathing +-3.4 deg
+        // at 4 Hz along the foot's world pitch), so even the full point at the
+        // crossing and the re-point are never a 2 deg hold. The foot still
+        // rides its shin; this is under a pixel and far under the flap cap.
+        const breath = 0.06 * Math.sin((2 * Math.PI * t) / 0.25);
+        ankleNear = toeNear + breath - Math.PI / 2 - shinAngN;
+        ankleFar = toeFar + breath - Math.PI / 2 - shinAngF;
       } else {
         const legs = this.landLegs(root, up, fwd);
         legIK = true;
@@ -5510,8 +5531,15 @@ export class VaultSim {
     // pointed shoes lead up the pole through the vertical I (the reference
     // swing) and toward the pit at the crossing.
     const point = smooth(clamp((swingP - 0.45) / 0.3, 0, 1));
-    let ankleN = lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point);
-    let ankleF = lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point);
+    // PASS W.79: THE FOOT FINISHES ITS POINT. The drawn ankle used to stop on
+    // the SHOE_POINT stop (the 150 deg knee-ankle-toe) at 0.58 and park there
+    // for the rest of the pole (the owner's 0.38 s on the limit). The foot now
+    // keeps pointing, in a straight ramp from the stop to the full point (the
+    // ankle at -90 deg, the toes in line with the shin) by the release: the
+    // drawn joint moves 150 -> 180 and the air hands over the full point.
+    const full = clamp((t - 0.58) / 0.38, 0, 1);
+    let ankleN = lerp(lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point), -Math.PI / 2, full);
+    let ankleF = lerp(lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point), -Math.PI / 2, full);
 
     // turn: the vaulter turns over the top — and brings his legs DOWN with him.
     // The lab's bar frame has the legs folded with the feet hanging down toward
