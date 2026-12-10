@@ -1,0 +1,35 @@
+diff --git a/src/rig.ts b/src/rig.ts
+index ca537c4..528a08f 100644
+--- a/src/rig.ts
++++ b/src/rig.ts
+@@ -583,7 +583,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
+   const hipN = add(add(root, side, L.hipHalf * spread), up, -0.02 + hipScissor);
+   const hipF = add(add(root, side, -L.hipHalf * spread), up, -0.02 - hipScissor);
+   // one owner for the shoulders: the same construction the arm solve uses
+-  const shoulders = gripShoulders(root, up, fwd, f.curl, tw, girdleAt(f.phaseTime));
++  // PASS W.74: the girdle's turn clock is the POLE's. On the mat the shoulder
++  // line is settled - the flight handed it over at 1 - and reading the land's
++  // own clock ramped it 0 -> 1 again at land 0.70-0.90, drifting the drawn
++  // elbows 2 cm through the rest (settlecheck's still gate). A body at rest
++  // holds its shoulder line.
++  const shoulders = gripShoulders(root, up, fwd, f.curl, tw, f.onMat ? 1 : girdleAt(f.phaseTime));
+   const shoulderN = shoulders.n;
+   const shoulderF = shoulders.f;
+ 
+@@ -655,8 +660,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
+     const lyingArm = f.onMat;
+     const wristN = along(shoulderN, handN, Math.min(wristReach, len(sub(handN, shoulderN))));
+     const wristF = along(shoulderF, handF, Math.min(wristReach, len(sub(handF, shoulderF))));
+-    const refN = armRef(shoulderN, wristN, prevArms?.n, f.armBendNear ?? (lyingArm ? { x: 0, y: 1 } : norm(add(mul(up, -1), fwd, 0.5))));
+-    const refF = armRef(shoulderF, wristF, prevArms?.f, f.armBendFar ?? (lyingArm ? { x: 0, y: 1 } : norm(add(mul(up, -1), fwd, -0.5))));
++    // PASS W.74: on the mat the elbow side is the SKY, one owner. The previous
++    // elbow used to win, and the far arm's chord flips as the hand comes down
++    // onto the foam: its elbow was drawn 0.09 m INSIDE the pad (the whole
++    // forearm under the mat's top, hidden by the mat's face in the stills).
++    // A body at rest does not hold an elbow under itself; the soft bend is up,
++    // and both arms then rest symmetrically with the hands on the foam.
++    const refN = lyingArm ? { x: 0, y: 1 } : armRef(shoulderN, wristN, prevArms?.n, f.armBendNear ?? norm(add(mul(up, -1), fwd, 0.5)));
++    const refF = lyingArm ? { x: 0, y: 1 } : armRef(shoulderF, wristF, prevArms?.f, f.armBendFar ?? norm(add(mul(up, -1), fwd, -0.5)));
+     elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, chordBend(shoulderN, wristN, refN)).mid;
+     elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, chordBend(shoulderF, wristF, refF)).mid;
+   } else {

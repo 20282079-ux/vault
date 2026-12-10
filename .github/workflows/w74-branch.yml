@@ -1,0 +1,32 @@
+name: w74-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w74/GO]
+permissions:
+  contents: write
+concurrency: w74-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build branch w74 from main 13a1b2e
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff.local
+          git checkout -B w74 13a1b2e
+          git show origin/w54-publish:tools/settlecheck.ts > tools/settlecheck.ts
+          test "$(git hash-object tools/settlecheck.ts)" = "322cdb931cfb5cc54ff9368ab63bc046f4907b96"
+          git show origin/w54-publish:w74/p1.patch > /tmp/w74-p1.patch
+          git show origin/w54-publish:w74/p2.patch > /tmp/w74-p2.patch
+          git show origin/w54-publish:w74/p3.patch > /tmp/w74-p3.patch
+          git apply --index /tmp/w74-p1.patch /tmp/w74-p2.patch /tmp/w74-p3.patch
+          git add src tools
+          git commit -m "PASS W.74: the landing and the settle (arms down, calves on the mat, one readable settle)" -m "🤖 Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          test "$(git rev-parse HEAD^{tree})" = "d5bc9cf1fe9c8d895c829be131b4def1627244c8"
+          git push -f origin w74
+          echo "w74 $(git rev-parse HEAD)"
