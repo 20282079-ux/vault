@@ -1,0 +1,30 @@
+name: w76-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w76/GO]
+permissions:
+  contents: write
+concurrency: w76-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build branch w76 from main 0fd6203
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff.local
+          git checkout -B w76 0fd6203
+          git show origin/w54-publish:tools/armswingcheck.ts > tools/armswingcheck.ts
+          test "$(git hash-object tools/armswingcheck.ts)" = "fc543377acffc9d2cc7f6e4865521a565c2c0593"
+          git show origin/w54-publish:w76/p1.patch > /tmp/w76-p1.patch
+          git apply --index /tmp/w76-p1.patch
+          git add src tools
+          git commit -m "PASS W.76: the arms through the plant and the swing (the elbows stay on the plant's own side, the top arm keeps moving, the bottom arm pushes)" -m "🤖 Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          test "$(git rev-parse HEAD^{tree})" = "6b5bdc7db9a506e24c54f99aed292af010b24c01"
+          git push -f origin w76
+          echo "w76 $(git rev-parse HEAD)"
