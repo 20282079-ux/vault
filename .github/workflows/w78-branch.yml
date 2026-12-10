@@ -1,0 +1,29 @@
+name: w78-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w78/GO]
+permissions:
+  contents: write
+concurrency: w78-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build branch w78 from main 9052cbe
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff.local
+          git checkout -B w78 9052cbe
+          git show origin/w54-publish:w78/p1.patch > /tmp/w78-p1.patch
+          test "$(git hash-object /tmp/w78-p1.patch)" = "383127f3809c3ebbcadf6e4386e43c2c9c3cedef"
+          git apply --index /tmp/w78-p1.patch
+          git add src tools
+          git commit -m "PASS W.78: the arms through the run (the free arm swings a bent 78-100 deg elbow in step with the opposite leg with no teleport, the carry arm holds the shaft and never pops or freezes)" -m "🤖 Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          test "$(git rev-parse HEAD^{tree})" = "a66941c945a9b86663d53c1c6974bee58143f45b"
+          git push -f origin w78
+          echo "w78 $(git rev-parse HEAD)"
