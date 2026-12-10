@@ -1,0 +1,29 @@
+name: w80-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w80/GO]
+permissions:
+  contents: write
+concurrency: w80-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build branch w80 from main 2f1781c
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff.local
+          git checkout -B w80 2f1781c
+          base64 -d w80/p1.patch.gz.b64 | gunzip > /tmp/w80-p1.patch
+          test "$(git hash-object /tmp/w80-p1.patch)" = "5bb5f7da5e3529ab0b6a823d3035029c23ba8572"
+          git apply --index /tmp/w80-p1.patch
+          git add src tools
+          git commit -m "PASS W.80: the arms through the fall to the mat (the elbows reach and soften as the hands come down, the hands land and give on the foam, no elbow held inside 2 deg for 0.15 s from air 1.3 to the end of the land)" -m "🤖 Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          test "$(git rev-parse HEAD^{tree})" = "c94b243d2654647b8adc20a9fc16264a6a59030f"
+          git push -f origin w80
+          echo "w80 $(git rev-parse HEAD)"
