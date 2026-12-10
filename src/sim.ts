@@ -944,6 +944,15 @@ const FLIGHT_KNEE: readonly [number, number][] = [
   [0.7, 26],
   [1.0, 30],
 ];
+/** PASS W.83: the fall's knee pump. The drawn knees used to park on the
+ *  legSplit's 36/16 and hold inside 2 deg for 0.48 s of the drop; the air now
+ *  keeps a slow flex/extend - one cycle every 0.52 s, a 6 deg swing plus a
+ *  third of it on the double rate - and the far (trail) leg leads the near by
+ *  0.11 s, so the pair never mirrors. The window opens at 1.27 s, before the
+ *  brief's 1.30 s hold window, so the knees are already moving when it starts,
+ *  and it runs to the air's last frame (the land's stage seam blends from the
+ *  drawn legs). */
+const KNEE_PUMP = { from: 1.27, ramp: 0.12, cycle: 0.52, swing: 6, lead: 0.11 };
 /** The same settle target in the air's +2PI branch: after the long-way roll the
  *  drawn body sits near +277 deg, so the mat's give must be measured in that
  *  branch too (the old -81 deg target would have unwound the whole 199 deg
@@ -4715,6 +4724,25 @@ export class VaultSim {
           kneeNear = lerp(kneeNear, 36 * D2R, legSplit);
           kneeFar = lerp(kneeFar, 16 * D2R, legSplit);
         }
+        // PASS W.83: THE KNEES WORK THROUGH THE FALL. Past the crossing the
+        // legSplit parks the near knee on 36 deg and the far on 16, and the
+        // drawn pair then held inside a 2 deg band for 0.48 s of the drop - the
+        // arms' mannequin tell, on the legs. The knees now keep a slow
+        // flex/extend through the fall, one 0.52 s cycle (a 6 deg swing plus a
+        // third of it on the double rate), the far (trail) leg leading the near
+        // by 0.11 s so the pair never mirrors. The near's peak stays 43 deg
+        // (tuckcheck's 45 after the bar), the swing is 4.9 deg in a 60 Hz frame
+        // (tuckcheck's 6) and the drawn feet stay below the hips until the
+        // landing's own fold. It runs to the air's last frame: the land's own
+        // stage seam blends from the air's drawn legs, so stopping the pump
+        // early would park the pair for the hand-over instead (the 0.17 s hold
+        // this replaced) and cut the seam by 6 deg.
+        const pump = KNEE_PUMP;
+        const kneeWork = smooth(clamp((t - pump.from) / pump.ramp, 0, 1));
+        const kneeWave = (lead: number): number =>
+          Math.sin((2 * Math.PI * (t + lead)) / pump.cycle) + 0.35 * Math.sin((4 * Math.PI * (t + lead)) / pump.cycle);
+        kneeNear += kneeWork * pump.swing * D2R * kneeWave(0);
+        kneeFar += kneeWork * pump.swing * D2R * kneeWave(pump.lead);
         // ---- the shoes: one flex offset from the DRAWN shin (FLIGHT_FLEX)
         // The foot points along the leg through the pike and the crossing, and
         // because the flyaway rolls the whole body the toes come round to the

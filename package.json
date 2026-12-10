@@ -12,6 +12,7 @@
     "posecheck": "tsx tools/posecheck.ts",
     "flightcheck": "tsx tools/flightcheck.ts",
     "tuckcheck": "tsx tools/tuckcheck.ts",
+    "airlegcheck": "tsx tools/airlegcheck.ts",
     "anatomy": "tsx tools/anatomy.ts",
     "armcheck": "tsx tools/armcheck.ts",
     "collcheck": "tsx tools/collcheck.ts",
