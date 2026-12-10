@@ -2131,7 +2131,8 @@ export class VaultSim {
       // 0.25 m butt-stub through the bib the whole way. The bow is the coaching
       // uppercut's own path (up the front of the chest), and it keeps the butt
       // outside the torso until the hand is above it.
-      // PASS W.67: THE CARRY HAND IS AT THE HIP. The old x carried a
+      // PASS W.67: THE CARRY HAND IS AT THE HIP (y at hip + 0.06, so the hand
+      // sits at the top of the shorts, not 0.16 m higher at the bib). The old x carried a
       // Math.max(..., hipX + 0.36) floor, so the top hand could never come back
       // past 36 cm in front of the hip: runcheck read "carry hand rides 36 cm
       // from the hip" on every stride, and the pole was a level lance held out
@@ -2139,7 +2140,7 @@ export class VaultSim {
       // where a vaulter carries it, and rides the same single lift onto the
       // plant grip (that target is unchanged, so the hand-over is exact).
       x: this.hipX + lerp(0.14, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.10 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
-      y: lerp(this.hipY + 0.16, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
+      y: lerp(this.hipY + 0.06, C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
 
