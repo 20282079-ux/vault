@@ -1,0 +1,65 @@
+diff --git a/src/sim.ts b/src/sim.ts
+index 91c8562..9a5db77 100644
+--- a/src/sim.ts
++++ b/src/sim.ts
+@@ -5393,11 +5393,12 @@ export class VaultSim {
+     // leg is the drive: its knee comes up and forward at the plant, the tall
+     // Mondo plant. Giving the drive knee to the takeoff leg made the leg that
+     // had just left the track read as the leading leg for the whole swing.
+-    // Every joint is one curve through three keys: the plant's legs, the tuck
+-    // at the top, then the extend across the bar (the extend's hold keeps the
+-    // drive foot from swinging down into the bar's plane).
+-    const keyed = (base: number, _fold: number, longTo: number): number =>
+-      lerp(base, longTo, open);
++    // Every joint is one curve through two keys: the swing's own base pose,
++    // then the long extend across the bar (the open's hold keeps the drive
++    // foot from swinging down into the bar's plane). The old third `fold` key
++    // was dead code - PASS W.75 removed it rather than leave a parameter that
++    // advertises a shape the knees do not own.
++    const keyed = (base: number, longTo: number): number => lerp(base, longTo, open);
+     // the side that was planted at the takeoff is the trail; the other drives
+     // The trail leg hangs long and low, slightly behind the hips, until the
+     // body's own swing carries it up from 0.28 s; it used to start sweeping on
+@@ -5410,11 +5411,37 @@ export class VaultSim {
+     const tl = Math.min(t, 0.62);
+     const trailSettle = lerp(-0.32, -0.85, smooth(clamp((tl - 0.1) / 0.14, 0, 1)));
+     // the rock-back (the only place the knees fold): the trail knee stays long
+-    // and low through the plant, the drive knee comes up and forward
+-    const trailThigh = keyed(lerp(trailSettle, 0.55, smooth(clamp((tl - 0.28) / 0.27, 0, 1))), 1.52, 0.05);
+-    const trailKnee = keyed(lerp(0.2, 0.3, smooth(clamp(tl / 0.5, 0, 1))), 1.78, 0.07);
+-    const driveThigh = keyed(lerp(0.55, 1.05, smooth(clamp(tl / 0.3, 0, 1))), 1.60, 0.05);
+-    const driveKnee = keyed(lerp(0.2, 1.3, smooth(clamp(tl / 0.3, 0, 1))), 1.78, 0.07);
++    // and low through the plant, the drive knee comes up and forward.
++    // PASS W.75: THE LEGS SWING. The trail knee was a 0.20 -> 0.30 rad ramp
++    // (11-17 deg: a locked stick through the whole rock-back) and the drive
++    // knee sat on an exact 1.30 rad (74 deg) plateau from 0.30 to 0.52 - the
++    // tell of a keyframe that never moved. Both now carry the swing's beat:
++    //   - the trail knee closes as the hips climb (0.20 -> 0.33 rad by 0.36;
++    //     posecheck's swing-start gate owns 0.22-0.36 and still reads < 20 deg),
++    //     then the rock-back's beat carries it over the top (0.57 rad, 33 deg,
++    //     at ~0.47) and it opens through the up-swing: the trail foot travels
++    //     ~8 cm and comes back, so the leg reads as swinging, not welded;
++    //   - the drive knee eases THROUGH the rock-back instead of holding:
++    //     74 -> 90 deg as the hips rise (a real tuck deepens), then down to
++    //     58 by 0.52, and both knees are laid to 0.07 rad by 0.64 exactly as
++    //     before - the 4 deg the flight's long-leg hand-over needs, kept.
++    // The pair's gap now changes through the swing instead of freezing at 57
++    // deg (swinglegscheck owns it); the thighs' own sweep is unchanged.
++    const trailKnee = keyed(
++      lerp(0.20, 0.33, smooth(clamp((tl - 0.04) / 0.32, 0, 1))) +
++        0.24 * Math.sin(Math.PI * clamp((tl - 0.37) / 0.19, 0, 1)) ** 2,
++      0.07,
++    );
++    const trailThigh = keyed(lerp(trailSettle, 0.55, smooth(clamp((tl - 0.28) / 0.27, 0, 1))), 0.05);
++    const driveThigh = keyed(lerp(0.55, 1.05, smooth(clamp(tl / 0.3, 0, 1))), 0.05);
++    const driveKnee = keyed(
++      tl < 0.30
++        ? lerp(0.20, 1.30, smooth(clamp(tl / 0.30, 0, 1)))
++        : tl < 0.44
++          ? lerp(1.30, 1.58, smooth(clamp((tl - 0.30) / 0.14, 0, 1)))
++          : lerp(1.58, 1.02, smooth(clamp((tl - 0.44) / 0.08, 0, 1))),
++      0.07,
++    );
+     const takeoffNear = this.takeoffIsNear;
+     let near = takeoffNear ? trailThigh : driveThigh;
+     let far = takeoffNear ? driveThigh : trailThigh;
