@@ -26,4 +26,86 @@ index db84b6a..b3dd06b 100644
  
    return {
      j: {
+diff --git a/src/sim.ts b/src/sim.ts
+index 9a5db77..d76b53c 100644
+--- a/src/sim.ts
++++ b/src/sim.ts
 @@ -299,6 +299,53 @@ function curlAt(psi: number, t = 0): number {
+   return arch * open + ball;
+ }
+ 
++/** PASS W.77: THE POLE'S HEAD, in degrees of the drawn crown against the
++ *  pelvis -> near-shoulder line (the owner's measure). On W.76 the drawn head
++ *  sat on the trunk's own line for 0.7 s (never more than 10 deg off it) and
++ *  then swung 19 deg in 0.1 s - a head welded to the trunk on the part a
++ *  player looks at.
++ *
++ *  The keys are the head's own work: it looks up at the top hand through the
++ *  plant, keeps looking up at the bar while the trunk rotates under it through
++ *  the rock-back and the swing, tucks the chin as the hips come over, drops
++ *  back to the pit over the bar and is back on the W.76 line for the
++ *  release's hand-over (11.5 is the W.76 value there, so the pole -> air seam
++ *  does not move).
++ *
++ *  The plant's first key is the W.76 value, not 15: the drawn head at pole
++ *  0.00 is one frame after the run's level head (-1 deg), so starting the
++ *  look-up AT 15 would jump the drawn head's world angle 20+ deg in that one
++ *  frame - the exact snap the brief forbids. The look-up ramps in a straight
++ *  line (a 4 deg/frame cap at 60 Hz allows 34.5 deg in 0.15 s and no faster),
++ *  so the head is looking up 15-25 deg by 0.15 s - the plant's own end.
++ */
++const HEAD_TURN: [number, number][] = [
++  [0.0, -9.5],
++  [0.15, 25],
++  [0.52, 52],
++  [0.55, 51],
++  [0.76, 10],
++  [0.84, 25],
++  [0.958, 11.5],
++];
++function headPitchAt(t: number): number {
++  const D2R = Math.PI / 180;
++  if (t <= HEAD_TURN[0][0]) return HEAD_TURN[0][1] * D2R;
++  for (let i = 1; i < HEAD_TURN.length; i++) {
++    const [t1, v1] = HEAD_TURN[i];
++    const [t0, v0] = HEAD_TURN[i - 1];
++    if (t <= t1) {
++      // the plant's look-up, the tuck and the drop-back are straight ramps:
++      // a 4 deg/frame cap is a speed cap, so where the head must travel far
++      // in a short window it runs at one steady speed instead of a
++      // smoothstep's 1.5x peak
++      const u = i === 1 || i === 4 || i === 5 ? clamp((t - t0) / (t1 - t0), 0, 1) : smooth(clamp((t - t0) / (t1 - t0), 0, 1));
++      return lerp(v0, v1, u) * D2R;
++    }
++  }
++  return HEAD_TURN[HEAD_TURN.length - 1][1] * D2R;
++}
++
+ /** The run's hip bob at stride phase p in 0..1. updateRun and the plant lean's
+  *  own geometry share it, so the drawn lean cannot desync from the physical
+  *  hip the pole stage hands over.
+@@ -1318,6 +1365,13 @@ export interface Frame {
+    *  invert, drive-up, release and landing stills).
+    */
+   chin?: number;
++  /** PASS W.77: the pole's OWN head turn, radians, + = the drawn head tips back
++   *  (the chin up) against the pelvis -> near-shoulder line; 0 in every other
++   *  stage (the run's level head, the flight's chin and the landing's look-back
++   *  are untouched). The face carries the turn, like the run's level head:
++   *  the skull's centre stays on the trunk's line. Drawn gear only: no
++   *  physics, no collision, no pin. */
++  headPitch?: number;
+ }
+ 
+ export interface Result {
+@@ -5172,6 +5226,10 @@ export class VaultSim {
+       // sat on the sternum through the hand-over; the last 0.09 s now extend
+       // the neck (the rig's chin frees the head from 0.65 of the spine's bend).
+       chin: st === 'air' ? chinAir : st === 'pole' ? smooth(clamp((this.stageTime - 0.86) / 0.09, 0, 1)) : 0,
++      // PASS W.77: the pole's head looks up at the top hand, keeps looking at
++      // the bar through the swing, tucks as the hips come over and drops back
++      // to the pit; the other stages keep their own head logic.
++      headPitch: st === 'pole' ? headPitchAt(this.stageTime) : 0,
+     };
+     // PASS W.38: the ROOT-FIXED trunk pitch that lets the shoulders hold the
+     // pinned 0.44 m grip. The pelvis does not move; the trunk pitches about the
