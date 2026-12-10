@@ -1952,8 +1952,17 @@ export class VaultSim {
     // foot had to slide into the plant whenever the plant sat close under the
     // body. The ankle now flies to the NEXT plant's own world point over the
     // last 30% of the swing, and the knee is the two-bone solve for it.
-    const nextPlantX = plantAt(cycle + 1);
-    const plantY = Math.max(LIMB.foot[0], stanceY(0));
+    // PASS W.69: THE LAST PLANT LANDS UNDER THE LEG. The take-off foot is the
+    // far leg's strike at the NEXT plant, and its x came straight from
+    // runHipAt(cycle+1): at the takeoff the hip was 0.46 m behind it, a 0.95 m
+    // chord for a 0.90 m leg, so the drawn ankle clamped 4.6 cm short and the
+    // athlete read as hanging from the grip. The last plant now lands 0.19 m
+    // back (the reach of every other strike) and 0.048 m lower (the flat foot),
+    // so the chord is ~0.86 m and the drawn ankle 0.065 m. Only the final
+    // swing's target moves: the bias is zero until plantT 0.80.
+    const lastBack = 0.19 * smooth(clamp((this.plantT() - 0.80) / 0.18, 0, 1));
+    const nextPlantX = plantAt(cycle + 1) - lastBack;
+    const plantY = Math.max(LIMB.foot[0], stanceY(0)) - 0.048 * (lastBack / 0.19);
     const wl = smooth(clamp((u - 0.70) / 0.30, 0, 1));
     // PASS W.65: the descent is eased WIDER than the reach. The drawn knee was
     // still unfolding as the ankle dropped its last 6.7 cm in two frames at the
