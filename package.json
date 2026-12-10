@@ -20,6 +20,7 @@
     "motioncheck": "tsx tools/motioncheck.ts",
     "bodycheck": "tsx tools/bodycheck.ts",
     "runcheck": "tsx tools/runcheck.ts",
+    "legcheck": "tsx tools/legcheck.ts",
     "camcheck": "tsx tools/camcheck.ts",
     "paintcheck": "tsx tools/paintcheck.ts",
     "formcheck": "tsx tools/formcheck.ts",
@@ -27,7 +28,7 @@
     "playcheck": "tsx tools/playcheck.ts",
     "runloop": "tsx tools/runloop.ts",
     "seamcheck": "tsx tools/seamcheck.ts",
-    "checks": "npm run -s simcheck && npm run -s tuckcheck && npm run -s posecheck && npm run -s armcheck && npm run -s runcheck && npm run -s seamcheck",
+    "checks": "npm run -s simcheck && npm run -s tuckcheck && npm run -s posecheck && npm run -s armcheck && npm run -s runcheck && npm run -s legcheck && npm run -s seamcheck",
     "stills": "tsx tools/stills.ts",
     "ladder": "tsx tools/ladder.ts"
   },

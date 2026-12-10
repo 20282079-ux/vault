@@ -24,12 +24,17 @@ import { buildRig, L, LIMB } from '../src/rig';
 // the rig's drawn hip joint hangs a touch below the root and its foot sits
 // at the ankle's height, so the drawn hip-to-ankle leg is 2.5 cm longer
 const REACH = L.thigh + L.shin + 0.025;
-const ANKLE_Y = 0.045;
 
 type Run = {
   stance: number;
   reachOff: number;
-  heightOff: number;
+  /** PASS W.70: the drawn shoe's contact. strikeTouch = the lowest sole point
+   *  at contact (m; <= 0.01 touches), offToe = the toe's sole at the toe-off,
+   *  soleMin = the lowest sole point anywhere in a stance (>= -0.01). */
+  strikeTouch: number;
+  strikeHeel: number;
+  offToe: number;
+  soleMin: number;
   reachWorst: string;
   minSwing: number;
   carry: number;
@@ -53,7 +58,10 @@ function run(plantQ: number): Run {
   const out: Run = {
     stance: 0,
     reachOff: 0,
-    heightOff: 0,
+    strikeTouch: 99,
+    strikeHeel: 99,
+    offToe: -99,
+    soleMin: 99,
     reachWorst: '',
     minSwing: Infinity,
     carry: -99,
@@ -67,6 +75,7 @@ function run(plantQ: number): Run {
     headTilt: 0,
     seam: [],
   };
+  const samples: { t: number; h: number; k: number }[][] = [[], []];
   while (sim.stage === 'run' && sim.time < 8) {
     sim.step(1 / 240);
     if (sim.stage !== 'run') break;
@@ -79,6 +88,17 @@ function run(plantQ: number): Run {
       ['near', f.footNear ?? sim.footNear, rig.j.hipN],
       ['far', f.footFar ?? sim.footFar, rig.j.hipF],
     ];
+    // PASS W.70: the drawn shoe's sole points (render.ts: the sole slab sits
+    // 0.72 * 0.082 m below the foot's line, from -0.16 to +0.92 of L.foot*1.12)
+    const SHOE_H = 0.082 * 0.72;
+    const SHOE_L = 0.21 * 1.12;
+    const soleY = (ank: { x: number; y: number }, a: number, lx: number): number =>
+      ank.y + lx * Math.sin(a) - SHOE_H * Math.cos(a);
+    feet.forEach(([, ft], i) => {
+      if (!ft.planted) return;
+      const a = ft.ang ?? Math.atan2(feet[i][2].y - ft.y, feet[i][2].x - ft.x);
+      samples[i].push({ t: sim.stageTime, h: soleY(ft, a, -SHOE_L * 0.16), k: soleY(ft, a, SHOE_L * 0.92) });
+    });
     for (const [name, ft, hipJoint] of feet) {
       // the gate in sim.ts lifts the drawn body from plantT 0.55 into the
       // plant, so the drawn hip is above the leg's reach past that; the foot
@@ -91,7 +111,6 @@ function run(plantQ: number): Run {
           out.reachOff = d - REACH;
           out.reachWorst = `${name} at t=${sim.stageTime.toFixed(2)}: target ${d.toFixed(2)} m from a ${REACH.toFixed(2)} m leg`;
         }
-        out.heightOff = Math.max(out.heightOff, Math.abs(ft.y - ANKLE_Y));
       } else {
         out.minSwing = Math.min(out.minSwing, Math.min(rig.j.toeN.y, rig.j.toeF.y));
       }
@@ -189,6 +208,28 @@ function run(plantQ: number): Run {
   if (sim.stage === 'pole') {
     const j = buildRig(sim.frame()).j;
     out.takeoff = (sim.takeoffIsNear ? j.ankleN : j.ankleF).y;
+  }
+  // PASS W.70: one sample per drawn stance; the contact and the toe-off are the
+  // first and last frames of each run, so a hover or a sink shows by name.
+  for (const foot of samples) {
+    const runs: { t: number; h: number; k: number }[][] = [];
+    let cur: { t: number; h: number; k: number }[] = [];
+    let lastT = -1;
+    for (const r of foot) {
+      if (lastT >= 0 && r.t - lastT > 0.02) {
+        if (cur.length >= 3) runs.push(cur);
+        cur = [];
+      }
+      cur.push(r);
+      lastT = r.t;
+    }
+    if (cur.length >= 3) runs.push(cur);
+    for (const r of runs) {
+      out.strikeTouch = Math.min(out.strikeTouch, Math.min(r[0].h, r[0].k));
+      out.strikeHeel = Math.min(out.strikeHeel, r[0].h);
+      out.offToe = Math.max(out.offToe, r[r.length - 1].k);
+      for (const q of r) out.soleMin = Math.min(out.soleMin, q.h, q.k);
+    }
   }
   return out;
 }
@@ -350,7 +391,8 @@ console.log('=== APPROACH (contact, pole drop) ===');
 for (const [i, r] of runs.entries()) {
   console.log(
     `plantQ ${quals[i].toFixed(2)}  stance frames ${r.stance}  reach off ${(r.reachOff * 100).toFixed(1)} cm  ` +
-      `ankle off ${(r.heightOff * 100).toFixed(1)} cm  swing toe min ${r.minSwing.toFixed(2)} m  ` +
+      `contact heel ${(r.strikeHeel * 100).toFixed(1)} cm toe ${(r.strikeTouch * 100).toFixed(1)} cm  ` +
+      `toe-off ${(r.offToe * 100).toFixed(1)} cm  lowest sole ${(r.soleMin * 100).toFixed(1)} cm  swing toe min ${r.minSwing.toFixed(2)} m  ` +
       `carry +${r.carry.toFixed(2)} m  mid carry ${r.midCarry.toFixed(2)} m  plant dip ${r.plantDip.toFixed(2)} m  ` +
       `hand fwd ${(r.carryFwd * 100).toFixed(0)} cm y ${r.carryYMin.toFixed(2)}-${r.carryYMax.toFixed(2)}  ` +
       `head ${(r.headTilt * 180 / Math.PI).toFixed(1)} deg  takeoff ankle ${r.takeoff.toFixed(3)} m`,
@@ -362,7 +404,15 @@ for (const [i, r] of runs.entries()) {
   const q = quals[i];
   if (r.stance < 20) problems.push(`plantQ ${q}: only ${r.stance} planted stance frames sampled`);
   if (r.reachOff > 0.01) problems.push(`plantQ ${q}: planted foot ${(r.reachOff * 100).toFixed(1)} cm beyond the leg's reach (${r.reachWorst})`);
-  if (r.heightOff > 0.012) problems.push(`plantQ ${q}: stance ankle ${(r.heightOff * 100).toFixed(1)} cm off the track height`);
+  // PASS W.70: the stance fact is the DRAWN SHOE's contact, not the ankle's
+  // height. The old 14.4 cm row compared the ankle to a constant 0.045 while
+  // the foot rolls ball to toe; the drawn sole is what the viewer sees.
+  if (r.strikeTouch > 0.01)
+    problems.push(`plantQ ${q}: stance foot hovers ${(r.strikeTouch * 100).toFixed(1)} cm at contact (want the sole within 1 cm of the track)`);
+  if (r.offToe > 0.01)
+    problems.push(`plantQ ${q}: stance foot hovers ${(r.offToe * 100).toFixed(1)} cm at the toe-off (want the toe's sole within 1 cm)`);
+  if (r.soleMin < -0.01)
+    problems.push(`plantQ ${q}: stance sole sinks ${(-r.soleMin * 100).toFixed(1)} cm into the track (want >= -1 cm)`);
   if (r.minSwing < -0.02) problems.push(`plantQ ${q}: swing foot dips ${(-r.minSwing * 100).toFixed(0)} cm through the track`);
   if (r.carry < 1.2) problems.push(`plantQ ${q}: pole carried only ${r.carry.toFixed(2)} m above the hand at the start (want the box end up and forward)`);
   // PASS T: the carry is the coaching one - the pole at the side, top hand at

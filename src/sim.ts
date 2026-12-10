@@ -1108,8 +1108,8 @@ const TAKEOFF_BLEND = 0.18;
 /** foot pitch through the run swing: toed down at toe-off, hanging, toes up for
  *  the reach; flat (0) at both ends so the stance and the swing join cleanly */
 const FOOT_PITCH: [number, number][] = [
-  [0, -0.52],
-  [0.14, -0.52],
+  [0, -0.74],
+  [0.14, -0.60],
   [0.55, -0.44],
   [0.84, -0.10],
   [0.94, -0.35],
@@ -1119,7 +1119,7 @@ const STANCE_PITCH: [number, number][] = [
   [0, -0.52],
   [0.3, -0.03],
   [0.7, -0.30],
-  [1, -0.52],
+  [1, -0.74],
 ];
 const stancePitch = (u: number): number => monoCubic(STANCE_PITCH, clamp(u, 0, 1));
 /** PASS W.60: the planted ankle's own height through the stance (m): 0.10 at
@@ -1825,7 +1825,11 @@ export class VaultSim {
    *  whose toe capsule still rests on the surface; the foot rolls on, not in. */
   private footAng(ankleY: number, ang: number): number {
     const toeY = ankleY + Math.sin(ang) * L.foot;
-    const minY = LIMB.foot[1];
+    // PASS W.70: the floor is the DRAWN sole's depth, not the joint capsule's
+    // radius: the shoe's slab sits 0.059 m below the foot's line (render.ts),
+    // so a 0.045 floor let the toe's sole dig 1.4 cm through the runway at the
+    // ball strike (w70probe: -0.014 m).
+    const minY = 0.059;
     if (toeY >= minY) return ang;
     return Math.asin(clamp((minY - ankleY) / L.foot, -1, 1));
   }
@@ -1960,9 +1964,9 @@ export class VaultSim {
     // back (the reach of every other strike) and 0.048 m lower (the flat foot),
     // so the chord is ~0.86 m and the drawn ankle 0.065 m. Only the final
     // swing's target moves: the bias is zero until plantT 0.80.
-    const lastBack = 0.19 * smooth(clamp((this.plantT() - 0.80) / 0.18, 0, 1));
+    const lastBack = 0.225 * smooth(clamp((this.plantT() - 0.80) / 0.18, 0, 1));
     const nextPlantX = plantAt(cycle + 1) - lastBack;
-    const plantY = Math.max(LIMB.foot[0], stanceY(0)) - 0.048 * (lastBack / 0.19);
+    const plantY = Math.max(LIMB.foot[0], stanceY(0)) - 0.048 * (lastBack / 0.225);
     const wl = smooth(clamp((u - 0.70) / 0.30, 0, 1));
     // PASS W.65: the descent is eased WIDER than the reach. The drawn knee was
     // still unfolding as the ankle dropped its last 6.7 cm in two frames at the
@@ -1974,9 +1978,25 @@ export class VaultSim {
       x: lerp(ankleA.x, nextPlantX, wl),
       y: lerp(ankleA.y, plantY, wy),
     };
-    const ikLate = ik2(hip, ankle, L.thigh, L.shin, chordBend(hip, ankle, { x: fwd.x, y: fwd.y }), 0.24);
+    // PASS W.70: IF THE POINT CANNOT REACH, MOVE THE POINT. The last swing's
+    // target was 2.2 cm past the leg at run t 4.68 (legcheck: a drawn 0.922 m
+    // leg), and the rig drew the authored point without solving it. The ankle
+    // now slides toward the hip along x (its height kept, so the plant's strike
+    // stays on the track) until the chord is the leg's own length.
+    let ank = ankle;
+    const dx0 = ankle.x - hip.x;
+    const dy0 = ankle.y - hip.y;
+    // 2.5 cm inside the bone length: the rig's drawn hip sits a little wider
+    // than the gait's (its spread term), so a point at exactly 0.90 here draws
+    // at 0.922 there (legcheck, run t 4.68). The point is moved, not stretched.
+    const legLen = L.thigh + L.shin - 0.025;
+    if (Math.hypot(dx0, dy0) > legLen) {
+      const need = Math.sqrt(Math.max(0, legLen * legLen - dy0 * dy0));
+      ank = { x: hip.x + Math.sign(dx0) * need, y: ankle.y };
+    }
+    const ikLate = ik2(hip, ank, L.thigh, L.shin, chordBend(hip, ank, { x: fwd.x, y: fwd.y }), 0.24);
     const knee = { x: lerp(kneeA.x, ikLate.mid.x, wl), y: lerp(kneeA.y, ikLate.mid.y, wl) };
-    return { x: ankle.x, y: ankle.y, planted: false, ang: this.footAng(ankle.y, this.footPitch(u)), knee, ankle };
+    return { x: ank.x, y: ank.y, planted: false, ang: this.footAng(ank.y, this.footPitch(u)), knee, ankle: ank };
   }
 
   private updateRunGeometry(): void {
