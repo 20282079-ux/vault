@@ -1,0 +1,41 @@
+name: w84b
+on:
+  push:
+    branches: [w54-publish]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: contains(github.event.head_commit.message, 'w84b go')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply
+        run: |
+          set -e
+          B=https://raw.githubusercontent.com/20282079-ux/vault/w54-publish
+          curl -fsSL $B/w84/patch2.py -o /tmp/patch2.py
+          git checkout -B w84 12f37b7
+          python3 /tmp/patch2.py
+          git status --short
+      - name: Verify
+        run: |
+          set -e
+          npm ci
+          node node_modules/typescript/bin/tsc --noEmit
+          node node_modules/tsx/dist/cli.mjs tools/airlegcheck.ts
+          node node_modules/tsx/dist/cli.mjs tools/landknee.ts
+          node node_modules/tsx/dist/cli.mjs tools/settlecheck.ts
+          node node_modules/tsx/dist/cli.mjs tools/crosscheck.ts
+      - name: Push
+        run: |
+          set -e
+          git config user.name Codebuff
+          git config user.email noreply@codebuff.com
+          git add -A src tools package.json
+          git commit -m "PASS W.84: the knees at touchdown, the pump starts after the bar" -m "Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          git push origin w84:refs/heads/w84
+          git log --oneline -2
+          git rev-parse HEAD^{tree}
