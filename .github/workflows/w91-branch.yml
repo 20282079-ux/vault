@@ -1,0 +1,54 @@
+name: w91-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: ['w91/GO']
+permissions:
+  contents: write
+concurrency: w91-branch
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build the W.91 patch and push w91-wip
+        run: |
+          set -euo pipefail
+          git fetch -q origin +refs/heads/w54-publish:refs/remotes/origin/w54-publish
+          mkdir -p /tmp/w91
+          for i in 0 1 2 3 4; do git show origin/w54-publish:w91/b$i > /tmp/w91/b$i; done
+          python3 - <<'PY'
+          import base64, gzip
+          s = ''
+          for i in range(5):
+              t = open('/tmp/w91/b%d' % i).read().split('\n', 1)[1]
+              s += ''.join(t.split())
+          open('/tmp/p.patch', 'wb').write(gzip.decompress(base64.b64decode(s)))
+          PY
+          git checkout -q -B w91-wip e57db1e
+          git apply --index /tmp/p.patch
+          git -c user.name=20282079-ux -c user.email=20282079@nvnet.org commit -q -m "PASS W.91: the far hand holds the 0.44 m seat from the first stride, and gripcheck owns the six grip facts"
+          git push -q origin w91-wip
+          echo PUSHED_W91_WIP
+      - name: Verify the applied tree
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          node node_modules/typescript/bin/tsc --noEmit
+          echo TSC_OK
+          node node_modules/tsx/dist/cli.mjs tools/gripcheck.ts > /tmp/gc.txt 2>&1 || { tail -30 /tmp/gc.txt; exit 1; }
+          tail -3 /tmp/gc.txt
+          node node_modules/tsx/dist/cli.mjs tools/matcheck.ts > /tmp/mat.txt 2>&1 || { tail -20 /tmp/mat.txt; exit 1; }
+          tail -1 /tmp/mat.txt
+          node node_modules/tsx/dist/cli.mjs tools/seamcheck.ts > /tmp/seam.txt 2>&1 || { tail -20 /tmp/seam.txt; exit 1; }
+          tail -1 /tmp/seam.txt
+      - name: Push w91
+        run: |
+          set -euo pipefail
+          git push -q origin w91-wip:w91
+          echo PUSHED_W91
