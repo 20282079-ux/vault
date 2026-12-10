@@ -1320,7 +1320,7 @@ export interface Frame {
    *  0.18 s after the release, where it leaves the pole on the pole's own
    *  drawn CM rate and eases onto the flight's (a velocity shape with zero
    *  integral: the position is back on the ballistic CM by 0.18 s). The trail
-   *  and the inspection marker read this, so the drawn body has one CM. */
+   *  reads this, so the drawn body's own path is drawn from one CM. */
   cm: Vec;
   up: Vec;
   fwd: Vec;
@@ -1694,9 +1694,6 @@ export class VaultSim {
   /** last drawn body root, so the drawn body cannot jump between frames */
   /** Pass K: the run's last drawn pelvis, carried into the plant so the plant's
    *  own placement cannot snap the body down/forward on the first pole frame. */
-  private seamRoot: Vec | null = null;
-  private seamRootV: Vec | null = null;
-  private seamLive = 0;
   /** PASS W.2: the flight's drawn root x, held monotone (never backwards). */
   private airRootPrevX: number | null = null;
   /** PASS W.86: the roots the CALLER has read at step ends (one per step). */
@@ -1721,8 +1718,8 @@ export class VaultSim {
    *  velocity ease on it), and the roll's own start at the seam: the pole's
    *  last drawn attitude rate, and the shape that eases onto the flight's. */
   private cmDraw: Vec | null = null;
-  private cmSeam: { v: Vec; s: Vec; set: boolean } | null = null;
-  private rollSeam: { att0: number; rate: number; own0: number; sv: number; set: boolean } | null = null;
+  private cmSeam: { v: Vec; t0: number; x0: number; y0: number; s: Vec; set: boolean } | null = null;
+  private rollSeam: { att0: number; rate: number; sv: number; set: boolean } | null = null;
   private seamSurplus: { x: number; y: number } | null = null;
   private seamD0: { x: number; y: number } | null = null;
   /** PASS W.85: the release's wall time. The hand-over's speeds are wall
@@ -1732,11 +1729,6 @@ export class VaultSim {
    *  plant's first drawn frame can continue it exactly. */
   private runEndRoot = { x: 0, y: 0 };
   private drawnRoot = { x: 0, y: 0 };
-  private seamD: Vec | null = null;
-  private seamV: Vec | null = null;
-  private seamOwn0: Vec | null = null;
-  private seamRelT = 0;
-  private seamVSet = false;
   /** the drawn pelvis of the last built frame and its per-step velocity, for
    *  the release's own hand-over */
   private drawRoot: Vec | null = null;
@@ -1928,13 +1920,6 @@ export class VaultSim {
     this.blendFrom = null;
     this.lastPose = null;
     this.gripBranch = null;
-    this.seamRoot = null;
-    this.seamRootV = null;
-    this.seamLive = 0;
-    this.seamD = null;
-    this.seamV = null;
-    this.seamOwn0 = null;
-    this.seamVSet = false;
     this.drawRoot = null;
     this.drawRootV = { x: 0, y: 0 };
     this.w29Leg = null;
@@ -2514,9 +2499,6 @@ export class VaultSim {
     // clamping it, so the drawn pelvis keeps the CM's forward travel and the
     // plant's 9 m/s goes into the pole's bend and the body's rotation, which is
     // where a real plant puts it.
-    this.seamRoot = null;
-    this.seamRootV = null;
-    this.seamLive = 0;
     // the pole is in the box from here on: the drawn tip and the pivot of the
     // released pole are the box, and the lower hand rides the planted pole
     this.tip = { x: C.BOX_X, y: C.BOX_Y };
@@ -3155,28 +3137,10 @@ export class VaultSim {
       // branches after the seam). Handing the flight a led velocity would make
       // seamOffset correct a lead that is already zero by the time its window
       // ends, which stepped the drawn root at the window's last frame.
-      const dt = Math.max(1e-4, this.stepDt);
-      const lead = this.turnWall >= 0 ? monoCubic(RELEASE_LEAD, this.time - this.turnWall) : 0;
-      const leadPrev = this.turnWall >= 0 ? monoCubic(RELEASE_LEAD, this.time - dt - this.turnWall) : 0;
-      const vLead = (lead - leadPrev) / dt;
-      this.seamRoot = lastR
-        ? { x: lastR.x + vD.x * dt, y: lastR.y - lead + (vD.y - vLead) * dt }
-        : null;
-      this.seamRootV = { x: vD.x, y: vD.y - vLead };
-      // PASS W.2: the flight's hand-over is 0.30 s, not 0.09. The offset it has
-      // to retire is 0.24 m (the press's forward lead) and the drawn body only
-      // travels forward at 1.35 m/s in the flight's first frames: retired in
-      // 0.09 s that is 2.6 m/s of backward motion, so the drawn root went
-      // 6.8 cm BACKWARDS in one 60 Hz frame (root x 1.361 -> 1.293 -> 1.253 ->
-      // 1.267 at 69->71, a visible 10 cm twitch, while the CM was smooth).
-      // Retired over 0.30 s the same offset costs 0.8 m/s, the root keeps
-      // moving forward the whole way, and the hand-over is the body settling
-      // onto its flight over five or six frames instead of a snap.
-      // PASS W.85: the hand-over is 0.4 s. Its job is now only the VELOCITY:
-      // the drawn root leaves at the pole's own speed and settles onto the
-      // flight's, on a shape whose own integral over the window is zero (so
-      // the positions agree at both ends by construction).
-      this.seamLive = 0.25;
+      // PASS W.89: the seamOffset hand-over this block used to seed is gone. It
+      // was already inert (its only caller was the pole branch, and seamRoot
+      // was only ever written here), and the release's hand-over is seamBlend's.
+      // The release still needs the hip offset (below) and the ref (below it).
       this.seamHip = lastR ? { x: lastR.x - this.cm.x, y: lastR.y - this.cm.y } : null;
       // the ref in the UNLED frame: RELEASE_LEAD is added on top of both sides
       // after this, so carrying it here double-counts it at the seam.
@@ -3197,10 +3161,17 @@ export class VaultSim {
       const p0 = poleFrames[poleFrames.length - 2];
       if (p1 && p0 && p1.t > p0.t) {
         const da = Math.atan2(Math.sin(p1.a - p0.a), Math.cos(p1.a - p0.a));
-        this.rollSeam = { att0: p1.a, rate: da / (p1.t - p0.t), own0: 0, sv: 0, set: false };
+        this.rollSeam = { att0: p1.a, rate: da / (p1.t - p0.t), sv: 0, set: false };
         // the drawn CM leaves on the pole's drawn CM rate too
         this.cmSeam = {
           v: { x: (p1.cx - p0.cx) / (p1.t - p0.t), y: (p1.cy - p0.cy) / (p1.t - p0.t) },
+          // the CM's position ON the release frame: the drawn CM's own rate is
+          // measured from it on the first air build, so the surplus is measured
+          // against the step the body actually takes, not against a guess at the
+          // drawn clock's rate.
+          t0: this.time,
+          x0: this.cm.x,
+          y0: this.cm.y,
           s: { x: 0, y: 0 },
           set: false,
         };
@@ -3246,31 +3217,6 @@ export class VaultSim {
     this.cmVel.y -= this.cmVel.y * 0.0046 * airSpeed * phys;
     this.cm.x += this.cmVel.x * phys;
     this.cm.y += this.cmVel.y * phys;
-    // PASS W.89: THE DRAWN CM ALSO LEAVES ON THE POLE'S OWN RATE. The physical
-    // CM's x speed steps at the release (the pole's -0.06 -> the flight's 0.91
-    // m/s: the release is where the pole's push becomes ballistics), but the
-    // DRAWING must not snap: the drawn CM leaves on the pole's last drawn CM
-    // rate and lands back on the ballistic CM on the same zero-integral shape
-    // as the root, over 0.18 s so the crossing (>0.45 s) is untouched. The
-    // physical CM is not changed: apex and crossing are the physics'.
-    if (this.cmSeam) {
-      const E = 0.18;
-      const u = clamp(this.airTime / E, 0, 1);
-      if (!this.cmSeam.set) {
-        this.cmSeam.s = {
-          x: this.cmSeam.v.x - this.cmVel.x / AIR_DRAW,
-          y: this.cmSeam.v.y - this.cmVel.y / AIR_DRAW,
-        };
-        this.cmSeam.set = true;
-      }
-      const I = E * (u - 2 * u * u + u * u * u);
-      this.cmDraw = { x: this.cm.x + this.cmSeam.s.x * I, y: this.cm.y + this.cmSeam.s.y * I };
-      if (u >= 1) {
-        this.cmSeam = null;
-        this.cmDraw = null;
-      }
-    }
-
     // One clock owns the drawn body: the pole hands over an INVERTED athlete
     // (head below the hips, back toward the runway) and the flight turns over
     // clockwise once — through the level crossing, the upright tuck and onto
@@ -3401,12 +3347,11 @@ export class VaultSim {
       const u = clamp(this.airTime / E, 0, 1);
       if (!this.rollSeam.set) {
         const own0 = (attAt(1e-4) - attAt(0)) / (1e-4 * Math.max(1e-6, this.airTurnT));
-        const off = this.rollSeam.att0 - this.crossAng;
-        this.rollSeam.own0 = own0;
+        const off = Math.atan2(Math.sin(this.rollSeam.att0 - this.crossAng), Math.cos(this.rollSeam.att0 - this.crossAng));
         this.rollSeam.sv = this.rollSeam.rate - own0 + (2 * off) / E;
         this.rollSeam.set = true;
       }
-      const off = this.rollSeam.att0 - this.crossAng;
+      const off = Math.atan2(Math.sin(this.rollSeam.att0 - this.crossAng), Math.cos(this.rollSeam.att0 - this.crossAng));
       this.bodyAng = att + off * (1 - u) * (1 - u) + this.rollSeam.sv * E * (u - 2 * u * u + u * u * u);
       if (u >= 1) this.rollSeam = null;
     }
@@ -4057,87 +4002,6 @@ export class VaultSim {
     };
   }
 
-  private seamOffset(root: Vec, vOwn: Vec): Vec {
-    if (!this.seamRoot) return root;
-    const T = this.seamLive;
-    // PASS W.8: the hand-over clock is the AIR's, not the stage's. `stageTime`
-    // resets when the flight becomes the landing, so the release seam re-armed
-    // there and re-applied the pole's last drawn root for another seamLive
-    // seconds: at 6.00 that is the drawn pelvis 6.2 m ahead of the CM on the
-    // ground (apexcheck: CM lands at (3.69, 0.95), drawn root at (9.91, 0.17))
-    // and the body hangs 1.4 m over the foam. airTime starts at the release and
-    // is never reset, so the window retires once, where it belongs.
-    const t = this.airTime;
-    if (t >= T) {
-      this.seamRoot = null;
-      this.seamRootV = null;
-      this.seamD = null;
-      this.seamV = null;
-      this.seamOwn0 = null;
-      this.seamVSet = false;
-      return root;
-    }
-    // PASS W.85: THE FLIGHT'S ROOT, VELOCITY-MATCHED AT THE SEAM. The flight's
-    // own drawn speed is the ballistic CM at the air's drawn clock; the pole's
-    // last drawn frame carries ~0.9 m/s more. The drawn pelvis keeps that
-    // surplus at the seam and gives it back on p(s) = (1-s)^2 (1-4s), whose
-    // integral over [0,1] is exactly zero: the drawn speed is continuous at
-    // the seam (no pop) and the total offset is continuous at both ends.
-    // The seam's own offset and relative speed are captured ONCE, on the
-    // window's first frame. Re-reading them against the live own path would
-    // double-count the path's own motion and drag the body back every frame.
-    if (!this.seamD) {
-      const ddx = this.seamRoot.x - root.x;
-      const ddy = this.seamRoot.y - root.y;
-      // already continuous: a 1 cm post and half a metre a second is nothing to
-      // correct, and correcting it only adds the estimator's own noise
-      const dLim = 0.012;
-      const vLim = 0.5;
-      if (Math.hypot(ddx, ddy) < dLim && Math.hypot(this.seamRootV!.x - vOwn.x, this.seamRootV!.y - vOwn.y) < vLim) {
-        this.seamRoot = null;
-        this.seamRootV = null;
-        return root;
-      }
-      this.seamD = { x: this.seamRoot.x - root.x, y: this.seamRoot.y - root.y };
-      this.seamOwn0 = { x: root.x, y: root.y };
-      this.seamV = { x: 0, y: 0 };
-      this.seamRelT = t;
-    } else if (!this.seamVSet) {
-      // The new stage's own speed is measured off its own path, one frame in:
-      // a live velocity read at the seam is the OLD stage's (the pole's takeoff
-      // still carries the run's 8.5 m/s on the frame the plant turns over and
-      // only the first pole step clamps it).
-      const dto = Math.max(1e-4, t - this.seamRelT);
-      this.seamV = {
-        x: this.seamRootV!.x - (root.x - this.seamOwn0!.x) / dto,
-        y: this.seamRootV!.y - (root.y - this.seamOwn0!.y) / dto,
-      };
-      this.seamVSet = true;
-    }
-    // PASS W.5: the hand-over may not out-run the body's own forward travel.
-    // The flight's offset was retired at 2.6 m/s against 2.5 m/s of travel, so
-    // the drawn pelvis slid BACKWARDS, the anti-reversal clamp held its x, and
-    // the root stood still for 11 frames at air 0.01-0.05 (seamcheck's 6 root
-    // path steps, seamvel's far-toe 13.9 -> 2.0 m/s). The offset now retires no
-    // faster than 0.8 of the flight's own x speed, so the drawn root only ever
-    // advances and the clamp never has to hold it.
-    const Tw = Math.max(1e-4, this.seamLive);
-    const u = clamp(t / Tw, 0, 1);
-    const decay = (1 - u) * (1 - u) * (1 - u);
-    // PASS W.6: only X is stretched. The W.5 cap kept the drawn root from
-    // reversing by slowing the WHOLE hand-over, which made the body hang at the
-    // release height for 0.1 s and brush the bar on the way up at 6.05 (pelvis
-    // 0.013 m at air 0.083). Y keeps the authored 0.09 s so the body rises with
-    // the CM; x keeps the stretch so it never slides back.
-    const uY = clamp(t / Math.max(1e-4, T), 0, 1);
-    const decayY = (1 - uY) * (1 - uY) * (1 - uY);
-    const d = {
-      x: this.seamV!.x + (3 * this.seamD.x) / Tw,
-      y: this.seamV!.y + (3 * this.seamD.y) / Tw,
-    };
-    return { x: root.x + (this.seamD.x + d.x * t) * decay, y: root.y + (this.seamD.y + d.y * t) * decayY };
-  }
-
   buildFrame(raw = false): Frame {
     const st = this.stage;
     let root: Vec;
@@ -4578,7 +4442,6 @@ export class VaultSim {
       // instead of stopping them on the one frame it changes stage. It is a
       // draw offset only: the physical stance, the grip and the arc are the
       // pole's own, and it is gone before the swing starts.
-      root = this.seamOffset(root, this.cmVel);
       if (this.turnWall >= 0) root = { x: root.x, y: root.y + monoCubic(RELEASE_LEAD, this.time - this.turnWall) };
       root = this.seamBlend(root);
       // PASS S: THE PRESS. The owner's side-view read of the published build:
@@ -5473,6 +5336,35 @@ export class VaultSim {
       this.poseStamp = this.stageTime;
     }
     if (!raw) this.lastFrameRoot = { t: this.time, x: root.x, y: root.y, st };
+    // PASS W.89: THE DRAWN CM ALSO LEAVES ON THE POLE'S OWN RATE, on the frame's
+    // own clock. The physical CM's x speed steps at the release (the pole's
+    // -0.06 -> the flight's ballistic speed: the release is where the pole's
+    // push becomes ballistics), but the DRAWING must not snap: the drawn CM
+    // leaves on the pole's last drawn CM rate and lands back on the ballistic
+    // CM on the same zero-integral shape as the root, over 0.18 s so the
+    // crossing (>0.45 s) is untouched. The surplus is solved on the FIRST DRAWN
+    // frame so that frame sits exactly on the pole's line; the physical CM is
+    // not changed (apex and crossing are the physics').
+    if (!raw && (st === 'air' || st === 'land') && this.cmSeam) {
+      const E = 0.18;
+      const u = clamp(this.airTime / E, 0, 1);
+      const I1 = E * (u - 2 * u * u + u * u * u);
+      if (!this.cmSeam.set && I1 > 1e-3) {
+        // the frame the solve is anchored on: its own time and the shape there
+        const dtw = Math.max(1e-4, this.time - this.cmSeam.t0);
+        this.cmSeam.s = {
+          x: (this.cmSeam.x0 + this.cmSeam.v.x * dtw - this.cm.x) / I1,
+          y: (this.cmSeam.y0 + this.cmSeam.v.y * dtw - this.cm.y) / I1,
+        };
+        this.cmSeam.set = true;
+      }
+      const I = E * (u - 2 * u * u + u * u * u);
+      this.cmDraw = { x: this.cm.x + this.cmSeam.s.x * I, y: this.cm.y + this.cmSeam.s.y * I };
+      if (u >= 1) {
+        this.cmSeam = null;
+        this.cmDraw = null;
+      }
+    }
     const f: Frame = {
       stage: st,
       onMat: st === 'land' || st === 'done',
