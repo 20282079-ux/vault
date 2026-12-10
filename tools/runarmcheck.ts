@@ -245,6 +245,11 @@ const mutants: { name: string; want: string; mutate: (rs: Row[]) => void }[] = [
     want: 'held',
     mutate: (rs) => { for (const r of rs) r.nBend = 44; },
   },
+  {
+    name: 'a free arm that folds past a runner\'s bend',
+    want: 'bends',
+    mutate: (rs) => { for (const r of rs) if (r.fBend > 50) r.fBend = 8; },
+  },
 ];
 let failed = 0;
 console.log();

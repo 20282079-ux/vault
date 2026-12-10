@@ -596,7 +596,118 @@ for (const bar of [5.9, 6.05]) {
   console.log(`14-plant-seam  ${cells.length} cells 4.72-4.84 s, every drawn frame, zoomed on the arms; the seam's own step ${stepAtSeam.toFixed(3)} m`);
 }
 
-console.log(`\n${picks.length + 4} stills in ${OUT}/`);
+// ---- PASS W.95: THE RUN'S FREE ARM - one stride's drawn frames (4.20-4.66 s)
+// through the renderer's chain, zoomed on the far shoulder/elbow/hand. Each
+// cell prints the drawn elbow's flex and its step: the free arm must swing at a
+// runner's 70-100 deg and never fold or straighten past it (runarmcheck).
+{
+  const cols = 4;
+  const cellW = 380;
+  const cellH = 320;
+  const lo = 4.2;
+  const hi = 4.66;
+  const strip = createCanvas(cellW * cols, cellH * 2);
+  const sctx = strip.getContext('2d');
+  sctx.fillStyle = '#0a1018';
+  sctx.fillRect(0, 0, strip.width, strip.height);
+  const flexOf = (S: { x: number; y: number }, E: { x: number; y: number }, H: { x: number; y: number }): number => {
+    const u = { x: E.x - S.x, y: E.y - S.y };
+    const v = { x: H.x - E.x, y: H.y - E.y };
+    const c = Math.max(-1, Math.min(1, (u.x * v.x + u.y * v.y) / (Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y) || 1)));
+    return (Math.acos(c) * 180) / Math.PI;
+  };
+  const dirOf = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const l = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    return { x: (a.x - b.x) / l, y: (a.y - b.y) / l };
+  };
+  let prev: { n: { x: number; y: number }; f: { x: number; y: number }; dn?: { x: number; y: number }; df?: { x: number; y: number } } | undefined;
+  let lastF: { x: number; y: number } | undefined;
+  let worst = 0;
+  let cell = 0;
+  let frame = 0;
+  const from = perfect.findIndex((k) => k.stage === 'run');
+  for (let i = from; i >= 0 && i < perfect.length && perfect[i]; i++) {
+    const k = perfect[i];
+    if (k.stage !== 'run' || k.time > hi + 1e-9) break;
+    const rj = buildRig(k.f, prev).j;
+    const step = lastF ? Math.hypot(rj.elbowF.x - lastF.x, rj.elbowF.y - lastF.y) : 0;
+    lastF = { x: rj.elbowF.x, y: rj.elbowF.y };
+    if (k.time >= lo - 1e-9) worst = Math.max(worst, step);
+    prev = { n: rj.elbowN, f: rj.elbowF, dn: dirOf(rj.elbowN, rj.shoulderN), df: dirOf(rj.elbowF, rj.shoulderF) };
+    if (k.time < lo - 1e-9) continue;
+    if (frame++ % 14 !== 0) continue;
+    const cxw = (rj.shoulderF.x + rj.handF.x) / 2;
+    const cyw = (rj.shoulderF.y + rj.handF.y) / 2;
+    r.draw(k.f, { x: cxw, y: cyw, scale: 700, shake: 0 }, extras);
+    const cx = (cell % cols) * cellW;
+    const cy = Math.floor(cell / cols) * cellH;
+    sctx.drawImage(canvas as unknown as Parameters<typeof sctx.drawImage>[0], 0, 0, W, H, cx, cy, cellW, cellH);
+    sctx.fillStyle = 'rgba(8,14,24,0.82)';
+    sctx.fillRect(cx, cy, cellW, 44);
+    sctx.fillStyle = '#f2ead6';
+    sctx.font = 'bold 14px monospace';
+    sctx.fillText(`t ${k.time.toFixed(3)} s  run ${k.st.toFixed(3)}`, cx + 8, cy + 17);
+    const fl = flexOf(rj.shoulderF, rj.elbowF, rj.handF);
+    sctx.fillStyle = fl >= 70 && fl <= 100 ? '#b9e8b0' : '#ff9a8a';
+    sctx.font = 'bold 13px monospace';
+    sctx.fillText(`free elbow flex ${fl.toFixed(0)} deg (want 70-100)`, cx + 8, cy + 36);
+    cell++;
+  }
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(`${OUT}/16-run-arm.png`, strip.toBuffer('image/png'));
+  console.log(`16-run-arm  ${cell} cells 4.20-4.66 s, one stride, zoomed on the free (far) arm; worst elbow step ${worst.toFixed(3)} m`);
+}
+// ---- PASS W.95: THE PLANT'S FIRST 0.3 s - eleven drawn frames 0.00-0.30 s at
+// 0.029 s, zoomed on the arms. Each cell prints the bottom (near) elbow's flex
+// and its step through the catch: the elbow must keep working (armswingcheck's
+// move fact), with the hand pinned on the grip.
+{
+  const cols = 4;
+  const cellW = 380;
+  const cellH = 320;
+  const strip = createCanvas(cellW * cols, cellH * 3);
+  const sctx = strip.getContext('2d');
+  sctx.fillStyle = '#0a1018';
+  sctx.fillRect(0, 0, strip.width, strip.height);
+  const flexOf = (S: { x: number; y: number }, E: { x: number; y: number }, H: { x: number; y: number }): number => {
+    const u = { x: E.x - S.x, y: E.y - S.y };
+    const v = { x: H.x - E.x, y: H.y - E.y };
+    const c = Math.max(-1, Math.min(1, (u.x * v.x + u.y * v.y) / (Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y) || 1)));
+    return (Math.acos(c) * 180) / Math.PI;
+  };
+  let lastE: { x: number; y: number } | undefined;
+  let worst = 0;
+  let cell = 0;
+  let frame = 0;
+  const frames = perfect.filter((k) => k.stage === 'pole' && k.st <= 0.3 + 1e-9);
+  for (const k of frames) {
+    const rj = buildRig(k.f).j;
+    const step = lastE ? Math.hypot(rj.elbowN.x - lastE.x, rj.elbowN.y - lastE.y) : 0;
+    lastE = { x: rj.elbowN.x, y: rj.elbowN.y };
+    worst = Math.max(worst, step);
+    if (frame++ % 7 !== 0) continue;
+    const cxw = (rj.shoulderN.x + rj.shoulderF.x + rj.handN.x + rj.handF.x) / 4;
+    const cyw = (rj.shoulderN.y + rj.shoulderF.y + rj.handN.y + rj.handF.y) / 4;
+    r.draw(k.f, { x: cxw, y: cyw, scale: 640, shake: 0 }, extras);
+    const cx = (cell % cols) * cellW;
+    const cy = Math.floor(cell / cols) * cellH;
+    sctx.drawImage(canvas as unknown as Parameters<typeof sctx.drawImage>[0], 0, 0, W, H, cx, cy, cellW, cellH);
+    sctx.fillStyle = 'rgba(8,14,24,0.82)';
+    sctx.fillRect(cx, cy, cellW, 44);
+    sctx.fillStyle = '#f2ead6';
+    sctx.font = 'bold 14px monospace';
+    sctx.fillText(`pole ${k.st.toFixed(3)} s  plant's first beat`, cx + 8, cy + 17);
+    const fl = flexOf(rj.shoulderN, rj.elbowN, rj.handN);
+    sctx.fillStyle = '#b9e8b0';
+    sctx.font = 'bold 13px monospace';
+    sctx.fillText(`near elbow flex ${fl.toFixed(0)} deg  step ${step.toFixed(3)} m`, cx + 8, cy + 36);
+    cell++;
+  }
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(`${OUT}/17-plant-beat.png`, strip.toBuffer('image/png'));
+  console.log(`17-plant-beat  ${cell} cells pole 0.00-0.30 s, zoomed on the arms; worst near-elbow step ${worst.toFixed(3)} m`);
+}
+console.log(`\n${picks.length + 6} stills in ${OUT}/`);
 
 // PASS W.20: the crown close strip - pole 0.555-0.575, five frames, pre/post the
 // eased arch, so the drawn crown's rise can be read frame by frame.

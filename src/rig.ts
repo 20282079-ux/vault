@@ -364,13 +364,31 @@ const capElbowTurn = (shoulder: Vec, solved: Vec, prevDir: Vec | undefined): Vec
   return add(shoulder, { x: Math.cos(ang), y: Math.sin(ang) }, L.upperArm);
 };
 
-const runElbow = (shoulder: Vec, wrist: Vec, back: Vec, prevDir: Vec | undefined): Vec => {
-  const a = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: 1, y: 0 }).mid;
-  const b = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: -1, y: 0 }).mid;
+/** W.95: THE RUN'S DRAWN ELBOW KEEPS A RUNNER'S BEND, AND FOLLOWS THE HAND.
+ *  The old rule capped the elbow's direction at RUN_ELBOW_STEP a frame: with
+ *  the low grip riding at the hip (W.91), the hand sweeps faster than the cap
+ *  and the drawn elbow lagged it through a full fold and back - the free
+ *  arm's bend ran 0..105 deg, i.e. a straight arm into a folded one, twice a
+ *  stride. The exact solve bends 101..105 deg through the run (the low grip
+ *  sits a couple of cm inside the far arm's circle): a shade past the gate's
+ *  100. Drawing the carry with a 0.25 m forearm (5 cm inside seamarm's 6 cm
+ *  slack) puts the drawn bend at 93..98 - a runner's carry; the forearm eases
+ *  back to the true 0.30 m as the chord closes on the plant (0.24-0.34 m), so
+ *  the folded hand-over keeps the exact arm and nothing steps. The side is the
+ *  PREVIOUS drawn elbow's (armRef), never a fixed hint: the old rule's body-back
+ *  hint dithered at the knife-edge chords and that, not the hand, is what the
+ *  cap was hiding - the exact solve now follows the hand with no cap at all. */
+const RUN_FOREARM = 0.25;
+const runElbow = (shoulder: Vec, wrist: Vec, back: Vec, prev: Vec | undefined): Vec => {
+  const chord = len(sub(wrist, shoulder));
+  const k = smoothstep(Math.min(1, Math.max(0, (chord - 0.24) / 0.1)));
+  const fore = L.foreArm + (RUN_FOREARM - L.foreArm) * k;
+  const a = ik2(shoulder, wrist, L.upperArm, fore, { x: 1, y: 0 }).mid;
+  const b = ik2(shoulder, wrist, L.upperArm, fore, { x: -1, y: 0 }).mid;
   const mx = (shoulder.x + wrist.x) / 2;
   const my = (shoulder.y + wrist.y) / 2;
-  const solved = (a.x - mx) * back.x + (a.y - my) * back.y >= 0 ? a : b;
-  return capElbowTurn(shoulder, solved, prevDir);
+  const ref = armRef(shoulder, wrist, prev, back);
+  return (a.x - mx) * ref.x + (a.y - my) * ref.y >= 0 ? a : b;
 };
 
 /** Reference for a two-bone solve's elbow side: the previous drawn elbow wins,
@@ -865,6 +883,27 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     };
     elbowN = gripElbow(shoulderN, wristN, prevArms?.n);
     elbowF = gripElbow(shoulderF, wristF, prevArms?.f);
+    // PASS W.95: THE PLANT'S FIRST BEAT BREATHES. The pin seats the near
+    // shoulder to its hand, so the drawn bottom elbow sat on one angle for
+    // 0.20 s at the catch (armswingcheck: held 0.20 s at pole 0.02). The drawn
+    // elbow itself now works on a 0.20 s clock through the catch (ramped in by
+    // 0.05, out by 0.31 - well before the push's 0.40 peel): 4.5 mm ACROSS its
+    // shoulder-hand chord, toward its own side, so the bend swings ~2.7 deg
+    // without ever straightening the arm (along the upper arm even 30 mm drove
+    // it to 179.9 deg and dithered the plant's side). The hand never leaves
+    // the grip: it is the elbow that breathes.
+    if (f.stage === 'pole') {
+      const catchSway =
+        0.0045 *
+        Math.sin((2 * Math.PI * f.phaseTime) / 0.2) *
+        smoothstep((f.phaseTime - 0.03) / 0.06) *
+        (1 - smoothstep((f.phaseTime - 0.26) / 0.05));
+      if (catchSway) {
+        const ch = sub(wristN, shoulderN);
+        const side = ch.x * (elbowN.y - shoulderN.y) - ch.y * (elbowN.x - shoulderN.x) >= 0 ? 1 : -1;
+        elbowN = add(elbowN, norm({ x: -ch.y * side, y: ch.x * side }), catchSway);
+      }
+    }
   } else if (f.armMode !== 'pole' && f.handFreeNear && f.handFreeFar) {
     const sN = seat(shoulderN, f.handFreeNear, wristReach);
     const sF = seat(shoulderF, f.handFreeFar, wristReach);
@@ -890,8 +929,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     // the side is the sky (W.74); the flight keeps its previous-elbow rule.
     if (f.stage === 'run' && !lyingArm) {
       const back = { x: -fwd.x, y: -fwd.y };
-      elbowN = runElbow(shoulderN, wristN, back, prevArms?.dn);
-      elbowF = runElbow(shoulderF, wristF, back, prevArms?.df);
+      // the near (carrying) elbow keeps the W.78 direction cap: its wrist
+      // passes through the shoulder at the plant's hand-over (the chord
+      // collapses to 0.072 m at 4.52) and that knife-edge is what the cap was
+      // for. The far arm's hand-over is folded, not a knife-edge, so it takes
+      // the exact solve and the runner's bend (see runElbow).
+      elbowN = capElbowTurn(shoulderN, runElbow(shoulderN, wristN, back, prevArms?.n), prevArms?.dn);
+      elbowF = runElbow(shoulderF, wristF, back, prevArms?.f);
       // PASS W.78: the carry's drawn elbow breathes. Holding the shaft, the arm
       // still micro-moves; a frozen 2 deg elbow is the mannequin tell the owner
       // measured (a 0.179 s hold). A breathing sway along the upper arm at

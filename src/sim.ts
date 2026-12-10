@@ -1141,6 +1141,15 @@ const ARM_OPEN_RUN = 0.32;
 // continuous bend with the elbow above the foam on the sky side.
 const ARM_OPEN_N = { ang: 3.72, rad: 0.54 };
 const ARM_OPEN_F = { ang: 3.7, rad: 0.45 };
+/** W.95: THE CONTACT REACH. The open pose's near hand sits 0.54 m from its
+ *  shoulder (0.34 m below it on the landing line), and the drawn near elbow
+ *  rode 0.28 m ABOVE its own shoulder at the contact - a chicken wing on the
+ *  foam. The flight's last 0.30 s extends both hands down the same line to
+ *  the arm's own reach (a vaulter reaches for the mat as it comes), and the
+ *  mat starts its settle from exactly this pose, so the arm hands over with
+ *  no step. */
+const ARM_CONTACT_N = { ang: 3.72, rad: 0.59 };
+const ARM_CONTACT_F = { ang: 3.7, rad: 0.585 };
 /** The mat's rest. ARM_OPEN_N (3.72) and this are in the same revolution, so
  *  the settle from the open hip pose to beside the waist is a short move down
  *  the front, not a sweep round the body. PASS W.74: the old rest sat at
@@ -5230,6 +5239,13 @@ export class VaultSim {
         armAngF += open * (0.10 * reachFall - 0.012 * reachBreath);
         armRadN += open * (0.07 * reachFall + 0.020 * reachBreath);
         armRadF += open * (0.07 * reachFall - 0.020 * reachBreath);
+        // W.95: and the hands come all the way DOWN to the mat: the last
+        // 0.30 s of the flight extends both arms to their own reach on the
+        // same line (see ARM_CONTACT_N), so the drawn elbows end below their
+        // shoulders instead of 0.28 m above them.
+        const contact = smooth(clamp((t - 1.80) / 0.30, 0, 1));
+        armRadN = lerp(armRadN, ARM_CONTACT_N.rad, contact);
+        armRadF = lerp(armRadF, ARM_CONTACT_F.rad, contact);
         armFree = true;
       } else {
         // on the mat the hands come down onto the foam at once, then rest
@@ -5262,10 +5278,10 @@ export class VaultSim {
         // elbow keeps working through that give, and then the hands lie still.
         const damp = Math.exp(-Math.max(0, this.landT - 0.30) / 0.10);
         const breath = damp * Math.sin((2 * Math.PI * (this.landT - 0.30)) / 0.30);
-        armAngN = lerp(ARM_OPEN_N.ang, ARM_REST_N.ang, settle) + 0.08 * give - 0.10 * breath;
-        armAngF = lerp(ARM_OPEN_F.ang, ARM_REST_F.ang, settle) + 0.08 * give + 0.10 * breath;
-        armRadN = lerp(ARM_OPEN_N.rad, ARM_REST_N.rad, settle) + 0.030 * give + 0.016 * breath;
-        armRadF = lerp(ARM_OPEN_F.rad, ARM_REST_F.rad, settle) + 0.030 * give - 0.016 * breath;
+        armAngN = lerp(ARM_CONTACT_N.ang, ARM_REST_N.ang, settle) + 0.08 * give - 0.10 * breath;
+        armAngF = lerp(ARM_CONTACT_F.ang, ARM_REST_F.ang, settle) + 0.08 * give + 0.10 * breath;
+        armRadN = lerp(ARM_CONTACT_N.rad, ARM_REST_N.rad, settle) + 0.030 * give + 0.016 * breath;
+        armRadF = lerp(ARM_CONTACT_F.rad, ARM_REST_F.rad, settle) + 0.030 * give - 0.016 * breath;
         armFree = true;
       }
     }
