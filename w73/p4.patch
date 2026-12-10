@@ -1,0 +1,52 @@
+diff --git a/tools/tuckcheck.ts b/tools/tuckcheck.ts
+index e7e658e..789a6e4 100644
+--- a/tools/tuckcheck.ts
++++ b/tools/tuckcheck.ts
+@@ -23,10 +23,13 @@
+ //   long    from 0.17 s after the drawn root crosses the plane (air 0.30,
+ //           0.38 m past — the time the 6 deg/frame ceiling needs to unfold the
+ //           release's 95 deg fold) the legs are EXTENDED: both knees at or
+-//           under 45 deg, the hip in line or slightly behind the torso
+-//           (-20 .. +8 deg, never folded toward the chest), and the ankle at
+-//           least 0.80 m from its hip (a soft-bent leg is 0.83 m, the old tuck
+-//           0.31 m). The knee unfolds at <= 6 deg per 60 Hz frame, so the
++//           under 45 deg, the hip not folded into a ball toward the pit
++//           (-95 .. +57 deg; PASS W.73: the reverse C holds the thighs up to
++//           72 deg toward the pit past the bar - the Gudelj 2013 sample's
++//           tightest bar clearance - so the old -20 "in line" bound is the
++//           W.54 layout's, replaced by the W.73 archcheck's drop fact), and
++//           the ankle at least 0.80 m from its hip (a soft-bent leg is 0.83 m,
++//           the old tuck 0.31 m). The knee unfolds at <= 6 deg per 60 Hz frame, so the
+ //           extension is a real unfold; at the release's own end of the flight
+ //           the feet still hang toward the pit with the knee folded (>= 80 deg)
+ //           while the body is at the bar.
+@@ -431,8 +434,16 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
+     out.push(`the thigh is ${Math.max(hipWorst.hipN, hipWorst.hipF).toFixed(0)} deg flexed toward the chest at air ${hipWorst.t.toFixed(2)} after the bar (want <= 57: trunk-to-leg at bar clearance measures 123.4 deg mean, min 108, n=71 - Gudelj et al. 2013, Coll. Antropol. 37 Suppl 2:25-30)`);
+   }
+   const hipBehind = longLegs.reduce((b, r) => (Math.min(r.hipN, r.hipF) < Math.min(b.hipN, b.hipF) ? r : b), longLegs[0]);
+-  if (Math.min(hipBehind.hipN, hipBehind.hipF) < -20) {
+-    out.push(`the thigh is ${Math.min(hipBehind.hipN, hipBehind.hipF).toFixed(0)} deg behind the torso at air ${hipBehind.t.toFixed(2)} (want >= -20: extended, not folded back)`);
++  // PASS W.73: THE ARCH OVER THE BAR. The W.54 bound (-20: thighs "in line or
++  // slightly behind") encoded the old legs-UP layout. The owner's reverse C
++  // has the thighs 72 deg toward the pit past the bar (the tightest value in
++  // the 71-elite bar-clearance sample, Gudelj et al. 2013: trunk-to-leg min
++  // 108 deg) and drops the toes below the hips in the same window, which the
++  // old bound forbade. The long-leg facts now live in the archcheck (knees
++  // <= 45, ankles below), and this gate only rejects a ball: the hip folded
++  // past 95 deg toward the pit (the thigh 85+ deg past the torso's line).
++  if (Math.min(hipBehind.hipN, hipBehind.hipF) < -95) {
++    out.push(`the thigh is ${Math.min(hipBehind.hipN, hipBehind.hipF).toFixed(0)} deg toward the pit at air ${hipBehind.t.toFixed(2)} (want >= -95: the reverse C, not folded into a ball)`);
+   }
+   const shortLeg = longLegs.reduce((b, r) => (r.legLen < b.legLen ? r : b), longLegs[0]);
+   if (shortLeg.legLen < 0.8) {
+@@ -649,7 +660,9 @@ console.log(`the level, nose-at-the-runway beat: air ${nose ? nose.t.toFixed(2)
+     ['a slab torso through the dive', good.map((r) => (afterBar(r) ? { ...r, spine: 0, trail: 0, headTrail: 0 } : r)), m, landSpine],
+     ['a torso folded past the landing bend', good.map((r) => (afterBar(r) ? { ...r, spine: 30 } : r)), m, landSpine],
+     ['the knees tucked to the chest after the bar', good.map((r) => (afterBar(r) ? { ...r, kneeHi: 150, hipN: 100, legLen: 0.3 } : r)), m, landSpine],
+-    ['a leg folded back past the arch', good.map((r) => (afterBar(r) ? { ...r, hipN: -40 } : r)), m, landSpine],
++    // PASS W.73: the bound is -95 now (the reverse C), so the mutant must fold
++    // PAST it to prove the gate: -40 no longer is the defect.
++    ['a leg folded back past the arch', good.map((r) => (afterBar(r) ? { ...r, hipN: -110 } : r)), m, landSpine],
+     ['a knee snapping straight in one frame', good.map((r, i) => (i === 40 ? { ...r, kneeHi: r.kneeHi + 30, kneeN: r.kneeN + 30 } : r)), m, landSpine],
+     ['hands folded to the chest past the bar', good.map((r) => (afterBar(r) ? { ...r, spanN: 0.62, spanF: 0.28, offN: 0.12, offF: 0.12 } : r)), m, landSpine],
+     // PASS W.3: the mutant must hit the frames the fact is measured on (BODY_CLEAR,
