@@ -4007,8 +4007,8 @@ export class VaultSim {
         // PASS W.67: 0.16, not 0.10: with the carrying hand at the hip the free
         // hand came within 0.066 m of it (main 0.189). The sprint swing now
         // passes beside it.
-        x: shF.x + fwd.x * (0.16 + 0.11 * sw) + up.x * -0.36,
-        y: shF.y + fwd.y * (0.16 + 0.11 * sw) + up.y * -0.36,
+        x: shF.x + fwd.x * (0.16 + 0.11 * sw) + up.x * -0.40,
+        y: shF.y + fwd.y * (0.16 + 0.11 * sw) + up.y * -0.40,
       };
       // the reach for the shaft starts early enough that the hand moves
       // 0.03 m per 1/240 s, not the 0.05 m whip a 0.45-plantT blend gave

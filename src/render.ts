@@ -79,6 +79,14 @@ export const PAL = {
   poleDark: '#8f7c4a',
 };
 
+/** Unit vector from b to a (PASS W.78, render-local). */
+const norm2 = (a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number } => {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  const l = Math.hypot(dx, dy) || 1;
+  return { x: dx / l, y: dy / l };
+};
+
 export class Renderer {
   ctx: CanvasRenderingContext2D;
   W = 0;
@@ -93,6 +101,10 @@ export class Renderer {
   // to frame instead of flipping when the shoulder->hand chord crosses an axis
   private prevElbowN?: { x: number; y: number };
   private prevElbowF?: { x: number; y: number };
+  /** PASS W.78: the drawn run elbows' previous directions from their shoulders,
+   *  so the rig can cap their turn at the plant hand-over (see runElbow). */
+  private prevElbowDirN?: { x: number; y: number };
+  private prevElbowDirF?: { x: number; y: number };
   private prevStage?: string;
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -808,14 +820,25 @@ export class Renderer {
     if (f.stage === 'run' && this.prevStage !== 'run') {
       this.prevElbowN = undefined;
       this.prevElbowF = undefined;
+      this.prevElbowDirN = undefined;
+      this.prevElbowDirF = undefined;
     }
     this.prevStage = f.stage;
     const rig = buildRig(
       f,
-      this.prevElbowN && this.prevElbowF ? { n: this.prevElbowN, f: this.prevElbowF } : undefined,
+      this.prevElbowN && this.prevElbowF
+        ? {
+            n: this.prevElbowN,
+            f: this.prevElbowF,
+            dn: this.prevElbowDirN,
+            df: this.prevElbowDirF,
+          }
+        : undefined,
     );
     this.prevElbowN = rig.j.elbowN;
     this.prevElbowF = rig.j.elbowF;
+    this.prevElbowDirN = norm2(rig.j.elbowN, rig.j.shoulderN);
+    this.prevElbowDirF = norm2(rig.j.elbowF, rig.j.shoulderF);
     this.side = rig.front;
     const ctx = this.ctx;
     ctx.save();

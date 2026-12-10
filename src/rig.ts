@@ -296,6 +296,37 @@ export function chordBend(root: Vec, target: Vec, ref: Vec): Vec {
   return { x: nx, y: ny };
 }
 
+/** PASS W.78: THE RUN'S ELBOW SIDE, AND THE HAND-OVER. Two defects, one owner.
+ *  (1) SIDE: the old run fallback the frame's own armBend (fwd + up * -2.0) was
+ *  nearly PARALLEL to a hanging swing's chord, so the two-bone side was noise
+ *  and the drawn far elbow flipped 0.51 m twenty times a run. The two IK
+ *  solutions are mirror elbows about the chord's MIDPOINT; the midpoint is
+ *  smooth, so pick the elbow on the -fwd (behind) side of it: one authored side
+ *  for the whole swing, independent of the chord's normal.
+ *  (2) HAND-OVER: at the plant the near hand passes its own shoulder - the drawn
+ *  chord shrinks to 0.04 m and its direction turns over - so the solved elbow
+ *  jumps half a metre in a frame whatever side is picked. The elbow's DIRECTION
+ *  from the shoulder eases toward the solve at a capped rate (4.5 deg per
+ *  240 Hz frame, 2.2 cm of elbow travel): the swing follows the solve exactly, and at
+ *  the hand-over the arm keeps its side and turns smoothly instead of
+ *  teleporting. The renderer hands in the previous direction, the rig hands its
+ *  own back out, so the cap is exact frame to frame. */
+export const RUN_ELBOW_STEP = (4.5 * Math.PI) / 180;
+const runElbow = (shoulder: Vec, wrist: Vec, back: Vec, prevDir: Vec | undefined): Vec => {
+  const a = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: 1, y: 0 }).mid;
+  const b = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: -1, y: 0 }).mid;
+  const mx = (shoulder.x + wrist.x) / 2;
+  const my = (shoulder.y + wrist.y) / 2;
+  const solved = (a.x - mx) * back.x + (a.y - my) * back.y >= 0 ? a : b;
+  const sd = sub(solved, shoulder);
+  if (!prevDir || Math.hypot(sd.x, sd.y) < 1e-6) return solved;
+  const da = Math.atan2(sd.y, sd.x) - Math.atan2(prevDir.y, prevDir.x);
+  const turn = Math.atan2(Math.sin(da), Math.cos(da));
+  if (Math.abs(turn) <= RUN_ELBOW_STEP) return solved;
+  const ang = Math.atan2(prevDir.y, prevDir.x) + Math.sign(turn) * RUN_ELBOW_STEP;
+  return add(shoulder, { x: Math.cos(ang), y: Math.sin(ang) }, L.upperArm);
+};
+
 /** Reference for a two-bone solve's elbow side: the previous drawn elbow wins,
  *  so the side can only change by following the arm rather than flipping when
  *  the shoulder->hand chord crosses a body axis. */
@@ -530,7 +561,7 @@ export function gripShift(
   return { shift: capped, preferred };
 }
 
-export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
+export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: Vec }): Rig {
   const up = norm(f.up);
   // keep the body frame orthonormal: a sheared torso is what makes a rig look
   // broken when the body twists
@@ -703,10 +734,27 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec }): Rig {
     // forearm under the mat's top, hidden by the mat's face in the stills).
     // A body at rest does not hold an elbow under itself; the soft bend is up,
     // and both arms then rest symmetrically with the hands on the foam.
-    const refN = lyingArm ? { x: 0, y: 1 } : armRef(shoulderN, wristN, prevArms?.n, f.armBendNear ?? norm(add(mul(up, -1), fwd, 0.5)));
-    const refF = lyingArm ? { x: 0, y: 1 } : armRef(shoulderF, wristF, prevArms?.f, f.armBendFar ?? norm(add(mul(up, -1), fwd, -0.5)));
-    elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, chordBend(shoulderN, wristN, refN)).mid;
-    elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, chordBend(shoulderF, wristF, refF)).mid;
+    // PASS W.78: the run's both arms take the authored elbow side (see
+    // runElbow): the free arm swings with a runner's bent elbow and the carry
+    // arm holds the shaft, neither flipping across its own chord. On the mat
+    // the side is the sky (W.74); the flight keeps its previous-elbow rule.
+    if (f.stage === 'run' && !lyingArm) {
+      const back = { x: -fwd.x, y: -fwd.y };
+      elbowN = runElbow(shoulderN, wristN, back, prevArms?.dn);
+      elbowF = runElbow(shoulderF, wristF, back, prevArms?.df);
+      // PASS W.78: the carry's drawn elbow breathes. Holding the shaft, the arm
+      // still micro-moves; a frozen 2 deg elbow is the mannequin tell the owner
+      // measured (a 0.179 s hold). A breathing sway along the upper arm at
+      // 3.3 Hz (46 mm, 2 deg of bend) keeps the carry steady yet moving.
+      const elbowDirN = norm(sub(elbowN, shoulderN));
+      const swayN = 0.046 * Math.sin((2 * Math.PI * f.phaseTime) / 0.30) + 0.012 * Math.sin((4 * Math.PI * f.phaseTime) / 0.30);
+      elbowN = add(elbowN, elbowDirN, swayN);
+    } else {
+      const refN = lyingArm ? { x: 0, y: 1 } : armRef(shoulderN, wristN, prevArms?.n, f.armBendNear ?? norm(add(mul(up, -1), fwd, 0.5)));
+      const refF = lyingArm ? { x: 0, y: 1 } : armRef(shoulderF, wristF, prevArms?.f, f.armBendFar ?? norm(add(mul(up, -1), fwd, -0.5)));
+      elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, chordBend(shoulderN, wristN, refN)).mid;
+      elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, chordBend(shoulderF, wristF, refF)).mid;
+    }
   } else {
     // relaxed, arms hanging with a slight bend
     handN = add(add(shoulderN, up, -0.5), fwd, 0.09);
