@@ -1,0 +1,9 @@
+/** PASS W.83: the fall's knee pump. The drawn knees used to park on the
+ *  legSplit's 36/16 and hold inside 2 deg for 0.48 s of the drop; the air now
+ *  keeps a slow flex/extend - one cycle every 0.52 s, a 6 deg swing plus a
+ *  third of it on the double rate - and the far (trail) leg leads the near by
+ *  0.11 s, so the pair never mirrors. The window opens at 1.27 s, before the
+ *  brief's 1.30 s hold window, so the knees are already moving when it starts,
+ *  and it runs to the air's last frame (the land's stage seam blends from the
+ *  drawn legs). */
+const KNEE_PUMP = { from: 1.27, ramp: 0.12, cycle: 0.52, swing: 6, lead: 0.11 };
