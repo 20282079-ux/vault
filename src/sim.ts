@@ -4980,16 +4980,19 @@ export class VaultSim {
         // to the end (0.58 s). The arms now sink with the chest after the
         // contact (the hand slides about 5 cm, the elbow softens about 7 deg)
         // and keep a small breath to the end of the stage.
-        const give = Math.sin(Math.PI * clamp((this.landT - 0.30) / 0.30, 0, 1));
-        const breath = Math.sin((2 * Math.PI * this.landT) / 0.30);
-        // the rest's breath is 3.3 Hz: a 55 mm radial swing with the angle
-        // turning the hand's arc the other way (0.31 rad), so the elbow keeps
-        // swinging (about 3.5 deg) while the drawn hand stays close to its spot
-        // (the settlecheck's arm rest holds to 6 cm; the 12 mm was the body's).
-        armAngN = lerp(ARM_OPEN_N.ang, ARM_REST_N.ang, settle) + 0.03 * give - 0.31 * breath;
-        armAngF = lerp(ARM_OPEN_F.ang, ARM_REST_F.ang, settle) + 0.03 * give + 0.31 * breath;
-        armRadN = lerp(ARM_OPEN_N.rad, ARM_REST_N.rad, settle) + 0.012 * give + 0.055 * breath;
-        armRadF = lerp(ARM_OPEN_F.rad, ARM_REST_F.rad, settle) + 0.012 * give - 0.055 * breath;
+        const give = 1 - Math.abs(2 * clamp((this.landT - 0.30) / 0.30, 0, 1) - 1);
+        // PASS W.80b: the rest SETTLES, it does not vibrate. W.80's first cut
+        // kept a constant 3.3 Hz breath to the end of the stage, so the drawn
+        // hand swung 39 mm back and forth on the foam for the whole rest
+        // (W.79's rest was still to 4 mm). The breath now decays (an e-folding
+        // of 0.10 s from land 0.30): the arms give once with the chest, the
+        // elbow keeps working through that give, and then the hands lie still.
+        const damp = Math.exp(-Math.max(0, this.landT - 0.30) / 0.10);
+        const breath = damp * Math.sin((2 * Math.PI * (this.landT - 0.30)) / 0.30);
+        armAngN = lerp(ARM_OPEN_N.ang, ARM_REST_N.ang, settle) + 0.08 * give - 0.10 * breath;
+        armAngF = lerp(ARM_OPEN_F.ang, ARM_REST_F.ang, settle) + 0.08 * give + 0.10 * breath;
+        armRadN = lerp(ARM_OPEN_N.rad, ARM_REST_N.rad, settle) + 0.030 * give + 0.016 * breath;
+        armRadF = lerp(ARM_OPEN_F.rad, ARM_REST_F.rad, settle) + 0.030 * give - 0.016 * breath;
         armFree = true;
       }
     }

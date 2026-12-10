@@ -13,7 +13,7 @@
 //
 //   airHold   the drawn elbow held inside a 2 deg band for 0.15 s or more
 //             anywhere in the air from 1.3 s (the owner's no-freeze fact).
-//   landHold  the same on the mat (the whole land stage).
+//   landHold  the same on the mat through the give (land 0.30 to 0.70).
 //   reach     the elbow keeps working through the fall: its bend covers
 //             10 deg or more from air 1.3 to the contact (both arms).
 //   mat       the hands land on the mat: both hands are within 0.09 m of the
@@ -27,7 +27,7 @@
 //   - a welded elbow (the air's 105/82 deg frozen through the fall);
 //   - an elbow that never reaches for the mat (the open held flat);
 //   - a hand that never lands (held 0.30 m above the foam);
-//   - an arm that flaps (a +-4 deg alternate every frame).
+//   - an arm that flaps (a +-4 deg alternate every frame);
 //
 //   npx tsx tools/fallarmcheck.ts
 import { VaultSim, C } from '../src/sim';
@@ -44,6 +44,16 @@ const GIVE_FROM = 0.3;
 const GIVE_SLIDE_MIN = 0.005;
 const GIVE_ELBOW_MIN = 3;
 const STEP_MAX = 6;
+/** the no-freeze fact runs from air 1.3 through the mat's give, not through a
+ *  rest that must be still: W.80's first cut kept a 3.3 Hz breath to the end
+ *  of the land to satisfy it and the drawn hand vibrated 39 mm on the foam
+ *  for the whole rest (W.79's rest was still to 4 mm). The rest is held by its
+ *  own fact below: the arms give once with the chest, then lie still. */
+const LAND_HOLD_TO = 0.62;
+/** the rest: from here to the end of the stage the hands and elbows hold */
+const REST_FROM = 0.8;
+const REST_DRIFT_MAX = 0.015;
+const REST_BEND_MAX = 2.5;
 
 type V = { x: number; y: number };
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
@@ -146,6 +156,8 @@ type Rep = {
   giveN: number;
   giveF: number;
   stepMax: number;
+  restDrift: number;
+  restBend: number;
 };
 
 const measure = (fr: F): Rep => {
@@ -153,9 +165,21 @@ const measure = (fr: F): Rep => {
   const atMat = fr.land.filter((r) => r.t >= MAT_BY);
   const giveRows = fr.land.filter((r) => r.t >= GIVE_FROM);
   const matRow = atMat.length ? atMat[atMat.length - 1] : lastLand;
+  const rest = fr.land.filter((r) => r.t >= REST_FROM);
+  const r0 = rest[0];
+  let restDrift = 0;
+  for (const r of rest) {
+    if (!r0) break;
+    restDrift = Math.max(
+      restDrift,
+      Math.hypot(r.hnx - r0.hnx, r.hny - r0.hny),
+      Math.hypot(r.hfx - r0.hfx, r.hfy - r0.hfy),
+    );
+  }
+  const restBend = rest.length ? Math.max(range(rest, 'n'), range(rest, 'f')) : 0;
   return {
     airHold: hold(fr.air),
-    landHold: hold(fr.land),
+    landHold: hold(fr.land.filter((r) => r.t <= LAND_HOLD_TO)),
     reachN: range(fr.air, 'n'),
     reachF: range(fr.air, 'f'),
     matGapN: matRow ? matRow.hny - C.MAT_TOP : Infinity,
@@ -165,6 +189,8 @@ const measure = (fr: F): Rep => {
     giveN: range(giveRows, 'n'),
     giveF: range(giveRows, 'f'),
     stepMax: Math.max(step(fr.air), step(fr.land)),
+    restDrift,
+    restBend,
   };
 };
 
@@ -182,6 +208,10 @@ const faults = (r: Rep): string[] => {
   if (r.giveN < GIVE_ELBOW_MIN || r.giveF < GIVE_ELBOW_MIN)
     bad.push(`give ${r.giveN.toFixed(1)}/${r.giveF.toFixed(1)} deg (the mat's give)`);
   if (r.stepMax > STEP_MAX + 1e-9) bad.push(`${r.stepMax.toFixed(1)} deg in one frame (a flap)`);
+  if (r.restDrift > REST_DRIFT_MAX)
+    bad.push(`rest drift ${(r.restDrift * 1000).toFixed(0)} mm on the mat (the rest still)`);
+  if (r.restBend > REST_BEND_MAX)
+    bad.push(`rest bend ${r.restBend.toFixed(1)} deg on the mat (the rest still)`);
   return bad;
 };
 
@@ -193,7 +223,7 @@ const print = (tag: string, r: Rep): void => {
     `${tag} airHold ${r.airHold.toFixed(3)} s  landHold ${r.landHold.toFixed(3)} s  ` +
       `reach ${f1(r.reachN)}/${f1(r.reachF)} deg  mat ${((r.matGapN) * 100).toFixed(1)}/${((r.matGapF) * 100).toFixed(1)} cm  ` +
       `slide ${(r.slideN * 1000).toFixed(1)}/${(r.slideF * 1000).toFixed(1)} mm  give ${f1(r.giveN)}/${f1(r.giveF)} deg  ` +
-      `step ${r.stepMax.toFixed(2)} deg`,
+      `step ${r.stepMax.toFixed(2)} deg  rest ${(r.restDrift * 1000).toFixed(0)} mm / ${f1(r.restBend)} deg`,
   );
 };
 console.log('W.80 the arms through the fall to the mat:');
@@ -227,6 +257,15 @@ const neverLand = (fr: F): void => {
     r.hfy += 0.3;
   }
 };
+/** a hand that keeps wiggling on the mat after it has landed (W.80's first cut) */
+const vibrate = (fr: F): void => {
+  for (const r of fr.land) {
+    if (r.t < REST_FROM) continue;
+    const w = 0.03 * Math.sin((2 * Math.PI * (r.t - REST_FROM)) / 0.3);
+    r.hnx += w;
+    r.hfx -= w;
+  }
+};
 const flap = (fr: F): void => {
   for (let i = 0; i < fr.air.length; i++) {
     fr.air[i].n += i % 2 === 0 ? 4 : -4;
@@ -243,6 +282,7 @@ const mutants: Mut[] = [
   { name: 'an elbow that never reaches for the mat', want: 'reach', mutate: noReach },
   { name: 'a hand that never lands', want: 'above the mat', mutate: neverLand },
   { name: 'an arm that flaps', want: 'in one frame', mutate: flap },
+  { name: 'a hand that keeps wiggling on the mat', want: 'the rest still', mutate: vibrate },
 ];
 
 let failed = 0;
@@ -266,8 +306,8 @@ if (bad.length || failed) {
 } else {
   console.log();
   console.log(
-    `=== FALLARMCHECK PASS: BOTH arms: no elbow held inside ${HOLD_BAND} deg for ${HOLD_WINDOW} s from air ${AIR_FROM} s to the end of the land, ` +
+    `=== FALLARMCHECK PASS: BOTH arms: no elbow held inside ${HOLD_BAND} deg for ${HOLD_WINDOW} s from air ${AIR_FROM} s through the mat's give, ` +
       `the fall's bend covers ${REACH_MIN}+ deg, both hands are on the mat by ${MAT_BY} s and give ${GIVE_SLIDE_MIN * 1000}+ mm and ${GIVE_ELBOW_MIN}+ deg, ` +
-      `no elbow steps more than ${STEP_MAX} deg a frame ===`,
+      `no elbow steps more than ${STEP_MAX} deg a frame, and the rest lies still to ${REST_DRIFT_MAX * 1000} mm and ${REST_BEND_MAX} deg ===`,
   );
 }

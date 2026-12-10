@@ -28,9 +28,10 @@
 //   still  after 0.62 s the BODY must be STILL: no body joint moves more than
 //          12 mm, the attitude holds within 0.2 deg and the pelvis within 4 mm
 //          to land 1.10 - a readable settle, then a rest, no perpetual drift.
-//          PASS W.80: the hands and elbows keep working on the mat (the
-//          owner's fact), so those four joints hold a 6 cm rest band instead:
-//          the arm breathes, the body rests.
+//          PASS W.80b: the hands and elbows keep working through the mat's
+//          GIVE, but a rest is still: these four joints hold a 20 mm band
+//          (W.80's first cut allowed 6 cm and the drawn hand vibrated 39 mm
+//          on the foam to the end of the stage).
 //
 //   snap   no drawn joint may move more than 0.16 m in one 60 Hz frame through
 //          the settle (the contact hand-over's own measured step is 0.071 m;
@@ -60,9 +61,9 @@ const LEG_MOVE_MIN = 0.05;
 const STILL_FROM = 0.62;
 const STILL_TO = 1.1;
 const STILL_JOINT = 0.012;
-/** W.80: the hands and elbows keep working on the mat (the owner's fact), so
- *  the arm joints hold a wider rest band than the body's */
-const STILL_ARM = 0.06;
+/** W.80b: the arms give with the chest and then lie still with the rest, so
+ *  the arm joints hold a band a little wider than the body's, not a 6 cm one */
+const STILL_ARM = 0.02;
 const STILL_ANG = 0.2;
 const STILL_ROOT = 0.004;
 const SNAP = 0.16;
