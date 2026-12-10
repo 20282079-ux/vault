@@ -1,0 +1,55 @@
+name: w93-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: ['w93/GO']
+permissions:
+  contents: write
+concurrency: w93-branch
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Assemble the W.93 patch and push w93-wip
+        run: |
+          set -euo pipefail
+          git fetch -q origin +refs/heads/w54-publish:refs/remotes/origin/w54-publish
+          mkdir -p /tmp/w93
+          for i in 00 01 02 03 04 05; do git show origin/w54-publish:w93/p$i > /tmp/w93/p$i; done
+          test "$(sha256sum /tmp/w93/p00 | cut -c1-16)" = c101ba8a0a0767f0
+          test "$(sha256sum /tmp/w93/p01 | cut -c1-16)" = 0abc38c22fded5ae
+          test "$(sha256sum /tmp/w93/p02 | cut -c1-16)" = cbb43059c63ca32d
+          test "$(sha256sum /tmp/w93/p03 | cut -c1-16)" = 18206b66ce28c550
+          test "$(sha256sum /tmp/w93/p04 | cut -c1-16)" = a30232edab3efca7
+          test "$(sha256sum /tmp/w93/p05 | cut -c1-16)" = cc110d64f5eae6b4
+          cat /tmp/w93/p00 /tmp/w93/p01 /tmp/w93/p02 /tmp/w93/p03 /tmp/w93/p04 /tmp/w93/p05 > /tmp/p.xz
+          test "$(sha256sum /tmp/p.xz | cut -d' ' -f1)" = 19bc2a9dd4294f2629788038d4eb9011e0afd8f3a71607696785e099bb7a45b7
+          python3 -c 'import lzma; open("/tmp/p.patch","wb").write(lzma.decompress(open("/tmp/p.xz","rb").read()))'
+          wc -c /tmp/p.patch
+          test "$(sha256sum /tmp/p.patch | cut -d' ' -f1)" = 8a67974d30d86e763934a242c69792b3e88f8089b598bcf1fef60b47b5071cc1
+          git checkout -q -B w93-wip 9df2dd3
+          git apply --index /tmp/p.patch
+          test "$(git write-tree)" = b631da184ea419556f1f64620070e91ab8c8b3fb
+          echo TREE_OK
+          git -c user.name=20282079-ux -c user.email=20282079@nvnet.org commit -q -m "PASS W.93: the plant's drawn elbow walks round the arm instead of flipping sides"
+          git push -q origin w93-wip
+          echo PUSHED_W93_WIP
+      - name: Verify the applied tree
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          node node_modules/typescript/bin/tsc --noEmit
+          echo TSC_OK
+          npm run -s checks > /tmp/checks.txt 2>&1 || { tail -40 /tmp/checks.txt; exit 1; }
+          grep -E 'PASS|FAIL' /tmp/checks.txt | tail -12
+      - name: Push w93
+        run: |
+          set -euo pipefail
+          git push -q origin w93-wip:w93
+          echo PUSHED_W93
