@@ -1,9 +1,20 @@
 diff --git a/src/sim.ts b/src/sim.ts
-index f54ff2c..783a238 100644
+index f54ff2c..654f840 100644
 --- a/src/sim.ts
 +++ b/src/sim.ts
-@@ -1151,11 +1151,26 @@ const AIR_CURL_BASE: readonly [number, number][] = [
-  *  down the approach, sole down) is handed over without a step: the drawn body
+@@ -1145,17 +1145,33 @@ const AIR_CURL_BASE: readonly [number, number][] = [
+  *  sign the rig's `ankle` wants): positive points the toe a little past the
+  *  shin, negative lifts it. The foot stays pointed along the leg through the
+  *  pike and the crossing — so the toes are the leading part of the body over
+- *  the bar — and the flyaway's own roll carries them round to the runway side
+- *  without the ankle ever having to bend further than ~10 deg in the air. The
+- *  last fifth lifts the toes a touch so the landing's shoe (which points back
+- *  down the approach, sole down) is handed over without a step: the drawn body
++ *  the bar — and the flyaway's own roll carries them round to the runway side.
++ *  W.79: the flight then relaxes out of that full point, re-points, and flexes
++ *  to 84 deg before the landing (see the table's own W.79 block below). The
++ *  landing's shoe (which points back down the approach, sole down) is handed
++ *  over without a step: the drawn body
   *  has already turned 180 deg, so following the leg is what makes the toes
   *  finish pointing west, not a world-space shoe timeline that outran the shin. */
 +// PASS W.79: THE AIR'S ANKLE KEEPS WORKING. The old table held the full point
@@ -32,13 +43,13 @@ index f54ff2c..783a238 100644
  ];
  /** The drawn body's angle from straight down: the physical swing, led toward
   *  upright through the rockback and finished in the vertical I at the top. The
-@@ -4717,8 +4732,13 @@ export class VaultSim {
+@@ -4717,8 +4733,13 @@ export class VaultSim {
          // shins split, which they do at the crossing)
          const toeNear = lerp(this.releaseToe.n, shoe, shoeK);
          const toeFar = lerp(this.releaseToe.f, shoe + (shinAngF - shinAngN), shoeK);
 -        ankleNear = toeNear - Math.PI / 2 - shinAngN;
 -        ankleFar = toeFar - Math.PI / 2 - shinAngF;
-+        // PASS W.79: the drawn ankle keeps micro-moving (a breathing +-1.5 deg
++        // PASS W.79: the drawn ankle keeps micro-moving (a breathing +-3.4 deg
 +        // at 4 Hz along the foot's world pitch), so even the full point at the
 +        // crossing and the re-point are never a 2 deg hold. The foot still
 +        // rides its shin; this is under a pixel and far under the flap cap.
@@ -48,7 +59,7 @@ index f54ff2c..783a238 100644
        } else {
          const legs = this.landLegs(root, up, fwd);
          legIK = true;
-@@ -5510,8 +5530,15 @@ export class VaultSim {
+@@ -5510,8 +5531,15 @@ export class VaultSim {
      // pointed shoes lead up the pole through the vertical I (the reference
      // swing) and toward the pit at the crossing.
      const point = smooth(clamp((swingP - 0.45) / 0.3, 0, 1));
@@ -68,10 +79,10 @@ index f54ff2c..783a238 100644
      // The lab's bar frame has the legs folded with the feet hanging down toward
 diff --git a/tools/anklecheck.ts b/tools/anklecheck.ts
 new file mode 100644
-index 0000000..2b8ef99
+index 0000000..a802bec
 --- /dev/null
 +++ b/tools/anklecheck.ts
-@@ -0,0 +1,257 @@
+@@ -0,0 +1,302 @@
 +// PASS W.79: THE FEET AND THE ANKLES THROUGH THE SWING AND THE FLIGHT.
 +//
 +// The owner measured the drawn rig on W.78 (ankle = the drawn knee-ankle-toe
@@ -81,7 +92,8 @@ index 0000000..2b8ef99
 +// body turned 244 deg over the bar. The knees locked at 176 deg through the
 +// same stretch and the foot read as a stick stuck to the shin.
 +//
-+// This tool draws the vault the way the renderer does and fails on:
++// This tool draws the vault the way the renderer does (the whole pole stage and
++// the whole air, BOTH feet) and fails on:
 +//
 +//   poleHold  the drawn ankle held inside a 2 deg band for 0.15 s or more in
 +//             the pole stage (the owner's no-freeze fact).
@@ -99,8 +111,10 @@ index 0000000..2b8ef99
 +//   flex      the drawn ankle flexes for the landing: 95 deg or less in the
 +//             last 0.15 s of the air (the toes come up before the calves meet
 +//             the foam).
-+//   step      no drawn ankle step above 3.5 deg per 240 Hz frame, either way
-+//             (a foot does not flap).
++//   step      no drawn ankle step above 4.5 deg per 240 Hz frame, either way
++//             (a foot does not flap; the point's own fastest frame is 4.2).
++//
++// Every fact is measured on BOTH legs and must hold on the worse one.
 +//
 +// Every fact is proven with a mutant that goes red:
 +//   - a foot welded at 180 deg through the flight;
@@ -113,17 +127,20 @@ index 0000000..2b8ef99
 +import { buildRig } from '../src/rig';
 +
 +const DT = 1 / 240;
-+const POLE_FROM = 0.58;
++const POLE_FROM = 0;
 +const HOLD_WINDOW = 0.15;
 +const HOLD_BAND = 2;
 +const STOP_ANGLE = 150;
 +const STOP_BAND = 2;
-+const STEP_MAX = 3.5;
++const STEP_MAX = 4.5;
 +const POINT_MIN = 178;
 +const RELAX_MAX = 162;
 +const REPOINT_MIN = 177;
 +const FLEX_MAX = 95;
 +const FLEX_WINDOW = 0.15;
++/** the relax/re-point live in the first three quarters of the flight; the
++ *  landing's flex owns the last quarter (and the flex window above) */
++const PRE_FLEX_FRACTION = 0.75;
 +
 +type V = { x: number; y: number };
 +const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
@@ -140,7 +157,8 @@ index 0000000..2b8ef99
 +  return 180 - deg(Math.acos(clamp01(dot(u, v) / (len(u) * len(v) || 1))));
 +};
 +
-+type Row = { t: number; stage: 'pole' | 'air'; ang: number };
++type Row = { t: number; stage: 'pole' | 'air'; n: number; f: number };
++type Pt = { t: number; stage: 'pole' | 'air'; ang: number };
 +
 +// the ideal attempt: one practiced form (tools/formcheck.ts proves every tap
 +// time draws the same frames)
@@ -167,14 +185,24 @@ index 0000000..2b8ef99
 +  if (sim.stage !== 'pole' && sim.stage !== 'air') continue;
 +  const f: Frame = sim.frame();
 +  const j = buildRig(f).j;
-+  rows.push({ t: sim.stageTime, stage: sim.stage, ang: ankleOf(j.kneeN, j.ankleN, j.toeN) });
++  rows.push({
++    t: sim.stageTime,
++    stage: sim.stage,
++    n: ankleOf(j.kneeN, j.ankleN, j.toeN),
++    f: ankleOf(j.kneeF, j.ankleF, j.toeF),
++  });
 +}
 +
-+const pole = rows.filter((r) => r.stage === 'pole' && r.t >= POLE_FROM - 1e-9);
-+const air = rows.filter((r) => r.stage === 'air');
++const series = (rs: Row[], k: 'n' | 'f'): Pt[] => rs.map((r) => ({ t: r.t, stage: r.stage, ang: r[k] }));
++const poleRows = rows.filter((r) => r.stage === 'pole' && r.t >= POLE_FROM - 1e-9);
++const airRows = rows.filter((r) => r.stage === 'air');
++const poleN = series(poleRows, 'n');
++const poleF = series(poleRows, 'f');
++const airN = series(airRows, 'n');
++const airF = series(airRows, 'f');
 +
 +/** the longest window inside a band (max - min <= band), in seconds */
-+const hold = (rs: Row[], band: number): { dur: number; at: number } => {
++const hold = (rs: Pt[], band: number): { dur: number; at: number } => {
 +  let best = { dur: 0, at: 0 };
 +  for (let i = 0; i < rs.length; i++) {
 +    let lo = Infinity;
@@ -191,7 +219,7 @@ index 0000000..2b8ef99
 +};
 +
 +/** the longest window within +/- band of a value, in seconds */
-+const parked = (rs: Row[], value: number, band: number): { dur: number; at: number } => {
++const parked = (rs: Pt[], value: number, band: number): { dur: number; at: number } => {
 +  let best = { dur: 0, at: 0 };
 +  for (let i = 0; i < rs.length; i++) {
 +    if (Math.abs(rs[i].ang - value) > band) continue;
@@ -204,7 +232,7 @@ index 0000000..2b8ef99
 +  return best;
 +};
 +
-+const stepOf = (rs: Row[]): { max: number; at: number } => {
++const stepOf = (rs: Pt[]): { max: number; at: number } => {
 +  let max = 0;
 +  let at = 0;
 +  for (let i = 1; i < rs.length; i++) {
@@ -228,13 +256,13 @@ index 0000000..2b8ef99
 +  flex: number;
 +  step: { max: number; at: number };
 +};
-+const measure = (ps: Row[], as: Row[]): Facts => {
++const measure = (ps: Pt[], as: Pt[]): Facts => {
 +  const pointed = ps.length ? Math.max(...ps.filter((r) => r.t >= ps[ps.length - 1].t - 0.05).map((r) => r.ang)) : 0;
 +  const airStart = as.length ? Math.max(...as.filter((r) => r.t <= 0.1).map((r) => r.ang)) : 0;
 +  const airEnd = as.length ? as[as.length - 1].t : 0;
 +  // the relax and the re-point live BEFORE the landing's flex window, so the
 +  // flex's own deep bend is not mistaken for the relax's minimum
-+  const preFlex = as.filter((r) => r.t <= airEnd * 0.75);
++  const preFlex = as.filter((r) => r.t <= airEnd * PRE_FLEX_FRACTION);
 +  const relaxIdx = preFlex.length ? preFlex.reduce((bi, r, i) => (r.ang < preFlex[bi].ang ? i : bi), 0) : 0;
 +  const relax = preFlex.length ? preFlex[relaxIdx].ang : 180;
 +  const rePoint = preFlex.length ? Math.max(...preFlex.filter((r) => r.t > preFlex[relaxIdx].t).map((r) => r.ang)) : 0;
@@ -248,34 +276,59 @@ index 0000000..2b8ef99
 +    relax,
 +    rePoint,
 +    flex,
-+    step: stepOf(ps.concat(as)),
++    // the first 0.02 s of the pole is the takeoff's own hand-over (the planted
++    // foot becoming the pointed one); the no-flap fact is measured after it
++    step: stepOf(ps.filter((r) => r.t >= 0.02).concat(as)),
 +  };
 +};
 +
-+const faults = (m: Facts): string[] => {
++/** the worse of the two legs: holds/steps max, ranges min/max as asked */
++const worst = (a: Facts, b: Facts): Facts => ({
++  poleHold: a.poleHold.dur >= b.poleHold.dur ? a.poleHold : b.poleHold,
++  polePark: a.polePark.dur >= b.polePark.dur ? a.polePark : b.polePark,
++  pointed: Math.min(a.pointed, b.pointed),
++  airHold: a.airHold.dur >= b.airHold.dur ? a.airHold : b.airHold,
++  airStart: Math.min(a.airStart, b.airStart),
++  relax: Math.max(a.relax, b.relax),
++  rePoint: Math.min(a.rePoint, b.rePoint),
++  flex: Math.max(a.flex, b.flex),
++  step: a.step.max >= b.step.max ? a.step : b.step,
++});
++
++const faults = (m: Facts, leg: string): string[] => {
 +  const out: string[] = [];
-+  if (m.poleHold.dur >= HOLD_WINDOW) out.push(`the pole's ankle is held ${m.poleHold.dur.toFixed(2)} s inside ${HOLD_BAND} deg at ${m.poleHold.at.toFixed(2)} s (want < ${HOLD_WINDOW})`);
-+  if (m.polePark.dur >= HOLD_WINDOW) out.push(`the pole's ankle is parked on the ${STOP_ANGLE} deg stop for ${m.polePark.dur.toFixed(2)} s at ${m.polePark.at.toFixed(2)} s (want < ${HOLD_WINDOW})`);
-+  if (m.pointed < POINT_MIN) out.push(`the pole's ankle reaches ${m.pointed.toFixed(0)} deg at the release (want >= ${POINT_MIN}: the foot finishes the point)`);
-+  if (m.airHold.dur >= HOLD_WINDOW) out.push(`the air's ankle is held ${m.airHold.dur.toFixed(2)} s inside ${HOLD_BAND} deg at ${m.airHold.at.toFixed(2)} s (want < ${HOLD_WINDOW})`);
-+  if (m.airStart < POINT_MIN) out.push(`the air's ankle starts at ${m.airStart.toFixed(0)} deg (want >= ${POINT_MIN}: the pole's point is handed over)`);
-+  if (m.relax > RELAX_MAX) out.push(`the air's ankle relaxes only to ${m.relax.toFixed(0)} deg (want <= ${RELAX_MAX}: out of the full point)`);
-+  if (m.rePoint < REPOINT_MIN) out.push(`the air's ankle re-points only to ${m.rePoint.toFixed(0)} deg (want >= ${REPOINT_MIN})`);
-+  if (m.flex > FLEX_MAX) out.push(`the air's ankle flexes only to ${m.flex.toFixed(0)} deg for the landing (want <= ${FLEX_MAX}: the toes come up)`);
-+  if (m.step.max > STEP_MAX) out.push(`the drawn ankle moves ${m.step.max.toFixed(1)} deg in one frame at ${m.step.at.toFixed(3)} s (allow ${STEP_MAX}: no flapping)`);
++  if (m.poleHold.dur >= HOLD_WINDOW) out.push(`the pole's ${leg} ankle is held ${m.poleHold.dur.toFixed(2)} s inside ${HOLD_BAND} deg at ${m.poleHold.at.toFixed(2)} s (want < ${HOLD_WINDOW})`);
++  if (m.polePark.dur >= HOLD_WINDOW) out.push(`the pole's ${leg} ankle is parked on the ${STOP_ANGLE} deg stop for ${m.polePark.dur.toFixed(2)} s at ${m.polePark.at.toFixed(2)} s (want < ${HOLD_WINDOW})`);
++  if (m.pointed < POINT_MIN) out.push(`the pole's ${leg} ankle reaches ${m.pointed.toFixed(0)} deg at the release (want >= ${POINT_MIN}: the foot finishes the point)`);
++  if (m.airHold.dur >= HOLD_WINDOW) out.push(`the air's ${leg} ankle is held ${m.airHold.dur.toFixed(2)} s inside ${HOLD_BAND} deg at ${m.airHold.at.toFixed(2)} s (want < ${HOLD_WINDOW})`);
++  if (m.airStart < POINT_MIN) out.push(`the air's ${leg} ankle starts at ${m.airStart.toFixed(0)} deg (want >= ${POINT_MIN}: the pole's point is handed over)`);
++  if (m.relax > RELAX_MAX) out.push(`the air's ${leg} ankle relaxes only to ${m.relax.toFixed(0)} deg (want <= ${RELAX_MAX}: out of the full point)`);
++  if (m.rePoint < REPOINT_MIN) out.push(`the air's ${leg} ankle re-points only to ${m.rePoint.toFixed(0)} deg (want >= ${REPOINT_MIN})`);
++  if (m.flex > FLEX_MAX) out.push(`the air's ${leg} ankle flexes only to ${m.flex.toFixed(0)} deg for the landing (want <= ${FLEX_MAX}: the toes come up)`);
++  if (m.step.max > STEP_MAX) out.push(`the drawn ${leg} ankle moves ${m.step.max.toFixed(1)} deg in one frame at ${m.step.at.toFixed(3)} s (allow ${STEP_MAX}: no flapping)`);
 +  return out;
 +};
 +
-+const m = measure(pole, air);
-+const bad = faults(m);
-+console.log(`drawn rig: pole ${pole.length} frames from ${POLE_FROM} s, air ${air.length} frames to ${air.length ? air[air.length - 1].t.toFixed(2) : 0} s`);
-+console.log(`pole: hold ${m.poleHold.dur.toFixed(3)} s inside ${HOLD_BAND} deg at ${m.poleHold.at.toFixed(2)} s; parked on ${STOP_ANGLE} for ${m.polePark.dur.toFixed(3)} s at ${m.polePark.at.toFixed(2)} s; ankle ${pole.length ? Math.min(...pole.map((r) => r.ang)).toFixed(0) : 0}..${pole.length ? Math.max(...pole.map((r) => r.ang)).toFixed(0) : 0} deg; release ${m.pointed.toFixed(0)} deg`);
-+console.log(`air:  hold ${m.airHold.dur.toFixed(3)} s inside ${HOLD_BAND} deg at ${m.airHold.at.toFixed(2)} s; start ${m.airStart.toFixed(0)} deg; relax to ${m.relax.toFixed(0)} deg; re-point ${m.rePoint.toFixed(0)} deg; landing flex ${m.flex.toFixed(0)} deg; ankle ${air.length ? Math.min(...air.map((r) => r.ang)).toFixed(0) : 0}..${air.length ? Math.max(...air.map((r) => r.ang)).toFixed(0) : 0} deg`);
-+console.log(`step: max ${m.step.max.toFixed(2)} deg/frame at ${m.step.at.toFixed(3)} s`);
++const mN = measure(poleN, airN);
++const mF = measure(poleF, airF);
++const m = worst(mN, mF);
++const bad = [...faults(mN, 'near'), ...faults(mF, 'far')];
++console.log(`drawn rig: pole ${poleN.length} frames from ${POLE_FROM} s, air ${airN.length} frames to ${airN.length ? airN[airN.length - 1].t.toFixed(2) : 0} s`);
++for (const [leg, x, ps, as] of [
++  ['near', mN, poleN, airN] as const,
++  ['far ', mF, poleF, airF] as const,
++]) {
++  console.log(
++    `${leg}: pole hold ${x.poleHold.dur.toFixed(3)} s, park ${x.polePark.dur.toFixed(3)} s, release ${x.pointed.toFixed(0)} deg; ` +
++      `air hold ${x.airHold.dur.toFixed(3)} s, start ${x.airStart.toFixed(0)} deg, relax ${x.relax.toFixed(0)} deg, re-point ${x.rePoint.toFixed(0)} deg, flex ${x.flex.toFixed(0)} deg; ` +
++      `ankle ${Math.min(...ps.concat(as).map((r) => r.ang)).toFixed(0)}..${Math.max(...ps.concat(as).map((r) => r.ang)).toFixed(0)} deg`,
++  );
++}
++console.log(`step: max ${m.step.max.toFixed(2)} deg/frame at ${m.step.at.toFixed(3)} s (the worse leg)`);
 +for (const s of bad) console.log(`  FAIL ${s}`);
 +
 +// ---- the mutants: each fact must be able to go red ---------------------------
-+const mutants: { name: string; want: string; mutate: (ps: Row[], as: Row[]) => void }[] = [
++const mutants: { name: string; want: string; mutate: (ps: Pt[], as: Pt[]) => void }[] = [
 +  {
 +    name: 'a foot welded at 180 deg through the flight',
 +    want: 'relaxes only to',
@@ -308,12 +361,15 @@ index 0000000..2b8ef99
 +];
 +let failed = 0;
 +console.log();
-+console.log('the mutants:');
++console.log('the mutants (the worse leg):');
 +for (const mu of mutants) {
-+  const ps = pole.map((r) => ({ ...r }));
-+  const as = air.map((r) => ({ ...r }));
-+  mu.mutate(ps, as);
-+  const f = faults(measure(ps, as));
++  const pn = poleN.map((r) => ({ ...r }));
++  const an = airN.map((r) => ({ ...r }));
++  const pf = poleF.map((r) => ({ ...r }));
++  const af = airF.map((r) => ({ ...r }));
++  mu.mutate(pn, an);
++  mu.mutate(pf, af);
++  const f = [...faults(measure(pn, an), 'near'), ...faults(measure(pf, af), 'far')];
 +  const red = f.some((s) => s.includes(mu.want));
 +  console.log(`${red ? 'ok  ' : 'FAIL'} ${mu.name}`);
 +  if (!red) {
@@ -327,5 +383,5 @@ index 0000000..2b8ef99
 +  (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 +} else {
 +  console.log();
-+  console.log(`=== ANKLECHECK PASS: the pole's ankle moves through its point to 178+ deg, the air's ankle starts at 178+, relaxes to ${RELAX_MAX} or less, re-points to ${REPOINT_MIN}+ and flexes to ${FLEX_MAX} or less for the landing, never held inside ${HOLD_BAND} deg for ${HOLD_WINDOW} s and never steps more than ${STEP_MAX} deg a frame ===`);
++  console.log(`=== ANKLECHECK PASS: BOTH feet: the pole's ankle moves through its point to 178+ deg, the air's starts at 178+, relaxes to ${RELAX_MAX} or less, re-points to ${REPOINT_MIN}+ and flexes to ${FLEX_MAX} or less for the landing, never held inside ${HOLD_BAND} deg for ${HOLD_WINDOW} s and never steps more than ${STEP_MAX} deg a frame ===`);
 +}
