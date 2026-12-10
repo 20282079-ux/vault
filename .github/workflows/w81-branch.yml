@@ -1,53 +1,41 @@
-name: w81-branch
+name: w81
 on:
   push:
     branches: [w54-publish]
-    paths: ['w81/GO']
 permissions:
   contents: write
-concurrency: w81-branch
 jobs:
   publish:
+    if: contains(github.event.head_commit.message, 'w81 go')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-      - name: Apply the W.81 air block and the guard
+      - name: Apply
         run: |
-          set -euo pipefail
-          git fetch -q origin +refs/heads/w54-publish:refs/remotes/origin/w54-publish
-          git show origin/w54-publish:w81/block.txt > /tmp/block.txt
-          git show origin/w54-publish:w81/airarmcheck.ts > /tmp/airarmcheck.ts
+          set -e
+          B=https://raw.githubusercontent.com/20282079-ux/vault/w54-publish
+          curl -fsSL $B/w81/block.txt -o /tmp/block.txt
+          curl -fsSL $B/w81/airarmcheck.ts -o /tmp/airarmcheck.ts
+          curl -fsSL $B/w81/patch.py -o /tmp/patch.py
           git checkout -B w81 9568372
-          python3 - <<'PY'
-          anchor = "    } else {\n      const refN = lyingArm"
-          block = open('/tmp/block.txt').read()
-          s = open('src/rig.ts').read()
-          assert s.count(anchor) == 1, s.count(anchor)
-          open('src/rig.ts', 'w').write(s.replace(anchor, block + anchor, 1))
-          PY
+          python3 /tmp/patch.py
           cp /tmp/airarmcheck.ts tools/airarmcheck.ts
           git status --short
       - name: Verify
         run: |
-          set -euo pipefail
+          set -e
           npm ci
           node node_modules/typescript/bin/tsc --noEmit
           node node_modules/tsx/dist/cli.mjs tools/airarmcheck.ts
-      - name: Commit and push w81
+      - name: Push
         run: |
-          set -euo pipefail
+          set -e
           git config user.name Codebuff
           git config user.email noreply@codebuff.com
           git add src/rig.ts tools/airarmcheck.ts
-          git commit -m "PASS W.81: the flight's elbows hold one side, no teleport (the air's own solve keeps the previous side and caps the upper arm at 4.5 deg a frame; airarmcheck gates the side, the step, the contact and the hold)" -m "The drawn elbow's upper arm jumped across the arm in one 240 Hz frame three times a fall. The air's free-arm branch used the chord-hint IK with a previous-elbow bias; as the hand swept past the shoulder the previous elbow ended up on the other side of the new chord and the solve followed it. The air now has its own solve: the side is the mirror solution nearest the previous drawn elbow, held, and the upper arm's direction is capped at RUN_ELBOW_STEP, 4.5 deg a frame. Measured: flips 2/2 -> 0/0, max upper-arm step 99.7/93.1 -> 4.50 deg, the far elbow at the end +0.28 -> -0.16 m; the near elbow still 0.24 m above the shoulder (the authored open pose, see airarmcheck)." -m "Generated with Codebuff
-Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          git commit -m "PASS W.81: the flight's elbows hold one side, no teleport (the air's own solve keeps the previous side and caps the upper arm at 4.5 deg a frame; airarmcheck gates the side, the step, the contact and the hold)" -m "Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
           git push origin w81:refs/heads/w81
-          echo "== w81"
           git log --oneline -2
           git rev-parse HEAD^{tree}
