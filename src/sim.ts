@@ -857,19 +857,19 @@ function atP(table: readonly [number, number][], p: number): number {
 // knee is 0.4 m ahead of the hip and the toes lead the whole body over the bar.
 const FLIGHT_HIP: readonly [number, number][] = [
   [0.0, -16],
-  [0.12, -24],
-  [0.24, -30],
-  [0.30, -27],
-  [0.36, -16],
+  [0.12, -18],
+  [0.24, -12],
+  [0.30, -14],
+  [0.36, -12],
   [0.5, -4],
   [0.8, 4],
   [1.0, -8],
 ];
 const FLIGHT_KNEE: readonly [number, number][] = [
   [0.0, 4],
-  [0.12, 12],
-  [0.21, 16],
-  [0.30, 20],
+  [0.12, 20],
+  [0.21, 24],
+  [0.30, 26],
   [0.5, 24],
   [0.7, 26],
   [1.0, 30],
@@ -991,8 +991,8 @@ const ARM_OPEN_RUN = 0.32;
 // up toward its BACK normal, so 3.64 rad leaves the near hand at the front of
 // the hip (0.23 m off the trunk's centreline, 0.42 m down it): out of the
 // guard, on the sky side, never under the back.
-const ARM_OPEN_N = { ang: 3.72, rad: 0.54 };
-const ARM_OPEN_F = { ang: 5.06, rad: 0.45 };
+const ARM_OPEN_N = { ang: 3.45, rad: 0.54 };
+const ARM_OPEN_F = { ang: 4.85, rad: 0.45 };
 /** The mat's rest. ARM_OPEN_N (3.64) and this (3.33) are in the same
  *  revolution, so the settle from the open hip pose to beside the waist is a
  *  short move down the front, not a sweep round the body. */
@@ -1060,8 +1060,8 @@ const AIR_CURL_BASE: readonly [number, number][] = [
  *  has already turned 180 deg, so following the leg is what makes the toes
  *  finish pointing west, not a world-space shoe timeline that outran the shin. */
 const FLIGHT_FLEX: readonly [number, number][] = [
-  [0.0, 0.1],
-  [0.5, 0.1],
+  [0.0, 0.0],
+  [0.5, 0.0],
   [0.85, 0.02],
   [1.0, -0.1],
 ];
@@ -3093,16 +3093,16 @@ export class VaultSim {
     // the trunk at the hips' crossing is 20 deg below level (110 in this frame),
     // the chest still behind and below the legs; it flattens by 0.47 and then
     // falls to the mat's own angle. One rate, no hold.
-    const planeAtt = 132 * D2R;
+    const planeAtt = 150 * D2R;
     const flatK = clamp((turnU - LAY_START) / Math.max(1e-3, FLAT_AT - LAY_START), 0, 1);
     let att = turnU <= LAY_START ? this.crossAng : lerp(this.crossAng, planeAtt, flatK);
     if (turnU > FLAT_AT) {
-      const u2 = clamp((turnU - FLAT_AT) / Math.max(1e-3, 0.44 - FLAT_AT), 0, 1);
+      const u2 = clamp((turnU - FLAT_AT) / Math.max(1e-3, 0.47 - FLAT_AT), 0, 1);
       att = lerp(planeAtt, laid, u2);
-      if (turnU > 0.44) {
-        // one continuous roll from the plane to the mat: 168 deg over 0.50 of the
+      if (turnU > 0.47) {
+        // one continuous roll from the plane to the mat: 168 deg over 0.47 of the
         // air, a hair under the 3.6 deg/frame the layout guard allows.
-        const u3 = clamp((turnU - 0.44) / 0.50, 0, 1);
+        const u3 = clamp((turnU - 0.47) / 0.47, 0, 1);
         att = lerp(laid, AIR_ARRIVE, u3);
       }
     }
@@ -4711,8 +4711,8 @@ export class VaultSim {
       // PASS W.54: the guard sits a hand's width lower on the chest. With the
       // crossing now a layout the head lies beside the folded hands, and the
       // 0.24 m hand-to-head the old pose left was the hands on the face.
-      const guardN = { ang: -2.96, rad: 0.30 };
-      const guardF = { ang: -3.06, rad: 0.28 };
+      const guardN = { ang: -2.75, rad: 0.35 };
+      const guardF = { ang: -2.85, rad: 0.33 };
       if (st === 'air') {
         // The hands fly on one body-frame arc from where the grip left them, up
         // along the trunk for the crossing, and then fold to the landing guard
@@ -4769,8 +4769,13 @@ export class VaultSim {
         // the elbow, so the cleared path is the one over the head.
         armAngN = lerp(lerp(lerp(sN.ang, atP(ARM_FLY_ANG, p) + ARM_FLY_OUT * atP(ARM_FLY_OUT_KEY, p), raise), guardAirN, fold), ARM_OPEN_N.ang, open);
         armAngF = lerp(lerp(lerp(sF.ang, atP(ARM_FLY_ANG, p) + ARM_FLY_ANG_FAR + ARM_FLY_OUT * atP(ARM_FLY_OUT_KEY, p), raise), guardAirF, fold), ARM_OPEN_F.ang, open);
-        armRadN = lerp(lerp(lerp(Math.min(sN.rad, reach), flyRad, raise), guardN.rad, fold), ARM_OPEN_N.rad, open);
-        armRadF = lerp(lerp(lerp(Math.min(sF.rad, reach), flyRad, raise), guardF.rad, fold), ARM_OPEN_F.rad, open);
+        // PASS W.71: the fold's hand passes the head. The over-the-crown path
+        // (the cleared one) still came within 0.24 m of the face; the radius
+        // dips mid-fold so the hand travels close to its own shoulder while it
+        // passes, and the elbow never hyperextends (the dip only shortens).
+        const dip = 0.10 * Math.sin(Math.PI * fold) * (1 - open);
+        armRadN = lerp(lerp(lerp(Math.min(sN.rad, reach), flyRad, raise), guardN.rad, fold), ARM_OPEN_N.rad, open) - dip;
+        armRadF = lerp(lerp(lerp(Math.min(sF.rad, reach), flyRad, raise), guardF.rad, fold), ARM_OPEN_F.rad, open) - dip;
         armFree = true;
       } else {
         // on the mat the hands come down onto the foam, then settle beside the
@@ -4915,7 +4920,7 @@ export class VaultSim {
       // the chest - so the whole limb stays inside the body's own silhouette.
       // The radius is pulled in to 0.62 of its authored length through the
       // crossing and released again as the body lays out for the back.
-      const TRAIL = 0.62;
+      const TRAIL = 0.72;
       const airP = clamp(this.airTime / Math.max(1e-3, this.airTurnT), 0, 1);
       // PASS W.9: the trail is a WINDOW, not a permanent 38% cut. The old
       // product `lerp(1,TRAIL,in) * (1 - out*(1-TRAIL))` reached at most
