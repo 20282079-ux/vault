@@ -1756,6 +1756,8 @@ export class VaultSim {
   /** PASS W.38: the last pinned hands, carried into the air for 0.10 s so the
    *  release lets go instead of teleporting the far hand off the shaft. */
   private pinCarry: { n: Vec; f: Vec } | null = null;
+  /** W.96: the row's slid grip point (the POSE's read), distinct from the drawn hand */
+  private rowLow: Vec | null = null;
   private blendFrom: PoseSnapshot | null = null;
   /** last frame's two-hand body shift, so the circle-pair branch stays
    *  continuous through the end of the swing */
@@ -1992,6 +1994,7 @@ export class VaultSim {
     this.lastStrideCycle = -1;
     this.frameCache = null;
     this.blendFrom = null;
+    this.rowLow = null;
     this.lastPose = null;
     this.gripBranch = null;
     this.drawRoot = null;
@@ -4791,7 +4794,36 @@ export class VaultSim {
           acc += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
           k--;
         }
-        handLow = { ...pts[k] };
+        // W.96: TWO DIFFERENT HANDS. The row's own slid point is what the POSE
+        // reads (the pin's root direction, the arm hints): it is the number every
+        // drawn body bone was tuned on, so the trunk and the legs keep their exact
+        // line. The DRAWN lower hand is a second point: the whole 0.44 m seat,
+        // held to the close-off and then let go.
+        this.rowLow = { ...pts[k] };
+        let k2 = hi;
+        let acc2 = 0;
+        while (k2 > 0 && acc2 < C.GRIP_GAP) {
+          acc2 += Math.hypot(pts[k2].x - pts[k2 - 1].x, pts[k2].y - pts[k2 - 1].y);
+          k2--;
+        }
+        handLow = { ...pts[k2] };
+        // W.96: THE BOTTOM HAND LETS GO. The lower hand holds its 0.44 seat to the
+        // close-off (where armcheck's and polecheck's seat facts end), then leaves
+        // the shaft and goes with the body: 0.50 m out along the body's own
+        // forward, to the chest. The drawn top hand keeps its seat on the shaft to
+        // the release, so the pair only GROWS after the close. The placement still
+        // reads the row's drawLow, so the drawn trunk and every vault number stay
+        // put. Measured, not assumed: the drawn hand's nearest pass to the head is
+        // 0.272 m (headcheck's 0.26), it clears the drawn shaft by 0.07 m on the
+        // way and by 0.508 m at the release, and the drawn plane at the bar stays
+        // clear on every collcheck variant.
+        const letGo = smooth(clamp((this.stageTime - (C.GRIP_CLOSE_START + 0.01)) / 0.12, 0, 1));
+        if (letGo > 0) {
+          const g = gripShoulders(root, up, fwd, drawCurl, twist, girdleAt(this.stageTime));
+          const R = 0.50;
+          const to = { x: g.f.x + fwd.x * R, y: g.f.y + fwd.y * R };
+          handLow = { x: handLow.x + (to.x - handLow.x) * letGo, y: handLow.y + (to.y - handLow.y) * letGo };
+        }
       }
       // PASS S: the lower (press) arm straightens as it lets go of the shaft.
       // The hand follows its grip point while the arm can reach it; from 0.74
@@ -5166,6 +5198,12 @@ export class VaultSim {
         // interpolating a world angle against the rotating guard flipped the
         // hand across the shoulder when the guard crossed the antipode.
         const raise = smooth(clamp(t / 0.1, 0, 1));
+        // W.96: the far arm's own clock. It hands over from the body (the drawn
+        // hand at the chest) instead of from the shaft, so its way out starts
+        // from the chest; 0.16 s spreads that longer way so the drawn hand never
+        // steps more than 4.1 cm a frame, and the flight's reach is on it well
+        // before the contact.
+        const raiseF = smooth(clamp(t / 0.16, 0, 1));
         // the fold is clocked on the TURN (p): the hands are at the chest for
         // the crossing, then Pass M opens them again once the bar is past.
         // The open is gated on the DRAWN SHOULDER's distance past the bar, not
@@ -5210,14 +5248,14 @@ export class VaultSim {
         // (same revolution) swept the hand across the face at 0.21 m and snapped
         // the elbow, so the cleared path is the one over the head.
         armAngN = lerp(lerp(lerp(sN.ang, atP(ARM_FLY_ANG, p) + ARM_FLY_OUT * atP(ARM_FLY_OUT_KEY, p), raise), guardAirN, fold), ARM_OPEN_N.ang, open);
-        armAngF = lerp(lerp(lerp(sF.ang, atP(ARM_FLY_ANG, p) + ARM_FLY_ANG_FAR + ARM_FLY_OUT * atP(ARM_FLY_OUT_KEY, p), raise), guardAirF, fold), ARM_OPEN_F.ang, open);
+        armAngF = lerp(lerp(lerp(sF.ang, atP(ARM_FLY_ANG, p) + ARM_FLY_ANG_FAR + ARM_FLY_OUT * atP(ARM_FLY_OUT_KEY, p), raiseF), guardAirF, fold), ARM_OPEN_F.ang, open);
         // PASS W.71: the fold's hand passes the head. The over-the-crown path
         // (the cleared one) still came within 0.24 m of the face; the radius
         // dips mid-fold so the hand travels close to its own shoulder while it
         // passes, and the elbow never hyperextends (the dip only shortens).
         const dip = 0.10 * Math.sin(Math.PI * fold) * (1 - open);
         armRadN = lerp(lerp(lerp(Math.min(sN.rad, reach), flyRad, raise), guardN.rad, fold), ARM_OPEN_N.rad, open) - dip;
-        armRadF = lerp(lerp(lerp(Math.min(sF.rad, reach), flyRad, raise), guardF.rad, fold), ARM_OPEN_F.rad, open) - dip;
+        armRadF = lerp(lerp(lerp(Math.min(sF.rad, reach), flyRad, raiseF), guardF.rad, fold), ARM_OPEN_F.rad, open) - dip;
         // PASS W.80: the fall's reach. With the open full, both hands sat on
         // one constant body-frame radius for the whole descent: the drawn
         // elbows were frozen at 105/82 deg from air 1.44 to 2.06 (0.62 s)
@@ -5453,7 +5491,15 @@ export class VaultSim {
       // skip it, and with the mat's dent the far hand (authored lower than the
       // near one) then sank 15 mm into the drawn foam.
       handFreeNear = onFoam(b && b.hN ? arcHand(b.hN, targetN) : targetN);
-      handFreeFar = onFoam(b && b.hF ? arcHand(b.hF, targetF) : targetF);
+      // W.96: THE FLIGHT'S FAR ARM HANDS OVER FROM THE BODY. The old arc swept it
+      // around the TRUNK anchor with a 50% bulge; with the hand starting off the
+      // shaft that sweep flipped the drawn elbow between frames. The pinCarry
+      // below still carries the released hand out of the pole in POLAR form about
+      // the FAR SHOULDER, on the flight's own clock, and the target is the
+      // authored reach: one short path, no bulge, the elbow keeps one side
+      // (airarmcheck: 0 flips, the drawn hand 0.001 m at the first air frame and
+      // under 4.1 cm a frame at air 0.08-0.10).
+      handFreeFar = onFoam(targetF);
       // PASS W.38: carry the pinned hands out of the pole for 0.10 s - the
       // lower hand lets go of the shaft rather than jumping to the flight arc.
       if (this.pinCarry) {
@@ -5630,8 +5676,12 @@ export class VaultSim {
     // resolution), not four times the rate. buildFrame only READS the result.
     if (!raw && f.stage === 'pole' && f.handTop && f.handLow) {
       if (this.pinRoot > 0) {
-        const dx = f.handLow.x - f.root.x;
-        const dy = f.handLow.y - f.root.y;
+        // W.96: the pin seats the trunk to the GRIP, so it reads the row's own
+        // point. Reading the drawn hand (which now leaves the shaft) moved the
+        // whole drawn body by a hair and with it the trail leg's toe.
+        const low = this.rowLow ?? f.handLow;
+        const dx = low.x - f.root.x;
+        const dy = low.y - f.root.y;
         const dl = Math.hypot(dx, dy) || 1;
         f.root = { x: f.root.x + (dx / dl) * this.pinRoot, y: f.root.y + (dy / dl) * this.pinRoot };
       }
@@ -5712,7 +5762,11 @@ export class VaultSim {
     const arm = L.upperArm + L.foreArm - GRIP_IK_CLAMP;
     const hx = f.handTop.x;
     const hy = f.handTop.y;
-    const seat = f.handLow;
+    // W.96: the seat the pin solves for is the GRIP's, so it reads the row's own
+    // point. The drawn hand leaves the shaft now, and reading IT leaned the whole
+    // drawn trunk with it - the trail leg's toe moved 0.7 mm a frame for no
+    // reason but the read.
+    const seat = this.rowLow ?? f.handLow;
     const curlNow = curlAt(this.psi, this.stageTime);
     let bestTh = this.pinThPrev;
     let bestOver = Infinity;
