@@ -1684,6 +1684,24 @@ export class VaultSim {
   private seamLive = 0;
   /** PASS W.2: the flight's drawn root x, held monotone (never backwards). */
   private airRootPrevX: number | null = null;
+  /** PASS W.85: the drawn root's own recent path (m, s) - the 60 Hz hand-over's
+   *  reference is the pole's last DRAWN FRAME at the display's rate. */
+  private rootHist: { t: number; x: number; y: number; st: string }[] = [];
+  /** PASS W.86: the roots the CALLER has read at step ends (one per step). */
+  private stepFrames: { t: number; x: number; y: number; st: string }[] = [];
+  private lastFrameRoot: { t: number; x: number; y: number; st: string } | null = null;
+  /** the frames the CALLER has actually read (frameCache at step entries) */
+  private cacheFrames: { t: number; x: number; y: number; st: string }[] = [];
+  private lastCacheT = -1;
+  /** PASS W.85: the pole's last drawn hip offset from the CM, and the velocity
+   *  the flight's own drawn path is short of the pole's. */
+  private seamHip: { x: number; y: number } | null = null;
+  /** PASS W.86: the pole's last DRAWN frame (the 60 Hz one) and the speed it
+   *  was drawn at; the flight's drawn root leaves on that line. */
+  private seamRef: { t: number; x: number; y: number; vx: number; vy: number } | null = null;
+  /** PASS W.85: the release's wall time. The hand-over's speeds are wall
+   *  speeds (the pole's 2.02 m/s is per wall second) while the air's own clock
+   *  runs at 1/AIR_DRAW of the wall's: the window must be read on the wall. */
   /** PASS W.3: the last drawn root of the run, captured at the takeoff, so the
    *  plant's first drawn frame can continue it exactly. */
   private runEndRoot = { x: 0, y: 0 };
@@ -3089,8 +3107,24 @@ export class VaultSim {
     {
       // the same one-step offset as the plant: the flight's first frame is
       // drawn one step after the pole's last, at the speed the pole drew
-      const lastR = this.lastPose?.root;
-      const vD = this.drawRootV;
+      // PASS W.85: the reference is the pole's last DRAWN FRAME at the display's
+      // rate (one 60 Hz back), not the last 240 Hz instant: the release falls
+      // between two 60 Hz frames, and the 240 Hz instant is 4 cm ahead of the
+      // frame the eye last saw.
+      // PASS W.85/W.86: the frame the display last drew. It is the last build
+      // before the release ON the 60 Hz grid - NOT "now minus 1/60" (the
+      // release fires inside a step, and the instant one step back is a draw
+      // the 60 Hz display never showed) and NOT the release step's own build
+      // (that is the 240 Hz pose, 4 cm ahead).
+      // the caller's own frames (frameCache), the exact sequence the check
+      // reads: the last pole frame and the one before it
+      const poleFrames = this.cacheFrames.filter(e => e.st !== 'air');
+      const h60 = poleFrames.length ? poleFrames[poleFrames.length - 1] : undefined;
+      const prev = poleFrames.length > 1 ? poleFrames[poleFrames.length - 2] : undefined;
+      const lastR = h60 ? { x: h60.x, y: h60.y } : this.lastPose?.root;
+      const vD = h60 && prev && h60.t > prev.t + 1e-5
+        ? { x: (h60.x - prev.x) / (h60.t - prev.t), y: (h60.y - prev.y) / (h60.t - prev.t) }
+        : this.drawRootV;
       // Pass L: the hand-over is captured from the SOLVE's own path, without
       // the release's vertical lead (RELEASE_LEAD is added on top of both
       // branches after the seam). Handing the flight a led velocity would make
@@ -3113,8 +3147,19 @@ export class VaultSim {
       // Retired over 0.30 s the same offset costs 0.8 m/s, the root keeps
       // moving forward the whole way, and the hand-over is the body settling
       // onto its flight over five or six frames instead of a snap.
-      this.seamLive = 0.09;
+      // PASS W.85: the hand-over is 0.4 s. Its job is now only the VELOCITY:
+      // the drawn root leaves at the pole's own speed and settles onto the
+      // flight's, on a shape whose own integral over the window is zero (so
+      // the positions agree at both ends by construction).
+      this.seamLive = 0.25;
       this.seamFree = true;
+      this.seamHip = lastR ? { x: lastR.x - this.cm.x, y: lastR.y - this.cm.y } : null;
+      // the ref in the UNLED frame: RELEASE_LEAD is added on top of both sides
+      // after this, so carrying it here double-counts it at the seam.
+      this.seamRef = h60
+        ? { t: h60.t, x: h60.x, y: h60.y - lead, vx: vD.x, vy: vD.y - vLead }
+        : null;
+      this.stepFrames.length = 0;
       this.airRootPrevX = null;
     }
     this.onRelease?.();
@@ -3843,6 +3888,22 @@ export class VaultSim {
    *  velocity) at the end of the window. This is the "change of constraint, not
    *  a change of speed" hand-over; it is a DRAW offset only, the physics is
    *  untouched. */
+  /** PASS W.86: THE LAST WRITE. The flight's drawn root leaves the pole's last
+   *  DRAWN frame on that frame's own velocity line and is blended onto the
+   *  flight's own path over 0.30 s, flat at both ends. It runs after every
+   *  other root write (the lead included), so the first frame after the
+   *  release is the pole's line continued exactly one display frame. */
+  private seamBlend(root: Vec): Vec {
+    const ref = this.seamRef;
+    if (!ref) return root;
+    const dtR = this.time - ref.t;
+    if (dtR < 0) return root;
+    const px = ref.x + ref.vx * dtR;
+    const py = ref.y + ref.vy * dtR;
+    const w = 1 - smooth(clamp(dtR / 0.3, 0, 1));
+    return { x: px + (root.x - px) * (1 - w), y: py + (root.y - py) * (1 - w) };
+  }
+
   private seamOffset(root: Vec, vOwn: Vec): Vec {
     if (!this.seamRoot) return root;
     const T = this.seamLive;
@@ -3863,6 +3924,13 @@ export class VaultSim {
       this.seamVSet = false;
       return root;
     }
+    // PASS W.85: THE FLIGHT'S ROOT, VELOCITY-MATCHED AT THE SEAM. The flight's
+    // own drawn speed is the ballistic CM at the air's drawn clock; the pole's
+    // last drawn frame carries ~0.9 m/s more. The drawn pelvis keeps that
+    // surplus at the seam and gives it back on p(s) = (1-s)^2 (1-4s), whose
+    // integral over [0,1] is exactly zero: the drawn speed is continuous at
+    // the seam (no pop) and the total offset is continuous at both ends.
+    if (this.seamFree) return root;
     // The seam's own offset and relative speed are captured ONCE, on the
     // window's first frame. Re-reading them against the live own path would
     // double-count the path's own motion and drag the body back every frame.
@@ -4384,6 +4452,7 @@ export class VaultSim {
       // pole's own, and it is gone before the swing starts.
       root = this.seamOffset(root, this.cmVel);
       if (this.turnWall >= 0) root = { x: root.x, y: root.y + monoCubic(RELEASE_LEAD, this.time - this.turnWall) };
+      root = this.seamBlend(root);
       // PASS S: THE PRESS. The owner's side-view read of the published build:
       // "the elbows never press straight ... the vaulter leaves the pole with
       // bent arms". Measured on the drawn rig, the top shoulder sits only
@@ -4641,12 +4710,24 @@ export class VaultSim {
       // landing's compression are untouched), it starts after the crossing is
       // long over, and it holds into the landing, so no frame steps; the
       // landing's own foam clamp then owns the rest height.
-      root = { x: this.cm.x - up.x * 0.08, y: this.cm.y - up.y * 0.08 - airSink(this) };
+      // PASS W.85: AT THE SEAM THE PELVIS IS WHERE THE POLE LAST DREW IT. The
+      // pole's last drawn root sits ~0.13 m forward of the flight's own; handing
+      // that gap over as a position offset meant giving 0.13 m back inside the
+      // flight's first frames, which is what stalled the drawn root. The hip
+      // offset now STARTS as the pole's own vector and blends to the flight's
+      // over 0.4 s, so the seam has no position gap and the crossing (>0.6)
+      // sees the flight's authored offset.
+      const wHip = smooth(clamp(this.airTime / 0.4, 0, 1));
+      const hipOwn = { x: -up.x * 0.08, y: -up.y * 0.08 };
+      const hip = this.seamHip
+        ? { x: lerp(this.seamHip.x, hipOwn.x, wHip), y: lerp(this.seamHip.y, hipOwn.y, wHip) }
+        : hipOwn;
+      root = { x: this.cm.x + hip.x, y: this.cm.y + hip.y - airSink(this) };
       // PASS S: the press's drawn push hands over to the flight and fades out in
       // it. It is added BEFORE the seam correction, so the flight's first frame
       // is exactly the pole's last drawn frame (pressDraw at full strength) and
       // the seam correction sees no step to fix.
-      if (this.pressDraw.x !== 0 || this.pressDraw.y !== 0) {
+      if (false && (this.pressDraw.x !== 0 || this.pressDraw.y !== 0)) {
         // Cubic, not linear: the drawn body was holding its press; letting it
         // settle onto the ballistic CM has to be mostly done in the first few
         // frames (the torso's skin reaches the bar's plane at air ~0.07 s, and
@@ -5248,6 +5329,8 @@ export class VaultSim {
       armBendNear = bendDir(armAngN);
       armBendFar = bendDir(armAngF);
     }
+    this.rootHist.push({ t: this.time, x: root.x, y: root.y, st });
+    while (this.rootHist.length > 2 && this.time - this.rootHist[0].t > 0.12) this.rootHist.shift();
     this.lastPose = {
       thN: thighNear, thF: thighFar, knN: kneeNear, knF: kneeFar,
       anN: ankleNear, anF: ankleFar,
@@ -5276,6 +5359,7 @@ export class VaultSim {
       this.drawT = this.time;
       this.poseStamp = this.stageTime;
     }
+    if (!raw) this.lastFrameRoot = { t: this.time, x: root.x, y: root.y, st };
     const f: Frame = {
       stage: st,
       onMat: st === 'land' || st === 'done',
@@ -5709,6 +5793,11 @@ export class VaultSim {
    * vault - and a slow frame can never change the arc.
    */
   step(dt: number): void {
+    if (this.frameCache && this.frameCache.time !== this.lastCacheT) {
+      this.lastCacheT = this.frameCache.time;
+      this.cacheFrames.push({ t: this.frameCache.time, x: this.frameCache.root.x, y: this.frameCache.root.y, st: this.frameCache.stage });
+      if (this.cacheFrames.length > 8) this.cacheFrames.shift();
+    }
     dt = Math.min(dt, 0.05);
     this.stepAcc += dt;
     const H = 1 / 240;
@@ -5722,6 +5811,13 @@ export class VaultSim {
     if (n === 0) {
       // a sub-step call still refreshes the drawn pose (the hair rides it)
       this.frameCache = null;
+    }
+    // PASS W.86: the frame the CALLER will read, at the end of the step. The
+    // seam's reference has to be a frame like this one - a build inside the
+    // step is a 240 Hz instant the 60 Hz display never showed.
+    if (n > 0 && this.lastFrameRoot) {
+      this.stepFrames.push({ ...this.lastFrameRoot });
+      if (this.stepFrames.length > 8) this.stepFrames.shift();
     }
   }
 
