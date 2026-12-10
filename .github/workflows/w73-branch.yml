@@ -1,0 +1,30 @@
+name: w73-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w73/GO]
+permissions:
+  contents: write
+concurrency: w73-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build branch w73 from main 6b6dce9
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff.local
+          git checkout -B w73 6b6dce9
+          git show origin/w54-publish:tools/archcheck.ts > tools/archcheck.ts
+          git show origin/w54-publish:w73/p1.patch > /tmp/w73-p1.patch
+          git show origin/w54-publish:w73/p3.patch > /tmp/w73-p3.patch
+          git show origin/w54-publish:w73/p4.patch > /tmp/w73-p4.patch
+          git apply --index /tmp/w73-p1.patch /tmp/w73-p3.patch /tmp/w73-p4.patch
+          git add src tools
+          git commit -m "PASS W.73: the arch over the bar (pelvis highest at the plane, spine bent, toes drop)" -m "🤖 Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          git push -f origin w73
+          echo "w73 $(git rev-parse HEAD)"
