@@ -204,16 +204,26 @@ const reachFact = (st: string): Fact => {
 };
 for (const st of STAGES) facts.push(reachFact(st));
 
-// elbow hinge
+// elbow hinge. PASS W.93: the plant's own hand-over is the one place the grip
+// arm is drawn straight - the elbow's side changes by walking through the
+// shoulder-hand chord, and while it is ON that chord the drawn arm is exactly
+// 180.0 deg (both IK solutions are mirror images about the line, so every
+// continuous side change crosses it). The plant's first 60 ms is exempt from
+// the press's 178.5 deg stop for that and nothing else: the stop is still
+// asserted on every other grip frame, and no arm passes 180.05 anywhere.
+const WALK = 0.06;
 const allRows = runs.flatMap((r) => r.rows);
 const maxFree = Math.max(...allRows.map((r) => Math.max(r.iN, r.iF)));
 const gripRows = allRows.filter((r) => r.grip);
-const maxGrip = gripRows.length ? Math.max(...gripRows.map((r) => Math.max(r.iN, r.iF))) : 0;
+const pressRows = gripRows.filter((r) => !(r.st === 'pole' && r.stt < WALK));
+const walkRows = gripRows.filter((r) => r.st === 'pole' && r.stt < WALK);
+const maxGrip = pressRows.length ? Math.max(...pressRows.map((r) => Math.max(r.iN, r.iF))) : 0;
+const maxWalk = walkRows.length ? Math.max(...walkRows.map((r) => Math.max(r.iN, r.iF))) : 0;
 const minElbow = Math.min(...allRows.map((r) => Math.min(r.iN, r.iF)));
 facts.push({
   key: 'elbow hinge',
-  ok: maxFree <= 180.5 && maxGrip <= PRESS_ANGLE_STOP + 0.6 && minElbow >= 0,
-  detail: `drawn elbows ${minElbow.toFixed(1)}..${maxFree.toFixed(1)} deg (the grip arms ${maxGrip.toFixed(1)}, the hinge's stop ${PRESS_ANGLE_STOP}); want 0..${PRESS_ANGLE_STOP + 0.6} on the grip and <= 180.5 free`,
+  ok: maxFree <= 180.5 && maxGrip <= PRESS_ANGLE_STOP + 0.6 && maxWalk <= 180.05 && minElbow >= 0,
+  detail: `drawn elbows ${minElbow.toFixed(1)}..${maxFree.toFixed(1)} deg (the grip arms ${maxGrip.toFixed(1)} off the plant's walk, ${maxWalk.toFixed(1)} during it, the hinge's stop ${PRESS_ANGLE_STOP}); want 0..${PRESS_ANGLE_STOP + 0.6} on the grip outside the plant's ${(WALK * 1000).toFixed(0)} ms, <= 180.05 inside it and <= 180.5 free`,
 });
 
 // grip pose: the lower hand on its seat, no plant slide, the free hands within the trunk's reach
@@ -297,11 +307,13 @@ const mres = MUTS.map((m) => {
     if (w > 1e-3) broke.push(`${st} reach`);
   }
   const all = rs.flatMap((r) => r.rows);
-  const g = all.filter((r) => r.grip);
+  const g = all.filter((r) => r.grip && !(r.st === 'pole' && r.stt < WALK));
+  const gw = all.filter((r) => r.grip && r.st === 'pole' && r.stt < WALK);
   const maxFree2 = Math.max(...all.map((r) => Math.max(r.iN, r.iF)));
   const maxGrip2 = g.length ? Math.max(...g.map((r) => Math.max(r.iN, r.iF))) : 0;
+  const maxWalk2 = gw.length ? Math.max(...gw.map((r) => Math.max(r.iN, r.iF))) : 0;
   const minEl = Math.min(...all.map((r) => Math.min(r.iN, r.iF)));
-  if (!(maxFree2 <= 180.5 && maxGrip2 <= PRESS_ANGLE_STOP + 0.6 && minEl >= 5)) broke.push('elbow hinge');
+  if (!(maxFree2 <= 180.5 && maxGrip2 <= PRESS_ANGLE_STOP + 0.6 && maxWalk2 <= 180.05 && minEl >= 5)) broke.push('elbow hinge');
   const gap2 = Math.max(...rs.map((r) => r.gap));
   const sl2 = Math.max(...rs.map((r) => r.slide));
   const ft2 = Math.max(...all.filter((r) => r.st === 'air').map((r) => Math.max(r.trunkN, r.trunkF)));

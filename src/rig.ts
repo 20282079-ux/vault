@@ -313,6 +313,32 @@ export function chordBend(root: Vec, target: Vec, ref: Vec): Vec {
  *  own back out, so the cap is exact frame to frame. */
 export const RUN_ELBOW_STEP = (4.5 * Math.PI) / 180;
 
+/** PASS W.93: the plant's elbow WALKS round the arm instead of flipping sides.
+ *  The carry holds its elbow on one side of the shoulder-hand chord and W.76's
+ *  side rule (the plant's own side) holds the swing's; at the run->pole seam
+ *  the two disagreed and the drawn elbow jumped 0.297 m in one 1/240 frame.
+ *  The two IK solutions are mirror images about the chord line, so the elbow
+ *  can only cross from one to the other THROUGH the chord: it now walks from
+ *  where it arrives to the side rule's own solution at ARM_STEP a frame (the
+ *  two are 0.30 m apart, so the hand-over takes 12 frames = 0.05 s, and the
+ *  crossing costs the drawn bones the 3 cm the chord's own foot costs). The
+ *  side rule still owns the destination, exactly as W.76 wrote it. */
+export const ARM_STEP = 0.025;
+
+/** The plant's hand-over window: the walk above owns the drawn elbow's step for
+ *  this long after the plant (the walk needs |plant - carry| / ARM_STEP = 12
+ *  frames at most, 0.05 s). After it the side rule's solution is drawn exactly,
+ *  so a fast press later in the swing is no slip of the pen. */
+export const ARM_HANDOVER = 0.2;
+
+/** The seam-arm guard's own teeth: force the old one-frame flip, a 0.06 m
+ *  elbow step at the seam, or a flip two frames later. `null` is the game. */
+export type ArmMutant = 'flip' | 'fast' | 'late';
+let armMutant: ArmMutant | null = null;
+export function setArmMutant(m: ArmMutant | null): void {
+  armMutant = m;
+}
+
 /** Ease the drawn elbow's direction from the shoulder toward a solved elbow at
  *  no more than RUN_ELBOW_STEP a frame, keeping the upper arm's exact length.
  *  A solve that changes sides is then walked round, not teleported. */
@@ -642,8 +668,22 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   // shoulder 0.07 m lower than the near one and its arm's skin 0.092 m under
   // the bar's plane. The flight hands over at 1 (as the mat's own note says),
   // so the shoulders stay square to the bar through the crossing.
-  const girdlePole = f.onMat || f.stage === 'air' ? 1 : girdleAt(f.phaseTime);
-  const shoulders = gripShoulders(root, up, fwd, f.curl, tw, girdlePole);
+  // PASS W.93: THE CARRY'S SHOULDER LINE IS SQUARE, AND IT TURNS SQUARE. The
+  // run's phaseTime is the attempt clock, so the old girdleAt(4.77) read as 1:
+  // the carry drew its shoulders collapsed (half = 0) and the plant's first
+  // frame - girdleAt(0) = 0 - spread them 0.24 m in one 1/240 frame, a 0.09 m
+  // shoulder step at the seam. The carry holds the line the plant draws (0, the
+  // same girdle the pole starts from) and the top hand's own rise over the last
+  // 0.25 s of the approach squares it - the chest turns square as the arms go
+  // up, which is where the plant already put that turn.
+  const girdle = f.onMat || f.stage === 'air'
+    ? 1
+    : f.stage === 'pole'
+      ? girdleAt(f.phaseTime)
+      : f.handTop
+        ? 1 - smoothstep((f.handTop.y - f.root.y - 0.62) / 0.45)
+        : 1;
+  const shoulders = gripShoulders(root, up, fwd, f.curl, tw, girdle);
   // PASS W.76: THE BOTTOM ARM'S PUSH. The pin holds the near shoulder->top-hand
   // span to the same millimetres, so the drawn near elbow could only wiggle
   // 23..31 deg through the up-swing - the extension the owner asked for was not
@@ -756,10 +796,25 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       const n = chordBend(shoulder, wrist, ref);
       const a = ik2(shoulder, wrist, L.upperArm, L.foreArm, n, undefined, GRIP_IK_CLAMP).mid;
       const b = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: -n.x, y: -n.y }, undefined, GRIP_IK_CLAMP).mid;
+      const sideOf = (e: Vec): number =>
+        (wrist.x - shoulder.x) * (e.y - shoulder.y) - (wrist.y - shoulder.y) * (e.x - shoulder.x);
+      const plant = sideOf(a) <= 0 ? a : b;
       if (f.stage === 'pole') {
-        const side = (e: Vec): number =>
-          (wrist.x - shoulder.x) * (e.y - shoulder.y) - (wrist.y - shoulder.y) * (e.x - shoulder.x);
-        return side(a) <= 0 ? a : b;
+        // PASS W.93: the side changes by WALKING the elbow through the chord,
+        // never by stepping across it (see ARM_STEP). A frame with no previous
+        // elbow starts on the plant's side, which is all a bare buildRig(f) has.
+        if (!prev) return plant;
+        const other = plant === a ? b : a;
+        const carry =
+          Math.hypot(other.x - prev.x, other.y - prev.y) < Math.hypot(plant.x - prev.x, plant.y - prev.y)
+            ? other
+            : plant;
+        if (armMutant === 'flip') return plant;
+        if (armMutant === 'late') return f.phaseTime < 2 / 240 ? carry : plant;
+        const step = armMutant === 'fast' ? 0.06 : ARM_STEP;
+        const d = Math.hypot(plant.x - prev.x, plant.y - prev.y);
+        if (d <= step || f.phaseTime >= ARM_HANDOVER) return plant;
+        return { x: prev.x + ((plant.x - prev.x) / d) * step, y: prev.y + ((plant.y - prev.y) / d) * step };
       }
       if (!prev) return a;
       const da = Math.hypot(a.x - prev.x, a.y - prev.y);

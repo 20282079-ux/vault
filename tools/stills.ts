@@ -534,6 +534,68 @@ for (const bar of [5.9, 6.05]) {
   console.log('13-arm-strip  8 cells: run, swing, invert, release, flight (zoomed on the shoulders)');
 }
 
+// ---- PASS W.93: THE PLANT SEAM - every drawn frame 4.72-4.84 s, zoomed on the
+// arms. The strip draws the carry's last frames and the plant's first frames in
+// order THROUGH THE RENDERER'S OWN CHAIN (prevElbow*), with the frames from
+// 4.60 s as warm-up, so the cells show the drawn elbow's walk round the arm and
+// no cell can show the old one-frame flip. Each cell prints its elbow step.
+{
+  const cols = 6;
+  const cellW = 380;
+  const cellH = 300;
+  const lo = 4.72;
+  const hi = 4.84;
+  const from = perfect.findIndex((k) => k.stage === 'run' && k.time >= 4.6);
+  const cells = perfect.filter((k) => k.time >= lo - 1e-9 && k.time <= hi + 1e-9);
+  const rowsN = Math.max(1, Math.ceil(cells.length / cols));
+  const strip = createCanvas(cellW * cols, cellH * rowsN);
+  const sctx = strip.getContext('2d');
+  sctx.fillStyle = '#0a1018';
+  sctx.fillRect(0, 0, cellW * cols, cellH * rowsN);
+  const dirOf2 = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const l = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    return { x: (a.x - b.x) / l, y: (a.y - b.y) / l };
+  };
+  let prev: { n: { x: number; y: number }; f: { x: number; y: number }; dn?: { x: number; y: number }; df?: { x: number; y: number } } | undefined;
+  let prevStage: string | undefined;
+  let lastE: { n: { x: number; y: number }; f: { x: number; y: number } } | undefined;
+  let stepAtSeam = 0;
+  let cell = 0;
+  for (let i = from; i >= 0 && i < perfect.length && perfect[i]; i++) {
+    const k = perfect[i];
+    if (k.time > hi + 1e-9) break;
+    if (k.stage === 'run' && prevStage !== 'run') prev = undefined;
+    const first = k.stage !== 'run' && prevStage === 'run';
+    prevStage = k.stage;
+    const rj = buildRig(k.f, prev).j;
+    const step = lastE
+      ? Math.max(Math.hypot(rj.elbowN.x - lastE.n.x, rj.elbowN.y - lastE.n.y), Math.hypot(rj.elbowF.x - lastE.f.x, rj.elbowF.y - lastE.f.y))
+      : 0;
+    if (first) stepAtSeam = step;
+    lastE = { n: rj.elbowN, f: rj.elbowF };
+    prev = { n: rj.elbowN, f: rj.elbowF, dn: dirOf2(rj.elbowN, rj.shoulderN), df: dirOf2(rj.elbowF, rj.shoulderF) };
+    const cxw = (rj.shoulderN.x + rj.shoulderF.x + rj.handN.x + rj.handF.x) / 4;
+    const cyw = (rj.shoulderN.y + rj.shoulderF.y + rj.handN.y + rj.handF.y) / 4;
+    r.draw(k.f, { x: cxw, y: cyw, scale: 640, shake: 0 }, extras);
+    if (k.time < lo - 1e-9) continue;
+    const cx = (cell % cols) * cellW;
+    const cy = Math.floor(cell / cols) * cellH;
+    sctx.drawImage(canvas as unknown as Parameters<typeof sctx.drawImage>[0], 0, 0, W, H, cx, cy, cellW, cellH);
+    sctx.fillStyle = 'rgba(8,14,24,0.82)';
+    sctx.fillRect(cx, cy, cellW, 40);
+    sctx.fillStyle = step > 0.03 ? '#ff9a8a' : '#f2ead6';
+    sctx.font = 'bold 13px monospace';
+    sctx.fillText(`${k.time.toFixed(4)} s  ${k.stage} ${k.st.toFixed(3)}`, cx + 8, cy + 15);
+    sctx.fillStyle = step > 0.03 ? '#ff9a8a' : 'rgba(233,225,205,0.9)';
+    sctx.font = '12px monospace';
+    sctx.fillText(`elbow step ${step.toFixed(3)} m  (limit 0.03)`, cx + 8, cy + 32);
+    cell++;
+  }
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(`${OUT}/14-plant-seam.png`, strip.toBuffer('image/png'));
+  console.log(`14-plant-seam  ${cells.length} cells 4.72-4.84 s, every drawn frame, zoomed on the arms; the seam's own step ${stepAtSeam.toFixed(3)} m`);
+}
+
 console.log(`\n${picks.length + 4} stills in ${OUT}/`);
 
 // PASS W.20: the crown close strip - pole 0.555-0.575, five frames, pre/post the
