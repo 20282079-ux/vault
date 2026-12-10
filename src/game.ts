@@ -1308,7 +1308,8 @@ export class Game {
       this.trailT += dt;
       if (this.trailT > 0.045) {
         this.trailT = 0;
-        this.trail.push({ x: s.cm.x, y: s.cm.y });
+        const ff = this.sim.frame();
+        this.trail.push({ x: ff.cm.x, y: ff.cm.y });
         if (this.trail.length > 70) this.trail.shift();
       }
     } else if (s.stage === 'run' || s.stage === 'land') {

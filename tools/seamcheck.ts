@@ -31,10 +31,17 @@
 // Units: m/s (and m per 60 Hz frame where it reads better); the attitude rate
 // is deg per 60 Hz frame, the same number the Pass J tools print. Run with
 // `npm run -s seamcheck`.
-import { C, VaultSim } from '../src/sim';
+import { C, VaultSim, setSeamMutant, type SeamMutant } from '../src/sim';
 import { buildRig } from '../src/rig';
 
+// PASS W.89: the guard's own mutation, set by tools/seammutants.ts (which runs
+// this file once per mutant and requires every run to FAIL). Unset in normal
+// use, so the shipped check runs the real build.
+if (process.env.SEAM_MUT) setSeamMutant(process.env.SEAM_MUT as SeamMutant);
+
 const STEP_MAX = 0.25; // one-frame velocity change above 25% is a dead stop
+/** the flight's own roll cap, deg/frame: no frame of the 239 deg roll is faster */
+const ROLL_MAX = 2.63;
 const FRAME = 1 / 60;
 /** below this a relative change is noise, not momentum (a body at rest) */
 const FLOOR_V = 0.6; // m/s
@@ -123,8 +130,11 @@ function sample(): Sample[] {
       st: sim.stageTime,
       rx: f.root.x,
       ry: f.root.y,
-      cx: sim.cm.x,
-      cy: sim.cm.y,
+      // W.89: the DRAWN CM (the frame's own: it leaves the pole on the pole's
+      // drawn CM rate), not the sim's ballistic CM, which must step at the
+      // release - the release is where the pole's push becomes ballistics.
+      cx: f.cm.x,
+      cy: f.cm.y,
       ang: Math.atan2(-f.up.x, f.up.y) * (180 / Math.PI),
       upx: f.up.x,
       upy: f.up.y,
@@ -190,6 +200,40 @@ for (const seam of seams) {
     );
   }
   console.log('');
+}
+
+// PASS W.89: THE ROOT-WRITE LOG, the flight's first 12 frames. The seam's fix
+// is a velocity shape: the drawn root LEAVES on the pole's last drawn line (its
+// own speed, continued) and lands on the flight's own path inside 0.63 s. This
+// log shows, frame by frame, which of the two lines it is on and how fast it
+// moves, so a later pass can see the hand-over without a probe.
+{
+  const airStart = s.findIndex((p) => p.stage === 'air');
+  if (airStart > 0) {
+    const pLast = s[airStart - 1];
+    const pPrev = s[airStart - 2];
+    const vP = { x: (pLast.rx - pPrev.rx) / (pLast.t - pPrev.t), y: (pLast.ry - pPrev.ry) / (pLast.t - pPrev.t) };
+    console.log(`--- the root-write log, the flight's first 12 frames (the pole line = the last pole frame at t ${pLast.t.toFixed(3)} continued at its own drawn speed ${vP.x.toFixed(2)}/${vP.y.toFixed(2)} m/s) ---`);
+    console.log(' frame    t      root x   root y   vx     vy     gap to the pole line   line');
+    for (let i = airStart; i < Math.min(s.length, airStart + 12); i++) {
+      const p = s[i];
+      const v = vel[i];
+      const pl = { x: pLast.rx + vP.x * (p.t - pLast.t), y: pLast.ry + vP.y * (p.t - pLast.t) };
+      const gap = Math.hypot(p.rx - pl.x, p.ry - pl.y);
+      const line = gap < 0.02 ? 'pole line' : gap < 0.12 ? 'hand-over' : 'own path';
+      console.log(
+        ` ${String(i).padStart(5)} ${p.t.toFixed(3)}${f3(p.rx)}${f3(p.ry)}${f2(v.vx)}${f2(v.vy)}    ${gap.toFixed(3).padStart(6)} m            ${line}`,
+      );
+    }
+    const a0 = s[airStart - 1];
+    const a1 = s[airStart];
+    console.log(
+      `  across the release: attitude ${vel[airStart - 1].dang.toFixed(2)} -> ${vel[airStart].dang.toFixed(2)} deg/frame,` +
+        ` drawn cm x ${vel[airStart - 1].cvx.toFixed(2)} -> ${vel[airStart].cvx.toFixed(2)} m/s` +
+        ` (the flight's own roll rate after the ease: ${vel[airStart + 12]?.dang.toFixed(2) ?? '-'} deg/frame; attitude ${a0.ang.toFixed(2)} -> ${a1.ang.toFixed(2)} deg)`,
+    );
+    console.log('');
+  }
 }
 
 // ---- the gate -------------------------------------------------------------
@@ -286,15 +330,23 @@ for (let i = 10; i < s.length; i++) {
       swing.push(x);
       continue;
     }
-    // the flight's one-way roll is a RULED motion with a defined start: the
-    // body holds CROSS_ANGLE through the turn-over and the roll begins on the
-    // release's first air frame. That onset is printed as an event below, with
-    // its number, and is not a physical step: every other attitude change (and
-    // all of the roll after its first frame, 2.63 deg/frame at most) has to be
-    // gradual. Removing it costs the bar 2.7 cm of clearance (measured).
+    // the flight's one-way roll begins on the release's first air frame, and
+    // PASS W.89 makes that onset a CONTINUATION, not a restart: the drawn
+    // attitude leaves on the pole's own last drawn rate and eases into the
+    // roll on the air's clock. So a release-frame attitude change is exempt
+    // only when it stays within 0.6 deg/frame of the pole's own rate and under
+    // the roll's own cap; anything faster is the snap this pass removed, and
+    // it is a fault (tools/seammutants.ts proves it: the 'roll' mutant is
+    // exactly that snap and must fail here).
     const airStart = s.findIndex((p) => p.stage === 'air');
     if (x.what === 'attitude' && i >= airStart && i <= airStart + 2) {
-      onsets.push(x);
+      const cont = Math.abs(x.after - x.before) <= 0.6 && Math.abs(x.after) <= ROLL_MAX;
+      if (cont) {
+        onsets.push(x);
+        continue;
+      }
+      faults.push(x);
+      steps++;
       continue;
     }
     // PASS W.5: the same "it has to begin somewhere" for every later onset.
