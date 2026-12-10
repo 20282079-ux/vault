@@ -1,0 +1,41 @@
+name: w87-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: ['w87/GO']
+permissions:
+  contents: write
+concurrency: w87-branch
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Push w85-wip
+        run: |
+          set -euo pipefail
+          git fetch -q origin +refs/heads/w54-publish:refs/remotes/origin/w54-publish
+          for i in 1 2 3; do git show origin/w54-publish:w87/p$i >> /tmp/b.b64; done
+          base64 -d /tmp/b.b64 | gunzip > /tmp/p.patch
+          git checkout -B w85-wip 32177ef
+          git apply --index /tmp/p.patch
+          git -c user.name=20282079-ux -c user.email=20282079@nvnet.org commit -q -m "W.87: the seam reference is the caller's drawn 60 Hz pair (published from the w87 workflow)"
+          git push origin w85-wip
+      - name: Verify and push w85 when green
+        run: |
+          set -euo pipefail
+          git fetch -q origin +refs/heads/w54-publish:refs/remotes/origin/w54-publish
+          for i in 1 2 3; do git show origin/w54-publish:w87/p$i >> /tmp/v.b64; done
+          base64 -d /tmp/v.b64 | gunzip > /tmp/p.patch
+          git checkout -B verify-w85 32177ef
+          git apply --index /tmp/p.patch
+          npm ci
+          node node_modules/typescript/bin/tsc --noEmit
+          out=$(node node_modules/tsx/dist/cli.mjs tools/seamcheck.ts 2>&1 | tail -1) || true
+          echo "$out"
+          if echo "$out" | grep -q "SEAMCHECK PASS"; then git push origin HEAD:refs/heads/w85; echo PUSHED_W85; fi
