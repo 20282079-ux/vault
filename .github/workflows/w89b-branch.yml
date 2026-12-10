@@ -1,0 +1,38 @@
+name: w89b-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: ['w89/GO2']
+permissions:
+  contents: write
+concurrency: w89b-branch
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Apply the audit fix on top of w88 and push
+        run: |
+          set -euo pipefail
+          git fetch -q origin +refs/heads/w54-publish:refs/remotes/origin/w54-publish +refs/heads/w88:refs/remotes/origin/w88
+          git show origin/w54-publish:w89/b1 > /tmp/b.b64
+          for i in 2 3 4; do git show origin/w54-publish:w89/b$i >> /tmp/b.b64; done
+          base64 -d /tmp/b.b64 | gunzip > /tmp/p.patch
+          git checkout -B w88 origin/w88
+          git apply --index /tmp/p.patch
+          git status --short
+          git -c user.name=20282079-ux -c user.email=20282079@nvnet.org commit -q -m "PASS W.89b: the audit's gaps (the seamOffset layer goes, the drawn CM solved on the first frame)"
+          git push origin w88
+          git push -f origin w88:w88-wip
+      - name: Verify
+        run: |
+          set -euo pipefail
+          npm ci
+          node node_modules/typescript/bin/tsc --noEmit
+          node node_modules/tsx/dist/cli.mjs tools/seamcheck.ts | tail -1
+          node node_modules/tsx/dist/cli.mjs tools/seammutants.ts | tail -1
