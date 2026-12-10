@@ -2428,7 +2428,7 @@ export class VaultSim {
       // end passes over the hip's back instead of through it, and the shaft
       // above the hand clears the near hip's own capsule. The plant's grip
       // target is unchanged, so the hand-over is exact.
-      x: this.hipX + lerp(this.carryOverride?.x0 ?? 0.06, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.10 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
+      x: this.hipX + lerp(this.carryOverride?.x0 ?? 0.15, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.16 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
       y: lerp(this.hipY + (this.carryOverride?.y0 ?? 0.22), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
@@ -4222,7 +4222,11 @@ export class VaultSim {
       tip = p.tip;
       poleHand = p.hand;
       handTop = p.hand;
-      poleAbove = lerp(0.05, C.POLE_ABOVE, smooth(clamp((this.plantT() - 0.97) / 0.03, 0, 1)));
+      // W.97: the carried pole's top end is AT the top hand (no drawn stub in
+      // the carry) and grows smoothly onto the plant's 0.25 m stub over the
+      // last 0.18 of the plant window, so the pole stage's own stub is
+      // continuous at the hand-over. The aim and the tip are unchanged.
+      poleAbove = lerp(0, C.POLE_ABOVE, smooth(clamp((this.plantT() - 0.82) / 0.18, 0, 1)));
       // both hands carry the pole. The lower grip is solved below against the
       // far arm's reach: a full 0.5 m split dragged the torso to it on a low
       // carry, while a clasped pair had to slide apart at the plant.

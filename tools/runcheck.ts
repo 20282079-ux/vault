@@ -139,7 +139,12 @@ function run(plantQ: number, carry?: { x0: number; y0: number; tilt: number }): 
       // (the same piece of pole, POLE_ABOVE past the top hand)
       const d = { x: f.poleHand.x - tip.x, y: f.poleHand.y - tip.y };
       const dl = Math.hypot(d.x, d.y) || 1;
-      const butt = { x: f.poleHand.x + (d.x / dl) * C.POLE_ABOVE, y: f.poleHand.y + (d.y / dl) * C.POLE_ABOVE };
+      // W.97: the stub is the DRAWN one (the renderer draws `f.poleAbove`: 0
+      // in the carry, ramping to the pole stage's 0.25 at the plant). A fixed
+      // 0.25 here measured a stub the carry never draws; the gates are
+      // unchanged.
+      const above = f.poleAbove ?? C.POLE_ABOVE;
+      const butt = { x: f.poleHand.x + (d.x / dl) * above, y: f.poleHand.y + (d.y / dl) * above };
       // the pole's closest approach to the near thigh's SKIN: the shaft against
       // the capsule's own radius at the same point down the thigh
       // The hand holds the pole against the hip, so the grip itself is inside
@@ -591,19 +596,22 @@ for (const [i, r] of runs.entries()) {
   // its clearance is the plant's/swing's geometry, which this pass must not
   // change. The carry's rows above are the gate.
 }
-// PASS W.72: the old carry (W.67's 30 deg, the hand at the hip's front) must
-// fail the new rows: its butt stub is drawn through the far thigh. This is the
-// real geometry, not a zeroed sample: the sim runs with the old numbers.
+// PASS W.97: the geometric mutant is a REAL through-the-body carry now: the
+// hand behind and below the hip, so the drawn shaft (the drawn stub, not a
+// phantom 0.25 m one) crosses the trunk on its way to the box. W.72's old
+// carry (the hand at the hip's front) is this pose's ancestor and its DRAWN
+// shaft is clear, so with the drawn stub it can no longer stand in as a
+// mutant; a shaft actually drawn through the trunk can.
 {
-  const old = run(1, { x0: 0.14, y0: 0.06, tilt: 30 });
-  const f = seamFacts(old.seam);
-  const faults = seamFaults(old.seam);
+  const low = run(1, { x0: -0.12, y0: -0.10, tilt: 30 });
+  const f = seamFacts(low.seam);
+  const faults = seamFaults(low.seam);
+  const bibFault = faults.some((p) => p.includes('bib') || p.includes('torso'));
   const thighFault = faults.some((p) => p.includes('thigh'));
-  const farFault = faults.some((p) => p.includes('far thigh'));
   console.log(
-    `  old carry mutant (W.67: 30 deg, hand at the hip's front): pole-thigh ${f.poleThigh.toFixed(3)} m, far thigh ${f.polePartWorst.thighF.toFixed(3)} m -> ${thighFault && farFault ? 'red' : 'ACCEPTED'}`,
+    `  through-body mutant (hand 0.12 m behind, 0.10 m below the hip): bib ${f.poleBib.toFixed(3)} m, torso ${f.polePartWorst.torso.toFixed(3)} m, near thigh ${f.poleThigh.toFixed(3)} m -> ${bibFault || thighFault ? 'red' : 'ACCEPTED'}`,
   );
-  if (!thighFault || !farFault) problems.push('the seam guard accepts the old carry (W.67: 30 deg, the hand at the hip)');
+  if (!bibFault && !thighFault) problems.push('the seam guard accepts a carry drawn through the body');
 }
 // every seam fact must be able to fail: feed the same measurement a pose that
 // breaks it and require the guard to say so

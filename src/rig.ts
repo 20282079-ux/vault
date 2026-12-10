@@ -382,7 +382,15 @@ const RUN_FOREARM = 0.25;
 const runElbow = (shoulder: Vec, wrist: Vec, back: Vec, prev: Vec | undefined): Vec => {
   const chord = len(sub(wrist, shoulder));
   const k = smoothstep(Math.min(1, Math.max(0, (chord - 0.24) / 0.1)));
-  const fore = L.foreArm + (RUN_FOREARM - L.foreArm) * k;
+  // PASS W.97: the drawn forearm relaxes back toward the true bone as the
+  // shoulder-hand chord opens past the run's own 0.34 m. W.95's 0.25 m slack
+  // was tuned for the hip carry's 0.37 m chord; W.97 carries the top hand 0.15 m
+  // ahead, which opens the far (second-grip) hand's chord to ~0.46 m, and a
+  // fixed 0.25 m forearm there drew a 64 deg elbow (the gate wants >= 70). The
+  // drawn hand stays exactly on the pole's second grip and the swing is
+  // untouched - only the drawn elbow's reach follows the chord.
+  const relax = smoothstep(Math.min(1, Math.max(0, (chord - 0.34) / 0.12)));
+  const fore = L.foreArm + (RUN_FOREARM - L.foreArm) * k + (L.foreArm - RUN_FOREARM) * relax;
   const a = ik2(shoulder, wrist, L.upperArm, fore, { x: 1, y: 0 }).mid;
   const b = ik2(shoulder, wrist, L.upperArm, fore, { x: -1, y: 0 }).mid;
   const mx = (shoulder.x + wrist.x) / 2;
@@ -865,13 +873,19 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
         // elbow starts on the plant's side, which is all a bare buildRig(f) has.
         if (!prev) return plant;
         const other = plant === a ? b : a;
-        const carry =
-          Math.hypot(other.x - prev.x, other.y - prev.y) < Math.hypot(plant.x - prev.x, plant.y - prev.y)
-            ? other
-            : plant;
-        if (armMutant === 'flip') return plant;
-        if (armMutant === 'late') return f.phaseTime < 2 / 240 ? carry : plant;
-        const step = armMutant === 'fast' ? 0.06 : ARM_STEP;
+        // PASS W.97: the mutants are the FAULT, not the old geometry. W.97's
+        // carry elbow now lands within a frame's walk of the plant's, so a
+        // mutant that merely returns the plant solution moves nothing and goes
+        // unseen. Each mutant now forces a real error: the wrong side of the
+        // chord (the W.93 flip), the wrong side held two frames longer, and a
+        // 0.06 m step where the limit is 0.025.
+        if (armMutant === 'flip') return other;
+        if (armMutant === 'late') return f.phaseTime < 2 / 240 ? other : plant;
+        if (armMutant === 'fast') {
+          const dd = Math.hypot(plant.x - prev.x, plant.y - prev.y) || 1;
+          return { x: prev.x + ((plant.x - prev.x) / dd) * 0.06, y: prev.y + ((plant.y - prev.y) / dd) * 0.06 };
+        }
+        const step = ARM_STEP;
         const d = Math.hypot(plant.x - prev.x, plant.y - prev.y);
         if (d <= step || f.phaseTime >= ARM_HANDOVER) return plant;
         return { x: prev.x + ((plant.x - prev.x) / d) * step, y: prev.y + ((plant.y - prev.y) / d) * step };

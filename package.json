@@ -33,8 +33,9 @@
     "gripcheck": "tsx tools/gripcheck.ts",
     "seamarm": "tsx tools/seamarm.ts",
     "seamwalk": "tsx tools/seamwalk.ts",
+    "carrycheck": "tsx tools/carrycheck.ts",
     "matcheck": "tsx tools/matcheck.ts",
-    "checks": "npm run -s matcheck && npm run -s simcheck && npm run -s tuckcheck && npm run -s posecheck && npm run -s armcheck && npm run -s runcheck && npm run -s legcheck && npm run -s seamcheck && npm run -s gripcheck && npm run -s seamarm && npm run -s seamwalk",
+    "checks": "npm run -s matcheck && npm run -s simcheck && npm run -s tuckcheck && npm run -s posecheck && npm run -s armcheck && npm run -s runcheck && npm run -s legcheck && npm run -s seamcheck && npm run -s gripcheck && npm run -s seamarm && npm run -s seamwalk && npm run -s carrycheck",
     "stills": "tsx tools/stills.ts",
     "ladder": "tsx tools/ladder.ts"
   },
