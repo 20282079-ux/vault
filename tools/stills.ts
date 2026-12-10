@@ -440,6 +440,53 @@ for (const bar of [5.9, 6.05]) {
   console.log(`11-crossing-strip  5 cells around the plane (air ${iPlane} at ${(s[iPlane]?.px ?? 0).toFixed(2)} m)`);
 }
 
+// ---- PASS W.91: the grip strip - the two hands on the drawn shaft through the
+// carry, the plant and the release, one zoomed image, so the 0.44 m seat and the
+// top hand being the one nearer the tip can be read, not only measured.
+{
+  const cells: [string, number][] = [
+    ['CARRY t 3.0', perfect.findIndex((k) => k.stage === 'run' && k.time >= 3.0)],
+    ['CARRY t 4.4', perfect.findIndex((k) => k.stage === 'run' && k.time >= 4.4)],
+    ['PLANT 0.02', atStageTime(perfect, 'pole', 0.02)],
+    ['PLANT 0.10', atStageTime(perfect, 'pole', 0.1)],
+    ['BEND 0.35', atStageTime(perfect, 'pole', 0.35)],
+    ['SWING 0.55', atStageTime(perfect, 'pole', 0.55)],
+    ['SWING 0.75', atStageTime(perfect, 'pole', 0.75)],
+    ['RELEASE 0.94', atStageTime(perfect, 'pole', 0.94)],
+  ];
+  const cols = 4;
+  const cellW = 640;
+  const cellH = 380;
+  const strip = createCanvas(cellW * cols, cellH * 2);
+  const sctx = strip.getContext('2d');
+  sctx.fillStyle = '#0a1018';
+  sctx.fillRect(0, 0, cellW * cols, cellH * 2);
+  cells.forEach(([label, i], n) => {
+    const k = perfect[i];
+    if (!k) return;
+    // centre the grip on the two DRAWN hands (their midpoint), tight enough that
+    // the 0.44 m seat fills a third of the cell
+    const gj = buildRig(k.f).j;
+    r.draw(k.f, { x: (gj.handN.x + gj.handF.x) / 2, y: (gj.handN.y + gj.handF.y) / 2 + 0.03, scale: 620, shake: 0 }, extras);
+    const cx = (n % cols) * cellW;
+    const cy = Math.floor(n / cols) * cellH;
+    sctx.drawImage(canvas as unknown as Parameters<typeof sctx.drawImage>[0], 0, 0, W, H, cx, cy, cellW, cellH);
+    sctx.fillStyle = 'rgba(8,14,24,0.78)';
+    sctx.fillRect(cx, cy, cellW, 26);
+    sctx.fillStyle = '#f2ead6';
+    sctx.font = 'bold 15px monospace';
+    sctx.fillText(label, cx + 12, cy + 18);
+    const j = buildRig(k.f).j;
+    const along = Math.hypot(j.handN.x - j.handF.x, j.handN.y - j.handF.y);
+    sctx.fillStyle = 'rgba(233,225,205,0.85)';
+    sctx.font = '12px monospace';
+    sctx.fillText(`t ${k.time.toFixed(2)} s   hands ${along.toFixed(3)} m`, cx + 12, cy + cellH - 10);
+  });
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(`${OUT}/12-grip-strip.png`, strip.toBuffer('image/png'));
+  console.log('12-grip-strip  8 cells: carry, plant, bend, swing, release (zoomed on the grip)');
+}
+
 console.log(`\n${picks.length + 4} stills in ${OUT}/`);
 
 // PASS W.20: the crown close strip - pole 0.555-0.575, five frames, pre/post the

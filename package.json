@@ -30,8 +30,9 @@
     "playcheck": "tsx tools/playcheck.ts",
     "runloop": "tsx tools/runloop.ts",
     "seamcheck": "tsx tools/seamcheck.ts",
+    "gripcheck": "tsx tools/gripcheck.ts",
     "matcheck": "tsx tools/matcheck.ts",
-    "checks": "npm run -s matcheck && npm run -s simcheck && npm run -s tuckcheck && npm run -s posecheck && npm run -s armcheck && npm run -s runcheck && npm run -s legcheck && npm run -s seamcheck",
+    "checks": "npm run -s matcheck && npm run -s simcheck && npm run -s tuckcheck && npm run -s posecheck && npm run -s armcheck && npm run -s runcheck && npm run -s legcheck && npm run -s seamcheck && npm run -s gripcheck",
     "stills": "tsx tools/stills.ts",
     "ladder": "tsx tools/ladder.ts"
   },

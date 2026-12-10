@@ -2358,7 +2358,12 @@ export class VaultSim {
     // tip already aimed by plantT 0.83): the hand is up at the plant's grip by
     // e 0.82, so the last of the aim tips the shaft down IN FRONT of the chest
     // instead of sweeping it through the torso at prog 0.92.
-    const lift = smooth(clamp((e - 0.20) / 0.62, 0, 1));
+    // PASS W.91: the lift trails the plant a touch longer (0.34-0.96, was
+    // 0.20-0.82) so the second hand on the 0.44 m seat stays inside the far
+    // arm's reach while the shaft still points up-forward at the box: with the
+    // hand already at the plant's height by e 0.64 the seat sat 0.71 m from the
+    // far shoulder (a 9 cm over-long drawn arm).
+    const lift = smooth(clamp((e - 0.34) / 0.62, 0, 1));
     const back = lift;
     const rise = lift;
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
@@ -4204,7 +4209,6 @@ export class VaultSim {
       const pd = vsub(p.tip, p.hand);
       const pl = vlen(pd) || 1;
       const dir = { x: pd.x / pl, y: pd.y / pl };
-      const shF = gripShoulders(root, up, fwd, 0, 0).f;
       // PASS R: the carry is a REAL two-hand grip — a drawn split that is never
       // below the rig's own shoulder width and never collapses. Pass P solved
       // the lower hand as the pole's exit from the far arm's reach circle, and
@@ -4221,20 +4225,17 @@ export class VaultSim {
       armMode = 'free';
       handLow = undefined;
       handFreeNear = p.hand;
-      const ph = ((this.gaitCycle() % 1) + 1) % 1;
-      const sw = -Math.cos(2 * Math.PI * ph);
-      const swingHand = {
-        // PASS W.67: 0.16, not 0.10: with the carrying hand at the hip the free
-        // hand came within 0.066 m of it (main 0.189). The sprint swing now
-        // passes beside it.
-        x: shF.x + fwd.x * (0.16 + 0.11 * sw) + up.x * -0.40,
-        y: shF.y + fwd.y * (0.16 + 0.11 * sw) + up.y * -0.40,
-      };
-      // the reach for the shaft starts early enough that the hand moves
-      // 0.03 m per 1/240 s, not the 0.05 m whip a 0.45-plantT blend gave
-      const toPole = smooth(clamp((this.plantT() - 0.30) / 0.70, 0, 1));
+      // PASS W.91: BOTH HANDS CARRY THE POLE. W.58 let the far arm swing and
+      // reach for the shaft only over the plant's last beat; the owner's W.91
+      // probe reads that as the hands leaving the pole (0.47 m off the shaft),
+      // the along-pole grip collapsing to 0 (the swinging hand projects onto
+      // the top hand's own point) and the pair's world split down to 0.16 m.
+      // The far hand now holds the authored seat from the first stride: the
+      // same 0.44 m, along the same direction and on the same solve that the
+      // pole stage's first frame takes over, so the plant hand-over is a no-op
+      // and the carry cannot clap.
       const low = { x: p.hand.x + dir.x * gap, y: p.hand.y + dir.y * gap };
-      handFreeFar = { x: lerp(swingHand.x, low.x, toPole), y: lerp(swingHand.y, low.y, toPole) };
+      handFreeFar = low;
       // PASS T: the plant's hand-over, solved BEFORE the seam. With the real
       // 0.60 m competition grip the pole stage's two-hand solve places the body
       // up to 12 cm off the run's, and drawing the run's body to the last frame
