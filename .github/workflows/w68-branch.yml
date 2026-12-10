@@ -1,0 +1,27 @@
+name: w68-branch
+on:
+  push:
+    branches: [w54-publish]
+    paths: [w68/GO]
+permissions:
+  contents: write
+concurrency: w68-branch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply and commit to branch w68
+        run: |
+          set -euo pipefail
+          git config user.name Buffy
+          git config user.email buffy@freebuff
+          git show origin/w54-publish:w68-apply.py > /tmp/w68-apply.py
+          git checkout -B w68 origin/main
+          python3 /tmp/w68-apply.py
+          git add src
+          git commit -m 'PASS W.68: the take-off foot stays on the track at the plant'
+          git push origin w68
+          echo "w68 $(git rev-parse HEAD)"
