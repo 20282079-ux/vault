@@ -312,12 +312,11 @@ export function chordBend(root: Vec, target: Vec, ref: Vec): Vec {
  *  teleporting. The renderer hands in the previous direction, the rig hands its
  *  own back out, so the cap is exact frame to frame. */
 export const RUN_ELBOW_STEP = (4.5 * Math.PI) / 180;
-const runElbow = (shoulder: Vec, wrist: Vec, back: Vec, prevDir: Vec | undefined): Vec => {
-  const a = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: 1, y: 0 }).mid;
-  const b = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: -1, y: 0 }).mid;
-  const mx = (shoulder.x + wrist.x) / 2;
-  const my = (shoulder.y + wrist.y) / 2;
-  const solved = (a.x - mx) * back.x + (a.y - my) * back.y >= 0 ? a : b;
+
+/** Ease the drawn elbow's direction from the shoulder toward a solved elbow at
+ *  no more than RUN_ELBOW_STEP a frame, keeping the upper arm's exact length.
+ *  A solve that changes sides is then walked round, not teleported. */
+const capElbowTurn = (shoulder: Vec, solved: Vec, prevDir: Vec | undefined): Vec => {
   const sd = sub(solved, shoulder);
   if (!prevDir || Math.hypot(sd.x, sd.y) < 1e-6) return solved;
   const da = Math.atan2(sd.y, sd.x) - Math.atan2(prevDir.y, prevDir.x);
@@ -325,6 +324,15 @@ const runElbow = (shoulder: Vec, wrist: Vec, back: Vec, prevDir: Vec | undefined
   if (Math.abs(turn) <= RUN_ELBOW_STEP) return solved;
   const ang = Math.atan2(prevDir.y, prevDir.x) + Math.sign(turn) * RUN_ELBOW_STEP;
   return add(shoulder, { x: Math.cos(ang), y: Math.sin(ang) }, L.upperArm);
+};
+
+const runElbow = (shoulder: Vec, wrist: Vec, back: Vec, prevDir: Vec | undefined): Vec => {
+  const a = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: 1, y: 0 }).mid;
+  const b = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: -1, y: 0 }).mid;
+  const mx = (shoulder.x + wrist.x) / 2;
+  const my = (shoulder.y + wrist.y) / 2;
+  const solved = (a.x - mx) * back.x + (a.y - my) * back.y >= 0 ? a : b;
+  return capElbowTurn(shoulder, solved, prevDir);
 };
 
 /** Reference for a two-bone solve's elbow side: the previous drawn elbow wins,
@@ -773,13 +781,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
         } else {
           solved = a.y <= b.y ? a : b;
         }
-        const sd = sub(solved, shoulder);
-        if (!prevDir || Math.hypot(sd.x, sd.y) < 1e-6) return solved;
-        const da = Math.atan2(sd.y, sd.x) - Math.atan2(prevDir.y, prevDir.x);
-        const turn = Math.atan2(Math.sin(da), Math.cos(da));
-        if (Math.abs(turn) <= RUN_ELBOW_STEP) return solved;
-        const ang = Math.atan2(prevDir.y, prevDir.x) + Math.sign(turn) * RUN_ELBOW_STEP;
-        return add(shoulder, { x: Math.cos(ang), y: Math.sin(ang) }, L.upperArm);
+        return capElbowTurn(shoulder, solved, prevDir);
       };
       elbowN = airElbow(shoulderN, wristN, prevArms?.dn);
       elbowF = airElbow(shoulderF, wristF, prevArms?.df);
@@ -788,6 +790,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       const refF = lyingArm ? { x: 0, y: 1 } : armRef(shoulderF, wristF, prevArms?.f, f.armBendFar ?? norm(add(mul(up, -1), fwd, -0.5)));
       elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, chordBend(shoulderN, wristN, refN)).mid;
       elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, chordBend(shoulderF, wristF, refF)).mid;
+      // PASS W.82: THE FALL'S ELBOW WALKS TO THE SIDE, IT DOES NOT JUMP. The
+      // air holds the hanging side (W.81) and the mat owns the sky side (W.74),
+      // and the two met at the air->land seam: the far upper arm turned 91 deg
+      // in one 240 Hz frame while the body was still 1.4 m above the pad, so
+      // the drawn elbow teleported in mid-air. The land's solve now takes the
+      // same 4.5 deg/frame cap the run and the air use, so the elbow turns
+      // round to the sky side over ~0.08 s and the arm keeps its length.
+      if (f.stage === 'land') {
+        elbowN = capElbowTurn(shoulderN, elbowN, prevArms?.dn);
+        elbowF = capElbowTurn(shoulderF, elbowF, prevArms?.df);
+      }
     }
   } else {
     // relaxed, arms hanging with a slight bend
