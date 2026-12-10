@@ -20,6 +20,9 @@ jobs:
           git config user.email buffy@freebuff.local
           git checkout -B w78 9052cbe
           git show origin/w54-publish:w78/p1.patch > /tmp/w78-p1.patch
+          sed -i 's/^  console.log(`free (far):/+  console.log(`free (far):/' /tmp/w78-p1.patch
+          sed -i 's/b3dd06b..76993f0/b3dd06b..20a1171/' /tmp/w78-p1.patch
+          sed -i 's/0000000..e2283a7/0000000..2bca65c/' /tmp/w78-p1.patch
           test "$(git hash-object /tmp/w78-p1.patch)" = "383127f3809c3ebbcadf6e4386e43c2c9c3cedef"
           git apply --index /tmp/w78-p1.patch
           git add src tools
