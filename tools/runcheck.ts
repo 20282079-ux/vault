@@ -18,7 +18,7 @@
 //            not before it); the last stride used to be authored as a leap that
 //            hung the body from the grip, so the shoe was 0.6 m up before the
 //            pole stage began
-import { VaultSim, C, type FootTarget } from '../src/sim';
+import { VaultSim, C, SHOE_SOLE, type FootTarget } from '../src/sim';
 import { buildRig, L, LIMB } from '../src/rig';
 
 // the rig's drawn hip joint hangs a touch below the root and its foot sits
@@ -90,7 +90,7 @@ function run(plantQ: number): Run {
     ];
     // PASS W.70: the drawn shoe's sole points (render.ts: the sole slab sits
     // 0.72 * 0.082 m below the foot's line, from -0.16 to +0.92 of L.foot*1.12)
-    const SHOE_H = 0.082 * 0.72;
+    const SHOE_H = SHOE_SOLE;
     const SHOE_L = 0.21 * 1.12;
     const soleY = (ank: { x: number; y: number }, a: number, lx: number): number =>
       ank.y + lx * Math.sin(a) - SHOE_H * Math.cos(a);
@@ -407,8 +407,13 @@ for (const [i, r] of runs.entries()) {
   // PASS W.70: the stance fact is the DRAWN SHOE's contact, not the ankle's
   // height. The old 14.4 cm row compared the ankle to a constant 0.045 while
   // the foot rolls ball to toe; the drawn sole is what the viewer sees.
-  if (r.strikeTouch > 0.01)
-    problems.push(`plantQ ${q}: stance foot hovers ${(r.strikeTouch * 100).toFixed(1)} cm at contact (want the sole within 1 cm of the track)`);
+  // the HEEL is the fact that can fail: the toe's sole is pinned to the track by
+  // footAng's floor at any ankle height, so gating it alone was tautological
+  // (the audit's mutant: STANCE_Y +3 cm still read toe 0.0). A sprint's contact
+  // is a ball strike: the toe's sole touches and the heel is up, but a foot that
+  // hovers lifts the heel with it.
+  if (r.strikeHeel > 0.03)
+    problems.push(`plantQ ${q}: the stance heel is ${(r.strikeHeel * 100).toFixed(1)} cm up at contact (want <= 3 cm: a ball strike, the toe's sole on the track)`);
   if (r.offToe > 0.01)
     problems.push(`plantQ ${q}: stance foot hovers ${(r.offToe * 100).toFixed(1)} cm at the toe-off (want the toe's sole within 1 cm)`);
   if (r.soleMin < -0.01)

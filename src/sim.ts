@@ -1101,6 +1101,11 @@ const D_KEYS: readonly [number, number][] = [
   [1.16, 0.74],
 ];
 
+/** PASS W.70: the drawn shoe's sole sits this far below the foot's line
+ *  (render.ts: the sole slab at 0.72 * 0.082 m). One owner for the sim and the
+ *  contact guard; the renderer's own copy is draw-only. */
+export const SHOE_SOLE = 0.059;
+
 /** seconds the takeoff foot blend takes to move the running feet into the
  *  plant stance; long enough that no foot has to whip across in a few frames */
 const TAKEOFF_BLEND = 0.18;
@@ -1826,10 +1831,9 @@ export class VaultSim {
   private footAng(ankleY: number, ang: number): number {
     const toeY = ankleY + Math.sin(ang) * L.foot;
     // PASS W.70: the floor is the DRAWN sole's depth, not the joint capsule's
-    // radius: the shoe's slab sits 0.059 m below the foot's line (render.ts),
-    // so a 0.045 floor let the toe's sole dig 1.4 cm through the runway at the
-    // ball strike (w70probe: -0.014 m).
-    const minY = 0.059;
+    // radius: a 0.045 floor let the toe's sole dig 1.4 cm through the runway at
+    // the ball strike (w70probe: -0.014 m).
+    const minY = SHOE_SOLE;
     if (toeY >= minY) return ang;
     return Math.asin(clamp((minY - ankleY) / L.foot, -1, 1));
   }
