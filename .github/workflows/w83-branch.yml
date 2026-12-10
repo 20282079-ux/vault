@@ -1,0 +1,49 @@
+name: w83
+on:
+  push:
+    branches: [w54-publish]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: contains(github.event.head_commit.message, 'w83 go')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply
+        run: |
+          set -e
+          B=https://raw.githubusercontent.com/20282079-ux/vault/w54-publish
+          curl -fsSL $B/w83/const.txt -o /tmp/w83const.txt
+          curl -fsSL $B/w83/pump.txt -o /tmp/w83pump.txt
+          curl -fsSL $B/w83/patch.py -o /tmp/patch.py
+          curl -fsSL $B/w83/airlegcheck.ts -o /tmp/airlegcheck.ts
+          git checkout -B w83 cc43de9
+          python3 /tmp/patch.py
+          cp /tmp/airlegcheck.ts tools/airlegcheck.ts
+          test "$(git hash-object src/sim.ts)" = "bc915a323af27bfc653fbb2ad29c858f7120684b"
+          test "$(git hash-object tools/airlegcheck.ts)" = "94844c363d73e9ec851938b6cc51b5a417d27c89"
+          test "$(git hash-object package.json)" = "c143c889a11f3a2fb45d64427672e364b6b733d9"
+          git status --short
+      - name: Verify
+        run: |
+          set -e
+          npm ci
+          node node_modules/typescript/bin/tsc --noEmit
+          for t in runcheck legcheck runflight runpose kneedir posecheck tuckcheck motioncheck turncheck polecheck archcheck crosscheck settlecheck swinglegscheck armswingcheck headcheck bodycheck runarmcheck anklecheck fallarmcheck airarmcheck airlegcheck; do
+            echo "== $t"
+            node node_modules/tsx/dist/cli.mjs tools/$t.ts
+          done
+      - name: Push
+        run: |
+          set -e
+          git config user.name Codebuff
+          git config user.email noreply@codebuff.com
+          git add src/sim.ts tools/airlegcheck.ts package.json
+          git commit -m "PASS W.83: the knees work through the fall (a 0.52 s flex/extend whose trail leg leads by 0.11 s; airlegcheck gates the hold, the step, the lead and the hanging feet)" -m "The drawn knees were two straight sticks through the fall: the legSplit parked the near knee on 36 deg and the far on 16, and the pair held inside a 2 deg band for 0.479 s near and 0.454 s far. The air now keeps a slow flex/extend - a 6 deg swing on a 0.52 s cycle plus a third on the double rate - and the far (trail) leg leads the near by 0.11 s. Measured: the longest hold 0.475 -> 0.100 s, the lead 0.000 -> 0.146 s, near 25-36 -> 19-43 deg, far 16-36 -> 9-42, the max knee step 1.23 deg in a 240 Hz frame. The feet stay below the hips to air 2.0; the last 0.2 s raise them for the landing's own W.73 fold. airlegcheck: four facts, four red mutants (a frozen knee, a knee that flaps, the near leg leading, a knee that teleports)." -m "Generated with Codebuff
+Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          git push origin w83:refs/heads/w83
+          git log --oneline -2
+          git rev-parse HEAD^{tree}
