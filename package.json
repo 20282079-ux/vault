@@ -14,6 +14,7 @@
     "tuckcheck": "tsx tools/tuckcheck.ts",
     "airlegcheck": "tsx tools/airlegcheck.ts",
     "airfootcheck": "tsx tools/airfootcheck.ts",
+    "releasesmooth": "tsx tools/releasesmooth.ts",
     "airarmcheck": "tsx tools/airarmcheck.ts",
     "landknee": "tsx tools/landknee.ts",
     "anatomy": "tsx tools/anatomy.ts",
@@ -38,7 +39,7 @@
     "carrycheck": "tsx tools/carrycheck.ts",
     "letgoarm": "tsx tools/letgoarm.ts",
     "matcheck": "tsx tools/matcheck.ts",
-    "checks": "npm run -s matcheck && npm run -s simcheck && npm run -s tuckcheck && npm run -s posecheck && npm run -s armcheck && npm run -s runcheck && npm run -s legcheck && npm run -s seamcheck && npm run -s gripcheck && npm run -s seamarm && npm run -s seamwalk && npm run -s carrycheck && npm run -s letgoarm && npm run -s airarmcheck && npm run -s airlegcheck && npm run -s airfootcheck",
+    "checks": "npm run -s matcheck && npm run -s simcheck && npm run -s tuckcheck && npm run -s posecheck && npm run -s armcheck && npm run -s runcheck && npm run -s legcheck && npm run -s seamcheck && npm run -s gripcheck && npm run -s seamarm && npm run -s seamwalk && npm run -s carrycheck && npm run -s letgoarm && npm run -s airarmcheck && npm run -s airlegcheck && npm run -s airfootcheck && npm run -s releasesmooth",
     "stills": "tsx tools/stills.ts",
     "ladder": "tsx tools/ladder.ts"
   },

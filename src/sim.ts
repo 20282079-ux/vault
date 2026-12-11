@@ -823,7 +823,7 @@ const AIR_ROLL_EASE = 4 / 96;
  *  these and runs tools/seamcheck.ts, which MUST then fail: a broken hand-over
  *  has to be visible to the guard, not just to the eye. Never set in the game
  *  (nothing reads it unless a check calls setSeamMutant). */
-export type SeamMutant = 'vy' | 'window' | 'roll';
+export type SeamMutant = 'vy' | 'window' | 'roll' | 'hold';
 let seamMutant: SeamMutant | null = null;
 export function setSeamMutant(m: SeamMutant | null): void {
   seamMutant = m;
@@ -4137,9 +4137,33 @@ export class VaultSim {
       // the seam's own frame: the pole's line, continued exactly one frame
       this.seamB0 = { t: this.time, x: root.x, y: root.y };
       this.seamD0 = { x: px - root.x, y: py - root.y };
+      // PASS W.102: the guard's mutant - the pelvis holds the pole's last
+      // frame the CALLER read (lastFrameRoot carries a different drawn offset,
+      // so the read frames are the pose to freeze)
+      const held = this.cacheFrames[this.cacheFrames.length - 1];
+      if (seamMutant === 'hold' && held) {
+        return { x: held.x, y: held.y };
+      }
       return { x: px, y: py };
     }
     const tau = this.time - this.seamB0.t;
+    // PASS W.102: THE SAME INSTANT, BUILT TWICE. stepAir builds the frame for
+    // its own checks and the caller then builds the one it reads, at the same
+    // this.time. The surplus used to be captured on that second build with
+    // dts = 1e-4 against a zero-length step: the flight's own speed read as
+    // zero, so sv came out as +ref (the pole's speed) instead of ref - own
+    // (negative, the flight is faster). The seam then ADDED the pole's speed
+    // on the second air frame - the pelvis held one frame on the pole's slow
+    // tail and surged to catch up. Same instant: same pose, no capture.
+    if (tau < 1e-6) {
+      // the same instant: the pose the seam's own build just returned (the
+      // held frame for the guard's mutant), never a second surplus capture
+      const held = this.cacheFrames[this.cacheFrames.length - 1];
+      if (seamMutant === 'hold' && held) {
+        return { x: held.x, y: held.y };
+      }
+      return { x: root.x + this.seamD0!.x, y: root.y + this.seamD0!.y };
+    }
     if (tau >= T || this.time - this.seamB0.t >= T) {
       this.seamB0 = null;
       this.seamSurplus = null;
@@ -4148,7 +4172,7 @@ export class VaultSim {
       return root;
     }
     if (!this.seamSurplus) {
-      const dts = Math.max(1e-4, tau);
+      const dts = tau;
       this.seamSurplus = {
         x: ref.vx - (root.x - this.seamB0.x) / dts,
         y: ref.vy - (root.y - this.seamB0.y) / dts,
