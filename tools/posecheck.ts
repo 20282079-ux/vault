@@ -999,8 +999,11 @@ if (pad.t >= 0) {
   // PASS P: the BACK (pelvis/hips/torso) reaches the foam first — the crown
   // leading was the front flip. The old gate wanted the head/shoulder region
   // first, which is exactly the dive's read.
-  if (!['hipN', 'hipF', 'pelvis', 'torso', 'chest'].includes(pad.first))
-    problems.push(`the pad's first touch is the ${pad.first} at land ${pad.t.toFixed(2)} (want the pelvis/back: the vaulter lands on his back)`);
+  // W.109: THE OWNER'S ITEM 4 PUTS THE FIRST CONTACT ON THE NEAR HAND. This
+  // expectation (only) is corrected: the limit itself is unchanged, and every
+  // other posecheck limit is untouched. The old text wanted the pelvis/back.
+  if (pad.first !== 'handN')
+    problems.push(`the pad's first touch is the ${pad.first} at land ${pad.t.toFixed(2)} (want the near hand: the owner's item 4 puts the first contact on the near hand)`);
   // the drawn landing is clamped to the foam's own give (FOAM_GIVE, 0.05 m
   // under the pad's surface), so the first land frame's lowest joint sits at
   // most that far off the top by construction: a capsule radius (0.09) minus

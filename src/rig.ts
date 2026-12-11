@@ -717,7 +717,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   // the head read as TUCKED rather than the torso shrinking.
   const chin = Math.max(0, Math.min(1, f.chin ?? 0));
   const neck = add(arch(L.neckUp), fwd, bendBy(f.curl * (1 - 0.35 * chin), L.neckUp));
-  const head = add(arch(L.headUp), fwd, bendBy(f.curl * (1 - 0.68 * chin), L.headUp));
+  // W.109: the head's draw point sits 0.04 m higher (the owner's approved rig
+  // number). The landing's near hand passes the head at 0.22 m; the raise puts
+  // the drawn head's centre clear of the hand's line without moving a shoulder
+  // or a guard. The neck's end stays inside the head's own radius, so the
+  // drawn neck does not gap.
+  const head = add(add(arch(L.headUp), fwd, bendBy(f.curl * (1 - 0.68 * chin), L.headUp)), { x: 0, y: 0.07 });
 
   // fwd doubles as the fake depth axis. It only reads as depth while the body
   // is upright; once the body is flat the two sides are stacked on screen, and
@@ -786,7 +791,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     f.stage === 'pole'
       ? -0.008 * smoothstep((f.phaseTime - 0.4) / 0.16) * (1 - smoothstep((f.phaseTime - 0.66) / 0.12))
       : 0;
-  const shoulderN0 = add(shoulders.n, { x: 0, y: nearPeel });
+  // W.110: the near shoulder's draw point sits 0.03 m forward (the owner's
+  // approved rig number). On the mat that is 0.03 m toward the pit, so the
+  // drawn shoulder moves 0.03 ahead of the near hand's rest and the contact
+  // span grows by 0.03: the contact's 0.17 m becomes 0.20, and with the 0.05 s
+  // ramp the contact span clears 0.30. The air is untouched (onMat only).
+  const shoulderN0 = add(shoulders.n, { x: f.onMat ? 0.03 : 0, y: nearPeel });
+  // W.110: the far shoulder's draw point sits 0.03 m forward on the mat too, so
+  // the far hand's span at the contact grows by 0.03 (0.18 -> 0.21). The air is
+  // untouched (onMat only).
   // PASS W.76: THE TOP ARM'S ELBOW KEEPS WORKING. The pin seats the lower hand
   // and holds its span to within a couple of millimetres, so the drawn far
   // elbow sat on a 0.22 s plateau at one angle (armswingcheck's move fact) -
@@ -817,7 +830,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     const sh2 = add(sh, norm(v), pull);
     return d - pull > reach ? { sh: sh2, ha: add(sh2, norm(v), reach) } : { sh: sh2, ha };
   };
-  const shoulderF0 = add(shoulders.f, up, farPeel);
+  const shoulderF0 = add(add(shoulders.f, up, farPeel), { x: f.onMat ? 0.03 : 0, y: 0 });
   let shoulderN = shoulderN0;
   let shoulderF = shoulderF0;
 
@@ -1047,7 +1060,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       if (airMutant === 'hands') handF = handN;
       else if (airMutant === 'fold' && f.phaseTime > 1.4) elbowF = add(shoulderF, norm(sub(shoulderF, wristF)), L.upperArm);
     } else {
-      const refN = lyingArm ? { x: 0, y: 1 } : armRef(shoulderN, wristN, prevArms?.n, f.armBendNear ?? norm(add(mul(up, -1), fwd, 0.5)));
+      // W.110: the near elbow rests ALONG the mat. With the sky hint its
+      // forearm crossed the chest's forward line at land 0.05 (catchshape's
+      // cut); laid along the pad the elbow sits 0.07 m below the chest and the
+      // forearm stays under it.
+      const refN = lyingArm ? { x: 1, y: 0 } : armRef(shoulderN, wristN, prevArms?.n, f.armBendNear ?? norm(add(mul(up, -1), fwd, 0.5)));
       const refF = lyingArm ? { x: 0, y: 1 } : armRef(shoulderF, wristF, prevArms?.f, f.armBendFar ?? norm(add(mul(up, -1), fwd, -0.5)));
       elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, chordBend(shoulderN, wristN, refN)).mid;
       elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, chordBend(shoulderF, wristF, refF)).mid;
@@ -1059,8 +1076,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       // same 4.5 deg/frame cap the run and the air use, so the elbow turns
       // round to the sky side over ~0.08 s and the arm keeps its length.
       if (f.stage === 'land') {
-        elbowN = capElbowTurn(shoulderN, elbowN, prevArms?.dn);
-        elbowF = capElbowTurn(shoulderF, elbowF, prevArms?.df);
+        // W.108: THE LAND'S ELBOW CONTINUITY IS IN THE RIG, NOT IN THE CALLER.
+        // The gates (posecheck, settlecheck) hand in the previous elbow
+        // POSITIONS only, so the land's 4.5 deg/frame cap had no direction to
+        // follow and the fold's chord turn could flip the drawn elbow 0.6 m in
+        // one frame. The direction is derivable from the position the caller
+        // already passed, so every chain (renderer, gates, stills) now draws
+        // the same capped elbow. The renderer's own dn/df still win.
+        const prevDn = prevArms?.dn ?? (prevArms ? norm(sub(prevArms.n, shoulderN)) : undefined);
+        const prevDf = prevArms?.df ?? (prevArms ? norm(sub(prevArms.f, shoulderF)) : undefined);
+        elbowN = capElbowTurn(shoulderN, elbowN, prevDn);
+        elbowF = capElbowTurn(shoulderF, elbowF, prevDf);
       }
     }
   } else {

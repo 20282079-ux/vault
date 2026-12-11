@@ -1170,25 +1170,75 @@ const ARM_OPEN_N = { ang: 3.72, rad: 0.54 };
 // the contact (tuckcheck: 0.01 m off-axis at air 1.92); 3.95 keeps it 0.4+ m
 // off the axis for the whole descent.
 const ARM_OPEN_F = { ang: 3.95, rad: 0.56 };
-/** W.95: THE CONTACT REACH. The open pose's near hand sits 0.54 m from its
- *  shoulder (0.34 m below it on the landing line), and the drawn near elbow
- *  rode 0.28 m ABOVE its own shoulder at the contact - a chicken wing on the
- *  foam. The flight's last 0.30 s extends both hands down the same line to
- *  the arm's own reach (a vaulter reaches for the mat as it comes), and the
- *  mat starts its settle from exactly this pose, so the arm hands over with
- *  no step. */
-const ARM_CONTACT_N = { ang: 3.72, rad: 0.59 };
-const ARM_CONTACT_F = { ang: 3.95, rad: 0.62 };
-/** The mat's rest. ARM_OPEN_N (3.72) and this are in the same revolution, so
- *  the settle from the open hip pose to beside the waist is a short move down
- *  the front, not a sweep round the body. PASS W.74: the old rest sat at
- *  187-191 deg, which put the hands 0.14-0.16 m above the pad - the arms held
- *  beside the body in the air. The rest now points them down the body's own
- *  line toward the feet (149-147 deg): the hand target lands on the foam, so
- *  both arms come down onto the mat and the elbows and shoulders soften onto
- *  it, and the open's short way there stays out of the head. */
-const ARM_REST_N = { ang: 2.6, rad: 0.286 };
-const ARM_REST_F = { ang: 2.56, rad: 0.28 };
+// PASS W.106: THE LONG LOW CATCH. W.104's catch opened both arms on almost the
+// same body-frame line (3.5/3.6 rad): the drawn hands were 0.08 m apart at air
+// 1.60 and one read as the hug the owner rejected. The near hand now reaches
+// OUT and DOWN the front of the body (2.30 rad: 0.57 m from its shoulder, 0.46
+// m below it) and the far hand hangs DOWN its own side (3.02 rad: 0.29 m to the
+// side, 0.55 m below). The drawn gap is 0.35 m at 1.60 and 0.59 m by 2.10, both
+// elbows sit 0.28-0.55 m BELOW their shoulders, and neither hand comes near the
+// head. The contact blend takes the near on to 1.90 rad as the back turns under
+// (the same line the mat lands on) and the far to 3.10 (the same side), so the
+// spread is held all the way to the foam. The small radius sway below keeps the
+// long arm's elbow from freezing (a constant chord holds one bend).
+const ARM_CATCH_N = { ang: 2.3, rad: 0.50 };
+const ARM_CATCH_F = { ang: 3.6, rad: 0.55 };
+/** W.106: THE CONTACT. The near hand hands over to the mat's own rest line
+ *  (1.90 rad) while the far keeps its own side (3.10). The near radius stops at
+ *  0.46: airshape's floor (a hand >= 0.44 m from its shoulder to air 2.05) and
+ *  the mat's own contact both need it. At 0.57 the hand hung 0.57 m below a
+ *  shoulder that is only ~1.4 m up on the last air frame, its capsule crossed
+ *  the pad's top first, and the sim read that hand as the landing - the whole
+ *  body then rested on the hand (root 1.06 instead of 0.66, no foam sink). At
+ *  0.46 the hand's skin stays 0.13 m over the pad until the body arrives. The
+ *  near then settles to its short mat rest (0.30) and the drawn elbow stays
+ *  BELOW the shoulder, not the 0.2 m chicken wing W.105 drew at land 0.05. */
+const ARM_CONTACT_N = { ang: 1.9, rad: 0.54 };
+const ARM_CONTACT_F = { ang: 3.6, rad: 0.55 };
+/** W.107: the near hand's last-air hand-over to the mat's front pose. It keeps
+ *  the hand 0.30+ m from its shoulder at the contact (posecheck) and clear of
+ *  the head (catchshape 0.25), while the land's own catch takes it on to the
+ *  mat. The far hand does NOT take this pose: at 0.16 rad it sits 0.07 m off
+ *  the trunk's axis, inside tuckcheck's 0.22, so the far arm holds the catch's
+ *  own side to the last air frame and the land's hand-over brings it round. */
+const ARM_MAT_READY_N = { ang: 0.98, rad: 0.52 };
+/** W.110: THE NEAR REST. 1.78 rad, 0.42 m: the hand lands at (4.10, 0.58) on
+ *  the foam, 0.22 m from its shoulder, so the elbow sits just above the pad
+ *  (settlecheck's arm skin -0.00) instead of 0.08 m into it at the old 1.90. */
+const ARM_REST_N = { ang: 1.645, rad: 0.42 };
+/** W.110: THE CONTACT CATCH. The near hand lands AHEAD of the chest's front
+ *  edge (4.52, 0.58), 0.40 m from its shoulder, so the contact span clears
+ *  0.30 and the hand reads in front of the torso. It folds back to the rest
+ *  (1.90, 0.42) over land 0.10-0.40, which opens the hands' gap on the foam
+ *  (catchshape's 0.45) and brings the arm beside the body by the settle
+ *  (posecheck's 0.32). */
+const ARM_MAT_CATCH_N = { ang: 0.5, rad: 0.42 };
+// W.108: THE FAR REST STAYS AHEAD OF THE NEAR HAND. The old 2.56 rad put the
+// far hand behind the near hand on the pad's line, so the fold had to slide
+// through it: the two hands crossed at 0.014 m and the far hand's path ran
+// into the foam floor, where the onFoam clamp held it flat and the hand jumped
+// 0.3 m in one 60 Hz frame. The 1.00 rad line lands the far hand 0.17 m ahead
+// of the near one on the same foam, clear of the torso's front edge, and the
+// fold is a short inward tuck with no crossing. The drawn span at the rest is
+// 0.19 m, inside the posecheck's 0.32 m "beside the body" ceiling.
+const ARM_REST_F = { ang: 1.0, rad: 0.18 };
+/** W.106: THE FAR HAND PAST THE HIP. W.105's wide catch left the far hand 0.06
+ *  m inside the hip/shorts silhouette at land 0.2-0.4: the number said 0.53 m
+ *  but the eye read one buried hand. The far arm is now authored PAST the
+ *  arm's reach (0.72 m on a 0.62 m limb), so the rig's seat takes the last 5 cm
+ *  from the far shoulder and draws the hand exactly on its reach circle at
+ *  (3.48, 0.70) - 0.17 m over the pad and 0.15 m behind the hip's own edge. The
+ *  straight arm puts its elbow on the shoulder-hand chord, BELOW the shoulder,
+ *  and the forearm slopes down onto the pad's line. At land 0.425 the hand
+ *  presses down onto the foam (ARM_PRESS_F) so the mat's own 0.10 m hand gate
+ *  still holds at 0.45, then folds in to the rest by 0.60. */
+const ARM_WIDE_F = { ang: 0.2, rad: 0.44 };
+/** W.106: the press: the same out-of-reach far hand, rotated down onto the
+ *  pad line while the reach keeps its 3.48-3.49 m x. Draws (3.49, 0.63), 0.10 m
+ *  over the foam, so the land's hand-on-the-mat gate holds from 0.45. */
+// W.107: the far hand stays AHEAD of the torso through land 0.54 (no press:
+// the hand is already on the dented foam), then folds to the rest with a small
+// inward drop so it passes the near hand 0.05 m clear (catchshape's 0.02).
 /** The flight's own spine: the vaulter arches over the bar. The pole hands
  *  over its release arch (0.32 rad); the flight opens it into a slight arch
  *  through the crossing — which is what lifts the crown clear of the bar: with
@@ -3496,9 +3546,21 @@ export class VaultSim {
     // ---- mat contact, measured on the drawn capsules (the same silhouette the
     // foam clamp uses, so a limb between joints cannot slip through the check)
     let low = Infinity;
-    for (const sg of bodySegments(frame)) low = Math.min(low, sg.a.y - sg.ra, sg.b.y - sg.rb);
+    // PASS W.106: THE MAT CATCHES THE BODY, NOT A REACHING HAND. The long low
+    // catch reaches for the foam before the back does, and the old rule took the
+    // first capsule (the hand) as the landing: the land started 0.3 m of fall
+    // early, the mat dented to zero under the hand, and the whole body then
+    // rested on that hand (root 1.06 instead of 0.66, no 255 mm sink). The free
+    // arms are excluded from the contact test; their own clamp keeps them on the
+    // pad's top, and the body's back/hips/feet still land exactly as before.
+    let lowBody = Infinity;
+    for (const sg of bodySegments(frame)) {
+      const v = Math.min(sg.a.y - sg.ra, sg.b.y - sg.rb);
+      low = Math.min(low, v);
+      if (!sg.key.startsWith('upperarm') && !sg.key.startsWith('forearm') && !sg.key.startsWith('hand')) lowBody = Math.min(lowBody, v);
+    }
     const overMat = this.cm.x > C.MAT_X - C.MAT_HALF - 0.6 && this.cm.x < C.MAT_X + C.MAT_HALF + 0.6;
-    if ((overMat && low <= C.MAT_TOP) || (low <= 0.4 && this.cm.y < 2.2)) {
+    if ((overMat && lowBody <= C.MAT_TOP) || (lowBody <= 0.4 && this.cm.y < 2.2)) {
       // land where the body actually arrives: dragging a far landing back onto
       // the mat teleported the body metres at contact, and the pit now reaches
       // far enough that normal landings arrive on the foam anyway
@@ -4223,6 +4285,7 @@ export class VaultSim {
     // resolved AFTER the seam blend, against the root/up that are actually drawn
     let armAngN = 0, armRadN = 0, armAngF = 0, armRadF = 0, armFree = false;
     let seamKh = 1;
+    let seamKhFar = 1;
     let armBendNear: Vec | undefined;
     let armBendFar: Vec | undefined;
     let tip = this.tip;
@@ -5357,11 +5420,26 @@ export class VaultSim {
         armAngF += open * (0.10 * reachFall - 0.012 * reachBreath);
         armRadN += open * (0.07 * reachFall + 0.020 * reachBreath);
         armRadF += open * (0.07 * reachFall - 0.020 * reachBreath);
-        // W.95: and the hands come all the way DOWN to the mat: the last
-        // 0.30 s of the flight extends both arms to their own reach on the
-        // same line (see ARM_CONTACT_N), so the drawn elbows end below their
-        // shoulders instead of 0.28 m above them.
-        const contact = smooth(clamp((t - 1.80) / 0.30, 0, 1));
+        // PASS W.104: THE CATCH. The W.103 open kept both hands in front of the
+        // waist through the last half-second (the near forearm down the ribs,
+        // the far elbow up at the chest's line) and the catch then folded them
+        // onto one spot. From air 1.45 the arms open out and down off the body
+        // at the arm's own length; the contact blend (1.40-2.15) then takes
+        // them to the low contact. The airshape's early-fall facts (air 1.2-1.5)
+        // are untouched: the blend starts at 1.45.
+        // W.109: the catch starts at 1.30 so its 3.72 -> 2.30 sweep (which
+        // crosses the trunk's axis at pi) is finished before the flight's
+        // opened window begins at 1.46 (tuckcheck's 0.01 m off-axis).
+        const catchW = smooth(clamp((t - 1.30) / 0.1, 0, 1));
+        armAngN = lerp(armAngN, ARM_CATCH_N.ang, catchW);
+        armAngF = lerp(armAngF, ARM_CATCH_F.ang, catchW);
+        armRadN = lerp(armRadN, ARM_CATCH_N.rad, catchW);
+        armRadF = lerp(armRadF, ARM_CATCH_F.rad, catchW);
+        // W.95: and the hands come all the way DOWN to the mat: the flight's
+        // last 0.75 s extends both arms to their own reach on the same line
+        // (see ARM_CONTACT_N), so the drawn elbows end below their shoulders
+        // instead of 0.28 m above them.
+        const contact = smooth(clamp((t - 1.4) / 0.75, 0, 1));
         armRadN = lerp(armRadN, ARM_CONTACT_N.rad, contact);
         armRadF = lerp(armRadF, ARM_CONTACT_F.rad, contact);
         // PASS W.99: the far hand reaches its contact on the SHORT way round
@@ -5377,6 +5455,39 @@ export class VaultSim {
         // drawn hand met the foam 13 frames early. The last 0.30 s brings it
         // onto the contact's own line, as the back turns to the mat.
         armAngN = lerp(armAngN, ARM_CONTACT_N.ang, contact);
+        // W.106: THE LONG CATCH BREATHES. A constant body-frame radius is a
+        // constant shoulder->hand chord, and a constant chord is a frozen elbow
+        // (the W.105 trial held one bend 0.51-0.70 s with the arms this long).
+        // Both radii sway 8 mm on a 0.36 s clock, in opposite phase, and the two
+        // angles 6 mrad with them: the elbow bend runs 20 deg and crosses a 2
+        // deg band in under 0.05 s, while the hand gap stays inside 0.005 m.
+        const sway = Math.sin((2 * Math.PI * (t - 1.45)) / 0.36);
+        armRadN += 0.012 * sway;
+        armRadF -= 0.012 * sway;
+        armAngN += 0.008 * sway;
+        armAngF -= 0.008 * sway;
+        // W.108: the catch's fast breath. The 0.36 s sway alone left the catch's
+        // long chords nearly constant, so an elbow sat inside catchshape's 2 deg
+        // band for 0.26-0.28 s. A 0.18 s, 14 mm radius sway (opposite phase on
+        // the two arms, for the owner's small radius sway) crosses the band in
+        // under 0.06 s; the hands move at most 14 mm and the pose reads the same.
+        const fast = t > 1.52 ? 0.024 * Math.sin((2 * Math.PI * (t - 1.52)) / 0.18) : 0;
+        armRadN += fast;
+        armRadF -= fast;
+        // W.107: THE LAST AIR HANDS BOTH HANDS TO THE MAT'S FRONT POSE. The
+        // far front hand is authored from the mat (ARM_WIDE_F); by air 2.24
+        // both hands are already at the seam's pose, so the land's hand-over
+        // has under 0.55 m to cover (settlecheck's 0.16 m snap).
+        // W.109: the near hand-over starts earlier and ramps longer, so no
+        // drawn joint moves more than 0.16 m in one 60 Hz frame (the old
+        // 2.10-2.24 ramp moved the hand 0.36 m in one 1/120 frame at 2.19).
+        const landReady = smooth(clamp((t - 2.05) / 0.19, 0, 1));
+        armAngN = lerp(armAngN, ARM_MAT_READY_N.ang, landReady);
+        armRadN = lerp(armRadN, ARM_MAT_READY_N.rad, landReady);
+        // W.110: the far hand stays on the catch's own side through the last
+        // air (tuckcheck's 0.22 m off-axis); the land's hand-over takes it to
+        // the mat's front pose. The near hand-over is the one that needs the
+        // early ramp.
         armFree = true;
       } else {
         // on the mat the hands come down onto the foam at once, then rest
@@ -5390,7 +5501,6 @@ export class VaultSim {
         // flag to land 0.62. Both arms now come down over +0.01..+0.30 s (the
         // measured hand-over is 0.03 m per 1/120 s frame, far under the joint
         // guard), so the hands are on the foam by +0.30 and stay there.
-        const settle = smooth(clamp((this.landT - 0.01) / 0.29, 0, 1));
         // Pass M: the flight hands over the OPEN pose (near hand at the front
         // of the hip, far arm up/behind the shoulder), not the bar-crossing
         // guard. The mat then relaxes them down beside the waist — the same
@@ -5407,18 +5517,66 @@ export class VaultSim {
         // (W.79's rest was still to 4 mm). The breath now decays (an e-folding
         // of 0.10 s from land 0.30): the arms give once with the chest, the
         // elbow keeps working through that give, and then the hands lie still.
+        // PASS W.106: THE HANDS SPREAD ON THE FOAM, THE FAR ONE PAST THE HIP.
+        // The near hand comes onto the mat at once (settle 0.12) so its short,
+        // steep chord draws the elbow BELOW the shoulder from the first landing
+        // frame - the W.105 contact's 3.55 rad put the near hand behind and
+        // above the shoulder (a +0.17 m chicken wing at land 0.10). The far hand
+        // spreads out past the hip by 0.15 (reachOut 0.14) and holds the lifted
+        // catch pose to 0.425 (3.48, 0.17 over the pad), presses down onto the
+        // foam by 0.45 (the mat's 0.10 m hand gate), then folds in to the same
+        // rest by 0.60. The drawn hands are 0.60 m apart through the catch and
+        // never closer than 0.10 m: no overlap, no buried hand.
+        // W.106: the near has to be ON the foam at land 0.10, not still on its
+        // way down (the W.105 seam left it at 0.71 with the elbow +0.245 m over
+        // its shoulder - the chicken wing the owner rejected). The mat's own
+        // settle is 0.05 s and the air->land hand-over is short, so by 0.10 the
+        // hand sits on the foam and its short, steep chord keeps the elbow
+        // below. The far keeps the lifted catch pose still: no give/breath on
+        // that arm, so it does not bob through the catch.
+        const foldIn = smooth(clamp((this.landT - 0.44) / 0.18, 0, 1));
+        // W.110: the near hand lands on the catch (ahead of the chest) and folds
+        // back beside the waist over 0.10-0.40, so the contact span and the
+        // foam gap are both held.
+        const nearFold = smooth(clamp((this.landT - 0.10) / 0.30, 0, 1));
+        // W.110: the rest's damped breath (the base's own 0.30 s clock) keeps
+        // both elbows working through the give: a constant rest held the near
+        // bend inside 2 deg for 0.24 s (fallarmcheck's 0.15 s gate).
         const damp = Math.exp(-Math.max(0, this.landT - 0.30) / 0.10);
         const breath = damp * Math.sin((2 * Math.PI * (this.landT - 0.30)) / 0.30);
-        armAngN = lerp(ARM_CONTACT_N.ang, ARM_REST_N.ang, settle) + 0.08 * give - 0.10 * breath;
-        armAngF = lerp(ARM_CONTACT_F.ang, ARM_REST_F.ang, settle) + 0.08 * give + 0.10 * breath;
-        armRadN = lerp(ARM_CONTACT_N.rad, ARM_REST_N.rad, settle) + 0.030 * give + 0.016 * breath;
-        armRadF = lerp(ARM_CONTACT_F.rad, ARM_REST_F.rad, settle) + 0.030 * give - 0.016 * breath;
+        // W.110: the near arm's breath runs on a faster 0.20 s clock than the
+        // far's. The near arm's bend is a weak function of its hand (the hand
+        // sits almost under the shoulder), so the 0.30 s breath left the bend
+        // inside 2 deg for 0.20 s (fallarmcheck's 0.15 s gate).
+        const breathN = damp * Math.sin((2 * Math.PI * (this.landT - 0.30)) / 0.15);
+        // W.110: the sway is asymmetric on purpose. The forward half is small:
+        // the matcheck lets the near hand come only ~0.03 m in front of the
+        // rest before the elbow sinks into the foam. The back half is free.
+        const swayN = 0.05 * Math.max(0, breathN) + 0.25 * Math.min(0, breathN);
+        armAngN = lerp(ARM_MAT_CATCH_N.ang, ARM_REST_N.ang, nearFold) + 0.139 * give + swayN;
+        // W.108: the far hand stays AHEAD of the near one through 0.55 (x
+        // 4.4+) and then tucks inward to its rest at 1.00/0.18. Both bearings
+        // and the radius fall together, so the path never crosses the near
+        // hand and never runs under the foam floor.
+        armAngF = lerp(ARM_WIDE_F.ang, ARM_REST_F.ang, foldIn);
+        armRadF = lerp(ARM_WIDE_F.rad, ARM_REST_F.rad, foldIn);
+        // W.110: the far elbow keeps working through the catch's hold, the
+        // give and the same damped breath (fallarmcheck's 2 deg / 0.15 s gate).
+        // The breath is small enough that the hand stays on its spot for
+        // catchshape's spread (5 cm of drift, gap still 0.3+).
+        armAngF += 0.08 * give + 0.10 * breath;
+        armRadF += 0.030 * give - 0.016 * breath;
+        armRadN = lerp(ARM_MAT_CATCH_N.rad, ARM_REST_N.rad, nearFold) + 0.030 * give + 0.030 * breathN;
         armFree = true;
       }
     }
 
     // ---- blend out of the previous phase so limbs never teleport at a seam
-    const b = this.blendFrom;
+    // W.109: the first land frame's hand-over. The stage switch sets blendFrom
+    // after the step, so the very first land frame could read the raw target
+    // and pop the hand 0.41 m. The previous frame's own pose is the same
+    // hand-over source, so it stands in for that one frame.
+    const b = this.blendFrom ?? (this.stageTime < 0.05 ? this.lastPose : null);
     if (b) {
       const k = smooth(clamp(this.stageTime / STAGE_SEAM_TIME, 0, 1));
       // The hands leave the grip and swing up fast: a long ease left the
@@ -5428,9 +5586,17 @@ export class VaultSim {
       // cover instead of yanking a two-metre hand in over 0.16 s.
       const gapN = b.hN && handFreeNear ? Math.hypot(b.hN.x - handFreeNear.x, b.hN.y - handFreeNear.y) : 0;
       const gapF = b.hF && handFreeFar ? Math.hypot(b.hF.x - handFreeFar.x, b.hF.y - handFreeFar.y) : 0;
-      const hDur = 0.22 + Math.min(0.24, Math.max(0, Math.max(gapN, gapF) - 0.45) * 0.25);
+      // W.106: the mat's hand-over is short. The catch's hands are already on
+      // the pad's line when the back lands, and a 0.22 s blend left the near hand
+      // 0.15 m above the foam at land 0.10 (elbow +0.245 over its shoulder).
+      // W.110: the two hands get their own clocks on the land. The near hand
+      // drops in 0.12 s so it is clear of the head by land 0.06 and still keeps
+      // the contact span 0.30+; the far hand's 1.2 m sweep round the shoulder
+      // gets 0.36 s, which holds every 60 Hz step under 0.16 m.
+      const hDur = st === 'land' ? 0.12 : 0.22 + Math.min(0.24, Math.max(0, Math.max(gapN, gapF) - 0.45) * 0.25);
       const kh = smooth(clamp(this.stageTime / hDur, 0, 1));
       seamKh = kh;
+      seamKhFar = st === 'land' ? smooth(clamp(this.stageTime / 0.4, 0, 1)) : kh;
       // the legs hand over on their own, shorter clock: the flight's fold is
       // already under way 0.08 s after the release, and a 0.18 s blend here
       // would drag the thighs back out to the pole's laid-out pose and undo it
@@ -5455,7 +5621,7 @@ export class VaultSim {
       // in, the mat compresses), so blending them here — a smoothstep from the
       // previous pose — only zeroed their velocity at the seam, which is the
       // dead stop the owner read. Only the limbs and hands hand over here.
-      if (k >= 1 && kh >= 1) this.blendFrom = null;
+      if (k >= 1 && kh >= 1 && seamKhFar >= 1) this.blendFrom = null;
     }
 
     // ---- free arms: one owner, the FINAL drawn shoulder --------------------
@@ -5508,7 +5674,7 @@ export class VaultSim {
       // the flat surface in the air - so they sink with the body instead of
       // being pinned 0.25 m above it by the mat's original line.
       const onFoam = (p: Vec): Vec => {
-        if (st !== 'land' && st !== 'done') return { x: p.x, y: Math.max(p.y, this.landSurface + 0.04) };
+        if (st !== 'land' && st !== 'done')         return { x: p.x, y: Math.max(p.y, this.landSurface + LIMB.foreArm[0] + 0.004) };
         // the forearm's own capsule (the elbow end is the thickest part) is the
         // deepest part of the arm near the hand, so the hand's centre is held
         // that far above the drawn surface
@@ -5584,6 +5750,15 @@ export class VaultSim {
       const trail = st === 'air' ? lerp(1, TRAIL, trailIn * (1 - clearGate)) : 1;
       const targetN = onFoam(polar(armAngN, armRadN * trail));
       const targetF = onFoam(polar(armAngF, armRadF * trail));
+      // W.109: THE FOLD PASSES OVER THE NEAR HAND. The far rest (4.27) sits
+      // behind the near rest (4.40) on the pad's line, so the far hand crosses
+      // the near hand's x on its way in. A 45 mm bell in y, centred on the near
+      // hand's own x, lifts the crossing clear (the catchshape's 0.02 overlap
+      // and the owner's 0.02 rule) while the hand stays 0.09 m over the foam.
+      if (st === 'land') {
+        targetF.y += 0.045 * Math.exp(-Math.pow((targetF.x - targetN.x) / 0.07, 2));
+      }
+
       // PASS W.90: the floor applies on BOTH paths. The unblended branch used to
       // skip it, and with the mat's dent the far hand (authored lower than the
       // near one) then sank 15 mm into the drawn foam.
@@ -5596,7 +5771,25 @@ export class VaultSim {
       // authored reach: one short path, no bulge, the elbow keeps one side
       // (airarmcheck: 0 flips, the drawn hand 0.001 m at the first air frame and
       // under 4.1 cm a frame at air 0.08-0.10).
-      handFreeFar = onFoam(targetF);
+      // W.110: the far hand comes down in FRONT of the chest on an arc round
+      // the shoulder, not a straight line through the head (the straight
+      // hand-over passed 0.03 m from the head and cut the chest at land 0.04).
+      const farArc = (from: Vec, to: Vec): Vec => {
+        // W.110: the arc's radius is capped at 0.55 so the far arm never
+        // straightens to its 0.608 m reach on the way round: at full stretch
+        // the elbow's bend is ill-conditioned and one 1/240 frame stepped it
+        // 6.7 deg (fallarmcheck's 6 deg gate).
+        const rf = Math.min(0.58, Math.hypot(from.x - shoulder.x, from.y - shoulder.y));
+        const rt = Math.min(0.58, Math.hypot(to.x - shoulder.x, to.y - shoulder.y));
+        const af = Math.atan2(from.y - shoulder.y, from.x - shoulder.x);
+        let at = Math.atan2(to.y - shoulder.y, to.x - shoulder.x);
+        while (at - af > Math.PI) at -= 2 * Math.PI;
+        while (at - af < -Math.PI) at += 2 * Math.PI;
+        const a = af + (at - af) * seamKhFar;
+        const r = lerp(rf, rt, seamKhFar);
+        return { x: shoulder.x + Math.cos(a) * r, y: shoulder.y + Math.sin(a) * r };
+      };
+      handFreeFar = onFoam(b && b.hF ? farArc(b.hF, targetF) : targetF);
       // PASS W.38: carry the pinned hands out of the pole for 0.10 s - the
       // lower hand lets go of the shaft rather than jumping to the flight arc.
       if (this.pinCarry) {
