@@ -343,6 +343,13 @@ export function setSeamMutant(m: SeamMutant | null): void {
   seamMutant = m;
 }
 
+/** W.98 test-only drawn defects for tools/letgoarm.ts; null in the game. */
+export type LetGoMutant = 'lock' | 'flip' | 'step' | 'hand';
+let letGoMutant: LetGoMutant | null = null;
+export function setLetGoMutant(m: LetGoMutant | null): void {
+  letGoMutant = m;
+}
+
 /** The seam-arm guard's own teeth: force the old one-frame flip, a 0.06 m
  *  elbow step at the seam, or a flip two frames later. `null` is the game. */
 export type ArmMutant = 'flip' | 'fast' | 'late';
@@ -860,10 +867,29 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     // the wrong way for the rest of the swing. A real elbow hinges one way, and
     // the plant's own side is that way. The carry (stage run) keeps the
     // previous-elbow rule for its hand-over knife-edge.
-    const gripElbow = (shoulder: Vec, wrist: Vec, prev: Vec | undefined): Vec => {
+    // PASS W.98: THE BOTTOM ARM PUSHES OFF THE SHAFT. W.96 gave the drawn lower
+    // hand its let-go (0.12 s, 0.50 m to the chest), but the arm that carries it
+    // stayed on the plant's exact bones: with the hand at the chest the chord is
+    // 0.49 m, so the elbow sat folded at 77 deg for the rest of the plant and the
+    // swing - an idle arm, not one that has just pushed off the pole. A vaulter's
+    // bottom arm keeps working back down the shaft's line through the push and
+    // only folds when the swing pulls. The drawn bones take a 5.5 cm slack
+    // through the push and give it back as the swing pulls: the elbow travels
+    // back along the chord (the shaft's line at the let-go) and the bend opens
+    // 124 -> 34 deg, then folds to 77 by the release. The hand stays exactly on
+    // W.96's seat path - only the elbow's reach moves.
+    const pushOpen = smoothstep((f.phaseTime - 0.74) / 0.12);
+    const swingPull = smoothstep((f.phaseTime - 0.86) / 0.1);
+    const armSlack = f.stage === 'pole' ? 0.055 * pushOpen * (1 - swingPull) : 0;
+    const gripElbow = (
+      shoulder: Vec,
+      wrist: Vec,
+      prev: Vec | undefined,
+      bones: { up: number; fore: number } = { up: L.upperArm, fore: L.foreArm },
+    ): Vec => {
       const n = chordBend(shoulder, wrist, ref);
-      const a = ik2(shoulder, wrist, L.upperArm, L.foreArm, n, undefined, GRIP_IK_CLAMP).mid;
-      const b = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: -n.x, y: -n.y }, undefined, GRIP_IK_CLAMP).mid;
+      const a = ik2(shoulder, wrist, bones.up, bones.fore, n, undefined, GRIP_IK_CLAMP).mid;
+      const b = ik2(shoulder, wrist, bones.up, bones.fore, { x: -n.x, y: -n.y }, undefined, GRIP_IK_CLAMP).mid;
       const sideOf = (e: Vec): number =>
         (wrist.x - shoulder.x) * (e.y - shoulder.y) - (wrist.y - shoulder.y) * (e.x - shoulder.x);
       const plant = sideOf(a) <= 0 ? a : b;
@@ -896,7 +922,23 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       return da > 0.35 && db < da ? b : a;
     };
     elbowN = gripElbow(shoulderN, wristN, prevArms?.n);
-    elbowF = gripElbow(shoulderF, wristF, prevArms?.f);
+    elbowF = gripElbow(shoulderF, wristF, prevArms?.f, { up: L.upperArm - armSlack, fore: L.foreArm - armSlack });
+    // W.98 test-only defects: one per let-go-arm fact (tools/letgoarm.ts)
+    if (letGoMutant && f.stage === 'pole' && f.phaseTime >= 0.73) {
+      if (letGoMutant === 'lock') {
+        elbowF = add(shoulderF, norm(sub(wristF, shoulderF)), L.upperArm);
+      } else if (letGoMutant === 'flip') {
+        const u = norm(sub(wristF, shoulderF));
+        const v = sub(elbowF, shoulderF);
+        const k = 2 * dot(v, u);
+        elbowF = add(shoulderF, { x: u.x * k - v.x, y: u.y * k - v.y });
+      } else if (letGoMutant === 'step') {
+        const p = prevArms?.f;
+        if (p) elbowF = add(p, norm(sub(elbowF, p)), 0.12);
+      } else if (letGoMutant === 'hand') {
+        handF = add(handF, { x: 0, y: 0.02 });
+      }
+    }
     // PASS W.95: THE PLANT'S FIRST BEAT BREATHES. The pin seats the near
     // shoulder to its hand, so the drawn bottom elbow sat on one angle for
     // 0.20 s at the catch (armswingcheck: held 0.20 s at pole 0.02). The drawn
