@@ -358,6 +358,20 @@ export function setArmMutant(m: ArmMutant | null): void {
   armMutant = m;
 }
 
+/** W.99 test-only drawn defects for tools/airarmcheck.ts; null in the game. */
+export type AirMutant = 'hands' | 'fold';
+let airMutant: AirMutant | null = null;
+export function setAirMutant(m: AirMutant | null): void {
+  airMutant = m;
+}
+
+/** W.99 test-only drawn defect for tools/airlegcheck.ts; null in the game. */
+export type LegMutant = 'lock';
+let legMutant: LegMutant | null = null;
+export function setLegMutant(m: LegMutant | null): void {
+  legMutant = m;
+}
+
 /** Ease the drawn elbow's direction from the shoulder toward a solved elbow at
  *  no more than RUN_ELBOW_STEP a frame, keeping the upper arm's exact length.
  *  A solve that changes sides is then walked round, not teleported. */
@@ -1027,6 +1041,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       };
       elbowN = airElbow(shoulderN, wristN, prevArms?.dn);
       elbowF = airElbow(shoulderF, wristF, prevArms?.df);
+      // W.99 test-only defects, one per airarmcheck fact: the far hand drawn
+      // onto the near one, and the far elbow folded back past a real arm.
+      if (airMutant === 'hands') handF = handN;
+      else if (airMutant === 'fold' && f.phaseTime > 1.4) elbowF = add(shoulderF, norm(sub(shoulderF, wristF)), L.upperArm);
     } else {
       const refN = lyingArm ? { x: 0, y: 1 } : armRef(shoulderN, wristN, prevArms?.n, f.armBendNear ?? norm(add(mul(up, -1), fwd, 0.5)));
       const refF = lyingArm ? { x: 0, y: 1 } : armRef(shoulderF, wristF, prevArms?.f, f.armBendFar ?? norm(add(mul(up, -1), fwd, -0.5)));
@@ -1096,6 +1114,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     kneeF = add(hipF, thighF, L.thigh);
     ankleN = add(kneeN, shinN, L.shin);
     ankleF = add(kneeF, shinF, L.shin);
+    // W.99 test-only defect for airlegcheck: the near knee drawn locked straight
+    // through the fall.
+    if (legMutant === 'lock' && f.stage === 'air' && f.phaseTime > 1.0) {
+      kneeN = add(hipN, thighN, L.thigh);
+      ankleN = add(kneeN, thighN, L.shin);
+    }
     // the foot sits at a right angle to the shin, toe angle from the pose
     footDirN = rot(shinN, Math.PI / 2 + f.ankleNear);
     footDirF = rot(shinF, Math.PI / 2 + f.ankleFar);

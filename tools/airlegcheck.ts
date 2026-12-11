@@ -7,7 +7,7 @@
 // rode the fall as one rigid frame - the arms' mannequin tell, on the legs.
 //
 // This tool draws the vault like the renderer (the whole air, BOTH legs, the
-// drawn rig) and fails on:
+// drawn rig, the seam walk) and fails on:
 //   hold   a knee held inside a 2 deg band for more than 0.15 s of the fall
 //          (air 0.8 to the contact): the knees flex and extend with the turn.
 //          The window starts after the bar (crossed at air ~0.63), not at 1.3:
@@ -22,12 +22,18 @@
 //   below  each drawn ankle is at or below its hip from air 0.8 to air 2.0.
 //          The last 0.2 s raise the feet for the landing's own fold (the W.73
 //          hand-over), so the fact stops there.
+//   lock   PASS W.99: no drawn knee is under 3 deg for more than 2 frames of
+//          the WHOLE air (not just from 0.8). The W.99 audit measured the near
+//          at exactly 0.00 deg at air 0.587 and under 3 deg for 20 frames: the
+//          flight's knee table now keeps a 6 deg plane key, so the drawn legs
+//          stay softly bent through the fall.
 // Each fact has a mutant that goes red: a frozen knee, a knee that flaps, the
-// near leg leading, and a knee that teleports.
+// near leg leading, a knee that teleports, and the W.99 rig defect - the near
+// knee drawn locked straight, re-walked through the same chain.
 //
 //   npx tsx tools/airlegcheck.ts
 import { VaultSim, C } from '../src/sim';
-import { buildRig } from '../src/rig';
+import { buildRig, setLegMutant, type LegMutant } from '../src/rig';
 
 const DT = 1 / 240;
 const AIR = 0.8;
@@ -38,6 +44,8 @@ const BAND = 2;
 const HOLD_MAX = 0.15;
 const LEAD_MIN = 0.03;
 const LEAD_MAX = 0.3;
+const STRAIGHT = 3;
+const STRAIGHT_MAX = 2;
 
 type V = { x: number; y: number };
 type R = { t: number; n: number; f: number; dn: number; df: number; an: number; af: number };
@@ -49,45 +57,71 @@ const flex = (h: V, k: V, a: V): number => {
   return 180 - (Math.acos(c) * 180) / Math.PI;
 };
 
-const sim = new VaultSim();
-sim.reset();
-sim.runQ = 1;
-sim.plantQ = 1;
-let swing = false;
-let turn = false;
-const rows: R[] = [];
-let prevN = 0;
-let prevF = 0;
-while (sim.time < 18) {
-  if (sim.stage === 'pole') {
-    if (!swing && sim.stageTime >= C.SWING_IDEAL) {
-      swing = true;
-      sim.swing();
+/** One vault drawn through the renderer's own chain (render.ts drawAthlete):
+ *  the previous frame's drawn joints carry into the next stage as the seam
+ *  pose. `mut` is the rig's own test-only drawn defect (W.99). */
+const walk = (mut: LegMutant | null): R[] => {
+  const sim = new VaultSim();
+  sim.reset();
+  sim.runQ = 1;
+  sim.plantQ = 1;
+  let swing = false;
+  let turn = false;
+  let prev: { n: V; f: V; seam?: { stage: string; pose: Record<string, V>; root?: V; up?: V; fwd?: V; curl?: number } } | undefined;
+  let prevStage: string | undefined;
+  let prevFrame: { stage: string; root: V; up: V; fwd: V; curl: number } | undefined;
+  let prevJoints: Record<string, V> | undefined;
+  let seamRef: { stage: string; pose: Record<string, V>; root?: V; up?: V; fwd?: V; curl?: number } | undefined;
+  const rows: R[] = [];
+  let prevN = 0;
+  let prevF = 0;
+  setLegMutant(mut);
+  while (sim.time < 18) {
+    if (sim.stage === 'pole') {
+      if (!swing && sim.stageTime >= C.SWING_IDEAL) {
+        swing = true;
+        sim.swing();
+      }
+      if (!turn && sim.stageTime >= C.TURN_IDEAL) {
+        turn = true;
+        sim.turn();
+      }
     }
-    if (!turn && sim.stageTime >= C.TURN_IDEAL) {
-      turn = true;
-      sim.turn();
+    sim.step(DT);
+    if (sim.stage === 'done') break;
+    const fr = sim.frame();
+    if (prevStage !== undefined && prevStage !== fr.stage && prevJoints && prevFrame) {
+      seamRef = { stage: prevStage, pose: prevJoints, root: prevFrame.root, up: prevFrame.up, fwd: prevFrame.fwd, curl: prevFrame.curl };
     }
+    const j = prev
+      ? buildRig(fr, { ...prev, seam: seamRef }).j
+      : seamRef
+        ? buildRig(fr, { n: fr.root, f: fr.root, seam: seamRef }).j
+        : buildRig(fr).j;
+    prevJoints = j as unknown as Record<string, V>;
+    prevFrame = { stage: fr.stage, root: fr.root, up: fr.up, fwd: fr.fwd, curl: fr.curl };
+    prevStage = fr.stage;
+    prev = { n: j.elbowN, f: j.elbowF };
+    if (sim.stage !== 'air') continue;
+    const n = flex(j.hipN, j.kneeN, j.ankleN);
+    const f = flex(j.hipF, j.kneeF, j.ankleF);
+    rows.push({
+      t: sim.stageTime,
+      n,
+      f,
+      dn: prevN ? Math.abs(n - prevN) : 0,
+      df: prevF ? Math.abs(f - prevF) : 0,
+      an: j.ankleN.y - j.hipN.y,
+      af: j.ankleF.y - j.hipF.y,
+    });
+    prevN = n;
+    prevF = f;
   }
-  sim.step(DT);
-  if (sim.stage === 'done') break;
-  if (sim.stage !== 'air') continue;
-  const j = buildRig(sim.frame()).j;
-  const n = flex(j.hipN, j.kneeN, j.ankleN);
-  const f = flex(j.hipF, j.kneeF, j.ankleF);
-  rows.push({
-    t: sim.stageTime,
-    n,
-    f,
-    dn: prevN ? Math.abs(n - prevN) : 0,
-    df: prevF ? Math.abs(f - prevF) : 0,
-    an: j.ankleN.y - j.hipN.y,
-    af: j.ankleF.y - j.hipF.y,
-  });
-  prevN = n;
-  prevF = f;
-}
+  setLegMutant(null);
+  return rows;
+};
 
+const rows = walk(null);
 const late = rows.filter((r) => r.t >= AIR - 1e-9);
 type Rep = { hold: number; step: number; lead: number; above: number; minN: number; maxN: number; minF: number; maxF: number; lastN: number; lastF: number };
 const measure = (rs: R[]): Rep => {
@@ -138,14 +172,40 @@ const faults = (r: Rep): string[] => {
   return bad;
 };
 
+/** the longest run of air frames a drawn knee holds under STRAIGHT degrees */
+const lock = (rs: R[]): { run: number; at: number } => {
+  let run = 0;
+  let at = 0;
+  for (const k of ['n', 'f'] as const) {
+    let q = 0;
+    for (const r of rs) {
+      if (r[k] < STRAIGHT) {
+        q++;
+        if (q > run) {
+          run = q;
+          at = r.t;
+        }
+      } else q = 0;
+    }
+  }
+  return { run, at };
+};
+const lockFault = (rs: R[]): string[] => {
+  const l = lock(rs);
+  return l.run > STRAIGHT_MAX ? [`a knee locks under ${STRAIGHT} deg for ${l.run} frames (air ${l.at.toFixed(2)})`] : [];
+};
+
 const r0 = measure(late);
-const bad = faults(r0);
+const lock0 = lock(rows);
+const minAll = Math.min(...rows.map((r) => Math.min(r.n, r.f)));
+const bad = [...faults(r0), ...lockFault(rows)];
 console.log('W.83/W.84 the knees through the air (from the crossing):');
 console.log(
   `ideal  hold ${r0.hold.toFixed(3)} s  step ${r0.step.toFixed(2)} deg  lead ${r0.lead.toFixed(3)} s  ` +
     `above ${r0.above.toFixed(2)} m  near ${r0.minN.toFixed(0)}-${r0.maxN.toFixed(0)} far ${r0.minF.toFixed(0)}-${r0.maxF.toFixed(0)}  ` +
     `last ankle-hip ${r0.lastN.toFixed(2)}/${r0.lastF.toFixed(2)}`,
 );
+console.log(`lock ${lock0.run} frame(s) under ${STRAIGHT} deg${lock0.run ? ` at air ${lock0.at.toFixed(2)}` : ''} (whole air, min ${minAll.toFixed(1)} deg)`);
 for (const s of bad) console.log(`FAIL ${s}`);
 
 const mutants: [string, string, (rs: R[]) => void][] = [
@@ -174,11 +234,19 @@ let failed = 0;
 console.log();
 console.log('the mutants:');
 for (const [name, want, mutate] of mutants) {
-  const rs = late.map((r) => ({ ...r }));
+  const rs = rows.map((r) => ({ ...r }));
   mutate(rs);
-  const red = faults(measure(rs)).some((s) => s.includes(want));
+  const red = [...faults(measure(rs.filter((r) => r.t >= AIR - 1e-9))), ...lockFault(rs)].some((s) => s.includes(want));
   if (!red) failed++;
   console.log(`${red ? 'ok  ' : 'FAIL'} ${name}`);
+}
+// W.99: the RIG's own drawn defect, re-walked through the same chain.
+const locked = walk('lock');
+{
+  const want = 'locks under 3 deg';
+  const red = [...faults(measure(locked.filter((r) => r.t >= AIR - 1e-9))), ...lockFault(locked)].some((s) => s.includes(want));
+  if (!red) failed++;
+  console.log(`${red ? 'ok  ' : 'FAIL'} a knee that locks straight`);
 }
 if (bad.length || failed) {
   console.log();
@@ -187,6 +255,6 @@ if (bad.length || failed) {
 } else {
   console.log();
   console.log(
-    `=== AIRLEGCHECK PASS: BOTH legs: the knees flex and extend through the fall, no knee held inside ${BAND} deg for ${HOLD_MAX} s, no knee step above ${STEP_MAX} deg a frame, the far knee leads the near by ${LEAD_MIN}-${LEAD_MAX} s, the feet hang below the hips until the landing's fold ===`,
+    `=== AIRLEGCHECK PASS: BOTH legs: the knees flex and extend through the fall, no knee held inside ${BAND} deg for ${HOLD_MAX} s, no knee step above ${STEP_MAX} deg a frame, the far knee leads the near by ${LEAD_MIN}-${LEAD_MAX} s, the feet hang below the hips until the landing's fold, no knee under ${STRAIGHT} deg for more than ${STRAIGHT_MAX} frames ===`,
   );
 }

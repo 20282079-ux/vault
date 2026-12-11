@@ -989,14 +989,19 @@ const FLIGHT_HIP: readonly [number, number][] = [
   [0.9, 0],
   [1.0, -8],
 ];
-// PASS W.73: the knees stay LONG through the drop (0 deg at the plane - the
-// legs are straight - 22-26 after), so the legs read extended ahead, not
-// folded; the knee's re-bend stays under the tuckcheck's 6 deg/frame cap.
+// PASS W.73: the knees stay LONG through the drop (22-26 after), so the legs
+// read extended ahead, not folded; the knee's re-bend stays under the
+// tuckcheck's 6 deg/frame cap. PASS W.99: the plane key is 6 deg, not 0: the
+// drawn near knee used to reach exactly 0.00 deg at air 0.587 and stay under 3
+// deg for 20 frames - a locked joint in the middle of the fall. The 6 deg key
+// is a smooth minimum (atP eases to zero slope at every key), so the drawn knee
+// keeps a soft bend and the shoe's toe rate at the same frames does not spike
+// (the hard max this replaces read 7.6 deg a 1/120 frame against the 7.5 cap).
 const FLIGHT_KNEE: readonly [number, number][] = [
   [0.0, 4],
   [0.12, 20],
   [0.21, 24],
-  [0.26, 0],
+  [0.26, 6],
   [0.32, 8],
   [0.4, 22],
   [0.5, 24],
@@ -1066,10 +1071,10 @@ const ARM_FLY_ANG: readonly [number, number][] = [
   [0.22, 0.0],
   [1.0, 0.0],
 ];
-/** The far arm runs a touch higher than the near one while the hands leave the
- *  grip (its shoulder sits behind the near one), so the two hands read as a
- *  pair instead of one limb. */
-const ARM_FLY_ANG_FAR = 0.08;
+/** The far arm runs 0.38 rad behind the near one while the hands leave the
+ *  grip, so the two hands read as a pair instead of one limb (W.99: with the
+ *  old 0.08 they drew 1-3 cm apart for the first 1.2 s of the flight). */
+const ARM_FLY_ANG_FAR = 0.38;
 /** PASS W.19/W.20: the flight's free hands, out of the face. The key runs
  *  p 0.135-0.400 (air 0.31-0.92 s) at ARM_FLY_OUT 0.92 rad: the owner's own
  *  window is 0.40-0.55 s, and the hold runs past it because ending there puts
@@ -1135,12 +1140,27 @@ const ARM_OPEN_RUN = 0.32;
 // contact - the flag the owner called out - and the arm's chord then swept
 // through vertical on the settle: the drawn elbow either followed it 0.09 m
 // INTO the foam or flipped sides in one frame. The far arm opens along the
-// body's own line instead (3.70 rad: out to the chest side, just above its
-// shoulder at the contact, 0.24 m clear of the body's axis so tuckcheck's
-// after-the-bar 0.22 still owns the descent), and the settle to the mat is one
-// continuous bend with the elbow above the foam on the sky side.
+// body's own line instead, and the settle to the mat is one continuous bend
+// with the elbow above the foam on the sky side.
+// PASS W.99: THE BOTTOM ARM KEEPS ITS OWN ARC, THE TOP ONE STAYS OUT. The
+// near (top) hand opens to the front of the hip at 3.72 rad; the far (bottom)
+// hand used to open to 3.70 rad at 0.45 m - the same line, only 9 cm shorter -
+// so after the release the two drew inside each other for 1.2 s and the flight
+// read as one arm. The far arm keeps a clearly folded line of its own: its
+// fly arc runs 0.30 rad behind the near's, its open (4.22 rad, 0.45 m) hangs
+// down-front while the near arm is the extended one, and its chest guard sits
+// on the near guard's line 10 cm further out (0.45 m vs 0.35). W.99b: the
+// first guard (-2.35, 0.37) swung the far upper arm 1.6 cm past the bar after
+// the crossing, so the collision card read 0.02 against the drawn plane's
+// 0.08; a -2.55 guard then grazed the 4.60 rung, so the folded fist sits
+// outside the near one on the same line, clear of every bar height.
+// Its contact point runs 0.27 rad to the other side (3.95 rad, 0.62 m - the
+// arm's own reach), so the two hands stay
+// 0.13 m apart on the foam (the seat takes the far shoulder 12 mm out), the
+// far hand stays off the body's axis and the far elbow stays at 0.24 m, under
+// airarmcheck's 0.25 m gate.
 const ARM_OPEN_N = { ang: 3.72, rad: 0.54 };
-const ARM_OPEN_F = { ang: 3.7, rad: 0.45 };
+const ARM_OPEN_F = { ang: 4.22, rad: 0.45 };
 /** W.95: THE CONTACT REACH. The open pose's near hand sits 0.54 m from its
  *  shoulder (0.34 m below it on the landing line), and the drawn near elbow
  *  rode 0.28 m ABOVE its own shoulder at the contact - a chicken wing on the
@@ -1149,7 +1169,7 @@ const ARM_OPEN_F = { ang: 3.7, rad: 0.45 };
  *  mat starts its settle from exactly this pose, so the arm hands over with
  *  no step. */
 const ARM_CONTACT_N = { ang: 3.72, rad: 0.59 };
-const ARM_CONTACT_F = { ang: 3.7, rad: 0.585 };
+const ARM_CONTACT_F = { ang: 3.95, rad: 0.62 };
 /** The mat's rest. ARM_OPEN_N (3.72) and this are in the same revolution, so
  *  the settle from the open hip pose to beside the waist is a short move down
  *  the front, not a sweep round the body. PASS W.74: the old rest sat at
@@ -5190,7 +5210,7 @@ export class VaultSim {
       // crossing now a layout the head lies beside the folded hands, and the
       // 0.24 m hand-to-head the old pose left was the hands on the face.
       const guardN = { ang: -2.75, rad: 0.35 };
-      const guardF = { ang: -2.85, rad: 0.33 };
+      const guardF = { ang: -2.75, rad: 0.45 };
       if (st === 'air') {
         // The hands fly on one body-frame arc from where the grip left them, up
         // along the trunk for the crossing, and then fold to the landing guard
@@ -5288,6 +5308,13 @@ export class VaultSim {
         const contact = smooth(clamp((t - 1.80) / 0.30, 0, 1));
         armRadN = lerp(armRadN, ARM_CONTACT_N.rad, contact);
         armRadF = lerp(armRadF, ARM_CONTACT_F.rad, contact);
+        // PASS W.99: the far hand reaches its contact on the SHORT way round
+        // its shoulder (4.22 -> 3.95 rad: the bottom arm lays down onto the
+        // mat on the other side of the near hand's line).
+        let dF = ARM_CONTACT_F.ang - armAngF;
+        while (dF > Math.PI) dF -= Math.PI * 2;
+        while (dF < -Math.PI) dF += Math.PI * 2;
+        armAngF = lerp(armAngF, armAngF + dF, contact);
         armFree = true;
       } else {
         // on the mat the hands come down onto the foam at once, then rest
