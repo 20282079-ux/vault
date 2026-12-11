@@ -1089,10 +1089,13 @@ const ARM_FLY_OUT_KEY: readonly [number, number][] = [
 ];
 // up to p 0.34 only: from there the fold owns the radius (the guard's 0.28), so
 // keys past this are unreachable and the table stops here
+// PASS W.103: the fly's hands ride the same arm's own length as the rest of
+// the flight; the old 0.47-0.53 m radii folded the elbows ~90 deg through the
+// crossing (the boxing guard in the owner's still).
 const ARM_FLY_RAD: readonly [number, number][] = [
-  [0.0, 0.53],
-  [0.22, 0.47],
-  [0.53, 0.47],
+  [0.0, 0.56],
+  [0.22, 0.56],
+  [0.53, 0.56],
 ];
 /** The flight's fold to the chest guard, on the turn's own progress. It starts
  *  as early as the crossbar allows — p 0.22, where the shoulders are still at
@@ -1160,7 +1163,13 @@ const ARM_OPEN_RUN = 0.32;
 // far hand stays off the body's axis and the far elbow stays at 0.24 m, under
 // airarmcheck's 0.25 m gate.
 const ARM_OPEN_N = { ang: 3.72, rad: 0.54 };
-const ARM_OPEN_F = { ang: 4.22, rad: 0.45 };
+// The far open drops AWAY on the contact's own side of the body (3.95, the
+// line the far hand lands on): the base's 4.22 rad folded the drawn far hand
+// up to the face (elbow 106 deg at air 1.5). A shorter open (2.65) is longer
+// still but walked the drawn far hand across the body's axis on its way to
+// the contact (tuckcheck: 0.01 m off-axis at air 1.92); 3.95 keeps it 0.4+ m
+// off the axis for the whole descent.
+const ARM_OPEN_F = { ang: 3.95, rad: 0.56 };
 /** W.95: THE CONTACT REACH. The open pose's near hand sits 0.54 m from its
  *  shoulder (0.34 m below it on the landing line), and the drawn near elbow
  *  rode 0.28 m ABOVE its own shoulder at the contact - a chicken wing on the
@@ -5250,8 +5259,14 @@ export class VaultSim {
       // PASS W.54: the guard sits a hand's width lower on the chest. With the
       // crossing now a layout the head lies beside the folded hands, and the
       // 0.24 m hand-to-head the old pose left was the hands on the face.
-      const guardN = { ang: -2.75, rad: 0.35 };
-      const guardF = { ang: -2.75, rad: 0.45 };
+      // PASS W.103: the guard is a LONG arm, not a boxing guard. The chest
+      // fold's 0.35/0.45 m radii bent the elbows ~90 deg for the whole crossing
+      // (the owner's still at air 0.8: hands at the face). The near arm keeps
+      // the guard's own line (down the front, clear of the bar's plane) at the
+      // arm's own 0.60 m; the far hand sits 0.08 m closer so the two drawn
+      // hands never coincide (airarmcheck's 0.05 m gap).
+      const guardN = { ang: -2.75, rad: 0.6 };
+      const guardF = { ang: -2.75, rad: 0.52 };
       if (st === 'air') {
         // The hands fly on one body-frame arc from where the grip left them, up
         // along the trunk for the crossing, and then fold to the landing guard
@@ -5318,7 +5333,7 @@ export class VaultSim {
         // (the cleared one) still came within 0.24 m of the face; the radius
         // dips mid-fold so the hand travels close to its own shoulder while it
         // passes, and the elbow never hyperextends (the dip only shortens).
-        const dip = 0.10 * Math.sin(Math.PI * fold) * (1 - open);
+        const dip = 0.04 * Math.sin(Math.PI * fold) * (1 - open);
         armRadN = lerp(lerp(lerp(Math.min(sN.rad, reach), flyRad, raise), guardN.rad, fold), ARM_OPEN_N.rad, open) - dip;
         armRadF = lerp(lerp(lerp(Math.min(sF.rad, reach), flyRad, raiseF), guardF.rad, fold), ARM_OPEN_F.rad, open) - dip;
         // PASS W.80: the fall's reach. With the open full, both hands sat on
@@ -5356,6 +5371,12 @@ export class VaultSim {
         while (dF > Math.PI) dF -= Math.PI * 2;
         while (dF < -Math.PI) dF += Math.PI * 2;
         armAngF = lerp(armAngF, armAngF + dF, contact);
+        // PASS W.103: the near hand comes down late too. The near angle used
+        // to be the open's only (its contact pose was just a radius), so the
+        // longer open put the near hand 0.4 m lower than the mat needs and the
+        // drawn hand met the foam 13 frames early. The last 0.30 s brings it
+        // onto the contact's own line, as the back turns to the mat.
+        armAngN = lerp(armAngN, ARM_CONTACT_N.ang, contact);
         armFree = true;
       } else {
         // on the mat the hands come down onto the foam at once, then rest
@@ -5529,7 +5550,11 @@ export class VaultSim {
       // the chest - so the whole limb stays inside the body's own silhouette.
       // The radius is pulled in to 0.62 of its authored length through the
       // crossing and released again as the body lays out for the back.
-      const TRAIL = 0.72;
+      // PASS W.103: the crossing no longer cuts the arms to 0.72 of their
+      // length. That cut is what bent both elbows ~90 deg through the crossing
+      // (the owner's boxing guard); the arms now ride their own 0.56 m line and
+      // the bar guards (tuckcheck, collcheck) judge the silhouette.
+      const TRAIL = 1;
       const airP = clamp(this.airTime / Math.max(1e-3, this.airTurnT), 0, 1);
       // PASS W.9: the trail is a WINDOW, not a permanent 38% cut. The old
       // product `lerp(1,TRAIL,in) * (1 - out*(1-TRAIL))` reached at most
