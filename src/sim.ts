@@ -5005,24 +5005,26 @@ export class VaultSim {
         // air 1.60), which is what reads as "straight-leg columns". Past the
         // crossing - the same 0.45 m under the bar gate the arms open on - the
         // legs split: the near knee folds on toward 36 deg while the far leg
-        // extends toward the pit, its thigh in line with the trunk (6 deg of
-        // flexion, inside the 8 the tool allows).
-        // ...and it fades out before the pad: the extended far leg hung the
-        // drawn feet 0.06 m off the foam at the contact (flightpathcheck wants
-        // 0.25-0.60), because the landing takes the legs over from this pose.
-        // PASS W.73: the W.54 legs at the bar were already in line with the
-        // trunk, so the W.14 split's far-leg target (a + 6 deg) was a few
-        // degrees away and the 0.08 m gate could hand it over in three frames.
-        // The W.73 reverse C holds the thighs 72 deg toward the pit, so the same
-        // target is a 56 deg unfold: the old gate snapped the far toe 0.53 m in
-        // one 1/120 frame (posecheck's teleport gate). The split now also waits
-        // on the air's own clock (1.30-1.48 s, smooth) so the unfold is a real
-        // 0.18 s move; the gate's endpoints, the arms, the trail and the
-        // landing's hand-over are unchanged.
+        // eases 6 deg past the near thigh's own fold toward the pit.
+        // PASS W.101: the far thigh used to target the trunk's line (a + 6
+        // deg), a 47 deg unfold from the near thigh through the fall: the two
+        // ankles drew 0.64 m apart at air 1.529 s while the knees stayed 0.23
+        // apart. The feet are one body coming down: the far thigh now splits
+        // only 6 deg past the near one's fold, so both feet stay under the
+        // hips and together (tools/airfootcheck.ts).
+        // ...and it fades out before the pad: the landing takes the legs over
+        // from this pose (flightpathcheck's own 0.25-0.60 m foot gap is not
+        // this split's to own).
+        // PASS W.73: the split waits on the air's own clock (1.30-1.48 s,
+        // smooth), so it arrives as a real 0.18 s move, not the one-frame snap
+        // the old 0.08 m gate could make; the gate's endpoints, the arms, the
+        // trail and the landing's hand-over are unchanged. PASS W.101: the far
+        // thigh's target is the near one's fold + 6 deg (a 4 deg unfold), not
+        // the old trunk line (a 56 deg unfold from the reverse C).
         const legSplit =
           smooth(clamp((C.BAR_H - 0.45 - root.y) / 0.3, 0, 1)) * smooth(clamp((root.y - 1.9) / 0.7, 0, 1)) * smooth(clamp((t - 1.3) / 0.18, 0, 1));
         if (st === 'air' && legSplit > 0) {
-          thighFar = lerp(thighFar, a + 6 * D2R, legSplit);
+          thighFar = lerp(thighFar, thighNear + 6 * D2R, legSplit);
           kneeNear = lerp(kneeNear, 36 * D2R, legSplit);
           kneeFar = lerp(kneeFar, 16 * D2R, legSplit);
         }

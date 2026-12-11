@@ -367,7 +367,7 @@ export function setAirMutant(m: AirMutant | null): void {
 
 /** W.99 test-only drawn defects for tools/airlegcheck.ts and landknee.ts; null
  *  in the game. */
-export type LegMutant = 'lock' | 'kneeside';
+export type LegMutant = 'lock' | 'kneeside' | 'splay' | 'high';
 let legMutant: LegMutant | null = null;
 export function setLegMutant(m: LegMutant | null): void {
   legMutant = m;
@@ -1174,6 +1174,16 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       kneeN = add(hipN, thighN, L.thigh);
       ankleN = add(kneeN, thighN, L.shin);
     }
+    // W.101 test-only defect for airfootcheck: the far ankle drawn 0.45 m out
+    // to the side (the old split).
+    if (legMutant === 'splay' && f.stage === 'air') {
+      const d = sub(ankleF, ankleN);
+      const l = Math.hypot(d.x, d.y);
+      if (l > 1e-6) ankleF = add(ankleF, { x: d.x / l, y: d.y / l }, 0.45);
+    }
+    // W.101 test-only defect for airfootcheck: the far ankle drawn 0.2 m above
+    // the near one through the air (the far foot swinging up beside it).
+    if (legMutant === 'high' && f.stage === 'air') ankleF = { x: ankleF.x, y: ankleF.y + 0.2 };
     // the foot sits at a right angle to the shin, toe angle from the pose
     footDirN = rot(shinN, Math.PI / 2 + f.ankleNear);
     footDirF = rot(shinF, Math.PI / 2 + f.ankleFar);
