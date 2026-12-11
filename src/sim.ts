@@ -1419,6 +1419,10 @@ export interface Frame {
   ankleFar: number;
 
   legIK: boolean;
+  /** PASS W.100b: the air's drawn knees' fold onto the chest-normal side in
+   *  the last frames before the mat (0 = the authored FK pose, 1 = on the chest
+   *  normal's side). Drawn only: the mat's pose, dent and physics do not read it. */
+  kneeFold?: number;
   /** the mat's solved knees and ankles, chosen by the sim against the previous
    *  frame's knee (nearest-solution continuation). The rig draws them as they
    *  are: an IK side test cannot be continuous through a straight leg. */
@@ -4168,6 +4172,8 @@ export class VaultSim {
     let fwd: Vec;
     let thighNear = 0;
     let thighFar = 0;
+    /** PASS W.100b: the air's drawn knees' fold to the chest-normal side */
+    let kneeFold = 0;
     let kneeNear = 0;
     let kneeFar = 0;
     let ankleNear = 0;
@@ -5064,6 +5070,15 @@ export class VaultSim {
         const breath = 0.06 * Math.sin((2 * Math.PI * t) / 0.25);
         ankleNear = toeNear + breath - Math.PI / 2 - shinAngN;
         ankleFar = toeFar + breath - Math.PI / 2 - shinAngF;
+        // PASS W.100b: THE AIR'S KNEES ARRIVE ON THE MAT'S SIDE. The mat's
+        // W.99b knees draw on the chest's own normal (front * fwd); the air's
+        // last frames drew the FK leg on the other side of the hip->ankle
+        // chord, so the hand-over flipped both knees 0.25 m in one frame. The
+        // drawn knees now fold onto the chest-normal side over the last 0.06 s
+        // and hold it through the fall to the mat. Drawn only: the author's
+        // FK thigh/knee angles, the feet, the physics and the mat never read
+        // this value; the rig applies it to the drawn knee's side alone.
+        kneeFold = clamp((2.018 - root.y) / 0.468, 0, 1);
       } else {
         const legs = this.landLegs(root, up, fwd);
         legIK = true;
@@ -5154,9 +5169,6 @@ export class VaultSim {
           if (advance) this.flexAt[k] = this.landT;
           this.landFlexDraw[k] = flex;
           const chord = Math.sqrt(Math.max(1e-4, t * t + s * s + 2 * t * s * Math.cos(flex)));
-          // a body flat on the foam bends its knees toward the sky: the higher
-          // of the two mirrored knees is the continuous one (they meet when the
-          // leg is straight, so the branch cannot jump)
           // the thigh's angle off the hip->ankle chord (law of cosines; the
           // segments are 0.46/0.44, so the apex is NOT the flexion's half)
           const th = Math.acos(clamp((t * t + chord * chord - s * s) / (2 * t * chord), -1, 1));
@@ -5168,6 +5180,9 @@ export class VaultSim {
           // continuous quantity (its line is smooth and floored), so the knee
           // and the ankle stay one rigid leg. The old 4 m/s clamp on the knee
           // is what broke the shin's length when the authored line bent it.
+          // a body flat on the foam bends its knees toward the sky: the higher
+          // of the two mirrored knees is the continuous one (they meet when the
+          // leg is straight, so the branch cannot jump)
           this.legKnee[k] = kA.y >= kB.y ? kA : kB;
           this.legAnkle[k] = { x: hip.x + ux * chord, y: hip.y + uy * chord };
         };
@@ -5633,6 +5648,7 @@ export class VaultSim {
       ankleNear,
       ankleFar,
       legIK,
+      kneeFold,
       legKneeNear: st === 'land' || st === 'done' ? this.legKnee.n ?? undefined : st === 'run' ? this.swingKnee.n ?? undefined : undefined,
       legKneeFar: st === 'land' || st === 'done' ? this.legKnee.f ?? undefined : undefined,
       legAnkleNear: st === 'land' || st === 'done' ? this.legAnkle.n ?? undefined : st === 'run' ? this.swingAnkle.n ?? undefined : undefined,

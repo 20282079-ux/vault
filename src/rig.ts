@@ -365,8 +365,9 @@ export function setAirMutant(m: AirMutant | null): void {
   airMutant = m;
 }
 
-/** W.99 test-only drawn defect for tools/airlegcheck.ts; null in the game. */
-export type LegMutant = 'lock';
+/** W.99 test-only drawn defects for tools/airlegcheck.ts and landknee.ts; null
+ *  in the game. */
+export type LegMutant = 'lock' | 'kneeside';
 let legMutant: LegMutant | null = null;
 export function setLegMutant(m: LegMutant | null): void {
   legMutant = m;
@@ -1095,6 +1096,20 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     kneeF = f.legKneeFar ?? ikF.mid;
     ankleN = f.legAnkleNear ?? ikN.end;
     ankleF = f.legAnkleFar ?? ikF.end;
+    // W.100 test-only defect for landknee.ts: both mat knees drawn on the MAT
+    // side of their hip->ankle chords (the side the air's W.99b legs had), so
+    // the chest-normal fact must go red.
+    if (legMutant === 'kneeside' && f.stage === 'land') {
+      const mirror = (hip: Vec, ankle: Vec, knee: Vec): Vec => {
+        const cx = ankle.x - hip.x;
+        const cy = ankle.y - hip.y;
+        const l2 = cx * cx + cy * cy || 1;
+        const tt = ((knee.x - hip.x) * cx + (knee.y - hip.y) * cy) / l2;
+        return { x: 2 * (hip.x + cx * tt) - knee.x, y: 2 * (hip.y + cy * tt) - knee.y };
+      };
+      kneeN = mirror(hipN, ankleN, kneeN);
+      kneeF = mirror(hipF, ankleF, kneeF);
+    }
     // an authored pitch (run gait) wins, so toe-off, swing and strike stay
     // continuous; otherwise planted is flat and a free foot is toes up
     const footDir = (t: { planted: boolean; ang?: number }, ankle: Vec, knee: Vec): Vec =>
@@ -1114,6 +1129,45 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     kneeF = add(hipF, thighF, L.thigh);
     ankleN = add(kneeN, shinN, L.shin);
     ankleF = add(kneeF, shinF, L.shin);
+    // PASS W.100b: THE AIR'S KNEES ARRIVE ON THE CHEST-NORMAL SIDE. W.99b's
+    // mat knees draw on the chest's own normal (front * fwd), but the air's FK
+    // last frames draw the knees on the other side of their hip->ankle chords:
+    // the hand-over flipped both 0.25 m in one frame. In the air's last
+    // frames the drawn knee walks along its thigh's arc to the chest-side IK
+    // of the SAME hip and foot, so the leg keeps its lengths and the mat's own
+    // knees are already matched when the stage changes. Drawn only.
+    const kneeFold = f.stage === 'air' ? Math.max(0, Math.min(1, f.kneeFold ?? 0)) : 0;
+    if (kneeFold > 0) {
+      const chestN = { x: fwd.x * f.front, y: fwd.y * f.front };
+      // the drawn flex is the authored FK flex (the W.83 pump keeps moving);
+      // the chest-side IK is solved for the SAME flex, so the foot's chord is
+      // the authored one and the drawn knee's bend angle never freezes.
+      const toChest = (hip: Vec, knee: Vec, ankle: Vec, flex: number): { knee: Vec; ankle: Vec } => {
+        const t = L.thigh;
+        const s = L.shin;
+        const chord = Math.sqrt(Math.max(1e-4, t * t + s * s + 2 * t * s * Math.cos(flex)));
+        const ux = ankle.x - hip.x;
+        const uy = ankle.y - hip.y;
+        const ul = Math.hypot(ux, uy) || 1;
+        const target = { x: hip.x + (ux / ul) * chord, y: hip.y + (uy / ul) * chord };
+        const ik = ik2(hip, target, t, s, chordBend(hip, target, chestN));
+        const a0 = Math.atan2(knee.y - hip.y, knee.x - hip.x);
+        let da = Math.atan2(ik.mid.y - hip.y, ik.mid.x - hip.x) - a0;
+        while (da > Math.PI) da -= 2 * Math.PI;
+        while (da < -Math.PI) da += 2 * Math.PI;
+        const a = a0 + da * kneeFold;
+        return {
+          knee: { x: hip.x + Math.cos(a) * t, y: hip.y + Math.sin(a) * t },
+          ankle: { x: ankle.x + (target.x - ankle.x) * kneeFold, y: ankle.y + (target.y - ankle.y) * kneeFold },
+        };
+      };
+      const near = toChest(hipN, kneeN, ankleN, f.kneeNear);
+      const far = toChest(hipF, kneeF, ankleF, f.kneeFar);
+      kneeN = near.knee;
+      ankleN = near.ankle;
+      kneeF = far.knee;
+      ankleF = far.ankle;
+    }
     // W.99 test-only defect for airlegcheck: the near knee drawn locked straight
     // through the fall.
     if (legMutant === 'lock' && f.stage === 'air' && f.phaseTime > 1.0) {
