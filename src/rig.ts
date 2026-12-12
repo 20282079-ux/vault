@@ -1105,7 +1105,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       // by the height that makes the bend exactly 170 deg, which moves it a few
       // centimetres and shortens each drawn limb by ~3 mm.
       const capBend = (sh: Vec, el: Vec, wr: Vec): Vec => {
-        const LIMIT = 170 * (Math.PI / 180);
+        const LIMIT = 170 * (Math.PI / 180); // W.172: 166 was tried for the step and reverted - it drops the crossings to 0 but trips airarmcheck's own 'real arm' limit of 150 deg and the step rose to 6.92
         const a1 = { x: sh.x - el.x, y: sh.y - el.y };
         const a2 = { x: wr.x - el.x, y: wr.y - el.y };
         const l1 = Math.hypot(a1.x, a1.y) || 1e-6;

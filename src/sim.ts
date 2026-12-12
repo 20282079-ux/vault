@@ -6189,6 +6189,14 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         const pulse = 0.020 * seamW * Math.sin((2 * Math.PI * this.time) / 0.18);
         handFreeNear = { x: handFreeNear.x, y: handFreeNear.y + pulse };
         handFreeFar = { x: handFreeFar.x, y: handFreeFar.y - pulse };
+      }
+      // W.170: THE PUSH RUNS ON EVERY AIR FRAME, NOT ONLY INSIDE THE SEAM. It sat
+      // inside the `seamW > 0` block, so it could not act before air 0.79 - the far
+      // hand dipped to 0.243 at 0.779 with the whole push unavailable. It now holds
+      // the hand on wantR from the first frame the hand is inside that radius, so
+      // the move is spread over every frame and the far chord stays longer (the
+      // elbow's minimum read 3.8 deg).
+      if (st === 'air') {
         // W.166: THE BLEND RUNS LAST, SO IT OWNS THE FAR HAND - AND ITS STRAIGHT
         // LERP CROSSES THE HEAD. Its target is clear (0.273 m at air 0.962), but
         // the straight line to it falls to 0.039. The hand is pushed out radially
@@ -6205,18 +6213,38 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
           const dxb = handFreeFar.x - headB.x;
           const dyb = handFreeFar.y - headB.y;
           const db = Math.hypot(dxb, dyb);
-          // W.167: the push starts 0.06 m BEFORE the circle so the cap has the
-          // frames to reach it (0.235 was 0.025 short). W.168: the cap is 0.06 m a
-          // frame, not 0.08 - the far chord shortens less and the elbow keeps more
-          // of its bend.
-          if (db > 1e-6 && db < CLEAR_B + 0.06) {
-            const want = { x: headB.x + (dxb / db) * (CLEAR_B + 0.02), y: headB.y + (dyb / db) * (CLEAR_B + 0.02) };
+          // W.171: the near hand gets the same hold - it is the one inside the
+          // circle now (0.250 at air 0.862) while the far reads 0.269.
+          const dxn = handFreeNear.x - headB.x;
+          const dyn = handFreeNear.y - headB.y;
+          const dn = Math.hypot(dxn, dyn);
+          // W.169: THE PUSH IS SPREAD, NOT CROWDED. It starts at the first drawn
+          // frame the hand enters the circle (no pre-empt band) and holds the far
+          // hand on a radius that is WIDER early and the 0.26 m circle at the ramp's
+          // end: 0.26 + 0.10*(1-seamW). W.166's version needed 0.22 m inside the
+          // blend's ~4 frames, hit the 0.06 m cap, ended 0.02 m short and shortened
+          // the far chord enough to take the elbow to 3.7 deg. Holding the hand
+          // wider while the blend is still weak spreads the same total move over
+          // every frame from entry, so each frame's step is smaller and the chord
+          // stays longer.
+          const wantR = CLEAR_B + 0.012 + 0.10 * (1 - Math.max(0, Math.min(1, seamW)));
+          if (db > 1e-6 && db < wantR) {
+            const want = { x: headB.x + (dxb / db) * wantR, y: headB.y + (dyb / db) * wantR };
             const ref = prevF ?? handFreeFar;
             const mx = want.x - ref.x;
             const my = want.y - ref.y;
             const md = Math.hypot(mx, my);
             handFreeFar =
-              md <= 0.06 ? want : { x: ref.x + (mx / md) * 0.06, y: ref.y + (my / md) * 0.06 };
+              md <= 0.04 ? want : { x: ref.x + (mx / md) * 0.04, y: ref.y + (my / md) * 0.04 };
+          }
+          if (dn > 1e-6 && dn < wantR) {
+            const wantN = { x: headB.x + (dxn / dn) * wantR, y: headB.y + (dyn / dn) * wantR };
+            const refN2 = prevN ?? handFreeNear;
+            const nx = wantN.x - refN2.x;
+            const ny = wantN.y - refN2.y;
+            const nd = Math.hypot(nx, ny);
+            handFreeNear =
+              nd <= 0.04 ? wantN : { x: refN2.x + (nx / nd) * 0.04, y: refN2.y + (ny / nd) * 0.04 };
           }
         }
       }
