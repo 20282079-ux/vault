@@ -6646,10 +6646,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // the toes line up with the shins as the legs come over the top, so the
     // pointed shoes lead up the pole through the vertical I (the reference
     // swing) and toward the pit at the crossing.
-    // W.144: the shoe's point starts earlier and runs longer (0.35 -> 0.90 of the
-    // pole's phase, was 0.45 -> 0.90): the same end, half the speed, so the toe
-    // direction cannot step 7.7 deg in one frame at the air's 0.45.
-    const point = smooth(clamp((swingP - 0.35) / 0.55, 0, 1));
+    const point = smooth(clamp((swingP - 0.45) / 0.45, 0, 1));
     // PASS W.79: THE FOOT FINISHES ITS POINT. The drawn ankle used to stop on
     // the SHOE_POINT stop (the 150 deg knee-ankle-toe) at 0.58 and park there
     // for the rest of the pole (the owner's 0.38 s on the limit). The foot now
