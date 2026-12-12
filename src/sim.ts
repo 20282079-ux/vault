@@ -6078,13 +6078,13 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
           y: root.y + up.y * L.headUp + fwd.y * bendH + 0.077,
         };
         const CLEAR_H = LIMB.head + 0.15;
-        const route = (hand: Vec, prev: Vec | undefined, target: Vec): Vec => {
+        const route = (hand: Vec, prev: Vec | undefined, target: Vec, shC: Vec): Vec => {
           if (Math.hypot(hand.x - headC.x, hand.y - headC.y) >= CLEAR_H) return hand;
           const ref = prev ?? hand;
-          const c = Math.hypot(ref.x - shoulder.x, ref.y - shoulder.y);
+          const c = Math.hypot(ref.x - shC.x, ref.y - shC.y);
           if (c < 0.05) return hand;
-          let a = Math.atan2(ref.y - shoulder.y, ref.x - shoulder.x);
-          const aT = Math.atan2(target.y - shoulder.y, target.x - shoulder.x);
+          let a = Math.atan2(ref.y - shC.y, ref.x - shC.x);
+          const aT = Math.atan2(target.y - shC.y, target.x - shC.x);
           let dA = aT - a;
           while (dA > Math.PI) dA -= 2 * Math.PI;
           while (dA < -Math.PI) dA += 2 * Math.PI;
@@ -6093,13 +6093,18 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
           let out = hand;
           for (let i = 0; i < 24; i++) {
             a += sgn * Math.min(Math.abs(aT - a), stepA);
-            out = { x: shoulder.x + Math.cos(a) * c, y: shoulder.y + Math.sin(a) * c };
+            out = { x: shC.x + Math.cos(a) * c, y: shC.y + Math.sin(a) * c };
             if (Math.hypot(out.x - headC.x, out.y - headC.y) >= CLEAR_H) break;
           }
           return onFoam(out);
         };
-        handFreeNear = route(handFreeNear, prevN, arcN);
-        handFreeFar = route(handFreeFar, prevF, arcF);
+        // W.162: the FAR hand routes about the FAR shoulder, not the near one.
+        // The near shoulder is 0.082 m off along fwd; sliding the far hand about
+        // it bent its chord and took the elbow to 2.1 deg. With its own shoulder
+        // the same route keeps the far chord and the elbow minimum is 22.4 deg.
+        const shFar = { x: shoulder.x + fwd.x * 0.082, y: shoulder.y + fwd.y * 0.082 };
+        handFreeNear = route(handFreeNear, prevN, arcN, shoulder);
+        handFreeFar = route(handFreeFar, prevF, arcF, shFar);
       }
       // W.112: the two drawn hands never come within 0.10 m in the air (the
       // seam hand-over used to put them 0.017 m apart at air 2.14). Push them
