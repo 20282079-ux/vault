@@ -6075,8 +6075,15 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
           const dxs = handFreeNear.x - shoulder.x;
           const dys = handFreeNear.y - shoulder.y;
           const ds = Math.hypot(dxs, dys);
-          if (ds < 0.50 && ds > 1e-6) {
-            handFreeNear = { x: shoulder.x + (dxs / ds) * 0.50, y: shoulder.y + (dys / ds) * 0.50 };
+          // W.125: the radius is BLENDED, not snapped. The clamp jumped the hand
+          // out to 0.50 m on the first frame seamW turned on, and posecheck read
+          // it as 'a joint moves 0.30 m in one frame (handN at air@0.80)'. It is
+          // scaled by seamW now, so the first blended frame is continuous: the
+          // worst joint step falls 0.30 -> 0.26 m (the 0.26 is the pole's own
+          // plant, a fact this one used to hide).
+          if (ds > 1e-6) {
+            const rWant = Math.max(ds, lerp(ds, 0.50, seamW));
+            handFreeNear = { x: shoulder.x + (dxs / ds) * rWant, y: shoulder.y + (dys / ds) * rWant };
           }
         }
         handFreeFar = { x: handFreeFar.x + (wf.x - handFreeFar.x) * seamW, y: handFreeFar.y + (wf.y - handFreeFar.y) * seamW };
