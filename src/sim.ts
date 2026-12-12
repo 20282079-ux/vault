@@ -1,4 +1,4 @@
-import { buildRig, chordBend, girdleAt, GRIP_IK_CLAMP, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, PRESS_ANGLE_FROM, PRESS_ANGLE_STOP, shinDir, thighDir } from './rig';
+import { bendBy, buildRig, chordBend, girdleAt, GRIP_IK_CLAMP, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, PRESS_ANGLE_FROM, PRESS_ANGLE_STOP, shinDir, thighDir } from './rig';
 import { landPose } from './landpose';
 import { polePoint } from './pole';
 
@@ -6063,6 +6063,44 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       // air. Once it has reached the foam (land 0.10) the owner's 0.02 m cap
       // owns it, from the next frame on.
       handFreeFar = onFoam(walkTo(prevF, onFoam(arcF), 0.02));
+      // W.161: THE WALK ROUTES ROUND THE HEAD, ON THE SHOULDER'S OWN RADIUS.
+      // W.159's first version stepped on the head's 0.26 m circle, which changed
+      // the shoulder chord and widened the elbow to 1.2-176.0. The route now
+      // steps along the hand's own shoulder radius (the chord the elbow is
+      // solved from, so the elbow keeps its range), 5 cm a frame, from the
+      // previous hand's angle toward the target's, until the hand is outside the
+      // head's 0.26 m circle. Smooth by construction: the step is capped and the
+      // angle only advances.
+      {
+        const bendH = bendBy(curlAir * (1 - 0.68 * chinAir), L.headUp);
+        const headC = {
+          x: root.x + up.x * L.headUp + fwd.x * bendH,
+          y: root.y + up.y * L.headUp + fwd.y * bendH + 0.077,
+        };
+        const CLEAR_H = LIMB.head + 0.15;
+        const route = (hand: Vec, prev: Vec | undefined, target: Vec): Vec => {
+          if (Math.hypot(hand.x - headC.x, hand.y - headC.y) >= CLEAR_H) return hand;
+          const ref = prev ?? hand;
+          const c = Math.hypot(ref.x - shoulder.x, ref.y - shoulder.y);
+          if (c < 0.05) return hand;
+          let a = Math.atan2(ref.y - shoulder.y, ref.x - shoulder.x);
+          const aT = Math.atan2(target.y - shoulder.y, target.x - shoulder.x);
+          let dA = aT - a;
+          while (dA > Math.PI) dA -= 2 * Math.PI;
+          while (dA < -Math.PI) dA += 2 * Math.PI;
+          const sgn = dA >= 0 ? 1 : -1;
+          const stepA = 0.05 / c;
+          let out = hand;
+          for (let i = 0; i < 24; i++) {
+            a += sgn * Math.min(Math.abs(aT - a), stepA);
+            out = { x: shoulder.x + Math.cos(a) * c, y: shoulder.y + Math.sin(a) * c };
+            if (Math.hypot(out.x - headC.x, out.y - headC.y) >= CLEAR_H) break;
+          }
+          return onFoam(out);
+        };
+        handFreeNear = route(handFreeNear, prevN, arcN);
+        handFreeFar = route(handFreeFar, prevF, arcF);
+      }
       // W.112: the two drawn hands never come within 0.10 m in the air (the
       // seam hand-over used to put them 0.017 m apart at air 2.14). Push them
       // apart along their own line; the seam's 0.57/0.56 pose is far wider.
