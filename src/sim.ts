@@ -6583,7 +6583,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         0.24 * Math.sin(Math.PI * clamp((tl - 0.37) / 0.19, 0, 1)) ** 2,
       0.07,
     );
-    const trailThigh = keyed(lerp(trailSettle, 0.55, smooth(clamp((tl - 0.28) / 0.27, 0, 1))), 0.05);
+    const trailThigh = keyed(lerp(trailSettle, 0.55, smooth(clamp((tl - 0.20) / 0.42, 0, 1))), 0.05);
     const driveThigh = keyed(lerp(0.55, 1.05, smooth(clamp(tl / 0.3, 0, 1))), 0.05);
     const driveKnee = keyed(
       tl < 0.30
