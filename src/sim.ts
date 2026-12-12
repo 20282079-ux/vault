@@ -6651,7 +6651,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     const pike = t <= 0.86 || t >= 0.97 ? 0 : 0.55 * Math.sin((Math.PI * (t - 0.86)) / 0.11) ** 2;
     return {
       near: { thigh: near + relArch, knee: nearKnee, ankle: ankleN },
-      far: { thigh: far + relArch, knee: farKnee, ankle: ankleF },
+      far: { thigh: far + relArch, knee: farKnee, ankle: ankleF + 0.26 },
       pike,
     };
   }
