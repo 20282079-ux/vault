@@ -1097,8 +1097,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
         // (the owner's 3 deg/60 rule; old 4.5 -> new 3).
         return capElbowTurn(shoulder, solved, prevDir, (3 * Math.PI) / 180);
       };
-      // W.164: THE AIR'S ELBOW IS CAPPED AT 170 DEG. The release's near arm drew
-      // 173.7 deg at air 0.379 on a 0.608 m chord - over the 150 the rig calls a
+      // W.164: THE AIR'S ELBOW IS CAPPED AT 170 DEG. The FAR arm drew 173.7 deg at
+      // air 0.379 on a 0.608 m chord (the near arm is flat at 129.1 there) - over the 150 the rig calls a
       // real arm and over the 170 the owner asked for - while the release itself
       // (chord 0.608, release 5.917, crossing 6.133) must not move. The hand and
       // the chord stay exactly where they are; the elbow is lifted off the chord
