@@ -1027,6 +1027,13 @@ const FLIGHT_KNEE: readonly [number, number][] = [
  *  1.37 (the owner measured it). It runs to the air's last frame (the land's
  *  stage seam blends from the drawn legs). */
 const KNEE_PUMP = { from: 0.8, ramp: 0.12, cycle: 0.52, swing: 6, lead: 0.11 };
+/** PASS W.120: the far leg's lead over the near one, in the flight's own phase
+ *  (0.008 of the air = 0.015 s). It is a real lead, not a pose offset, and it
+ *  is a SMALL one because the leg tables are steep: 0.02 splits the drawn
+ *  ankles 0.394 m and 0.06 splits them 0.782 m (airfootcheck's 0.3 m limit),
+ *  while 0.008 keeps them together and takes the far ankle 0.062 -> 0.052 m
+ *  above the near one. The bar's toe order does not read this lead. */
+const FAR_LEG_LEAD = 0.008;
 /** The same settle target in the air's +2PI branch: after the long-way roll the
  *  drawn body sits near +277 deg, so the mat's give must be measured in that
  *  branch too (the old -81 deg target would have unwound the whole 199 deg
@@ -5167,11 +5174,19 @@ export class VaultSim {
         // is kept; its plane plateau is moved onto the crossing this vault has.
         const pLeg = legClock(p, this.crossU + 0.20);
         thighNear = a + atP(FLIGHT_HIP, pLeg) * D2R;
-        thighFar = a + (atP(FLIGHT_HIP, pLeg) + 2) * D2R;
         kneeNear = atP(FLIGHT_KNEE, pLeg) * D2R;
-        // PASS W.14: the far leg rides +6 deg off the near one so the pair never
-        // draws as a single column through the invert (Mondo bends both).
-        kneeFar = (atP(FLIGHT_KNEE, pLeg) + 6) * D2R;
+        // PASS W.120: THE FAR LEG LEADS IN TIME, NOT IN DEGREES. It used to read
+        // the near leg's row with a +2 deg thigh and a +6 deg knee on top: a
+        // POSE offset, so the far foot arrived after its own ankle and the
+        // ankle after the toe (posecheck read ankleF 6.018 < toeF 6.102 and
+        // kneeF 6.083, airfootcheck the far ankle 0.062 m high, airlegcheck the
+        // near leg leading by 0.000 s). The near leg's order is already right
+        // (toeN 6.036 < ankleN 6.060), so the far leg now reads the SAME tables
+        // a real lead ahead - the pump's own 0.11 s at this drawn air's length -
+        // and gets the near leg's toe/ankle/knee order for itself.
+        const pLegF = clamp(pLeg + FAR_LEG_LEAD, 0, 1);
+        thighFar = a + atP(FLIGHT_HIP, pLegF) * D2R;
+        kneeFar = atP(FLIGHT_KNEE, pLegF) * D2R;
 
         // blend out of the pole's last drawn legs: the IK->FK hand-over used to
         // tick the ankles ~11 cm in one frame at the release. The window is the
