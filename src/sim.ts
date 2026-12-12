@@ -4481,10 +4481,18 @@ export class VaultSim {
       // W.147: THE RUN DRAWS THE WHOLE POLE. The 0.25 m above the top hand was
       // held back to the plant's last 0.18 s, so the run drew 4.95 of 5.20 and
       // the pole looked a quarter metre short to Tomer. The stub is drawn from
-      // the first stride now: at W.147's shoulder-height, 0.45 m-forward carry
-      // it rides behind the shoulder, clear of the trunk and the near thigh
-      // (carrycheck green; at the old hip carry it ran through both).
-      poleAbove = C.POLE_ABOVE;
+      // the first stride now: at the shoulder-height, 0.45 m-forward carry it
+      // rides behind the shoulder, clear of the trunk and the near thigh.
+      // W.149: EXCEPT WHERE THE HEAD IS. Drawn flat from the first stride, the
+      // stub crossed the head at run 4.53 (tools/stubhead: 0.007 m from the
+      // head's centre, radius 0.11, for 0.05 s): at plantT 0.61 the hand has not
+      // yet risen over the head, so the stub's free end sits at the chin. The
+      // stub is held back over plantT 0.68-0.80, where the hand is on the plant's
+      // grip path, and is full again before the plant hands over (which draws
+      // 5.20 with 0.33 m of head clearance). Swept: 0.62/0.10 cleared by 0.139 m
+      // from the head's centre, 0.68/0.12 by 0.213, 0.74/0.10 by 0.301; 0.68/0.12
+      // ships - 0.10 m outside the head's 0.11 m radius.
+      poleAbove = C.POLE_ABOVE * smooth(clamp((this.plantT() - 0.68) / 0.12, 0, 1));
       // both hands carry the pole. The lower grip is solved below against the
       // far arm's reach: a full 0.5 m split dragged the torso to it on a low
       // carry, while a clasped pair had to slide apart at the plant.
