@@ -648,9 +648,9 @@ const POLE_PITCH: readonly [number, number][] = [
   // uneven intervals peaked at -904 deg/s at pole 0.70 (tools/pitchrate.ts):
   // 4.8x the swing's own 190 deg/s average, and the reason the near toe covered
   // 0.22 m in one 120 Hz frame. This table is the integration of a rate profile
-  // near 400 deg/s: ~35-39 deg per 0.10 up to 0.40, a decelerating settle onto
-  // the top at 0.56, then a 0.34 s held invert with a 1.5 deg give (the pole
-  // unbending under a rising hip) and the breathing on top, out to 0.90.
+  // near 400 deg/s: 26 deg per 0.10 up to 0.50, a settle onto the top at 0.60, then
+  // a held invert -- measured 0.25 s flat at -163 deg, with 0.2 deg of give (the
+  // pole unbending under a rising hip) and the breathing on top -- out to 0.90.
   [0.10, 38],
   [0.20, 64],
   [0.30, 91],
@@ -907,7 +907,9 @@ function legClock(p: number, crossU: number): number {
  *  The drawn pitch is a rate authored as a table now, and a smoothstep (atP) or
  *  a cubic (monoCubic) adds its own acceleration between keys: atP peaks at 1.5x
  *  the chord slope and monoCubic at 2.4x, which is how a 263 deg/s table read
- *  -904 deg/s at the bar. Linear keeps the rate the table's own. */
+ *  -904 deg/s at the bar. Linear adds no rate of its own, though the drawn
+ *  attitude is still filtered downstream (W.133: it reads 236-488 deg/s through
+ *  intervals the table holds at 263). */
 function linP(table: readonly [number, number][], p: number): number {
   if (p <= table[0][0]) return table[0][1];
   for (let i = 1; i < table.length; i++) {
