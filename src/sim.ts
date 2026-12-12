@@ -643,13 +643,22 @@ const POLE_PITCH: readonly [number, number][] = [
   // under seamcheck's 12.2 m/s ceiling because it happens over the pole's own
   // unbending (measured; see tools/seamcheck.ts).
   [0.0, 12],
-  [0.18, 22],
-  [0.32, 42],
-  [0.43, 66],
-  [0.52, 94],
-  [0.68, 124],
-  [0.74, 142],
-  [0.80, 156],
+  // W.131: THE SWING IS BUILT FROM A RATE, NOT FROM ANGLES. The old keys ran
+  // 12 -> 94 by 0.52 and then 94 -> 166 by 0.86, and the cubic between those
+  // uneven intervals peaked at -904 deg/s at pole 0.70 (tools/pitchrate.ts):
+  // 4.8x the swing's own 190 deg/s average, and the reason the near toe covered
+  // 0.22 m in one 120 Hz frame. This table is the integration of a rate profile
+  // near 400 deg/s: ~35-39 deg per 0.10 up to 0.40, a decelerating settle onto
+  // the top at 0.56, then a 0.34 s held invert with a 1.5 deg give (the pole
+  // unbending under a rising hip) and the breathing on top, out to 0.90.
+  [0.10, 38],
+  [0.20, 64],
+  [0.30, 91],
+  [0.40, 117],
+  [0.50, 143],
+  [0.60, 170],
+  [0.70, 168.5],
+  [0.82, 169.3],
   // 127 by 1.02), which drew the athlete flattening during the last tenth of
   // the swing — the owner read it as losing the height he had just built. The
   // trunk now goes to 170 deg (10 off vertical) by 0.86 and stays there to
@@ -659,7 +668,7 @@ const POLE_PITCH: readonly [number, number][] = [
   // reversal. (0.76 is 167.0: the last 3 deg of the rise. The chest normal is
   // at or below horizontal from 0.84; at 0.76 it is 0.21 — see invertcheck's
   // chest@0.76 fact, which allows 0.25 there.)
-  [0.86, 166],
+  [0.87, 169.8],
   // PASS W.49: THE TURN'S TOP IS AT 0.90, NOT 0.84. The old table reached 170 at
   // 0.84 and held it to 0.945; turncheck counted the hold as a reversal (the
   // pitch turns back toward level before it has finished rising) and the snap out
