@@ -2629,8 +2629,8 @@ export class VaultSim {
       // 9 mm past its own reach in the last stride (legcheck 0.919 vs 0.91) and
       // the hip was the missing 3 cm. At 1.00 the drawn hip-ankle is 0.907 m.
       // target is unchanged, so the hand-over is exact.
-      x: this.hipX + lerp(this.carryOverride?.x0 ?? 0.15, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.16 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
-      y: lerp(this.hipY + (this.carryOverride?.y0 ?? 0.22), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
+      x: this.hipX + lerp(this.carryOverride?.x0 ?? 0.45, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.16 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
+      y: lerp(this.hipY + (this.carryOverride?.y0 ?? 0.45), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
 
@@ -4478,7 +4478,13 @@ export class VaultSim {
       // shaft 0.001 m from the drawn trunk, 1094 frames, and runcheck's nine
       // facts). The carry draws the grip length (4.95 m) and grows to the full
       // 5.20 over the last 0.18 s of the plant; every other stage is 5.20.
-      poleAbove = lerp(0, C.POLE_ABOVE, smooth(clamp((this.plantT() - 0.82) / 0.18, 0, 1)));
+      // W.147: THE RUN DRAWS THE WHOLE POLE. The 0.25 m above the top hand was
+      // held back to the plant's last 0.18 s, so the run drew 4.95 of 5.20 and
+      // the pole looked a quarter metre short to Tomer. The stub is drawn from
+      // the first stride now: at W.147's shoulder-height, 0.45 m-forward carry
+      // it rides behind the shoulder, clear of the trunk and the near thigh
+      // (carrycheck green; at the old hip carry it ran through both).
+      poleAbove = C.POLE_ABOVE;
       // both hands carry the pole. The lower grip is solved below against the
       // far arm's reach: a full 0.5 m split dragged the torso to it on a low
       // carry, while a clasped pair had to slide apart at the plant.

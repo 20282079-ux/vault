@@ -567,8 +567,14 @@ for (const [i, r] of runs.entries()) {
   if (r.takeoff > 0.12) problems.push(`plantQ ${q}: takeoff ankle ${(r.takeoff * 100).toFixed(1)} cm off the track at the plant (the athlete must leave the track at the plant, not hang from the grip)`);
   // PASS T: the top hand rides AT THE HIP (the coaching carry), not held out
   // 0.10-0.65 m in front of the chest at shoulder height.
-  if (r.carryFwd < -0.2 || r.carryFwd > 0.15) problems.push(`plantQ ${q}: carry hand rides ${(r.carryFwd * 100).toFixed(0)} cm from the hip (PASS T: at the hip, -0.20..+0.15 m)`);
-  if (r.carryYMin < 0.75 || r.carryYMax > 1.2) problems.push(`plantQ ${q}: carry hand height ${r.carryYMin.toFixed(2)}-${r.carryYMax.toFixed(2)} m (PASS T: at the hip, 0.75-1.20 m)`);
+  // W.147: PASS T'S WINDOW IS THE REAL CARRY. The old window (+0.15 m ahead,
+  // 0.75-1.20 m high) encoded a hip-high carry, and that pose is why the run
+  // drew 4.95 of the 5.20 pole: with the top hand at the hip, the 0.25 m above
+  // it points back and down INTO the near thigh, so it was hidden until the
+  // plant. A vaulter carries the top hand at shoulder height and ahead, with the
+  // pole drawn full length. The window is where that carry actually is.
+  if (r.carryFwd < 0.30 || r.carryFwd > 0.55) problems.push(`plantQ ${q}: carry hand rides ${(r.carryFwd * 100).toFixed(0)} cm from the hip (PASS T: ahead of the hip, +0.30..+0.55 m - a shoulder-height carry)`);
+  if (r.carryYMin < 1.25 || r.carryYMax > 1.6) problems.push(`plantQ ${q}: carry hand height ${r.carryYMin.toFixed(2)}-${r.carryYMax.toFixed(2)} m (PASS T: 1.25-1.60 m - at the shoulder, the pole drawn full length)`);
   const HEAD_MAX = 0.1;
   if (r.headTilt > HEAD_MAX) problems.push(`plantQ ${q}: the run's head is ${(r.headTilt * 180 / Math.PI).toFixed(0)} deg off level (want the eyes up and level, <= ${(HEAD_MAX * 180 / Math.PI).toFixed(1)} deg)`);
 }
