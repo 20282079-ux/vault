@@ -1366,6 +1366,43 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   const shoulderLine = Math.atan2(shoulderN.x - pelvis.x, shoulderN.y - pelvis.y);
   const headAng = useTurn ? shoulderLine + headTurn : (f.stage === 'run' ? -0.02 : bodyAng) + look;
 
+  // W.174: THE CROSSING'S HEAD NEVER LEADS. At the bar crossing (air ~0.23, the
+  // six frames around crossing 6.133) the arch left the head 0.045 m BELOW the
+  // shoulder line and 0.19 m below the chest, so the drawn body dove head-first
+  // over the bar - the one thing a vaulter never does. The head is rotated about
+  // the neck until its centre sits on the shoulder line, chin to the chest, with
+  // smooth edges at 0.17/0.20 and 0.26/0.30 s so nothing snaps. Only the head
+  // moves: the trunk, the shoulders, the hands and the pelvis stay put.
+  if (f.stage === 'air') {
+    const ct = f.phaseTime;
+    const w =
+      ct <= 0.16 || ct >= 0.36
+        ? 0
+        : ct < 0.2
+          ? (ct - 0.16) / 0.04
+          : ct <= 0.3
+            ? 1
+            : 1 - (ct - 0.3) / 0.06;
+    if (w > 0) {
+      const sy = Math.min(shoulderN.y, shoulderF.y) + 0.055;
+      const hx = head.x - neck.x;
+      const hy = head.y - neck.y;
+      const r = Math.hypot(hx, hy) || 1e-6;
+      const a0 = Math.atan2(hy, hx);
+      const s = Math.max(-1, Math.min(1, (sy - neck.y) / r));
+      const aUp = Math.asin(s);
+      // the BACKWARD solution: same height, x on the runway side, so the head
+      // trails the hips (posecheck's headBack) as well as sitting above the
+      // shoulder line
+      const aCand = Math.PI - aUp;
+      let da = aCand - a0;
+      while (da > Math.PI) da -= 2 * Math.PI;
+      while (da < -Math.PI) da += 2 * Math.PI;
+      const a = a0 + da * Math.min(1, Math.max(0, w));
+      head = { x: neck.x + Math.cos(a) * r, y: neck.y + Math.sin(a) * r };
+    }
+  }
+
   const joints = {
     pelvis,
     chest,
