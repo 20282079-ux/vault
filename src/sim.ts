@@ -189,7 +189,11 @@ export const C = {
   // or slower vault still lands at its own distance.
   CARRY_MAX: 4.2,
 
-  START_X: -43,
+  // PASS W.120: -44.1, not -43. The real 4.95 m grip plants the pole 1.0 m
+  // further back on the runway (the plant angle 33.5 -> 27.2 deg), so the same
+  // run-up would reach the (earlier) takeoff 0.12 s sooner. The extra 1.1 m
+  // keeps the takeoff at its practiced 4.78 s beat.
+  START_X: -44.1,
   /** The takeoff hip sits under the plant grip: the athlete plants *behind*
    *  the grip and leaves the track, instead of the old geometry where the hip
    *  had already run 0.4 m past the hand and only a hang could join them. */
@@ -879,6 +883,15 @@ const AIR_SINK_TO = 1.55;
 function airSink(sim: { stage: string; airTime: number }): number {
   if (sim.stage !== 'air') return AIR_SINK;
   return AIR_SINK * smooth(clamp((sim.airTime - AIR_SINK_FROM) / (AIR_SINK_TO - AIR_SINK_FROM), 0, 1));
+}
+/** PASS W.120: the flight's leg table is authored with the bar's plane at p
+ *  0.26. Read at the crossing the drawn body actually has (`crossU`), so the
+ *  legs open onto the plane instead of after it, whatever the release height.
+ *  The keys before the plane compress onto [0, crossU]; the keys after it keep
+ *  their order over [crossU, 1]. */
+function legClock(p: number, crossU: number): number {
+  const c = clamp(crossU, 0.06, 0.3);
+  return p <= c ? (p * 0.26) / c : 0.26 + ((p - c) * 0.74) / (1 - c);
 }
 /** A key table read at the turn's progress `p` in 0..1 (smooth between keys). */
 function atP(table: readonly [number, number][], p: number): number {
@@ -1995,7 +2008,15 @@ export class VaultSim {
     C.TURN_IDEAL = 1.0 * this.clockK;
     C.TURN_CLOSE = 1.07 * this.clockK;
     C.TURN_LEAD = 0.1 * this.clockK;
-    C.RELEASE_DELAY = 0.07 * this.clockK;
+    // PASS W.120: THE HAND STAYS ON TO THE TOP OF THE POLE. With a real 4.95 m
+    // grip the pole stands up under the athlete, so a release 0.07 s after the
+    // turn beat let go while the pole was still whipping over: the CM left at
+    // 2.94 m/s up from 5.50 m and the flight threw the hips to 6.02, a metre
+    // over a bar the body had already passed. 0.15 s keeps the hand on to the
+    // pole's own top (84.8 deg at the release) and the CM leaves at 1.53 m/s
+    // from 5.48, so the flight's apex is the plan's 5.60 and the hips peak
+    // 5.57-5.60 instead of floating.
+    C.RELEASE_DELAY = 0.14 * this.clockK;
     C.GRIP = plan.grip;
     // PASS W.38: THE GRIP IS 0.44 m ON EVERY ATTEMPT. The attempt's plan adds a
     // random gap jitter (this one ran 0.52), which drew a grip the pass is
@@ -3236,6 +3257,14 @@ export class VaultSim {
     // 0.94 of it because the drawn body reaches the foam a little before the
     // CM reaches its target height.
     const fallT = this.fallTimeToFoam();
+    // PASS W.120: WHERE THE PLANE FALLS. The flight's pose tables are keyed on
+    // the drawn fall's own progress, and the bar's plane is a fraction of it:
+    // the CM reaches the plane at its apex, so the plane's fraction is the
+    // time to the apex over the fall. W.119's flight read 0.284; the real
+    // 4.95 m grip hands the body over already above the bar, the climb is 0.12 m
+    // instead of 0.93, and the plane arrives at ~0.13 - so the legs, the arms
+    // and the lay-out must open there, not at the old fraction.
+    this.crossU = clamp(this.cmVel.y / C.G / Math.max(0.2, fallT), 0.06, 0.34);
     // Pass N: the drawn turn runs to the CONTACT itself — fallT * AIR_DRAW is
     // the drawn fall's own length (1.596 s on the ideal vault) — keyed on the
     // drawn clock, with the rate eased to zero at every key. So the attitude
@@ -3256,7 +3285,9 @@ export class VaultSim {
     // the drawn pelvis) reaches the bar's plane, because the plan puts the apex
     // there; keying the hold to it makes the crossing pose the pose AT the bar
     // on every attempt. The ideal vault reads 0.284 as before.
-    this.crossU = 0.284;
+    // PASS W.120: 0.284 was W.119's own fraction; it is now solved from this
+    // vault's launch two blocks up (the plane is at the apex), so the tables
+    // follow the release height instead of a constant.
     this.planeU = null;
     this.neckU = null;
     this.layStartU = null;
@@ -3530,20 +3561,33 @@ export class VaultSim {
     // not a handstand. From there ONE rotation to the mat - no hold at the
     // plane, no second owner of the attitude.
     const FLAT_AT = this.crossU + 0.02;
-    // the trunk at the hips' crossing is 20 deg below level (110 in this frame),
-    // the chest still behind and below the legs; it flattens by 0.47 and then
-    // falls to the mat's own angle. One rate, no hold.
-    const planeAtt = 150 * D2R;
+    // PASS W.120: the trunk's attitude AT the plane. 150 was W.119's value, and
+    // it read as a handstand because W.119 had 0.6 s of air to lay the body out
+    // in. The real 4.95 m grip hands the body over already above the bar, so the
+    // plane arrives 0.2 s into the flight and the head (0.5 m behind the pelvis)
+    // follows it over while the trunk is still steep: at 150 the head grazed the
+    // bar (-0.003 m). 132 lays the body out far enough by the plane for the
+    // whole silhouette to clear (0.24 m), still head-down 55-75 deg.
+    const planeAtt = 132 * D2R;
     // the flight's own attitude schedule, one function: the seam below reads its
     // rate at u=0 exactly instead of guessing a slope from two frames
     const attAt = (uu: number): number => {
       const u = clamp(uu, 0, 1);
       let a = u <= LAY_START ? this.crossAng : lerp(this.crossAng, planeAtt, clamp((u - LAY_START) / Math.max(1e-3, FLAT_AT - LAY_START), 0, 1));
+      // PASS W.120: the lay-out after the plane is a WINDOW of its own, not a
+      // fixed 0.47 of the air. The W.119 flight reached the plane at p 0.26 and
+      // had 0.47-0.26 of the fall to lay out; the real 4.95 m grip hands the
+      // body over 0.37 m higher, the plane arrives at p 0.12, and the head
+      // (0.5 m behind the pelvis) crossed while the trunk was still 65 deg
+      // head-down and grazed the bar (-0.003 m). The lay-out keeps its own
+      // 0.14 of the air after the plane, so the body is flat when the head
+      // follows it over.
+      const layEnd = Math.min(0.47, FLAT_AT + 0.14);
       if (u > FLAT_AT) {
-        a = lerp(planeAtt, laid, clamp((u - FLAT_AT) / Math.max(1e-3, 0.47 - FLAT_AT), 0, 1));
-        // one continuous roll from the plane to the mat: 168 deg over 0.47 of the
-        // air, a hair under the 3.6 deg/frame the layout guard allows.
-        if (u > 0.47) a = lerp(laid, AIR_ARRIVE, clamp((u - 0.47) / 0.47, 0, 1));
+        a = lerp(planeAtt, laid, clamp((u - FLAT_AT) / Math.max(1e-3, layEnd - FLAT_AT), 0, 1));
+        // one continuous roll from the plane to the mat, a hair under the roll
+        // guard's own ceiling.
+        if (u > layEnd) a = lerp(laid, AIR_ARRIVE, clamp((u - layEnd) / Math.max(1e-3, 1 - layEnd), 0, 1));
       }
       return a;
     };
@@ -4373,6 +4417,13 @@ export class VaultSim {
       // the carry) and grows smoothly onto the plant's 0.25 m stub over the
       // last 0.18 of the plant window, so the pole stage's own stub is
       // continuous at the hand-over. The aim and the tip are unchanged.
+      // PASS W.120: KEPT. Drawing the 0.25 m stub in the carry (so the run shows
+      // the whole 5.20 m pole) was tried and reverted: at the 30 deg carry the
+      // stub trails back and DOWN from a hand at the waist's front, and it ran
+      // through the near thigh on every stride (tools/carrycheck: the drawn
+      // shaft 0.001 m from the drawn trunk, 1094 frames, and runcheck's nine
+      // facts). The carry draws the grip length (4.95 m) and grows to the full
+      // 5.20 over the last 0.18 s of the plant; every other stage is 5.20.
       poleAbove = lerp(0, C.POLE_ABOVE, smooth(clamp((this.plantT() - 0.82) / 0.18, 0, 1)));
       // both hands carry the pole. The lower grip is solved below against the
       // far arm's reach: a full 0.5 m split dragged the torso to it on a low
@@ -5105,12 +5156,20 @@ export class VaultSim {
         // is down and the landing's own knees-up fold can take them.
         // Pass N: body-frame legs — in line with the trunk's own line, and the
         // world thigh angle is the attitude plus that hip flexion.
-        thighNear = a + atP(FLIGHT_HIP, p) * D2R;
-        thighFar = a + (atP(FLIGHT_HIP, p) + 2) * D2R;
-        kneeNear = atP(FLIGHT_KNEE, p) * D2R;
+        // PASS W.120: THE LEGS OPEN AT THE CROSSING. The table is authored with
+        // the bar's plane at p 0.26 (the W.119 flight's own fraction). The real
+        // 4.95 m grip hands the body over 0.37 m higher, so the plane now
+        // arrives at p ~0.12: read straight, the legs were still IN LINE with
+        // the trunk at the crossing - the ankles 0.61 m above the pelvis, a
+        // handstand over the bar - and opened only after it. The table's shape
+        // is kept; its plane plateau is moved onto the crossing this vault has.
+        const pLeg = legClock(p, this.crossU + 0.035);
+        thighNear = a + atP(FLIGHT_HIP, pLeg) * D2R;
+        thighFar = a + (atP(FLIGHT_HIP, pLeg) + 2) * D2R;
+        kneeNear = atP(FLIGHT_KNEE, pLeg) * D2R;
         // PASS W.14: the far leg rides +6 deg off the near one so the pair never
         // draws as a single column through the invert (Mondo bends both).
-        kneeFar = (atP(FLIGHT_KNEE, p) + 6) * D2R;
+        kneeFar = (atP(FLIGHT_KNEE, pLeg) + 6) * D2R;
 
         // blend out of the pole's last drawn legs: the IK->FK hand-over used to
         // tick the ankles ~11 cm in one frame at the release. The window is the
@@ -7016,37 +7075,23 @@ const BAND_SPEED: readonly [number, number][] = [
 ];
 
 /**
- * PASS W: ONE GRIP CURVE, FROM THE BAR.
- *
- * Pass V.1's GRIP_TABLE was not a curve, it was a wedge: 4.60 -> 4.97 (the
- * top hand 37 cm ABOVE its own bar), 4.90 -> 5.27 (37 cm above), 5.00 -> 5.12,
- * 5.10 -> 4.96, 5.20 -> 4.75. It had been built to pass through the shipped
- * anchors instead of through the physics, and every rung at or below 5.10 had
- * no air to clear: the bar sat under the hand, so the body had to be passed
- * under the hand too. That is the same defect the owner named as "hands too
- * high on the pole", at the rungs nobody had measured.
- *
- * The real invariant is the height of the BAR ABOVE THE TOP HAND: a vaulter
- * clears a bar 0.70-0.95 m over the grip (Duplantis 6.25 on a 5.30 grip,
- * Lavillenie 6.16 on 5.20; a 4.60 school vaulter grips 3.80-3.90). The anchors
- * below ARE that curve, read as ONE monotone cubic (Fritsch-Carlson, so it is
- * C1 and cannot overshoot between keys): 3.85 at 4.60 (0.75 of air), 4.10 at
- * 4.90 (0.80), 4.37 at 5.20 (0.83), 4.66 at 5.50 (0.84), 4.96 at 5.80 (0.84),
- * 5.08 at 5.90 and 5.10 at 6.05 (the two heights the brief pins). No rung has
- * less than 0.70 or more than 0.95 of bar over the hand, and no higher bar ever
- * gets a lower hand.
+ * PASS W.120: THE GRIP LADDER IS GONE. W.119 read the grip from a monotone
+ * curve through anchors (4.90 -> 4.10) that put the top hand 0.80 m UNDER the
+ * bar: a 4.37 m pole cannot reach a 4.90 m bar, so the sim had to throw the
+ * body 1.82 m above its own top hand to clear it. The curve is replaced by the
+ * real pole's own geometry (see gripFor): the hand sits bar + 0.05, the pole is
+ * bar + 0.30, at every rung.
  */
-const GRIP_ANCHORS: readonly [number, number][] = [
-  // PASS W.6: the top of the ladder was under-gripped - 5.10 m on a 6.05 bar
-  // is a 0.95 m bar-grip where a 6.05 vaulter grips about 5.20-5.25 (a 0.80-
-  // 0.85 m gap). The owner's call: buy the crossing's headroom honestly here
-  // rather than by re-posing the signed-off hang. 5.80 4.96 -> 5.05,
-  // 5.90 5.08 -> 5.15, 6.00 (new anchor) 5.19, 6.05 5.10 -> 5.22.
-  [4.6, 3.85], [4.9, 4.1], [5.2, 4.37], [5.5, 4.66], [5.8, 5.05], [5.9, 5.15], [6.0, 5.19], [6.05, 5.20],
-];
-/** The grip, as one smooth monotone function of the bar. */
+/** PASS W.120: THE GRIP TRACKS THE BAR. The owner measured W.119's 4.10 m grip
+ *  on a 4.90 m bar: a 4.37 m pole 1.07 m short of the bar, so the sim threw the
+ *  body 1.82 m above its own top hand to clear a bar the pole could not reach.
+ *  A real 4.90 m bar uses a 5.20 m pole, gripped 0.25 m from the top: the hand
+ *  sits at bar + 0.05 on every rung, and the pole is bar + 0.30.
+ *
+ *  The old anchor curve is kept below only as the record of the grip ladder the
+ *  physics was tuned against (the ladder tools still read it for their notes). */
 function gripFor(bar: number): number {
-  return clamp(monoCubic(GRIP_ANCHORS, bar), 3.6, 5.25);
+  return clamp(bar + 0.05, 3.6, 6.15);
 }
 /**
  * The release pose: the body's angle at the release, in the drawn-angle
@@ -7075,7 +7120,7 @@ const PSI_TABLE: readonly [number, number][] = [
  * the brief's own model names: the CM rises over the top hand, and the hand
  * sits 0.75-0.95 under the bar.)
  */
-const PLAN_CLEAR = 0.70;
+const PLAN_CLEAR = 0.75;
 /** The top hand's height at the plant: the reach of a standing vaulter's
  *  extended top arm (Pass T's own plant: BOX_Y + 5.27 sin 25.4 deg). PASS W:
  *  the plant ANGLE is no longer a constant - a shorter pole plants steeper to
@@ -7095,7 +7140,9 @@ export function planFor(bar: number): Plan {
   // wider split and less pole above the tip.
   const k = grip / PLAN_BASE.grip;
   const gap = clamp(PLAN_BASE.gap * (0.62 + 0.38 * k), 0.52, 0.68);
-  const stub = clamp(PLAN_BASE.stub * (1.35 - 0.35 * k), 0.16, 0.3);
+  // PASS W.120: a constant 0.25 m above the top hand (the coaching grip), so
+  // the pole is always bar + 0.30 and the drawn pole is one length everywhere.
+  const stub = 0.25;
   const psiRel = clamp(piecewise(PSI_TABLE, bar), 110, 174);
   return { grip, gap, stub, speed, rise, psiRel };
 }
