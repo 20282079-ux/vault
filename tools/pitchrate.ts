@@ -14,21 +14,23 @@
 //   - src/sim.ts:4573, the `blendFrom` seam blend, adds to the table's rate over
 //     the first 0.18 s: halving its gain (STAGE_SEAM_TIME 0.18 -> 0.36) moved the
 //     peak -511 -> -506 and shifted it 0.129 -> 0.246.
-//   - with the table flattened to a constant the rate is 0 deg/s through the
-//     swing but a -430 deg/s remains at pole 0.850, so one late writer is still
-//     unnamed (it is not the pinTh roll at 6378: disabling that changes nothing).
+//   - the late writer is NAMED (W.139): with the table flat AND the pinTh roll at
+//     6375 disabled the attitude reads -12.0 and the rate is 0 deg/s through pole
+//     0.88-0.90; with the roll on it reads -430 deg/s at 0.850. The earlier 'pinTh
+//     changes nothing' test was invalid - the seam's peak hid it.
 // W.137: the map at 2122 is now the identity - POLE_PITCH is authored in
 // crossing-angle space, all 18 keys including the 1.01/1.07/1.20 tail. The table's
 // own slope from 0.10 to 0.56 is 263-307 deg/s, inside the 400 cap by construction.
 // W.138: THE ROCK BACK AT THE PLANT WAS TRIED AND BREAKS THE PLANT'S SOLVE.
 // Easing the run's lean 9.31 deg into the swing's opening over the last 40% of
 // the plant blend (src/sim.ts:2751) lowers the peak to -488 at pole 0.400, but it
-// also moves the plant's own geometry: the drawn hip peak 5.6200 -> 5.6148, the
-// top hand 4.907 -> 4.899, posecheck 4 facts -> 8, gripcheck's held jump 0.0098 ->
-// 0.0109 and its bottom hand 0.034 -> 0.037. A gentler 3 deg rock back reads
-// -489 at pole 0.129 with posecheck 7. The lean is an INPUT to plantLean()'s
-// hand/hip solve (src/sim.ts:2520), so the rock back cannot be added without
-// re-solving the plant: it is not a one-line change, and it is reverted.
+// also moves the plant's drawn pose: the hip peak 5.6200 -> 5.6148, the top hand
+// 4.907 -> 4.899, posecheck 4 facts -> 8, gripcheck's held jump 0.0098 -> 0.0109
+// and its bottom hand 0.034 -> 0.037. A gentler 3 deg rock back reads -489 at
+// pole 0.129 with posecheck 7. The coupling is `this.lean`: it is read at 2801
+// (the run's drawn up) and exported as the frame's lean at 6303, and the drawn
+// root is cm - up*0.1, so any rock back moves the whole drawn body. plantLean()
+// (2520) takes no argument and only COMPUTES a lean from the box geometry.
 // What still reads -511 is NOT the table: it is the stage-seam blend at
 // src/sim.ts:4573, which chases the moving target over STAGE_SEAM_TIME.
 import { VaultSim, C } from '../src/sim';
