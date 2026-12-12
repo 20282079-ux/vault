@@ -120,7 +120,7 @@ export const C = {
   // 3x3 case grid's clear/HIT map is unchanged; on the continuous grade sweep
   // one 5 ms step at the GOOD/LATE knife edge (turn 1.045) flipped from a +0.07
   // clear under the old centreline measure to -0.00, the exact one now.
-  BOX_Y: -0.24,
+  BOX_Y: -0.04,
 
   GRIP: 5.27, // pole arc length tip -> upper hand
   // PASS T: the competition grip width. World Athletics' "Pole vault - the state
@@ -199,7 +199,7 @@ export const C = {
    *  had already run 0.4 m past the hand and only a hang could join them. */
   TAKEOFF_HIP_X: -4.32,
   TAKEOFF_FOOT_X: -4.55,
-  PLANT_START_X: -8.7,
+  PLANT_START_X: -9.8,
   /** Stride length. With the takeoff at TAKEOFF_HIP_X this puts the takeoff at
    *  the near leg's toe-off (gait phase ~0.09), so the last foot is still on
    *  the track when the pole is planted and the athlete pushes off it. */
@@ -7107,7 +7107,7 @@ const PSI_TABLE: readonly [number, number][] = [
   // after the release (margin 0.013 on the pelvis at (1.61, 6.05)). The pose is
   // held a little less inverted at the top so the hips rise PAST the bar at the
   // plane instead of brushing it on the way up.
-  [4.6, 162], [4.9, 165], [5.2, 167], [5.5, 169], [5.8, 171], [5.9, 171.5], [6.05, 172],
+  [4.6, 162], [4.9, 140], [5.2, 167], [5.5, 169], [5.8, 171], [5.9, 171.5], [6.05, 172],
 ];
 /**
  * PASS W: how far the CM's apex sits over the bar. V.1's 0.45 came from "the
