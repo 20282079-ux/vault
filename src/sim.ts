@@ -328,7 +328,7 @@ export function matSurfaceAt(x: number): number {
  *  this beat so no joint teleports, and the root eases from the pole's last
  *  drawn frame across it. The air's ATTITUDE does not need the blend: its table
  *  opens exactly on CROSS_ANGLE, which is the pole's own last drawn angle. */
-const STAGE_SEAM_TIME = 0.12;
+const STAGE_SEAM_TIME = 0.10;
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
  *  vaulter's back and holds through the flight. The press and the release
  *  read the same curve, so the chest never jumps at a stage seam. */
@@ -908,16 +908,6 @@ function legClock(p: number, crossU: number): number {
   return p <= c ? (p * 0.26) / c : 0.26 + ((p - c) * 0.74) / (1 - c);
 }
 /** A key table read at the turn's progress `p` in 0..1 (smooth between keys). */
-/** W.140: smootherstep - zero slope at BOTH ends. A smoothstep's derivative is
- *  only zero at t=1, so a seam weight built on it starts at its full speed: the
- *  plant's 9-43 deg gap closed at 6.8/s of k' is the -511 deg/s at pole 0.129.
- *  6t^5 - 15t^4 + 10t^3 has zero derivative at t=0 too, so the seam neither
- *  kicks at the plant nor stops dead at the far end. */
-function smootherstep(x: number): number {
-  const t = clamp(x, 0, 1);
-  return t * t * t * (t * (t * 6 - 15) + 10);
-}
-
 /** W.132: a STRAIGHT read of a key table - the segment's own slope, no ease.
  *  The drawn pitch is a rate authored as a table now, and a smoothstep (atP) or
  *  a cubic (monoCubic) adds its own acceleration between keys: atP peaks at 1.5x
@@ -4584,7 +4574,7 @@ export class VaultSim {
         // onto psi's fast early rise, so the blend itself never steps the
         // attitude more than ~2 deg per 60 Hz frame. The first version handed
         // this seam a fast clock curve and it stepped 4.3 deg/frame right here.
-        const k = smootherstep(this.stageTime / STAGE_SEAM_TIME);
+        const k = smooth(clamp(this.stageTime / STAGE_SEAM_TIME, 0, 1));
         const bu = this.blendFrom.up;
         up = { x: lerp(bu.x, u.x, k), y: lerp(bu.y, u.y, k) };
         const ul = Math.hypot(up.x, up.y) || 1;
