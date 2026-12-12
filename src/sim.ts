@@ -6189,6 +6189,36 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         const pulse = 0.020 * seamW * Math.sin((2 * Math.PI * this.time) / 0.18);
         handFreeNear = { x: handFreeNear.x, y: handFreeNear.y + pulse };
         handFreeFar = { x: handFreeFar.x, y: handFreeFar.y - pulse };
+        // W.166: THE BLEND RUNS LAST, SO IT OWNS THE FAR HAND - AND ITS STRAIGHT
+        // LERP CROSSES THE HEAD. Its target is clear (0.273 m at air 0.962), but
+        // the straight line to it falls to 0.039. The hand is pushed out radially
+        // from the head to the 0.26 m circle, and the push per frame is capped at
+        // 0.08 m from the previous drawn hand, so it eases out over the ramp
+        // (seamW 0.10 -> 0.43, about 6 frames) instead of jumping.
+        {
+          const bendB = bendBy(curlAir * (1 - 0.68 * chinAir), L.headUp);
+          const headB = {
+            x: root.x + up.x * L.headUp + fwd.x * bendB,
+            y: root.y + up.y * L.headUp + fwd.y * bendB + 0.077,
+          };
+          const CLEAR_B = LIMB.head + 0.15;
+          const dxb = handFreeFar.x - headB.x;
+          const dyb = handFreeFar.y - headB.y;
+          const db = Math.hypot(dxb, dyb);
+          // W.167: the push starts 0.06 m BEFORE the circle so the cap has the
+          // frames to reach it (0.235 was 0.025 short). W.168: the cap is 0.06 m a
+          // frame, not 0.08 - the far chord shortens less and the elbow keeps more
+          // of its bend.
+          if (db > 1e-6 && db < CLEAR_B + 0.06) {
+            const want = { x: headB.x + (dxb / db) * (CLEAR_B + 0.02), y: headB.y + (dyb / db) * (CLEAR_B + 0.02) };
+            const ref = prevF ?? handFreeFar;
+            const mx = want.x - ref.x;
+            const my = want.y - ref.y;
+            const md = Math.hypot(mx, my);
+            handFreeFar =
+              md <= 0.06 ? want : { x: ref.x + (mx / md) * 0.06, y: ref.y + (my / md) * 0.06 };
+          }
+        }
       }
       // W.112: THE TWO DRAWN HANDS STAY >= 0.10 m APART. The world seam's near
       // and far targets are 0.018 m apart in 2D at the seam (the side terms
