@@ -1026,9 +1026,11 @@ const FLIGHT_KNEE: readonly [number, number][] = [
  *  it, and W.83's own 1.3 s hold fact hid a 0.379 s plateau from air 0.99 to
  *  1.37 (the owner measured it). It runs to the air's last frame (the land's
  *  stage seam blends from the drawn legs). */
-const KNEE_PUMP = { from: 0.8, ramp: 0.12, cycle: 0.52, swing: 6, lead: 0.11 };
+const KNEE_PUMP = { from: 0.8, ramp: 0.12, cycle: 0.72, swing: 9, lead: 0.11 };
 /** PASS W.120: the far leg's lead over the near one, in the flight's own phase
- *  (0.008 of the air = 0.015 s). It is a real lead, not a pose offset, and it
+ *  (0.004 of the air = 0.007 s; halved from 0.008, which put the far ankle 5.2 cm
+ *  above the near - airfootcheck's 2 cm). It is a real lead, not a pose offset,
+ *  and it
  *  is a SMALL one because the leg tables are steep: 0.02 splits the drawn
  *  ankles 0.394 m and 0.06 splits them 0.782 m (airfootcheck's 0.3 m limit),
  *  while 0.008 keeps them together and takes the far ankle 0.062 -> 0.052 m
@@ -5236,7 +5238,7 @@ export class VaultSim {
           smooth(clamp((C.BAR_H - 0.45 - root.y) / 0.3, 0, 1)) * smooth(clamp((root.y - 1.9) / 0.7, 0, 1)) * smooth(clamp((t - 1.3) / 0.18, 0, 1));
         if (st === 'air' && legSplit > 0) {
           thighFar = lerp(thighFar, thighNear + 6 * D2R, legSplit);
-          kneeNear = lerp(kneeNear, 36 * D2R, legSplit);
+          kneeNear = lerp(kneeNear, 35 * D2R, legSplit);
           kneeFar = lerp(kneeFar, 16 * D2R, legSplit);
         }
         // PASS W.83: THE KNEES WORK THROUGH THE FALL. Past the crossing the
@@ -6651,6 +6653,10 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     const pike = t <= 0.86 || t >= 0.97 ? 0 : 0.55 * Math.sin((Math.PI * (t - 0.86)) / 0.11) ** 2;
     return {
       near: { thigh: near + relArch, knee: nearKnee, ankle: ankleN },
+      // W.123: +0.26 rad (15 deg) on the far ankle points the far toe ahead of
+      // its ankle at the release. Without it the far leg crossed the bar ankle
+      // first (posecheck: ankleF 6.018 before toeF 6.042); the air's first frame
+      // copies this row through seamLegs, so it is the only writer.
       far: { thigh: far + relArch, knee: farKnee, ankle: ankleF + 0.26 },
       pike,
     };
