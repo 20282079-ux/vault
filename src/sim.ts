@@ -647,9 +647,9 @@ const POLE_PITCH: readonly [number, number][] = [
   [0.32, 42],
   [0.43, 66],
   [0.52, 94],
-  [0.60, 124],
-  [0.66, 142],
-  [0.70, 156],
+  [0.68, 124],
+  [0.74, 142],
+  [0.80, 156],
   // 127 by 1.02), which drew the athlete flattening during the last tenth of
   // the swing — the owner read it as losing the height he had just built. The
   // trunk now goes to 170 deg (10 off vertical) by 0.86 and stays there to
@@ -659,7 +659,7 @@ const POLE_PITCH: readonly [number, number][] = [
   // reversal. (0.76 is 167.0: the last 3 deg of the rise. The chest normal is
   // at or below horizontal from 0.84; at 0.76 it is 0.21 — see invertcheck's
   // chest@0.76 fact, which allows 0.25 there.)
-  [0.76, 166],
+  [0.86, 166],
   // PASS W.49: THE TURN'S TOP IS AT 0.90, NOT 0.84. The old table reached 170 at
   // 0.84 and held it to 0.945; turncheck counted the hold as a reversal (the
   // pitch turns back toward level before it has finished rising) and the snap out
