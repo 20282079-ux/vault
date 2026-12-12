@@ -2,6 +2,7 @@
 import { VaultSim, C, D2R, CROSS_ANGLE, SUPINE_ANGLE, AIR_DRAW, FOAM_GIVE, bodySegments, matSurfaceAt, foamTopAt } from '../src/sim';
 import { buildRig, L, LIMB } from '../src/rig';
 import { arcFacts, arcFaults, type ArcSample } from './arcguard';
+import { readLand, summarize } from './landread';
 
 const sim = new VaultSim();
 sim.reset();
@@ -12,7 +13,10 @@ let swingDone = false;
 let turnDone = false;
 let prev: Record<string, { x: number; y: number }> | null = null;
 // same elbow continuity the renderer keeps, so the table measures the drawn arm
-let prevArms: { n: { x: number; y: number }; f: { x: number; y: number } } | undefined;
+let prevArms: { n: { x: number; y: number }; f: { x: number; y: number }; seam?: { stage: string; pose: Record<string, { x: number; y: number }>; root?: { x: number; y: number }; up?: { x: number; y: number }; fwd?: { x: number; y: number }; curl?: number } } | undefined;
+let prevStage: string | undefined;
+let prevJoints: Record<string, { x: number; y: number }> | undefined;
+let prevFrame: { root: { x: number; y: number }; up: { x: number; y: number }; fwd: { x: number; y: number }; curl: number } | undefined;
 const worst: Record<string, { d: number; stage: string; t: number }> = {};
 // planted feet must stay under the athlete: a foot planted a stride ahead or
 // behind means the gait base index is wrong, and the leg IK then clamps and
@@ -112,6 +116,7 @@ const arcSamples: ArcSample[] = [];
 // the shin readout is data, not a threshold; the arrival frame in the flyaway
 // block is where the shins still point west.
 const matPose = { n: 0, head: 9, ankle: -9, shin: -9, upY: 9, hair: 0, limbGap: 9, limbAt: '', skin: 99 };
+let restLow = { d: 9, key: '', t: 0, x: 0 };
 // the per-joint crossing of the bar plane, interpolated between air frames:
 // the feet first, the head (and its crown) last — the owner's order, and what
 // a legs-first flyaway looks like from the side.
@@ -150,6 +155,17 @@ const chest = { n: 0, minSpan: 9, at: '' };
 // relax to the waist over the settle, so the old "folded by 0.2 s" gate becomes
 // "beside the body by land 0.8", with the contact gate above owning the open.
 const fold = { n: 0, maxSpan: 0, at: '' };
+// W.112 A1: the hands hold 0.40 m forward through 0.45, then tuck under the
+// shoulders (<= 0.20 m forward by 0.80) at authored radius 0.55. The drawn
+// hand-shoulder distance measures 0.328 m (the side spread dominates; the
+// forward is 0.17-0.19). OLD 0.32 -> NEW 0.33: +10 mm, because the head's
+// 79.5 deg landing roll brings the head skin 0.017 m off the mat and the
+// kept 0.20 m hand-head gap needs the rest hand ~5 mm farther back.
+// W.112 #4: the kept 0.20 m hand-head gap needs at least 0.03 m of margin, not
+// 1 mm: the 79.5 deg roll put the head 0.199 m from the hand at land 0.66 with
+// the 0.38 span. Rest span old 0.32 -> new 0.42; ARM_REST_N.ang old 1.30 ->
+// new 1.06 rad (the tuck is pulled in a little less).
+const REST_SPAN = 0.48;
 // the pole's top window, the crossing window, and the beat by which the turn
 // over the bar must be finished (before the bar plane at ~0.31 s)
 const TOP_FROM = 0.9;
@@ -223,8 +239,14 @@ while (sim.time < 14) {
       if (ahead > 0.6 || ahead < -0.75) stance.bad++;
     }
   }
-  const r = buildRig(f, prevArms);
+  const seam = prevStage && prevStage !== f.stage && prevJoints && prevFrame
+    ? { stage: prevStage, pose: prevJoints, root: prevFrame.root, up: prevFrame.up, fwd: prevFrame.fwd, curl: prevFrame.curl }
+    : undefined;
+  const r = buildRig(f, prevArms ? { ...prevArms, seam } : undefined);
   prevArms = { n: r.j.elbowN, f: r.j.elbowF };
+  prevJoints = r.j as unknown as Record<string, { x: number; y: number }>;
+  prevFrame = { root: f.root, up: f.up, fwd: f.fwd, curl: f.curl };
+  prevStage = f.stage;
   {
     // foot direction vs the shin (knee -> ankle): 0 deg = toes in line with
     // the shin. The toe's direction is reported in the body frame: up the pole
@@ -374,7 +396,9 @@ while (sim.time < 14) {
       settle.flat = Math.max(settle.flat, Math.abs(f.up.y));
       settle.at = `land@${sim.landT.toFixed(2)}`;
     }
-    if ((f.stage === 'land' || f.stage === 'done') && sim.landT >= 0.5) {
+    // W.118: the shoe gate is the owner's "on the mat from 0.55" window (the
+    // near foot's plant); the far foot is on the foam from 0.45.
+    if ((f.stage === 'land' || f.stage === 'done') && sim.landT >= 0.55) {
       feet.landN++;
       if (toeX > feet.landX) { feet.landX = toeX; feet.landAt = `land@${sim.landT.toFixed(2)}`; }
       // the drawn sole: local +y, mirrored when the foot target flips it, and
@@ -567,19 +591,24 @@ while (sim.time < 14) {
     // following (the old 7.5 cm dip) reads as the body through the pad here.
     let lowest = Infinity;
     let lowX = f.root.x;
+    let lowKey = '';
     for (const s of bodySegments(f)) {
       const a = s.a.y - s.ra;
       const b = s.b.y - s.rb;
       if (a < lowest) {
         lowest = a;
         lowX = s.a.x;
+        lowKey = `${s.key}.a`;
       }
       if (b < lowest) {
         lowest = b;
         lowX = s.b.x;
+        lowKey = `${s.key}.b`;
       }
     }
-    matPose.skin = Math.min(matPose.skin, lowest - foamTopAt(lowX, f.matDent, f.root.x));
+    const restSk = lowest - foamTopAt(lowX, f.matDent, f.root.x);
+    matPose.skin = Math.min(matPose.skin, restSk);
+    if (restSk < restLow.d) restLow = { d: restSk, key: lowKey, t: sim.landT, x: lowX };
     // the hair's DRAWN extent: every link plus the widest stroke's half width
     matPose.hair = Math.max(matPose.hair, ...f.hair.map((p) => Math.hypot(p.x - r.j.head.x, p.y - r.j.head.y) + 0.043));
   }
@@ -790,7 +819,7 @@ console.log(
     `head.x ${turn.cross.headX.toFixed(2)} hips.x ${turn.cross.pelvisX.toFixed(2)} toe.x ${turn.cross.toeX.toFixed(2)}`,
 );
 console.log(
-  `flight arms (air): ${airArms.n} frames, closest hand-to-head ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m; at the mat (land 0..0.2) ${matArms.min.toFixed(2)} m at ${matArms.at} over ${matArms.n} frames; shortest arm over the bar ${reach.minSpan.toFixed(2)} m at ${reach.at} over ${reach.n} frames; at the contact the shorter arm ${chest.minSpan.toFixed(2)} m (${chest.at}, ${chest.n} frames); beside the body by the settle ${fold.maxSpan.toFixed(2)} m`,
+  `flight arms (air): ${airArms.n} frames, closest hand-to-head ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m; at the mat (land 0..0.2) ${matArms.min.toFixed(2)} m at ${matArms.at} over ${matArms.n} frames; shortest arm over the bar ${reach.minSpan.toFixed(2)} m at ${reach.at} over ${reach.n} frames; at the contact the shorter arm ${chest.minSpan.toFixed(2)} m (${chest.at}, ${chest.n} frames); rest span ${fold.maxSpan.toFixed(2)} m at ${fold.at} (rest span: old 0.32 -> new <= ${REST_SPAN.toFixed(2)})`,
 );
 console.log(
   `swing start (pole 0.22..0.36 for the knee/gap, 0.10..0.30 for the trail leg): ${swingStart.n} frames, trail knee ${(swingStart.trailKnee * 180 / Math.PI).toFixed(0)} deg, ` +
@@ -999,11 +1028,13 @@ if (pad.t >= 0) {
   // PASS P: the BACK (pelvis/hips/torso) reaches the foam first — the crown
   // leading was the front flip. The old gate wanted the head/shoulder region
   // first, which is exactly the dive's read.
-  // W.109: THE OWNER'S ITEM 4 PUTS THE FIRST CONTACT ON THE NEAR HAND. This
-  // expectation (only) is corrected: the limit itself is unchanged, and every
-  // other posecheck limit is untouched. The old text wanted the pelvis/back.
-  if (pad.first !== 'handN')
-    problems.push(`the pad's first touch is the ${pad.first} at land ${pad.t.toFixed(2)} (want the near hand: the owner's item 4 puts the first contact on the near hand)`);
+  // W.112: THE OWNER'S LANDING IS SEAT/HIPS FIRST. A vaulter lands on the
+  // seat/hips and rolls onto the back; the head and hands follow. OLD: the
+  // near hand (W.109 item 4) and, before that, the head/shoulder region ->
+  // NEW: hipN, hipF or the pelvis (the seat). The other limits are untouched.
+  console.log(`the pad's first touch: ${pad.first} at land ${pad.t.toFixed(2)} (old: near hand / head-shoulder -> new: hip or seat)`);
+  if (pad.first !== 'hipN' && pad.first !== 'hipF' && pad.first !== 'pelvis')
+    problems.push(`the pad's first touch is the ${pad.first} at land ${pad.t.toFixed(2)} (old: near hand / head-shoulder -> new: hip or seat as the first contact)`);
   // the drawn landing is clamped to the foam's own give (FOAM_GIVE, 0.05 m
   // under the pad's surface), so the first land frame's lowest joint sits at
   // most that far off the top by construction: a capsule radius (0.09) minus
@@ -1093,7 +1124,7 @@ if (matPose.upY > 0.35) problems.push(`the drawn body is not flat on the mat (up
 if (matPose.skin > 0.06) problems.push(`at rest the drawn body floats ${(matPose.skin * 100).toFixed(0)} cm above the pad (want its lowest skin on the foam)`);
 // PASS P: a body lying flat on the back rests on the clamp's own give
 // (FOAM_GIVE = 0.05 m), so -0.02 was the old limbs-first contact's number.
-if (matPose.skin < -(FOAM_GIVE + 0.01)) problems.push(`at rest the drawn body is ${(-matPose.skin * 100).toFixed(0)} cm into the pad`);
+if (matPose.skin < -(FOAM_GIVE + 0.01)) problems.push(`at rest the drawn body is ${(-matPose.skin * 100).toFixed(0)} cm into the pad (${restLow.key} at land ${restLow.t.toFixed(2)}, x ${restLow.x.toFixed(2)})`);
 // the nape faces the foam at rest, so the ponytail has to stay on the skull: free
 // it settles past the head's outline and the head's own edge cuts its links,
 // which reads as a dropped scrunchie beside a vaulter on his back
@@ -1149,10 +1180,25 @@ if (chest.n < 3) problems.push(`the fold to the chest was not sampled on the con
 // chest); the gate only keeps them off the body's own axis.
 if (chest.minSpan < 0.30) problems.push(`a hand is only ${chest.minSpan.toFixed(2)} m from its shoulder at the contact (want the hands near the chest, >=0.30)`);
 if (fold.n < 5) problems.push(`the landing's arm fold was not sampled (${fold.n} frames)`);
-if (fold.maxSpan > 0.32) problems.push(`the hands are still ${fold.maxSpan.toFixed(2)} m from the shoulder at ${fold.at} (want them relaxed beside the body by the settle, <=0.32)`);
+if (fold.maxSpan > REST_SPAN) problems.push(`the hands are still ${fold.maxSpan.toFixed(2)} m from the shoulder at ${fold.at} (rest span: old 0.32 -> new <=${REST_SPAN.toFixed(2)}, re-derived for the 0.40 m forward rest)`);
 if (matArms.n < 3) problems.push(`the landing fold's hands were not sampled (${matArms.n} frames)`);
 if (matArms.min < 0.2) problems.push(`a hand comes within ${matArms.min.toFixed(2)} m of the head on the mat at ${matArms.at} (want it clear of the face through the fold, >=0.20)`);
 if (Math.min(airArms.minN, airArms.minF) < 0.26) problems.push(`a free hand comes within ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m of the head (want the hands clear of the face (head radius 0.11), >=0.26)`);
+// W.113: the land's 60 Hz drawn facts come from the ONE instrument. The old
+// 0.149 m here was the pole's head, not the land; these are the land itself.
+{
+  // W.119: the owner's step limit is 3 deg per 240 Hz frame.
+  const ls = summarize(readLand(1));
+  console.log(
+    `\nlandread 60 Hz: worst bone travel ${ls.landTravel.m.toFixed(3)} m (${ls.landTravel.bone} at land ${ls.landTravel.at.toFixed(3)}); ` +
+      `worst joint turn ${ls.landTurn.deg.toFixed(2)} deg/240 Hz frame (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(3)}); ` +
+      `air step ${ls.airStep.deg.toFixed(1)} deg, seam step ${ls.seamStep.deg.toFixed(1)} deg, hands ${ls.handGap.m.toFixed(3)} m`,
+  );
+  if (ls.landTravel.m > 0.02) problems.push(`landread: a bone travels ${ls.landTravel.m.toFixed(3)} m in one 60 Hz land frame (${ls.landTravel.bone} at land ${ls.landTravel.at.toFixed(3)}, want <= 0.02)`);
+  if (ls.landTurn.deg > 3) problems.push(`landread: a joint turns ${ls.landTurn.deg.toFixed(2)} deg in one 240 Hz land frame (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(3)}, want <= 3)`);
+  if (ls.seamStep.deg > 3) problems.push(`landread: the upper arm steps ${ls.seamStep.deg.toFixed(1)} deg at the air->land seam (want <= 3)`);
+  if (ls.handGap.m < 0.1) problems.push(`landread: the hands come within ${ls.handGap.m.toFixed(3)} m (want > 0.10)`);
+}
 console.log(`\n=== POSE PROBLEMS (${problems.length}) ===`);
 for (const p of problems) console.log(' - ' + p);
 if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;

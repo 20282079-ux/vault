@@ -75,13 +75,18 @@ type SeamRef = { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec;
 type Chain = { n: Vec; f: Vec; dn?: Vec; df?: Vec; seam?: SeamRef };
 type Row = { t: number; st: string; stt: number; p: Record<Joint, Vec> };
 type Run = { label: string; rows: Row[]; seam: number };
-type Attempt = { label: string; swingAt: number; turnAt: number; runQ: number; plantQ: number };
+// W.111: the tap times are OFFSETS from the ideal, resolved after sim.reset().
+// reset() rescales C.SWING_IDEAL/C.TURN_IDEAL to the bar's own clock (0.4 ->
+// 0.3594 at the default 4.9 bar plan), and a module-load copy froze the old
+// values: the gate then swung 40 ms and turned 100 ms late and measured a
+// busted vault (land 7.379, pelvis x 5.27) instead of the game's (8.000, 3.62).
+type Attempt = { label: string; swingOff: number; turnOff: number; runQ: number; plantQ: number };
 
 const ATTEMPTS: Attempt[] = [
-  { label: 'ideal', swingAt: C.SWING_IDEAL, turnAt: C.TURN_IDEAL, runQ: 1, plantQ: 1 },
-  { label: 'late tap', swingAt: C.SWING_IDEAL, turnAt: C.TURN_IDEAL + 0.04, runQ: 1, plantQ: 0.8 },
-  { label: 'weak', swingAt: C.SWING_IDEAL + 0.1, turnAt: C.TURN_IDEAL + 0.06, runQ: 0.8, plantQ: 0.8 },
-  { label: 'default plant', swingAt: C.SWING_IDEAL, turnAt: C.TURN_IDEAL, runQ: 1, plantQ: 0.2 },
+  { label: 'ideal', swingOff: 0, turnOff: 0, runQ: 1, plantQ: 1 },
+  { label: 'late tap', swingOff: 0, turnOff: 0.04, runQ: 1, plantQ: 0.8 },
+  { label: 'weak', swingOff: 0.1, turnOff: 0.06, runQ: 0.8, plantQ: 0.8 },
+  { label: 'default plant', swingOff: 0, turnOff: 0, runQ: 1, plantQ: 0.2 },
 ];
 
 const walk = (a: Attempt): Run => {
@@ -90,6 +95,9 @@ const walk = (a: Attempt): Run => {
   sim.runQ = a.runQ;
   sim.plantQ = a.plantQ;
   sim.onStrideCycle = null;
+  // the plan's own clock (reset() has just rescaled the ideals)
+  const swingAt = C.SWING_IDEAL + a.swingOff;
+  const turnAt = C.TURN_IDEAL + a.turnOff;
   let prev: Chain | undefined;
   let prevStage: string | undefined;
   let lastJ: Record<string, Vec> | undefined;
@@ -101,11 +109,11 @@ const walk = (a: Attempt): Run => {
   let seam = -1;
   for (let guard = 0; guard < 60 * 240; guard++) {
     if (sim.stage === 'pole') {
-      if (!swung && sim.stageTime >= a.swingAt) {
+      if (!swung && sim.stageTime >= swingAt) {
         swung = true;
         sim.swing();
       }
-      if (!turned && sim.stageTime >= a.turnAt) {
+      if (!turned && sim.stageTime >= turnAt) {
         turned = true;
         sim.turn();
       }

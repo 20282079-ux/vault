@@ -7,8 +7,8 @@ const crop = async (sx: number, sy: number, w: number, h: number, out: string) =
   ctx.drawImage(img, sx, sy, w, h, 0, 0, w * 2, h * 2);
   writeFileSync(out, c.toBuffer('image/png'));
 };
-await crop(0, 340, 420, 340, 'shots/w106/crop-land010.png');
-await crop(420, 340, 420, 340, 'shots/w106/crop-land020.png');
-await crop(840, 340, 420, 340, 'shots/w106/crop-land030.png');
-await crop(0, 680, 420, 340, 'shots/w106/crop-land040.png');
+await crop(0, 340, 420, 340, 'shots/w106/crop-land005.png');
+await crop(420, 340, 420, 340, 'shots/w106/crop-land015.png');
+await crop(840, 340, 420, 340, 'shots/w106/crop-land025.png');
+await crop(0, 680, 420, 340, 'shots/w106/crop-land035.png');
 console.log('ok');

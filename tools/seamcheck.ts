@@ -99,6 +99,13 @@ function sample(): Sample[] {
   let turnDone = false;
   const out: Sample[] = [];
   let guard = 0;
+  // W.114: draw the same chain the renderer draws: the previous elbows and the
+  // air->land seam pose. The old raw buildRig(f) skipped the seam cap and read
+  // a 0.327 m near-hand step that the game never draws.
+  let prevElbows: { n: { x: number; y: number }; f: { x: number; y: number } } | undefined;
+  let prevStage: string | undefined;
+  let prevJoints: Record<string, { x: number; y: number }> | undefined;
+  let prevFrame: { root: { x: number; y: number }; up: { x: number; y: number }; fwd: { x: number; y: number }; curl: number } | undefined;
   while (sim.stage !== 'done' && guard++ < 4000) {
     // the game's own clock: one drawn frame per step
     sim.step(FRAME);
@@ -113,7 +120,14 @@ function sample(): Sample[] {
       }
     }
     const f = sim.frame();
-    const r = buildRig(f);
+    const seam = prevStage && prevStage !== f.stage && prevJoints && prevFrame
+      ? { stage: prevStage, pose: prevJoints, root: prevFrame.root, up: prevFrame.up, fwd: prevFrame.fwd, curl: prevFrame.curl }
+      : undefined;
+    const r = buildRig(f, prevElbows ? { ...prevElbows, seam } : undefined);
+    prevElbows = { n: r.j.elbowN, f: r.j.elbowF };
+    prevJoints = r.j as unknown as Record<string, { x: number; y: number }>;
+    prevFrame = { root: f.root, up: f.up, fwd: f.fwd, curl: f.curl };
+    prevStage = f.stage;
     out.push({
       pelvis: { ...r.j.pelvis },
       kneeN: { ...r.j.kneeN },

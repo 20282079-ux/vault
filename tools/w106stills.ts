@@ -28,12 +28,12 @@ const targets: [string, number, string][] = [
   ['air', 1.6, 'air 1.60'],
   ['air', 1.8, 'air 1.80'],
   ['air', 2.1, 'air 2.10'],
-  ['land', 0.1, 'land 0.10'],
-  ['land', 0.2, 'land 0.20'],
-  ['land', 0.3, 'land 0.30'],
-  ['land', 0.4, 'land 0.40'],
+  ['land', 0.05, 'land 0.05'],
+  ['land', 0.15, 'land 0.15'],
+  ['land', 0.25, 'land 0.25'],
+  ['land', 0.35, 'land 0.35'],
   ['land', 0.45, 'land 0.45'],
-  ['land', 0.58, 'land 0.58'],
+  ['land', 0.6, 'land 0.60'],
 ];
 
 const cols = 3;

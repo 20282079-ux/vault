@@ -41,6 +41,7 @@
 //
 //   npx tsx tools/matcheck.ts
 import { C, VaultSim, bodySegments } from '../src/sim';
+import { readLand } from './landread';
 
 // the check's own mutation, set by tools/matmutants.ts. Read by the sim through
 // the global, so this file's import list stays valid on the base.
@@ -86,6 +87,8 @@ type Row = {
   /** the lowest drawn skin and where it is */
   low: number;
   lowX: number;
+  /** the segment that owns the lowest skin */
+  lowKey: string;
   /** the drawn attitude's up.y, for the record */
   upY: number;
 };
@@ -115,19 +118,22 @@ while (sim.stage !== 'done' && guard++ < 6000) {
   if (f.stage !== 'air' && f.stage !== 'land') continue;
   let low = Infinity;
   let lowX = f.root.x;
+  let lowKey = '';
   for (const sg of bodySegments(f)) {
     const a = sg.a.y - sg.ra;
     const b = sg.b.y - sg.rb;
     if (a < low) {
       low = a;
       lowX = sg.a.x;
+      lowKey = sg.key;
     }
     if (b < low) {
       low = b;
       lowX = sg.b.x;
+      lowKey = sg.key;
     }
   }
-  rows.push({ t: f.time, stage: f.stage, sT: f.phaseTime, rx: f.root.x, ry: f.root.y, dent: f.matDent, low, lowX, upY: f.up.y });
+  rows.push({ t: f.time, stage: f.stage, sT: f.phaseTime, rx: f.root.x, ry: f.root.y, dent: f.matDent, low, lowX, lowKey, upY: f.up.y });
 }
 
 const firstLand = rows.findIndex((r) => r.stage === 'land');
@@ -238,13 +244,13 @@ if (firstLand < 1) {
   }
   // ---- dent: the mat's drawn top is never above the body's lowest skin
   {
-    let worst = { d: -Infinity, at: 0, surf: 0, low: 0, dx: 0 };
+    let worst = { d: -Infinity, at: 0, surf: 0, low: 0, dx: 0, key: '' };
     for (const r of land) {
       const s = surfAt(r.lowX, r.dent, r.rx);
-      if (s - r.low > worst.d) worst = { d: s - r.low, at: r.sT, surf: s, low: r.low, dx: r.lowX - r.rx };
+      if (s - r.low > worst.d) worst = { d: s - r.low, at: r.sT, surf: s, low: r.low, dx: r.lowX - r.rx, key: r.lowKey };
     }
     if (worst.d > 0.006)
-      bad.push(`the mat's top is ${(worst.d * 100).toFixed(1)} cm ABOVE the body's lowest skin at land ${worst.at.toFixed(2)} (surface ${worst.surf.toFixed(3)} vs skin ${worst.low.toFixed(3)}, at x ${worst.dx.toFixed(2)} m from the press): the body clips through the foam`);
+      bad.push(`the mat's top is ${(worst.d * 100).toFixed(1)} cm ABOVE the body's lowest skin at land ${worst.at.toFixed(2)} (${worst.key}, surface ${worst.surf.toFixed(3)} vs skin ${worst.low.toFixed(3)}, at x ${worst.dx.toFixed(2)} m from the press): the body clips through the foam`);
     else console.log(`dent: the drawn surface stays under the body's lowest skin (worst ${(worst.d * 1000).toFixed(0)} mm, positive = the surface above the skin)`);
   }
   // ---- follow: the dent at rest matches the sink (the mat took the weight)
@@ -254,6 +260,16 @@ if (firstLand < 1) {
     if (Math.abs(diff) > 0.06)
       bad.push(`the mat's dent at rest is ${(rAt.dent * 100).toFixed(1)} cm against a ${(sink * 100).toFixed(1)} cm sink: the mat did not take the body's weight`);
     else console.log(`follow: the dent at rest is ${(rAt.dent * 1000).toFixed(0)} mm against a ${(sink * 1000).toFixed(0)} mm sink`);
+  }
+  // W.113: the drawn 60 Hz skin fact is the one instrument's, not this file's
+  // own rebuild. The 240 Hz root/sink facts above stay the sim's physics; the
+  // drawn skin the player sees is read from tools/landread.ts.
+  {
+    const lr = readLand().filter((r) => r.stage === 'land');
+    const low = lr.reduce((m, r) => (r.lowSkin < m.lowSkin ? r : m), lr[0]);
+    if (low.lowSkin < -0.006)
+      bad.push(`landread 60 Hz: the mat's top is ${(-low.lowSkin * 100).toFixed(1)} cm above the drawn skin at land ${low.t.toFixed(2)} (${low.lowSkinK}): the body clips through the foam`);
+    else console.log(`landread 60 Hz: the drawn skin stays on the foam (worst ${(low.lowSkin * 1000).toFixed(0)} mm above it, ${low.lowSkinK} at land ${low.t.toFixed(2)})`);
   }
   console.log('');
   if (bad.length) {

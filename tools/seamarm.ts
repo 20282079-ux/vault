@@ -91,12 +91,17 @@ type Row = {
 };
 type Run = { label: string; rows: Row[]; seam: number };
 
-type Attempt = { label: string; swingAt: number; turnAt: number; runQ: number; plantQ: number };
+// W.111: the tap times are OFFSETS from the ideal, resolved after sim.reset().
+// reset() rescales C.SWING_IDEAL/C.TURN_IDEAL to the bar's own clock (0.4 ->
+// 0.3594 at the default 4.9 bar plan), and a module-load copy froze the old
+// values: the gate then swung 40 ms and turned 100 ms late and measured a
+// busted vault (land 7.379, pelvis x 5.27) instead of the game's (8.000, 3.62).
+type Attempt = { label: string; swingOff: number; turnOff: number; runQ: number; plantQ: number };
 const ATTEMPTS: Attempt[] = [
-  { label: 'ideal', swingAt: C.SWING_IDEAL, turnAt: C.TURN_IDEAL, runQ: 1, plantQ: 1 },
-  { label: 'late tap', swingAt: C.SWING_IDEAL, turnAt: C.TURN_IDEAL + 0.04, runQ: 1, plantQ: 0.8 },
-  { label: 'weak', swingAt: C.SWING_IDEAL + 0.1, turnAt: C.TURN_IDEAL + 0.06, runQ: 0.8, plantQ: 0.8 },
-  { label: 'default plant', swingAt: C.SWING_IDEAL, turnAt: C.TURN_IDEAL, runQ: 1, plantQ: 0.2 },
+  { label: 'ideal', swingOff: 0, turnOff: 0, runQ: 1, plantQ: 1 },
+  { label: 'late tap', swingOff: 0, turnOff: 0.04, runQ: 1, plantQ: 0.8 },
+  { label: 'weak', swingOff: 0.1, turnOff: 0.06, runQ: 0.8, plantQ: 0.8 },
+  { label: 'default plant', swingOff: 0, turnOff: 0, runQ: 1, plantQ: 0.2 },
 ];
 
 const walk = (a: Attempt): Run => {
@@ -105,6 +110,9 @@ const walk = (a: Attempt): Run => {
   sim.runQ = a.runQ;
   sim.plantQ = a.plantQ;
   sim.onStrideCycle = null;
+  // the plan's own clock (reset() has just rescaled the ideals)
+  const swingAt = C.SWING_IDEAL + a.swingOff;
+  const turnAt = C.TURN_IDEAL + a.turnOff;
   let prev: { n: Vec; f: Vec; dn?: Vec; df?: Vec } | undefined;
   let prevStage: string | undefined;
   let swung = false;
@@ -113,11 +121,11 @@ const walk = (a: Attempt): Run => {
   let seam = -1;
   for (let guard = 0; guard < 60 * 240; guard++) {
     if (sim.stage === 'pole') {
-      if (!swung && sim.stageTime >= a.swingAt) {
+      if (!swung && sim.stageTime >= swingAt) {
         swung = true;
         sim.swing();
       }
-      if (!turned && sim.stageTime >= a.turnAt) {
+      if (!turned && sim.stageTime >= turnAt) {
         turned = true;
         sim.turn();
       }
@@ -215,6 +223,7 @@ const measure = (runs: Run[]): Fact[] => {
   // 4. everywhere: every drawn joint, every stage, every frame
   let worstAny = 0;
   let anyAt = '';
+  let anyPair = '';
   // The release (pole->air) and the landing (air->land) are drawn hand-overs of
   // their own, both older than this pass (0.174 m and 0.277 m on base 8c4342c,
   // the W.92 tree): they are reported, not hidden, on their own line below, and
@@ -240,6 +249,11 @@ const measure = (runs: Run[]): Fact[] => {
         if (s > worstAny) {
           worstAny = s;
           anyAt = `${j} at t ${b.t.toFixed(3)} (${b.st} ${b.stt.toFixed(3)}, ${r.label})`;
+          // W.111: the exact pair the fact compares, so a gate bug is visible.
+          const pa = a.p[j];
+          const pb = b.p[j];
+          const f2 = (v: Vec) => `(${v.x.toFixed(3)},${v.y.toFixed(3)})`;
+          anyPair = `${r.label} ${j}: A t ${a.t.toFixed(5)} ${a.st} stt ${a.stt.toFixed(5)} hand ${f2(pa)} sh ${f2(a.p.shoulderN)} el ${f2(a.p.elbowN)} pel ${f2(a.p.pelvis)}  B t ${b.t.toFixed(5)} ${b.st} stt ${b.stt.toFixed(5)} hand ${f2(pb)} sh ${f2(b.p.shoulderN)} el ${f2(b.p.elbowN)} pel ${f2(b.p.pelvis)}`;
         }
       }
     }
@@ -250,6 +264,7 @@ const measure = (runs: Run[]): Fact[] => {
     ok: worstAny <= ANY_JOINT,
     detail: `worst drawn joint step ${worstAny.toFixed(3)} m a frame${anyAt ? ` (${anyAt})` : ''}; want <= ${ANY_JOINT}`,
   });
+  if (anyPair) console.log(`  everywhere pair: ${anyPair}`);
 
   // 5. the walk's own cost: the drawn bones stay within BONE_SLACK at the seam
   let worstBone = 0;
@@ -295,7 +310,23 @@ const runs = ATTEMPTS.map(walk);
 for (const r of runs) {
   const seamRows = r.rows.filter((x) => Math.abs(x.t - r.seam) <= SEAM);
   const cols = seamRows.map((x) => `${x.st[0]}${x.stt.toFixed(2)}`);
-  console.log(`  ${r.label.padEnd(14)} seam ${r.seam.toFixed(4)} s, ${seamRows.length} frames (${cols.slice(0, 3).join(' ')} .. ${cols.slice(-2).join(' ')})`);
+  // W.111: the air->land hand-over, per attempt, printed before/after the
+  // seeding fix: the owner's weak attempt measured 0.471 m on one hand.
+  let landStep = 0;
+  let landAt = '';
+  for (let i = 1; i < r.rows.length; i++) {
+    const a = r.rows[i - 1];
+    const b = r.rows[i];
+    if (a.st !== 'air' || b.st !== 'land') continue;
+    for (const j of ['handN', 'handF', 'elbowN', 'elbowF'] as const) {
+      const s = d(a.p[j], b.p[j]);
+      if (s > landStep) {
+        landStep = s;
+        landAt = j;
+      }
+    }
+  }
+  console.log(`  ${r.label.padEnd(14)} seam ${r.seam.toFixed(4)} s, ${seamRows.length} frames (${cols.slice(0, 3).join(' ')} .. ${cols.slice(-2).join(' ')})  air->land ${landStep.toFixed(3)} m (${landAt})`);
 }
 
 const facts = measure(runs);

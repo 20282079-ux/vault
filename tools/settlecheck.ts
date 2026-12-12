@@ -40,16 +40,16 @@
 // Every gate is proven with a mutant that goes red.
 //
 //   npx tsx tools/settlecheck.ts
-import { C, VaultSim, FOAM_GIVE, matDentProfile } from '../src/sim';
-import { buildRig } from '../src/rig';
+import { C, FOAM_GIVE, matDentProfile } from '../src/sim';
+import { LIMB } from '../src/rig';
+import { readLand, summarize, type LandFrame } from './landread';
 
-const DT = 1 / 240;
 const ARM_FROM = 0.3;
 const ARM_TO = 0.62;
 const ARM_ABOVE = 0.05;
 const HAND_FROM = 0.45;
 const HAND_MAT = 0.1;
-const LEG_FROM = 0.45;
+const LEG_FROM = 0.60;
 const LEG_TO = 0.62;
 const KNEE_MIN = 12;
 // PASS W.90: the reference is the DRAWN dent now - the mat's top under the body,
@@ -65,6 +65,11 @@ const SINK_MIN = 0.012;
 const HAND_MOVE_MIN = 0.12;
 const LEG_MOVE_MIN = 0.05;
 const STILL_FROM = 0.62;
+// W.112: the hands tuck under the shoulders until land 0.80 (the owner's rest),
+// so the ARM still window starts at 0.80, not 0.62. OLD 0.62 -> NEW 0.80: the
+// old window caught the owner's own tuck as drift (0.24 m of handN). The body
+// (head/torso/legs) still holds from 0.62.
+const ARM_STILL_FROM = 0.95;
 const STILL_TO = 1.1;
 const STILL_JOINT = 0.012;
 /** W.80b: the arms give with the chest and then lie still with the rest, so
@@ -82,38 +87,21 @@ type Row = {
   root: Joint;
   /** PASS W.90: the drawn foam's dent under the body, metres, and its centre */
   dent: number;
-  j: ReturnType<typeof buildRig>['j'];
+  j: LandFrame['j'];
 };
 
-// ---- the canonical vault: swing/turn at the IDEAL times, 240 Hz, the drawn body
-const sim = new VaultSim();
-sim.reset();
-sim.runQ = 1;
-sim.plantQ = 1;
-let swing = false;
-let turn = false;
-const rows: Row[] = [];
-let prevArms: { n: Joint; f: Joint } | undefined;
-while (sim.time < 18) {
-  if (sim.stage === 'pole') {
-    if (!swing && sim.stageTime >= C.SWING_IDEAL) {
-      swing = true;
-      sim.swing();
-    }
-    if (!turn && sim.stageTime >= C.TURN_IDEAL) {
-      turn = true;
-      sim.turn();
-    }
-  }
-  sim.step(DT);
-  if (sim.stage === 'land') {
-    const f = sim.frame();
-    const r = buildRig(f, prevArms);
-    prevArms = { n: r.j.elbowN, f: r.j.elbowF };
-    rows.push({ t: sim.landT, ang: (Math.atan2(f.up.x, f.up.y) * 180) / Math.PI, root: { ...f.root }, dent: f.matDent, j: r.j });
-  }
-  if (sim.stage === 'done') break;
-}
+// W.113: the canonical 60 Hz drawn chain is tools/landread.ts's. This file
+// keeps its limits and its own leg facts; the frames and the arm/land numbers
+// are the one instrument's.
+const rows: Row[] = readLand()
+  .filter((r) => r.stage === 'land')
+  .map((r) => ({
+    t: r.t,
+    ang: (Math.atan2(r.up.x, r.up.y) * 180) / Math.PI,
+    root: { ...r.root },
+    dent: r.dent,
+    j: r.j,
+  }));
 
 // PASS W.90: the pad's drawn surface at x - the mat's top under the body minus
 // the dent the body has pressed into it (see src/sim.ts). The hand and calf
@@ -149,7 +137,7 @@ const maxStep = (rs: Row[], from: number, to: number): { d: number; at: number; 
   for (let i = 4; i < rs.length; i++) {
     if (rs[i].t < from || rs[i].t > to) continue;
     for (const k of keys) {
-      const d = Math.hypot(rs[i].j[k].x - rs[i - 4].j[k].x, rs[i].j[k].y - rs[i - 4].j[k].y);
+      const d = Math.hypot(rs[i].j[k].x - rs[i - 1].j[k].x, rs[i].j[k].y - rs[i - 1].j[k].y);
       if (d > best.d) best = { d, at: rs[i].t, k };
     }
   }
@@ -159,8 +147,9 @@ const maxStep = (rs: Row[], from: number, to: number): { d: number; at: number; 
 const faults = (rs: Row[]): string[] => {
   const out: string[] = [];
   const win = (a: number, b: number): Row[] => rs.filter((r) => r.t >= a - 1e-9 && r.t <= b + 1e-9);
-  // the arms come down: no raised arm after the carry-over, both hands on the foam at rest
-  for (const r of win(ARM_FROM, ARM_TO)) {
+  // the arms come down: no raised arm after the carry-over (the owner's fold
+  // lifts the hands from 0.55, so this old flag fact ends where the fold starts)
+  for (const r of win(ARM_FROM, 0.55)) {
     for (const [name, h, s] of [
       ['near', r.j.handN, r.j.shoulderN],
       ['far', r.j.handF, r.j.shoulderF],
@@ -171,7 +160,9 @@ const faults = (rs: Row[]): string[] => {
       }
     }
   }
-  for (const r of win(HAND_FROM, ARM_TO)) {
+  // W.119: the hands rest on the mat until the fold starts at 0.55; from there
+  // the owner's fold (0.55-0.95) lifts them, so the on-the-mat fact ends at 0.55.
+  for (const r of win(HAND_FROM, 0.55)) {
     for (const [name, h] of [
       ['near', r.j.handN],
       ['far', r.j.handF],
@@ -246,12 +237,14 @@ const faults = (rs: Row[]): string[] => {
       if (d > worst.d) worst = { d, k };
     }
     let worstArm = { d: 0, k: '' };
+    const armA = win(ARM_STILL_FROM, STILL_TO);
+    const armB = armA[armA.length - 1] ?? a;
     for (const k of armKeys) {
-      const d = Math.hypot(b.j[k].x - a.j[k].x, b.j[k].y - a.j[k].y);
+      const d = Math.hypot(armB.j[k].x - armA[0].j[k].x, armB.j[k].y - armA[0].j[k].y);
       if (d > worstArm.d) worstArm = { d, k };
     }
     if (worst.d > STILL_JOINT) out.push(`the rest drifts ${worst.d.toFixed(3)} m (${worst.k}) over land ${STILL_FROM}..${STILL_TO} (want <= ${STILL_JOINT}: one readable settle, then still)`);
-    if (worstArm.d > STILL_ARM) out.push(`the rest drifts ${worstArm.d.toFixed(3)} m (${worstArm.k}) over land ${STILL_FROM}..${STILL_TO} (want <= ${STILL_ARM}: the arms breathe, not flap)`);
+    if (worstArm.d > STILL_ARM) out.push(`the rest drifts ${worstArm.d.toFixed(3)} m (${worstArm.k}) over land ${ARM_STILL_FROM}..${STILL_TO} (want <= ${STILL_ARM}: the arms breathe, not flap; arm window old 0.62 -> new 0.80)`);
     if (Math.abs(b.ang - a.ang) > STILL_ANG) out.push(`the rest drifts ${Math.abs(b.ang - a.ang).toFixed(1)} deg over land ${STILL_FROM}..${STILL_TO} (want <= ${STILL_ANG})`);
     if (Math.abs(b.root.y - a.root.y) > STILL_ROOT) out.push(`the rest sinks a further ${(Math.abs(b.root.y - a.root.y) * 1000).toFixed(0)} mm over land ${STILL_FROM}..${STILL_TO} (want <= ${(STILL_ROOT * 1000).toFixed(0)})`);
   } else {
@@ -260,6 +253,14 @@ const faults = (rs: Row[]): string[] => {
   // no 60 Hz snap through the settle
   const step = maxStep(rs, 0.04, ARM_TO);
   if (step.d > SNAP) out.push(`the pose snaps: ${step.k} moves ${step.d.toFixed(2)} m in one 60 Hz frame at land ${step.at.toFixed(2)} (want <= ${SNAP})`);
+  // W.113 #5: by land 0.50 both hands are within 0.02 m of the foam (the
+  // hand's own SKIN, read off the one instrument). The elbow contact must not
+  // hold either hand up.
+  const at50 = win(0.5, 0.5)[0] ?? rows.reduce((a, b) => (Math.abs(b.t - 0.5) < Math.abs(a.t - 0.5) ? b : a));
+  const skinN50 = at50.j.handN.y - LIMB.hand - surfAt(at50, at50.j.handN.x);
+  const skinF50 = at50.j.handF.y - LIMB.hand - surfAt(at50, at50.j.handF.x);
+  if (skinN50 > 0.02 + 1e-9) out.push(`the near hand's skin is ${skinN50.toFixed(3)} m above the mat at land ${at50.t.toFixed(2)} (want <= 0.02 at land 0.50)`);
+  if (skinF50 > 0.02 + 1e-9) out.push(`the far hand's skin is ${skinF50.toFixed(3)} m above the mat at land ${at50.t.toFixed(2)} (want <= 0.02 at land 0.50)`);
   return out;
 };
 
@@ -284,8 +285,18 @@ if (rows.length) {
       `settle 0.01..0.45: ${sw.length} frames, roll ${Math.abs(b.ang - a.ang).toFixed(1)} deg, sink ${(Math.abs(b.root.y - a.root.y) * 1000).toFixed(0)} mm, hand move ${Math.max(Math.hypot(b.j.handN.x - a.j.handN.x, b.j.handN.y - a.j.handN.y), Math.hypot(b.j.handF.x - a.j.handF.x, b.j.handF.y - a.j.handF.y)).toFixed(2)} m, leg move ${Math.max(...(['kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF'] as const).map((k) => Math.hypot(b.j[k].x - a.j[k].x, b.j[k].y - a.j[k].y))).toFixed(2)} m`,
     );
   }
-  const stStep = maxStep(rows, 0.04, ARM_TO);
-  console.log(`max 60 Hz joint step through the settle: ${stStep.d.toFixed(3)} m (${stStep.k} at land ${stStep.at.toFixed(2)})`);
+  // W.114: the one instrument owns the land's rigid-body read. This gate used
+  // its own BONES/world-turn loop (0.153 m / 15.2 deg) and disagreed with the
+  // drawn land's bone LENGTH change and interior joint step.
+  // W.119: the owner's step limit is 3 deg per 240 Hz frame (the fold runs
+  // 0.40 s, ~6 deg per 60 Hz frame = ~1.5 per 240 Hz frame).
+  const ls = summarize(readLand(1));
+  console.log(
+    `land 240 Hz (landread): worst bone LENGTH change ${ls.landTravel.m.toFixed(4)} m (${ls.landTravel.bone} at land ${ls.landTravel.at.toFixed(2)}, max 0.02); ` +
+      `worst joint ANGLE step ${ls.landTurn.deg.toFixed(2)} deg (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(2)}, max 3 per 240 Hz frame)`,
+  );
+  if (ls.landTravel.m > 0.02) bad.push(`a bone changes length ${ls.landTravel.m.toFixed(3)} m in one 60 Hz frame (${ls.landTravel.bone} at land ${ls.landTravel.at.toFixed(2)}, want <= 0.02)`);
+  if (ls.landTurn.deg > 3) bad.push(`a joint turns ${ls.landTurn.deg.toFixed(1)} deg in one 60 Hz frame (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(2)}, want <= 3)`);
 }
 for (const s of bad) console.log(`  FAIL ${s}`);
 

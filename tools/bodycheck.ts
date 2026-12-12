@@ -47,11 +47,12 @@ const MIN_INV = 60;
 // line - the real guard is that the pelvis never passes the pole's bulge.
 const HIP_LEAD_MAX = 0.80;
 
-type Attempt = { name: string; swingAt: number; runQ: number; plantQ: number };
+// W.111: resolved after reset() - it rescales C.SWING_IDEAL to the plan's clock.
+type Attempt = { name: string; runQ: number; plantQ: number };
 
 // The pole stage draws the practiced form at every tap time (tools/formcheck.ts
 // proves the frames are identical), so one ideal attempt is the whole contract.
-const a: Attempt = { name: 'ideal', swingAt: C.SWING_IDEAL, runQ: 1, plantQ: 1 };
+const a: Attempt = { name: 'ideal', runQ: 1, plantQ: 1 };
 
 /** The drawn pole (loaded arc plus the stub above the grip), as points. */
 function polePoints(f: Frame): { x: number; y: number }[] {
@@ -101,7 +102,7 @@ function run(a: Attempt): { gaps: Gap[]; frames: number } {
     sim.step(dt);
     if (sim.stage !== 'pole') continue;
     frames++;
-    if (!swung && sim.stageTime >= a.swingAt) {
+    if (!swung && sim.stageTime >= C.SWING_IDEAL) {
       swung = true;
       sim.swing();
     }

@@ -9,7 +9,7 @@ const dir = (e: V, s: V): V => {
   return { x: dx / l, y: dy / l };
 };
 const sim = new VaultSim();
-sim.reset(); sim.runQ = 1; sim.plantQ = 1;
+sim.reset(); sim.runQ = 1; sim.plantQ = 1; sim.onStrideCycle = null;
 let swing = false, turn = false;
 let prev: { n: V; f: V; dn?: V; df?: V } | undefined;
 const rows: { t: number; j: ReturnType<typeof buildRig>['j']; dent: number; root: V }[] = [];
@@ -43,7 +43,7 @@ for (let i = 1; i < rows.length; i++) {
 console.log(`worst bend step ${worst.d.toFixed(2)} deg at land ${worst.t.toFixed(3)} (${worst.k})`);
 const pick = (t: number) => rows.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a), rows[0]);
 const seg = (a: V, b: V, ra: number, rb: number): number => Math.min(a.y - ra, b.y - rb);
-for (const t of [0.0, 0.02, 0.04, 0.06, 0.08, 0.1, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.62, 0.65, 0.7, 0.9]) {
+for (const t of [0.5, 0.55, 0.6, 0.65, 0.73, 0.8, 0.9]) {
   const r = pick(t); const j = r.j;
   const spanN = Math.hypot(j.handN.x - j.shoulderN.x, j.handN.y - j.shoulderN.y);
   const spanF = Math.hypot(j.handF.x - j.shoulderF.x, j.handF.y - j.shoulderF.y);

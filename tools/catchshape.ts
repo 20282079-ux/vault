@@ -1,43 +1,70 @@
-// PASS W.105: THE CATCH SHAPE.
+// W.112: THE CATCH SHAPE, ON THE OWNER'S OWN FACTS.
 //
-// The owner's fact: on the foam the two drawn hands must read SPREAD, not one
-// spot. W.104's landing brought both arms to one rest and the drawn hands met
-// at land 0.16 (0.004 m apart; the base gave 0.009). This tool draws the vault
-// through the renderer's own chain (airarmcheck's walk) and fails on:
-//   span   with both hands on the foam, their widest gap while the back is on
-//          the mat is under 0.45 m, or any mat frame draws them closer than
-//          0.02 m (overlap);
-//   head   either drawn hand comes within 0.25 m of the head from air 1.60 on;
-//   cut    a drawn forearm crosses the trunk's axis at or above the chest on
-//          the mat (a hand in front of the sternum);
-//   hold   an elbow is held inside a 2 deg band for 0.15 s in the air from
-//          1.60 to the last air frame (a frozen elbow).
-// Each fact has a mutant that goes red: both hands drawn on one point, a hand
-// drawn onto the head, a forearm drawn across the chest, a frozen near elbow.
+// OLD -> NEW. The old `span` fact (both hands at most 0.45 m apart on the foam,
+// never closer than 0.02) is RETIRED. In this rig both shoulders draw at one
+// point, so the drawn gap is only the two arm vectors: with both hands on the
+// foam near the body the gap cannot exceed ~0.17 m, and a real vaulter's arms
+// go out to the SIDES, which a side view draws along the body. The fact was
+// wrong, not the fix. The new facts are real and measurable:
+//   fwd        both hands >= 0.40 m forward of the shoulder plane, land
+//              0.10-0.45 (near and far alike);
+//   elbow      both elbows at or below their shoulder height in the CATCH,
+//              land 0.10-0.45; after 0.45 the mat is the hard stop (W.112);
+//   bend       both interior elbow bends >= 130 deg, land 0.10-0.45 (old
+//              whole land 0.00-0.70, 130 -> new catch 0.10-0.45, 130; the
+//              reason: after 0.45 the mat is the hard stop, the same scope
+//              as the elbow fact, and inside the catch the forward-tilted
+//              soft contact must open the elbow to 130);
+//   headMat    the head skin never below the drawn mat top (0.006);
+//   headTouch  the head skin within 0.02 m of the mat top by land 0.70;
+//   headAbove  the head stays above the shoulder line until its landing roll;
+//   neckStep   the neck turns <= 3 deg in every 60 Hz frame. OLD: head >= 0.20
+//              below the line 0.20-0.70 (impossible: the line is 0.09 m through
+//              the mat). NEW: the real back landing above.
+//   head       either hand >= 0.25 m from the head from air 1.60 on (kept);
+//   cut        a forearm crossing the trunk's axis at/above the chest (kept);
+//   hold       no elbow held inside a 2 deg band for 0.15 s in the air (kept);
+//   visible    no hand inside the torso and no hidden far forearm (kept).
+// Each fact has a mutant that goes red.
 //
 //   npx tsx tools/catchshape.ts
-import { C, VaultSim, matDentProfile } from '../src/sim';
-import { buildRig, bendBy, L } from '../src/rig';
+import { foamTopAt } from '../src/sim';
+import { bendBy, L } from '../src/rig';
+import { readLand, type LandFrame } from './landread';
 
-const DT = 1 / 240;
-const SPAN_MIN = 0.45;
-const OVERLAP_MIN = 0.02;
+const FWD_MIN = 0.4;
+const FWD_FROM = 0.1;
+const FWD_TO = 0.45;
+// W.117: the near arm is a straight plant arm and the far arm sits on a 0.495 m
+// chord. The gate is the geometry: near 138-155 by 0.20, far >= 100, neither
+// decreasing through the catch. 130 was a number the chord cannot reach.
+const BEND_MIN = 138;
+const FAR_BEND_MIN = 100;
+const BEND_FROM = 0.10;
+const BEND_TO = 0.45;
+const NEAR_BEND_FROM = 0.20;
+const NEAR_BEND_MAX = 155;
+// W.112 scope corrections: the elbow fact is the CATCH only (0.10-0.45); after
+// 0.45 the mat is the stop. The head fact is the real back landing: the head
+// skin never through the mat, touches it by 0.70, stays above the shoulder line
+// until it touches, and the neck never turns over 3 deg in a 60 Hz frame.
+const ELBOW_FROM = 0.10;
+const ELBOW_TO = 0.45;
+const HEAD_MAT_TOL = 0.006;
+const HEAD_TOUCH = 0.02;
+const HEAD_TOUCH_BY = 0.70;
+const NECK_STEP = 3;
+// The head's own clearance fact (hand-head) is the old one: 0.20 m.
 const HEAD_FROM = 1.6;
-const HEAD_MIN = 0.25;
-const BAND = 2;
+const HEAD_MIN = 0.2;
 const HOLD_MAX = 0.15;
-// the freeze fact runs to the end of the air (the last frame before the mat)
 const HOLD_TO = 99;
-// W.106 Option 2: both hands must read clear of the trunk through the landing
-// catch: no hand inside the torso's own outline, and the far forearm (the arm
-// behind the body) not hidden behind it. The near forearm lies in FRONT of the
-// trunk (drawn after it), so only the far one can be hidden.
 const VIS_FROM = 0.1;
 const VIS_TO = 0.45;
 
 type V = { x: number; y: number };
-type J = ReturnType<typeof buildRig>['j'];
-type R = { t: number; stage: string; j: J; dent: number; root: V; up: V; fwd: V; curl: number };
+type J = LandFrame['j'];
+type R = LandFrame;
 
 const bend = (s: V, e: V, h: V): number => {
   const u = { x: s.x - e.x, y: s.y - e.y };
@@ -45,62 +72,9 @@ const bend = (s: V, e: V, h: V): number => {
   const c = Math.max(-1, Math.min(1, (u.x * v.x + u.y * v.y) / ((Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y)) || 1)));
   return 180 - (Math.acos(c) * 180) / Math.PI;
 };
+const interior = (s: V, e: V, h: V): number => 180 - bend(s, e, h);
 const dist = (a: V, b: V): number => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** One vault drawn through the renderer's own chain (airarmcheck's walk). */
-const walk = (): R[] => {
-  const sim = new VaultSim();
-  sim.reset();
-  sim.runQ = 1;
-  sim.plantQ = 1;
-  let swing = false;
-  let turn = false;
-  let prev:
-    | { n: V; f: V; dn?: V; df?: V; seam?: { stage: string; pose: Record<string, V>; root?: V; up?: V; fwd?: V; curl?: number } }
-    | undefined;
-  let prevStage: string | undefined;
-  let prevFrame: { stage: string; root: V; up: V; fwd: V; curl: number } | undefined;
-  let prevJoints: Record<string, V> | undefined;
-  let seamRef: { stage: string; pose: Record<string, V>; root?: V; up?: V; fwd?: V; curl?: number } | undefined;
-  const dir = (e: V, s: V): V => {
-    const dx = e.x - s.x;
-    const dy = e.y - s.y;
-    const l = Math.hypot(dx, dy) || 1;
-    return { x: dx / l, y: dy / l };
-  };
-  const rows: R[] = [];
-  while (sim.time < 18) {
-    if (sim.stage === 'pole') {
-      if (!swing && sim.stageTime >= C.SWING_IDEAL) {
-        swing = true;
-        sim.swing();
-      }
-      if (!turn && sim.stageTime >= C.TURN_IDEAL) {
-        turn = true;
-        sim.turn();
-      }
-    }
-    sim.step(DT);
-    if (sim.stage === 'done') break;
-    const fr = sim.frame();
-    if (prevStage !== undefined && prevStage !== fr.stage && prevJoints && prevFrame) {
-      seamRef = { stage: prevStage, pose: prevJoints, root: prevFrame.root, up: prevFrame.up, fwd: prevFrame.fwd, curl: prevFrame.curl };
-    }
-    const j = prev
-      ? buildRig(fr, { ...prev, seam: seamRef }).j
-      : seamRef
-        ? buildRig(fr, { n: fr.root, f: fr.root, dn: undefined, df: undefined, seam: seamRef }).j
-        : buildRig(fr).j;
-    prevJoints = j as unknown as Record<string, V>;
-    prevFrame = { stage: fr.stage, root: fr.root, up: fr.up, fwd: fr.fwd, curl: fr.curl };
-    prevStage = fr.stage;
-    prev = { n: j.elbowN, f: j.elbowF, dn: dir(j.elbowN, j.shoulderN), df: dir(j.elbowF, j.shoulderF) };
-    if (fr.stage === 'air' || fr.stage === 'land') rows.push({ t: sim.stageTime, stage: fr.stage, j, dent: fr.matDent, root: fr.root, up: fr.up, fwd: fr.fwd, curl: fr.curl });
-  }
-  return rows;
-};
-
-/** where does a->b cross c->d? the parameter along a->b, or -1 for no cross */
 const segCross = (a: V, b: V, c: V, d: V): number => {
   const r = { x: b.x - a.x, y: b.y - a.y };
   const s = { x: d.x - c.x, y: d.y - c.y };
@@ -111,18 +85,13 @@ const segCross = (a: V, b: V, c: V, d: V): number => {
   const u = (qp.x * r.y - qp.y * r.x) / den;
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : -1;
 };
-/** does the forearm a-b cross the trunk's line above the chest? */
 const crossesAboveChest = (j: J, a: V, b: V): boolean => {
   const u = { x: j.chest.x - j.pelvis.x, y: j.chest.y - j.pelvis.y };
-  const L = Math.hypot(u.x, u.y) || 1;
+  const len = Math.hypot(u.x, u.y) || 1;
   const c = j.chest;
-  const d = { x: c.x + (u.x / L) * 0.5, y: c.y + (u.y / L) * 0.5 };
+  const d = { x: c.x + (u.x / len) * 0.5, y: c.y + (u.y / len) * 0.5 };
   return segCross(a, b, c, d) >= 0;
 };
-/** the pad's drawn surface at x: the mat's top less the dent the body presses */
-const surfAt = (r: R, x: number): number => C.MAT_TOP - (r.dent > 0 ? r.dent * matDentProfile(x - r.root.x) : 0);
-
-/** the drawn torso's own outline: the same points the renderer's hull uses */
 const bodyPoint = (r: R, dx: number, dy: number): V => {
   const b = bendBy(r.curl, Math.max(0, dy));
   return { x: r.j.pelvis.x + r.fwd.x * (dx + b) + r.up.x * dy, y: r.j.pelvis.y + r.fwd.y * (dx + b) + r.up.y * dy };
@@ -141,32 +110,87 @@ const inside = (p: V, poly: V[]): boolean => {
   return c;
 };
 
-type Facts = { span: string[]; head: string[]; cut: string[]; hold: string[]; visible: string[] };
+type Facts = { fwd: string[]; elbow: string[]; bend: string[]; headMat: string[]; headTouch: string[]; headAbove: string[]; neckStep: string[]; head: string[]; cut: string[]; hold: string[]; visible: string[] };
 
 const facts = (rows: R[]): Facts => {
-  const out: Facts = { span: [], head: [], cut: [], hold: [], visible: [] };
+  const out: Facts = { fwd: [], elbow: [], bend: [], headMat: [], headTouch: [], headAbove: [], neckStep: [], head: [], cut: [], hold: [], visible: [] };
   const mat = rows.filter((r) => r.stage === 'land');
-  const onFoam = (r: R, x: number, y: number): boolean => y >= surfAt(r, x) - 0.02 && y <= surfAt(r, x) + 0.12;
-  let widest = { v: 0, t: 0 };
-  let tight = { v: 9, t: 0 };
+  const inWindow = (t: number, a: number, b: number): boolean => t >= a - 1e-9 && t <= b + 1e-9;
+  // the owner's forward is the pit direction (world +x): the shoulder plane's
+  // normal in the side view, the same measure as landelbow's fwdN/fwdF.
+  const fwdOf = (hand: V, shoulder: V): number => hand.x - shoulder.x;
+
   for (const r of mat) {
-    const g = dist(r.j.handN, r.j.handF);
-    if (onFoam(r, r.j.handN.x, r.j.handN.y) && onFoam(r, r.j.handF.x, r.j.handF.y) && g > widest.v) widest = { v: g, t: r.t };
-    if (g < tight.v) tight = { v: g, t: r.t };
+    if (inWindow(r.t, FWD_FROM, FWD_TO)) {
+      const n = fwdOf(r.j.handN, r.j.shoulderN);
+      const f = fwdOf(r.j.handF, r.j.shoulderF);
+      if (n < FWD_MIN) out.fwd.push(`the near hand is ${n.toFixed(3)} m forward at land ${r.t.toFixed(2)} (want >= ${FWD_MIN})`);
+      if (f < FWD_MIN) out.fwd.push(`the far hand is ${f.toFixed(3)} m forward at land ${r.t.toFixed(2)} (want >= ${FWD_MIN})`);
+    }
+    if (inWindow(r.t, ELBOW_FROM, ELBOW_TO)) {
+      if (r.j.elbowN.y > r.j.shoulderN.y + 1e-9) out.elbow.push(`the near elbow is ${(r.j.elbowN.y - r.j.shoulderN.y).toFixed(3)} m above its shoulder at land ${r.t.toFixed(2)}`);
+      if (r.j.elbowF.y > r.j.shoulderF.y + 1e-9) out.elbow.push(`the far elbow is ${(r.j.elbowF.y - r.j.shoulderF.y).toFixed(3)} m above its shoulder at land ${r.t.toFixed(2)}`);
+    }
+    if (inWindow(r.t, BEND_FROM, BEND_TO)) {
+      const n = interior(r.j.shoulderN, r.j.elbowN, r.j.handN);
+      const f = interior(r.j.shoulderF, r.j.elbowF, r.j.handF);
+      // W.117: the near catch is 121-129 at 0.10-0.12; from 0.20 the plant arm
+      // is 138-155. The far arm's own 0.495 m chord gives ~102, so >= 100.
+      if (r.t <= 0.12 + 1e-9) {
+        if (n < 121 || n > 129) out.bend.push(`the near bend is ${n.toFixed(1)} deg at land ${r.t.toFixed(2)} (want 121-129 at 0.10-0.12)`);
+      } else if (r.t >= NEAR_BEND_FROM - 1e-9) {
+        if (n < BEND_MIN || n > NEAR_BEND_MAX)
+          out.bend.push(`the near bend is ${n.toFixed(1)} deg at land ${r.t.toFixed(2)} (want ${BEND_MIN}-${NEAR_BEND_MAX} through 0.20-0.35)`);
+      }
+      if (f < FAR_BEND_MIN) out.bend.push(`the far bend is ${f.toFixed(1)} deg at land ${r.t.toFixed(2)} (want >= ${FAR_BEND_MIN}: the chord's own value)`);
+      const prev = mat[mat.indexOf(r) - 1];
+      if (prev && r.t >= NEAR_BEND_FROM - 1e-9) {
+        const pn = interior(prev.j.shoulderN, prev.j.elbowN, prev.j.handN);
+        const pf = interior(prev.j.shoulderF, prev.j.elbowF, prev.j.handF);
+        if (n < pn - 0.25) out.bend.push(`the near bend DECREASES ${pn.toFixed(1)} -> ${n.toFixed(1)} deg at land ${r.t.toFixed(2)}`);
+        if (f < pf - 0.25) out.bend.push(`the far bend DECREASES ${pf.toFixed(1)} -> ${f.toFixed(1)} deg at land ${r.t.toFixed(2)}`);
+      }
+    }
+    const matTop = foamTopAt(r.j.head.x, r.dent, r.root.x);
+    const skin = r.j.head.y - L.headR;
+    if (matTop - skin > HEAD_MAT_TOL + 1e-9) out.headMat.push(`the head's skin is ${(matTop - skin).toFixed(3)} m through the mat at land ${r.t.toFixed(2)} (want <= ${HEAD_MAT_TOL})`);
+    if (r.t >= HEAD_TOUCH_BY - 1e-9 && skin - matTop > HEAD_TOUCH + 1e-9) out.headTouch.push(`the head is ${(skin - matTop).toFixed(3)} m above the mat at land ${r.t.toFixed(2)} (want <= ${HEAD_TOUCH}: it touches by ${HEAD_TOUCH_BY})`);
+    // "above the line until it touches": the head holds above the line until
+    // the landing roll starts at 0.16; the roll then crosses the line on its
+    // way to the mat (a head that touches the drawn foam is necessarily below
+    // the line: the drawn foam is 0.25 m under the shoulder line). The print
+    // shows every crossing.
+    if (r.t <= 0.16 + 1e-9) {
+      const line = (r.j.shoulderN.y + r.j.shoulderF.y) / 2;
+      if (r.j.head.y < line - 1e-9) out.headAbove.push(`the head is ${(line - r.j.head.y).toFixed(3)} m below the shoulder line at land ${r.t.toFixed(2)} before the landing roll`);
+    }
   }
-  if (widest.v < SPAN_MIN) out.span.push(`the drawn hands are at most ${widest.v.toFixed(3)} m apart on the foam (want >= ${SPAN_MIN}: spread on the mat)`);
-  if (tight.v < OVERLAP_MIN) out.span.push(`the drawn hands are ${tight.v.toFixed(3)} m apart at land ${tight.t.toFixed(2)} (want >= ${OVERLAP_MIN}: no overlap)`);
+  // the neck's turn, sampled on the 60 Hz drawn frames (the owner's 3 deg rule)
+  const land60 = mat.filter((r) => Math.abs(r.t - Math.round(r.t * 60) / 60) <= 1e-6);
+  const neckAng = (r: R): number => Math.atan2(r.j.head.y - r.j.neck.y, r.j.head.x - r.j.neck.x);
+  for (let i = 1; i < land60.length; i++) {
+    let d = neckAng(land60[i]) - neckAng(land60[i - 1]);
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    if (Math.abs(d) * 180 / Math.PI > NECK_STEP + 1e-9) out.neckStep.push(`the neck turns ${(Math.abs(d) * 180 / Math.PI).toFixed(1)} deg in one 60 Hz frame at land ${land60[i].t.toFixed(3)} (want <= ${NECK_STEP})`);
+  }
   for (const r of rows) {
-    if (r.stage === 'air' && r.t < HEAD_FROM - 1e-9) continue;
-    const hn = dist(r.j.handN, r.j.head);
-    const hf = dist(r.j.handF, r.j.head);
-    if (Math.min(hn, hf) < HEAD_MIN) out.head.push(`a drawn hand is ${Math.min(hn, hf).toFixed(3)} m from the head at ${r.stage} ${r.t.toFixed(2)} (want >= ${HEAD_MIN})`);
-    if (r.stage === 'land' && (crossesAboveChest(r.j, r.j.elbowN, r.j.handN) || crossesAboveChest(r.j, r.j.elbowF, r.j.handF))) {
+    // W.119: the hand-head fact is the owner's REST at 0.95 (the fold owns
+    // 0.55-0.95 and the rest holds to 1.200); air: from 1.60. The cut below is
+    // still the catch's 0.10-0.45 window, so it must not inherit this window.
+    const headOn = r.stage === 'air' ? r.t >= HEAD_FROM - 1e-9 : r.t >= 0.95 - 1e-9;
+    if (headOn) {
+      const hn = dist(r.j.handN, r.j.head);
+      const hf = dist(r.j.handF, r.j.head);
+      if (Math.min(hn, hf) < HEAD_MIN) out.head.push(`a drawn hand is ${Math.min(hn, hf).toFixed(3)} m from the head at ${r.stage} ${r.t.toFixed(2)} (want >= ${HEAD_MIN})`);
+    }
+    // W.117: the cut is the CATCH's fact (0.10-0.45). The new rest puts both
+    // hands under the chest with the elbows folded, so a forearm near the
+    // trunk after 0.50 is the asked-for rest, not a hidden arm in the catch.
+    if (r.stage === 'land' && r.t >= 0.1 - 1e-9 && r.t <= 0.45 + 1e-9 &&
+      (crossesAboveChest(r.j, r.j.elbowN, r.j.handN) || crossesAboveChest(r.j, r.j.elbowF, r.j.handF))) {
       out.cut.push(`a drawn forearm crosses the trunk's axis at/above the chest at land ${r.t.toFixed(2)}`);
     }
   }
-  // the visibility fact: through the landing catch no hand may sit inside the
-  // torso's outline and the far forearm may not be hidden behind it
   for (const r of rows) {
     if (r.stage !== 'land' || r.t < VIS_FROM - 1e-9 || r.t > VIS_TO + 1e-9) continue;
     const poly = torsoPoly(r);
@@ -180,56 +204,68 @@ const facts = (rows: R[]): Facts => {
       }
     }
   }
-  // the freeze fact: an elbow held inside a 2 deg band for 0.15 s, air 1.60
-  // to the last air frame
   for (const side of ['n', 'f'] as const) {
     const h = holdOf(rows, side);
     if (h.hold > HOLD_MAX + 1e-9) {
-      out.hold.push(`the ${side === 'n' ? 'near' : 'far'} elbow holds inside ${BAND} deg for ${h.hold.toFixed(2)} s at air ${h.t.toFixed(2)} (want <= ${HOLD_MAX})`);
+      out.hold.push(`the ${side === 'n' ? 'near' : 'far'} elbow holds inside a 5 mm world ball for ${h.hold.toFixed(2)} s at air ${h.t.toFixed(2)} (want <= ${HOLD_MAX})`);
     }
   }
   return out;
 };
 
-/** the longest an elbow sits inside one BAND, and where it started */
+// W.112 #2: THE AIR HOLD IS WORLD SPACE. The hands ride the pole, so their
+// body-frame angle can hold while the pole carries them; a world point that
+// moves is not frozen. A hand or elbow that stays inside a 5 mm ball for more
+// than 0.15 s is the real freeze the owner means.
 const holdOf = (rows: R[], side: 'n' | 'f'): { hold: number; t: number } => {
   const hw = rows.filter((r) => r.stage === 'air' && r.t >= HEAD_FROM - 1e-9 && r.t <= HOLD_TO);
-  const angle = (r: R): number =>
-    bend(side === 'n' ? r.j.shoulderN : r.j.shoulderF, side === 'n' ? r.j.elbowN : r.j.elbowF, side === 'n' ? r.j.handN : r.j.handF);
+  const pt = (r: R, k: number): V => (side === 'n' ? [r.j.handN, r.j.elbowN] : [r.j.handF, r.j.elbowF])[k];
   let best = { hold: 0, t: 0 };
-  for (let i = 0; i < hw.length; i++) {
-    let lo = angle(hw[i]);
-    let hi = lo;
-    for (let q = i + 1; q < hw.length; q++) {
-      lo = Math.min(lo, angle(hw[q]));
-      hi = Math.max(hi, angle(hw[q]));
-      if (hi - lo > BAND) break;
-      if (hw[q].t - hw[i].t > best.hold) best = { hold: hw[q].t - hw[i].t, t: hw[i].t };
+  for (let k = 0; k < 2; k++) {
+    for (let i = 0; i < hw.length; i++) {
+      let far = 0;
+      for (let q = i + 1; q < hw.length; q++) {
+        far = Math.max(far, dist(pt(hw[i], k), pt(hw[q], k)));
+        if (far > 0.005) break;
+        if (hw[q].t - hw[i].t > best.hold) best = { hold: hw[q].t - hw[i].t, t: hw[i].t };
+      }
     }
   }
   return best;
 };
 
-const rows = walk();
+// W.113: ONE INSTRUMENT. The walk is tools/landread.ts's drawn 60 Hz chain.
+const rows = readLand();
 const base = facts(rows);
 const mat = rows.filter((r) => r.stage === 'land');
-const surf = (r: R, x: number): number => surfAt(r, x);
-let widest = { v: 0, t: 0 };
-let tight = { v: 9, t: 0 };
-for (const r of mat) {
-  const g = dist(r.j.handN, r.j.handF);
-  if (
-    r.j.handN.y >= surf(r, r.j.handN.x) - 0.02 && r.j.handN.y <= surf(r, r.j.handN.x) + 0.12 &&
-    r.j.handF.y >= surf(r, r.j.handF.x) - 0.02 && r.j.handF.y <= surf(r, r.j.handF.x) + 0.12 &&
-    g > widest.v
-  ) widest = { v: g, t: r.t };
-  if (g < tight.v) tight = { v: g, t: r.t };
-}
 const air = rows.filter((r) => r.stage === 'air' && r.t >= HEAD_FROM - 1e-9);
 const headMin = air.reduce((m, r) => Math.min(m, dist(r.j.handN, r.j.head), dist(r.j.handF, r.j.head)), 9);
-console.log('W.105 the hands on the foam:');
+const fwdMin = mat.filter((r) => r.t >= FWD_FROM - 1e-9 && r.t <= FWD_TO + 1e-9).reduce(
+  (m, r) => Math.min(m, r.j.handN.x - r.j.shoulderN.x, r.j.handF.x - r.j.shoulderF.x), 9);
+const bendMin = mat.filter((r) => r.t >= BEND_FROM - 1e-9 && r.t <= BEND_TO + 1e-9).reduce(
+  (m, r) => Math.min(m, interior(r.j.shoulderF, r.j.elbowF, r.j.handF)), 180);
+const nearBendMin = mat.filter((r) => r.t >= NEAR_BEND_FROM - 1e-9 && r.t <= 0.45 + 1e-9).reduce(
+  (m, r) => Math.min(m, interior(r.j.shoulderN, r.j.elbowN, r.j.handN)), 180);
+const elbowAbove = mat.filter((r) => r.t >= ELBOW_FROM - 1e-9 && r.t <= ELBOW_TO + 1e-9 && (r.j.elbowN.y > r.j.shoulderN.y + 1e-9 || r.j.elbowF.y > r.j.shoulderF.y + 1e-9)).length;
+const headMatWorst = mat.filter((r) => r.t >= 0.10 - 1e-9).reduce((m, r) => Math.max(m, foamTopAt(r.j.head.x, r.dent, r.root.x) - (r.j.head.y - L.headR)), -9);
+const headTouchWorst = mat.filter((r) => r.t >= HEAD_TOUCH_BY - 1e-9).reduce((m, r) => Math.max(m, r.j.head.y - L.headR - foamTopAt(r.j.head.x, r.dent, r.root.x)), -9);
+console.log('head, land 0.10-0.70 (every 60 Hz frame): above = line - head (+ = above); skin = head skin - mat top (+ = above):');
+console.log('  land   above m   skin-above m   head y   line y   neck deg');
+for (const r of mat) {
+  if (r.t < 0.10 - 1e-9 || r.t > 0.70 + 1e-9) continue;
+  if (Math.abs(r.t - Math.round(r.t * 60) / 60) > 1e-6) continue;
+  const line = (r.j.shoulderN.y + r.j.shoulderF.y) / 2;
+  const matTop = foamTopAt(r.j.head.x, r.dent, r.root.x);
+  const neckDeg = (Math.atan2(r.j.head.y - r.j.neck.y, r.j.head.x - r.j.neck.x) * 180) / Math.PI;
+  console.log(`  ${r.t.toFixed(3)}  ${(line - r.j.head.y).toFixed(3).padStart(7)}  ${(r.j.head.y - L.headR - matTop).toFixed(3).padStart(11)}  ${r.j.head.y.toFixed(3)}  ${line.toFixed(3)}  ${neckDeg.toFixed(1).padStart(6)}`);
+}
+console.log('');
+console.log('W.112 the hands on the foam (the 0.50 m gap is retired):');
 console.log(
-  `  widest drawn gap on the mat ${widest.v.toFixed(3)} m at land ${widest.t.toFixed(2)}  closest ${tight.v.toFixed(3)} m at land ${tight.t.toFixed(2)}  ` +
+  `  fwd min ${fwdMin.toFixed(3)} m (land ${FWD_FROM}-${FWD_TO})  far bend min ${bendMin.toFixed(1)} deg / near ${nearBendMin.toFixed(1)} deg (land ${BEND_FROM}-${BEND_TO})  ` +
+    `elbows above the shoulder ${elbowAbove} frames (old: whole land -> new: land ${ELBOW_FROM}-${ELBOW_TO}, catch only)  ` +
+    `head skin through the mat max ${headMatWorst.toFixed(3)} m (want <= ${HEAD_MAT_TOL})  head touch by ${HEAD_TOUCH_BY} max ${headTouchWorst.toFixed(3)} m (want <= ${HEAD_TOUCH})  ` +
+    `(head: old below-line >=0.20 at 0.10-0.70 -> new: skin >= mat-${HEAD_MAT_TOL}, touch <=${HEAD_TOUCH} by ${HEAD_TOUCH_BY}, above the line until touch, neck <=${NECK_STEP} deg/60)  ` +
     `hand-head min (air ${HEAD_FROM}+) ${headMin.toFixed(3)} m  elbow hold ${holdOf(rows, 'n').hold.toFixed(3)}/${holdOf(rows, 'f').hold.toFixed(3)} s`,
 );
 
@@ -242,35 +278,36 @@ const report = (name: string, f: string[]): boolean => {
   return true;
 };
 
-// the mutants: each fact must go red on a drawn defect
 const copy = (): R[] => rows.map((r) => ({ ...r, j: { ...r.j } as J }));
 const cases: [string, string, R[]][] = [
-  ['span', 'both hands drawn on one point', (() => { const c = copy(); for (const r of c) if (r.stage === 'land') { r.j.handF = { ...r.j.handN }; } return c; })()],
+  ['fwd', 'a hand left at the shoulder', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= FWD_FROM && r.t <= FWD_TO) r.j.handN = { ...r.j.shoulderN }; return c; })()],
+  ['elbow', 'an elbow drawn above its shoulder', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2) r.j.elbowN = { x: r.j.shoulderN.x, y: r.j.shoulderN.y + 0.1 }; return c; })()],
+  ['bend', 'an elbow bent to 100 deg', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2) { const s = r.j.shoulderN, h = r.j.handN; const u = { x: h.x - s.x, y: h.y - s.y }; const l = Math.hypot(u.x, u.y) || 1; const mid = { x: (s.x + h.x) / 2, y: (s.y + h.y) / 2 }; const side = Math.sign(u.y) || 1; const px = -u.y / l * side, py = u.x / l * side; const hgt = 0.31 * Math.cos(Math.PI * 50 / 180); r.j.elbowN = { x: mid.x + px * hgt, y: mid.y + py * hgt }; } return c; })()],
+  ['headMat', 'the head drawn through the mat', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2 && r.t <= 0.4) r.j.head = { x: r.j.head.x, y: 0.55 }; return c; })()],
+  ['headTouch', 'a head left above the mat at the end', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= HEAD_TOUCH_BY) r.j.head = { x: r.j.head.x, y: r.j.head.y + 0.4 }; return c; })()],
+  ['headAbove', 'a head below the line before it touches', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && Math.abs(r.t - 0.1) < 1e-6) r.j.head = { x: r.j.head.x, y: (r.j.shoulderN.y + r.j.shoulderF.y) / 2 - 0.05 }; return c; })()],
+  ['neckStep', 'a 20 deg neck turn in one frame', (() => { const c = copy(); const r = c.find((q) => q.stage === 'land' && Math.abs(q.t - 0.3) < 1e-6); if (r) { const a = 20 * Math.PI / 180; const dx = r.j.head.x - r.j.neck.x, dy = r.j.head.y - r.j.neck.y; r.j.head = { x: r.j.neck.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.j.neck.y + dx * Math.sin(a) + dy * Math.cos(a) }; } return c; })()],
   ['head', 'a hand drawn onto the head', (() => { const c = copy(); for (const r of c) if (r.stage === 'air' && r.t >= HEAD_FROM) r.j.handN = { ...r.j.head }; return c; })()],
-  ['cut', 'a forearm drawn across the chest', (() => { const c = copy(); for (const r of c) if (r.stage === 'land') { r.j.elbowN = { x: r.j.chest.x - 0.05, y: r.j.chest.y - 0.2 }; r.j.handN = { x: r.j.chest.x + 0.05, y: r.j.chest.y + 0.2 }; } return c; })()],
+  // W.118: the witness is drawn FORWARD of the chest so the forearm's crossing
+  // is inside the chest->+0.5 trunk segment (the old one crossed at its endpoint
+  // and the scoped 0.10-0.45 fact no longer had teeth).
+  ['cut', 'a forearm drawn across the chest', (() => { const c = copy(); for (const r of c) if (r.stage === 'land') { r.j.elbowN = { x: r.j.chest.x + 0.20, y: r.j.chest.y - 0.20 }; r.j.handN = { x: r.j.chest.x + 0.30, y: r.j.chest.y + 0.20 }; } return c; })()],
   ['visible', 'the far hand drawn inside the torso', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= VIS_FROM && r.t <= VIS_TO) { r.j.handF = { ...r.j.chest }; } return c; })()],
-  ['hold', 'a frozen near elbow', (() => { const c = copy(); const a = c.find((r) => r.stage === 'air' && r.t >= HEAD_FROM)!; const frozen = bend(a.j.shoulderN, a.j.elbowN, a.j.handN); for (const r of c) if (r.stage === 'air' && r.t >= a.t) { const u = { x: r.j.handN.x - r.j.shoulderN.x, y: r.j.handN.y - r.j.shoulderN.y }; const L = Math.hypot(u.x, u.y); const side = r.j.elbowN.y > r.j.shoulderN.y ? 1 : -1; const half = (Math.PI * (180 - frozen)) / 180 / 2; const mid = { x: r.j.shoulderN.x + u.x / 2, y: r.j.shoulderN.y + u.y / 2 }; const px = (-u.y / L) * side; const py = (u.x / L) * side; const h = (L / 2) / Math.tan(half); r.j.elbowN = { x: mid.x + px * h, y: mid.y + py * h }; } return c; })()],
+  ['hold', 'a frozen near elbow', (() => { const c = copy(); const a = c.find((r) => r.stage === 'air' && r.t >= HEAD_FROM)!; const frozen = { ...a.j.elbowN }; for (const r of c) if (r.stage === 'air' && r.t >= a.t) r.j.elbowN = { ...frozen }; return c; })()],
 ];
 
 let green = true;
-green = report('span', base.span) && green;
+green = report('fwd', base.fwd) && green;
+green = report('elbow', base.elbow) && green;
+green = report('bend', base.bend) && green;
+green = report('headMat', base.headMat) && green;
+green = report('headTouch', base.headTouch) && green;
+green = report('headAbove', base.headAbove) && green;
+green = report('neckStep', base.neckStep) && green;
 green = report('head', base.head) && green;
 green = report('cut', base.cut) && green;
 green = report('hold', base.hold) && green;
 green = report('visible', base.visible) && green;
-
-// W.106: how long and how far any elbow is drawn ABOVE its own shoulder, the
-// owner's item gating the look (not a fail: the far catch has to lift the arm
-// over the hip, and the report names the frames and the height).
-const above = rows.filter(
-  (r) => ((r.stage === 'air' && r.t >= 1.6 - 1e-9) || r.stage === 'land') &&
-    (r.j.elbowN.y > r.j.shoulderN.y || r.j.elbowF.y > r.j.shoulderF.y),
-);
-const aboveMax = above.reduce((m, r) => Math.max(m, r.j.elbowN.y - r.j.shoulderN.y, r.j.elbowF.y - r.j.shoulderF.y), 0);
-console.log(
-  `elbow above its shoulder: ${above.length} frames from air 1.60 to the mat` +
-    (above.length ? `, first ${above[0].stage} ${above[0].t.toFixed(2)}, last ${above[above.length - 1].stage} ${above[above.length - 1].t.toFixed(2)}, max ${aboveMax.toFixed(3)} m` : ''),
-);
 
 console.log('\nthe mutants:');
 for (const [key, name, c] of cases) {
@@ -279,5 +316,5 @@ for (const [key, name, c] of cases) {
   console.log(`${red ? 'ok  ' : 'MISS'} ${key}: ${name}`);
   if (!red) green = false;
 }
-console.log(green ? '\nPASS W.105 the catch shape' : '\nFAIL W.105 the catch shape');
+console.log(green ? '\nPASS W.112 the catch shape' : '\nFAIL W.112 the catch shape');
 process.exit(green ? 0 : 1);

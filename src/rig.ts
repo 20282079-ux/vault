@@ -13,7 +13,8 @@
 //    if the planted hand is out of reach the whole athlete is drawn hanging
 //    from it, shifted toward the hand until the shoulder is at full extension.
 
-import type { Frame, Vec } from './sim';
+import { foamTopAt, type Frame, type Vec } from './sim';
+import { noteAirLandSeam } from './landpose';
 
 export const L = {
   hipToShoulder: 0.5,
@@ -376,13 +377,13 @@ export function setLegMutant(m: LegMutant | null): void {
 /** Ease the drawn elbow's direction from the shoulder toward a solved elbow at
  *  no more than RUN_ELBOW_STEP a frame, keeping the upper arm's exact length.
  *  A solve that changes sides is then walked round, not teleported. */
-const capElbowTurn = (shoulder: Vec, solved: Vec, prevDir: Vec | undefined): Vec => {
+const capElbowTurn = (shoulder: Vec, solved: Vec, prevDir: Vec | undefined, maxStep = RUN_ELBOW_STEP): Vec => {
   const sd = sub(solved, shoulder);
   if (!prevDir || Math.hypot(sd.x, sd.y) < 1e-6) return solved;
   const da = Math.atan2(sd.y, sd.x) - Math.atan2(prevDir.y, prevDir.x);
   const turn = Math.atan2(Math.sin(da), Math.cos(da));
-  if (Math.abs(turn) <= RUN_ELBOW_STEP) return solved;
-  const ang = Math.atan2(prevDir.y, prevDir.x) + Math.sign(turn) * RUN_ELBOW_STEP;
+  if (Math.abs(turn) <= maxStep) return solved;
+  const ang = Math.atan2(prevDir.y, prevDir.x) + Math.sign(turn) * maxStep;
   return add(shoulder, { x: Math.cos(ang), y: Math.sin(ang) }, L.upperArm);
 };
 
@@ -699,6 +700,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   // air (the "running in the air" bug), so the hang only applies off the ground.
   // the frame already hangs the drawn body from the planted hand (sim.ts
   // buildFrame), so every drawn joint, the hair and the shadows share it
+  // W.114: the settle body is 12 mm lower through the mat's give. This is a
+  // draw offset on the whole body (no bone is shortened): it brings the hips
+  // onto the pad by land 0.09 and drops the catch's shoulder 12 mm, which is
+  // what lets the near catch read 129 deg without a shorter arm.
   const root = f.root;
   const stretch = len(f.hang);
 
@@ -708,7 +713,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   // the arch: the spine curves behind the pelvis, so the chest sits back of
   // the line the hips would draw and the head trails further still. The
   // joints stay in the body frame, so the limbs keep their attachments.
-  const chest = add(arch(L.chestUp), fwd, bendBy(f.curl, L.chestUp));
+  let chest = add(arch(L.chestUp), fwd, bendBy(f.curl, L.chestUp));
+  {
+    // W.114: a spine does not stretch. The drawn pelvis-chest bone is 0.321 m
+    // on every frame; only its direction follows the arch.
+    const cp = sub(chest, pelvis);
+    const cl = len(cp) || 1;
+    chest = add(pelvis, mul(cp, 0.321 / cl));
+  }
   // PASS W.3: the FLIGHT's chin tuck (f.chin, 0 everywhere else). The arch bends
   // the neck and head by the same 0.5 as the chest; tucked, the neck keeps 0.65
   // of that bend and the head 0.32, so the head comes level with the chest and
@@ -722,7 +734,25 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   // the drawn head's centre clear of the hand's line without moving a shoulder
   // or a guard. The neck's end stays inside the head's own radius, so the
   // drawn neck does not gap.
-  const head = add(add(arch(L.headUp), fwd, bendBy(f.curl * (1 - 0.68 * chin), L.headUp)), { x: 0, y: 0.07 });
+  // W.112: the head's draw point is 7 mm higher (0.07 -> 0.077) so the air's
+  // last near hand clears it by 0.20 m (the owner's kept hand-head fact; the
+  // reach put the hand at 0.193).
+  let head = add(add(arch(L.headUp), fwd, bendBy(f.curl * (1 - 0.68 * chin), L.headUp)), { x: 0, y: 0.077 });
+  // W.112: THE HEAD ROLLS ONTO THE MAT. The shoulders take the foam; the head
+  // rolls back and meets the mat last. LINEAR tuck: 76 deg over 0.43 s = 2.95
+  // deg per 60 Hz frame (the smoothstep's peak was 3.2). The head reaches the
+  // drawn foam (skin ~0.01 above it) by land 0.68 and holds. Before the roll
+  // starts at 0.25 the head is above the shoulder line.
+  if (f.stage === 'land' || f.stage === 'done') {
+    // the done frame holds the last land's roll (the head stays on the mat)
+    const tuckK = f.stage === 'done' ? 1 : Math.min(1, Math.max(0, (f.phaseTime - 0.16) / 0.45));
+    if (tuckK > 0) {
+      const dx = head.x - neck.x;
+      const dy = head.y - neck.y;
+      const a = (-79.5 * Math.PI / 180) * tuckK;
+      head = { x: neck.x + dx * Math.cos(a) - dy * Math.sin(a), y: neck.y + dx * Math.sin(a) + dy * Math.cos(a) };
+    }
+  }
 
   // fwd doubles as the fake depth axis. It only reads as depth while the body
   // is upright; once the body is flat the two sides are stacked on screen, and
@@ -998,7 +1028,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     // on the mat the arms lie almost horizontal: a body-relative hint ends up
     // parallel to the arm and can flip an elbow under it, into the foam, so
     // bend both elbows toward the sky there
-    const lyingArm = f.onMat;
+    // W.112: the landing's arms are on the mat from its first drawn frame, not
+    // only once f.onMat flips; the early-land elbows were picking the air's
+    // previous side and riding above the shoulder.
+    const lyingArm = f.onMat || f.stage === 'land' || f.stage === 'done';
     const wristN = along(shoulderN, handN, Math.min(wristReach, len(sub(handN, shoulderN))));
     const wristF = along(shoulderF, handF, Math.min(wristReach, len(sub(handF, shoulderF))));
     // PASS W.74: on the mat the elbow side is the SKY, one owner. The previous
@@ -1040,21 +1073,32 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       // world or body axis flips at the crossing; the previous elbow does
       // not. The direction from the shoulder is capped at the run's 4.5 deg a
       // frame, so a fast hand-over cannot teleport it either.
-      const airElbow = (shoulder: Vec, wrist: Vec, prevDir: Vec | undefined): Vec => {
+      const airElbow = (shoulder: Vec, wrist: Vec, prevDir: Vec | undefined, hint?: Vec): Vec => {
         const a = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: 1, y: 0 }).mid;
         const b = ik2(shoulder, wrist, L.upperArm, L.foreArm, { x: -1, y: 0 }).mid;
         let solved: Vec;
-        if (prevDir) {
+        // W.112: the sim's side hint owns the side through the reach. The air's
+        // hint is the land's down-and-back vector, so the drawn elbows stop
+        // crossing the chord at the seam (the far's 0.29 m above the shoulder
+        // at the contact and the 24.4 deg upper-arm step both came from the
+        // previous side winning). The previous direction still caps the turn.
+        if (hint) {
+          const na = (a.x - shoulder.x) * hint.x + (a.y - shoulder.y) * hint.y;
+          const nb = (b.x - shoulder.x) * hint.x + (b.y - shoulder.y) * hint.y;
+          solved = na >= nb ? a : b;
+        } else if (prevDir) {
           const na = (a.x - shoulder.x) * prevDir.x + (a.y - shoulder.y) * prevDir.y;
           const nb = (b.x - shoulder.x) * prevDir.x + (b.y - shoulder.y) * prevDir.y;
           solved = na >= nb ? a : b;
         } else {
           solved = a.y <= b.y ? a : b;
         }
-        return capElbowTurn(shoulder, solved, prevDir);
+        // W.113: the air's upper arm may turn at most 3 deg per drawn frame
+        // (the owner's 3 deg/60 rule; old 4.5 -> new 3).
+        return capElbowTurn(shoulder, solved, prevDir, (3 * Math.PI) / 180);
       };
-      elbowN = airElbow(shoulderN, wristN, prevArms?.dn);
-      elbowF = airElbow(shoulderF, wristF, prevArms?.df);
+      elbowN = airElbow(shoulderN, wristN, prevArms?.dn, f.armBendNear);
+      elbowF = airElbow(shoulderF, wristF, prevArms?.df, f.armBendFar);
       // W.99 test-only defects, one per airarmcheck fact: the far hand drawn
       // onto the near one, and the far elbow folded back past a real arm.
       if (airMutant === 'hands') handF = handN;
@@ -1064,10 +1108,86 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       // forearm crossed the chest's forward line at land 0.05 (catchshape's
       // cut); laid along the pad the elbow sits 0.07 m below the chest and the
       // forearm stays under it.
-      const refN = lyingArm ? { x: 1, y: 0 } : armRef(shoulderN, wristN, prevArms?.n, f.armBendNear ?? norm(add(mul(up, -1), fwd, 0.5)));
-      const refF = lyingArm ? { x: 0, y: 1 } : armRef(shoulderF, wristF, prevArms?.f, f.armBendFar ?? norm(add(mul(up, -1), fwd, -0.5)));
+      // W.111: ON THE MAT THE SIM OWNS THE SIDE. armRef used to return the
+      // PREVIOUS elbow's offset from the chord, so the rig picked the side per
+      // frame and the previous-direction chain overrode f.armBendNear - the
+      // same two-owners bug as the frozen tap clock. On the mat the hint alone
+      // decides; the cap below still limits how fast the elbow may turn, which
+      // is the air->land side hand-over window.
+      // W.111: ON THE MAT THE SIM OWNS THE SIDE. The old mat branch hard-coded
+      // {1,0}/{0,1} (the sky side), so f.armBendNear was never read on the mat
+      // and the rig picked the side per frame - the same two-owners bug as the
+      // frozen tap clock. The sim's hint is one constant down-back vector for
+      // the whole land, so the side is chosen once and held; the rig only
+      // projects it onto the chord.
+      // W.112 #1: ONE CONTINUOUS ELBOW POLE, NO PER-FRAME SIDE HINT. The ref
+      // is the previous drawn elbow's offset from this frame's chord (the air's
+      // own pole), carried into every land frame. A per-frame hint that crosses
+      // the chord snaps the IK to the mirror elbow: that was the 0.27 m elbowF
+      // step at land 0.51. The side now only follows the arm.
+      const pole = (prev: Vec | undefined, sh: Vec, wr: Vec, fallback: Vec): Vec => {
+        if (prev) {
+          const mx = (sh.x + wr.x) / 2;
+          const my = (sh.y + wr.y) / 2;
+          const dx = prev.x - mx;
+          const dy = prev.y - my;
+          if (Math.hypot(dx, dy) > 1e-4) return { x: dx, y: dy };
+        }
+        return fallback;
+      };
+      // W.113: ON THE MAT THE ELBOW IS DOWN. The previous pole kept the air's
+      // sky-side elbow: at land 0.10 the near elbow was 0.056 m and the far
+      // 0.151 m ABOVE its shoulder (catchshape's kept elbow fact). The sim's
+      // one constant down hint now owns the mat side, and the soft contact
+      // holds the elbow on the foam + the forearm radius instead of 0.096 m
+      // above it. The air->land turn is capped after the soft contact.
+      const refN = lyingArm ? (f.armBendNear ?? { x: 0, y: -1 }) : armRef(shoulderN, wristN, prevArms?.n, f.armBendNear ?? norm(add(mul(up, -1), fwd, 0.5)));
+      const refF = lyingArm ? (f.armBendFar ?? { x: 0, y: -1 }) : armRef(shoulderF, wristF, prevArms?.f, f.armBendFar ?? norm(add(mul(up, -1), fwd, -0.5)));
+      void pole;
       elbowN = ik2(shoulderN, wristN, L.upperArm, L.foreArm, chordBend(shoulderN, wristN, refN)).mid;
       elbowF = ik2(shoulderF, wristF, L.upperArm, L.foreArm, chordBend(shoulderF, wristF, refF)).mid;
+      // the air->land seam: the land's first hand is the air's last (seamW = 1),
+      // so the side is already the air's pole; cap the first 0.02 s at 3 deg a
+      // 240 frame and let the arm own the rest. A 0.10 s cap bent the near
+      // elbow to 105.7 deg (the forearm was dragged behind the moving hand).
+      if (f.phaseTime < 0.02) {
+        elbowN = capElbowTurn(shoulderN, elbowN, prevArms?.dn, 3);
+        elbowF = capElbowTurn(shoulderF, elbowF, prevArms?.df, 3);
+      }
+      // W.112 #1: SOFT CONTACT. The catch's down elbow is 7 mm into the DRAWN
+      // foam at the rest. Project it onto the foam + the arm capsule whenever it
+      // would go under, eased in over 0.10 s (land 0.42-0.52). This is the roll
+      // that keeps the elbow off the mat without a side flip. If the projection
+      // alone cannot hold it, the arm bend is the printed bend the owner asked
+      // for; no side flip returns.
+      // W.112 #1: the soft contact starts with the mat, not at 0.42. The catch
+      // elbow arrives 2.6 cm under the foam and the upper arm clips it at land
+      // 0.05; the 0.10 s ease now runs over the air's last 0.10 s (the air's own
+      // elbow is above the foam, so it projects nothing), and the land's first
+      // frame already has the elbow on the foam + the arm radius.
+      const softK = smoothstep(Math.min(1, Math.max(0, (f.phaseTime + 0.10) / 0.10)));
+      const soft = (e: Vec): Vec => {
+        if (softK <= 0) return e;
+        // W.112 #1: the contact clearance is 0.096 m, not the forearm's 0.046.
+        // The 0.046 kept the elbow 5 cm too low and the catch bend at 111-127
+        // deg; the higher contact opens it to 140+ without a side flip.
+        // W.113: the contact is the elbow ON the foam + the arm's own radius
+        // (old 0.096 -> new 0.048; the 0.096 held both elbows above their
+        // shoulders). The bend is the hand's chord now, not the elbow lift.
+        const top = foamTopAt(e.x, f.matDent, f.root.x) + 0.048;
+        if (e.y >= top) return e;
+        return { x: e.x, y: e.y + (top - e.y) * softK };
+      };
+      elbowN = soft(elbowN);
+      elbowF = soft(elbowF);
+      // W.113: the soft contact runs after the seam cap, so it can turn the
+      // drawn upper arm on its own (the seam read 5.7 deg). Cap the FINAL
+      // elbow at 2 deg for the land's first 0.02 s: the shoulder's own seam
+      // walk carries the rest, and the world upper arm stays under 3 deg.
+      if (f.phaseTime < 0.02) {
+        elbowN = capElbowTurn(shoulderN, elbowN, prevArms?.dn, (2 * Math.PI) / 180);
+        elbowF = capElbowTurn(shoulderF, elbowF, prevArms?.df, (2 * Math.PI) / 180);
+      }
       // PASS W.82: THE FALL'S ELBOW WALKS TO THE SIDE, IT DOES NOT JUMP. The
       // air holds the hanging side (W.81) and the mat owns the sky side (W.74),
       // and the two met at the air->land seam: the far upper arm turned 91 deg
@@ -1075,19 +1195,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       // the drawn elbow teleported in mid-air. The land's solve now takes the
       // same 4.5 deg/frame cap the run and the air use, so the elbow turns
       // round to the sky side over ~0.08 s and the arm keeps its length.
-      if (f.stage === 'land') {
-        // W.108: THE LAND'S ELBOW CONTINUITY IS IN THE RIG, NOT IN THE CALLER.
-        // The gates (posecheck, settlecheck) hand in the previous elbow
-        // POSITIONS only, so the land's 4.5 deg/frame cap had no direction to
-        // follow and the fold's chord turn could flip the drawn elbow 0.6 m in
-        // one frame. The direction is derivable from the position the caller
-        // already passed, so every chain (renderer, gates, stills) now draws
-        // the same capped elbow. The renderer's own dn/df still win.
-        const prevDn = prevArms?.dn ?? (prevArms ? norm(sub(prevArms.n, shoulderN)) : undefined);
-        const prevDf = prevArms?.df ?? (prevArms ? norm(sub(prevArms.f, shoulderF)) : undefined);
-        elbowN = capElbowTurn(shoulderN, elbowN, prevDn);
-        elbowF = capElbowTurn(shoulderF, elbowF, prevDf);
-      }
+      // W.111: no 4.5 deg/frame cap on the mat. The side is the sim's and is
+      // held; a cap would be a second owner of the same value and would drag
+      // the elbow back toward the air's side. The arm is nearly straight at the
+      // catch, so the solve itself moves the elbow smoothly.
     }
   } else {
     // relaxed, arms hanging with a slight bend
@@ -1294,6 +1405,171 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       dst[key] = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
     }
   }
+  // W.114: THE LANDING RIG IS ONE RIGID BODY FOR ITS FIRST FRAMES. The air's
+  // last drawn pose is the source; each arm and leg bone turns toward the
+  // land's pose at no more than 3 deg per 60 Hz frame, and every bone is set
+  // from its parent at its own fixed length. The first land frame is exactly
+  // the air's last pose; the soft contact is bypassed here, so no elbow
+  // translation can stretch an arm.
+  if (seam && seam.stage !== f.stage && f.stage === 'land' && f.phaseTime < 1.2) {
+    const src = seam.pose as unknown as Record<string, Vec>;
+    const maxTurn = (3 * Math.PI / 180) * Math.max(0, f.phaseTime * 60);
+    const cap = (p0: Vec, c0: Vec, p1: Vec, c1: Vec, len: number): Vec => {
+      const a0 = Math.atan2(c0.y - p0.y, c0.x - p0.x);
+      const a1 = Math.atan2(c1.y - p1.y, c1.x - p1.x);
+      let da = a1 - a0;
+      while (da > Math.PI) da -= 2 * Math.PI;
+      while (da < -Math.PI) da += 2 * Math.PI;
+      const a = a0 + Math.max(-maxTurn, Math.min(maxTurn, da));
+      return { x: p1.x + Math.cos(a) * len, y: p1.y + Math.sin(a) * len };
+    };
+    const ds = joints as unknown as Record<string, Vec>;
+    const hipLenN = Math.hypot(src.hipN.x - src.pelvis.x, src.hipN.y - src.pelvis.y);
+    const hipLenF = Math.hypot(src.hipF.x - src.pelvis.x, src.hipF.y - src.pelvis.y);
+    // W.114: the foot is a bone too. Its length comes from the AIR's last pose,
+    // not from the current land pose, so the drawn 0.210 m cannot change.
+    const toeLenN = Math.hypot(src.toeN.x - src.ankleN.x, src.toeN.y - src.ankleN.y);
+    const toeLenF = Math.hypot(src.toeF.x - src.ankleF.x, src.toeF.y - src.ankleF.y);
+    const wrap = (d: number): number => {
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      return d;
+    };
+    const turn = (to: number, from: number): number => Math.max(-maxTurn, Math.min(maxTurn, wrap(to - from)));
+    const seg = (a: Vec, b: Vec): number => Math.atan2(b.y - a.y, b.x - a.x);
+    const arm = (
+      sh0: Vec, el0: Vec, ha0: Vec, sh1: Vec, el1: Vec, ha1: Vec, l1: number, l2: number,
+    ): { el: Vec; ha: Vec } => {
+      // W.114: the hand target is the truth. The old cap turned the upper arm
+      // and the forearm independently, so the drawn hand could leave the foam
+      // target by 3 cm and the elbow interior step 9.4 deg. Solve the elbow to
+      // the target hand at the fixed 0.320/0.300 lengths instead; the first
+      // land frame is the source pose, so the seam has no hand step.
+      const u0 = seg(sh0, el0), f0 = seg(el0, ha0);
+      const u1 = seg(sh1, el1), f1 = seg(el1, ha1);
+      const u = u0 + turn(u1, u0);
+      const i0 = wrap(f0 - u0), i1 = wrap(f1 - u1);
+      const i = i0 + turn(i1, i0);
+      const hand = ha1;
+      const chord = Math.hypot(hand.x - sh1.x, hand.y - sh1.y);
+      const lim = l1 + l2 - 0.004;
+      const h = chord > lim
+        ? { x: sh1.x + ((hand.x - sh1.x) / chord) * lim, y: sh1.y + ((hand.y - sh1.y) / chord) * lim }
+        : hand;
+      // the elbow side is the source/target elbow's, so the arm never flips.
+      const ref = { x: el1.x - sh1.x - (h.x - sh1.x) * 0.5, y: el1.y - sh1.y - (h.y - sh1.y) * 0.5 };
+      const ik = ik2(sh1, h, l1, l2, chordBend(sh1, h, ref));
+      void u;
+      void i;
+      return { el: ik.mid, ha: ik.end };
+    };
+    const leg = (
+      p0: Vec, h0: Vec, k0: Vec, a0: Vec, t0: Vec,
+      p1: Vec, h1: Vec, k1: Vec, a1: Vec, t1: Vec,
+      hl: number, fl: number,
+    ): { hip: Vec; knee: Vec; ankle: Vec; toe: Vec } => {
+      const hp0 = seg(p0, h0), th0 = seg(h0, k0), sh0 = seg(k0, a0), ft0 = seg(a0, t0);
+      const hp1 = seg(p1, h1), th1 = seg(h1, k1), sh1 = seg(k1, a1), ft1 = seg(a1, t1);
+      const hp = hp0 + turn(hp1, hp0);
+      const tr = wrap(th0 - hp0) + turn(wrap(th1 - hp1), wrap(th0 - hp0));
+      const sr = wrap(sh0 - th0) + turn(wrap(sh1 - th1), wrap(sh0 - th0));
+      const fr = wrap(ft0 - sh0) + turn(wrap(ft1 - sh1), wrap(ft0 - sh0));
+      const hip = { x: p1.x + Math.cos(hp) * hl, y: p1.y + Math.sin(hp) * hl };
+      const th = hp + tr;
+      const knee = { x: hip.x + Math.cos(th) * L.thigh, y: hip.y + Math.sin(th) * L.thigh };
+      const sh = th + sr;
+      const ankle = { x: knee.x + Math.cos(sh) * L.shin, y: knee.y + Math.sin(sh) * L.shin };
+      const ft = sh + fr;
+      const toe = { x: ankle.x + Math.cos(ft) * fl, y: ankle.y + Math.sin(ft) * fl };
+      return { hip, knee, ankle, toe };
+    };
+    // W.114: the torso is part of the same rigid body. The air last's chest-
+    // shoulder, chest-neck and neck-head lengths are held through the seam.
+    const csN = Math.hypot(src.shoulderN.x - src.chest.x, src.shoulderN.y - src.chest.y);
+    const csF = Math.hypot(src.shoulderF.x - src.chest.x, src.shoulderF.y - src.chest.y);
+    const cn = Math.hypot(src.neck.x - src.chest.x, src.neck.y - src.chest.y);
+    const nh = Math.hypot(src.head.x - src.neck.x, src.head.y - src.neck.y);
+    if (src.chest && src.shoulderN) ds.shoulderN = cap(src.chest, src.shoulderN, ds.chest, ds.shoulderN, csN);
+    if (src.chest && src.shoulderF) ds.shoulderF = cap(src.chest, src.shoulderF, ds.chest, ds.shoulderF, csF);
+    if (src.chest && src.neck) ds.neck = cap(src.chest, src.neck, ds.chest, ds.neck, cn);
+    if (src.neck && src.head) ds.head = cap(src.neck, src.head, ds.neck, ds.head, nh);
+    if (src.pelvis && src.hipN && src.kneeN && src.ankleN && src.toeN) {
+      const l = leg(src.pelvis, src.hipN, src.kneeN, src.ankleN, src.toeN, ds.pelvis, ds.hipN, ds.kneeN, ds.ankleN, ds.toeN, hipLenN, toeLenN);
+      ds.hipN = l.hip; ds.kneeN = l.knee; ds.ankleN = l.ankle; ds.toeN = l.toe;
+    }
+    if (src.pelvis && src.hipF && src.kneeF && src.ankleF && src.toeF) {
+      const l = leg(src.pelvis, src.hipF, src.kneeF, src.ankleF, src.toeF, ds.pelvis, ds.hipF, ds.kneeF, ds.ankleF, ds.toeF, hipLenF, toeLenF);
+      ds.hipF = l.hip; ds.kneeF = l.knee; ds.ankleF = l.ankle; ds.toeF = l.toe;
+    }
+    if (src.shoulderN && src.elbowN && src.handN) {
+      const a = arm(src.shoulderN, src.elbowN, src.handN, ds.shoulderN, ds.elbowN, ds.handN, L.upperArm, L.foreArm);
+      ds.elbowN = a.el; ds.handN = a.ha;
+      if (f.phaseTime < 1 / 240) { ds.elbowN = { ...src.elbowN }; ds.handN = { ...src.handN }; }
+    }
+    if (src.shoulderF && src.elbowF && src.handF) {
+      const a = arm(src.shoulderF, src.elbowF, src.handF, ds.shoulderF, ds.elbowF, ds.handF, L.upperArm, L.foreArm);
+      ds.elbowF = a.el; ds.handF = a.ha;
+      if (f.phaseTime < 1 / 240) { ds.elbowF = { ...src.elbowF }; ds.handF = { ...src.handF }; }
+    }
+    // W.114: THE SETTLE FOOT IS PLANTED ON THE FOAM, from land 0.60 to done.
+    // Lift the foot by its own skin deficit and re-solve the knee from the hip
+    // at the fixed thigh/shin lengths, so no bone stretches. The foot keeps its
+    // pitch, and its length comes from the air.
+    if ((f.stage === 'land' || f.stage === 'done') && f.phaseTime >= 0.55 && !f.landPose) {
+      const plant = (h: 'N' | 'F'): void => {
+        const ank = ds[`ankle${h}`];
+        const toe = ds[`toe${h}`];
+        // W.115: the foam's top is not flat. The ankle and the toe sit at
+        // different x, so each end has its own deficit. The old code lifted by
+        // the deficit at the LOWER end only; the toe, on the higher part of the
+        // sloped mat, stayed 6.6 cm under it. Take the worst end.
+        const dA = foamTopAt(ank.x, f.matDent, f.root.x) - (ank.y - LIMB.foot[0]);
+        const dT = foamTopAt(toe.x, f.matDent, f.root.x) - (toe.y - LIMB.foot[1]);
+        const d = Math.max(dA, dT);
+        if (d <= 0) return;
+        const ank2 = { x: ank.x, y: ank.y + d };
+        const hip = ds[`hip${h}`];
+        const knee = ds[`knee${h}`];
+        const bx = ank2.x - hip.x;
+        const by = ank2.y - hip.y;
+        const ref = { x: knee.x - hip.x - bx * 0.5, y: knee.y - hip.y - by * 0.5 };
+        const kn = ik2(hip, ank2, L.thigh, L.shin, chordBend(hip, ank2, ref), 0.24);
+        ds[`knee${h}`] = kn.mid;
+        ds[`ankle${h}`] = kn.end;
+        ds[`toe${h}`] = { x: toe.x, y: toe.y + d };
+      };
+      plant('N');
+      plant('F');
+    }
+  }
+
+  // W.114: PLANT EVERY SETTLE FRAME, not only the seam frame. The block above
+  // runs inside the seam and so only fixed the first land pose; the settle foot
+  // still went 6.6 cm under the foam. This repeats the same lift on the drawn
+  // joints for land >= 0.60, keeping the foot bone's length and pitch.
+  if ((f.stage === 'land' || f.stage === 'done') && f.phaseTime >= 0.55 && !f.landPose) {
+    const plant = (h: 'N' | 'F'): void => {
+      const ank = joints[`ankle${h}`];
+      const toe = joints[`toe${h}`];
+      const dA = foamTopAt(ank.x, f.matDent, f.root.x) - (ank.y - LIMB.foot[0]);
+      const dT = foamTopAt(toe.x, f.matDent, f.root.x) - (toe.y - LIMB.foot[1]);
+      const d = Math.max(dA, dT);
+      if (d <= 0) return;
+      const ank2 = { x: ank.x, y: ank.y + d };
+      const hip = joints[`hip${h}`];
+      const knee = joints[`knee${h}`];
+      const bx = ank2.x - hip.x;
+      const by = ank2.y - hip.y;
+      const ref = { x: knee.x - hip.x - bx * 0.5, y: knee.y - hip.y - by * 0.5 };
+      const kn = ik2(hip, ank2, L.thigh, L.shin, chordBend(hip, ank2, ref), 0.24);
+      joints[`knee${h}`] = kn.mid;
+      joints[`ankle${h}`] = kn.end;
+      joints[`toe${h}`] = { x: toe.x, y: toe.y + d };
+    };
+    plant('N');
+    plant('F');
+  }
+
   // W.94 test-only mutants (tools/seamarm.ts): the landing's knee pop as it was
   // drawn before this pass, and a 0.05 m knee step at the landing seam. Applied
   // AFTER the walk, so each is a real drawn step at the boundary.
@@ -1336,6 +1612,16 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       joints.kneeF = { x: joints.kneeF.x + 0.05, y: joints.kneeF.y };
     }
   }
+
+  // W.116: THE LAND IS DRAWN FROM src/landpose.ts. Nothing on the land path
+  // may overwrite a joint after this. The pose builds all 17 joints from the
+  // 17 angles and the constant bone lengths; this block only copies them.
+  if (f.landPose && (f.stage === 'land' || f.stage === 'done') && f.landPose.joints) {
+    const p = f.landPose.joints;
+    for (const k of Object.keys(p) as (keyof Joints)[]) joints[k] = { x: p[k].x, y: p[k].y };
+  }
+  // the air's last drawn frame is the land's 0.000 key
+  if (f.stage === 'air') noteAirLandSeam(joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx));
 
   return {
     j: joints,
