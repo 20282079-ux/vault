@@ -2589,6 +2589,9 @@ export class VaultSim {
       // rides at the waist's front (hip + 0.22, 0.06 m ahead): the stub's free
       // end passes over the hip's back instead of through it, and the shaft
       // above the hand clears the near hip's own capsule. The plant's grip
+      // PASS W.120: the lift rises to 1.00 m, not 0.97: the drawn near leg pulled
+      // 9 mm past its own reach in the last stride (legcheck 0.919 vs 0.91) and
+      // the hip was the missing 3 cm. At 1.00 the drawn hip-ankle is 0.907 m.
       // target is unchanged, so the hand-over is exact.
       x: this.hipX + lerp(this.carryOverride?.x0 ?? 0.15, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.16 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
       y: lerp(this.hipY + (this.carryOverride?.y0 ?? 0.22), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
@@ -4421,7 +4424,7 @@ export class VaultSim {
       // centimetres low just before the takeoff, which would leave both grips
       // a touch beyond the arms' reach and draw the hands short on the pole.
       // The athlete extends into the plant instead.
-      const plantLift = 0.97 * smooth(clamp((this.plantT() - 0.4) / 0.3, 0, 1));
+      const plantLift = 1.00 * smooth(clamp((this.plantT() - 0.4) / 0.3, 0, 1));
       root.y = Math.max(root.y, plantLift);
       legIK = true;
       const p = this.runPole();
