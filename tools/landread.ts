@@ -29,7 +29,7 @@ export const DT = 1 / 240;
 /** the game draws one frame per four fixed sim steps */
 export const DRAW_EVERY = 4;
 export const FPS = 1 / (DT * DRAW_EVERY);
-export const AIR_FROM = 1.5;
+export const AIR_FROM = 0;
 export const LAND_TO = 1.2;
 
 type Chain = {

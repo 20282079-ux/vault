@@ -14,7 +14,7 @@
 import { readLand, summarize, type LandFrame } from './landread';
 import { setAirMutant, type AirMutant } from '../src/rig';
 
-const AIR = 1.3;
+const AIR = 0;
 const CONTACT = 2.1;
 const STEP_MAX = 3;
 const ABOVE_MAX = 0.25;
