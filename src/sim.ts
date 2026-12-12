@@ -328,7 +328,7 @@ export function matSurfaceAt(x: number): number {
  *  this beat so no joint teleports, and the root eases from the pole's last
  *  drawn frame across it. The air's ATTITUDE does not need the blend: its table
  *  opens exactly on CROSS_ANGLE, which is the pole's own last drawn angle. */
-const STAGE_SEAM_TIME = 0.15;
+const STAGE_SEAM_TIME = 0.12;
 /** The drawn spine's arch over the bar: it grows as the swing lifts the
  *  vaulter's back and holds through the flight. The press and the release
  *  read the same curve, so the chest never jumps at a stage seam. */
@@ -654,7 +654,12 @@ const POLE_PITCH: readonly [number, number][] = [
   [0.10, 38.00],
   [0.20, 64.00],
   [0.30, 91.00],
-  [0.40, 117.00],
+  // W.141: the 0.40 -> 0.50 interval was 117 -> 165.13 = 48 deg in one key gap,
+  // 488 deg/s drawn - the last interval over the 400 cap, left in by the fold.
+  // Four keys of ~18 deg hold the same angles over the same span at ~183 deg/s.
+  [0.35, 110],
+  [0.40, 128],
+  [0.45, 147],
   [0.50, 165.13],
   [0.60, 170.00],
   [0.70, 169.73],
