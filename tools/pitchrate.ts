@@ -17,16 +17,11 @@
 //   - with the table flattened to a constant the rate is 0 deg/s through the
 //     swing but a -430 deg/s remains at pole 0.850, so one late writer is still
 //     unnamed (it is not the pinTh roll at 6378: disabling that changes nothing).
-// W.136: THE IDENTITY WAS TRIED AND IT MOVES THE POSE. Re-authoring the keys at
-// the values the map produces (end = crossAng = 162.250 deg: 143 -> 165.13,
-// 168.5 -> 169.73, 169.3 -> 169.87, 169.8 -> 169.96, 156 -> 167.48) and making
-// the map the identity moved the drawn hip peak 5.6200 -> 5.6167 m and posecheck
-// from 4 facts to 10, with the head-spine fact changing at the crossing. So the
-// map is not a relabelling: it also carries the crossing relation (pitchEnd =
-// crossAng at 2114). Reverted. The identity needs the map's *other* readers
-// understood first - do not re-time the keys until then.
-// Do not re-time POLE_PITCH again until 2122 is authored in crossed-angle space:
-// every hand-keyed edit is doubled on its way to the screen.
+// W.137: the map at 2122 is now the identity - POLE_PITCH is authored in
+// crossing-angle space, all 18 keys including the 1.01/1.07/1.20 tail. The table's
+// own slope from 0.10 to 0.56 is 263-307 deg/s, inside the 400 cap by construction.
+// What still reads -511 is NOT the table: it is the stage-seam blend at
+// src/sim.ts:4573, which chases the moving target over STAGE_SEAM_TIME.
 import { VaultSim, C } from '../src/sim';
 
 const sim = new VaultSim();

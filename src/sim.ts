@@ -642,7 +642,7 @@ const POLE_PITCH: readonly [number, number][] = [
   // 166 at 0.76 — the late turn is faster, and the drawn hip's climb stays
   // under seamcheck's 12.2 m/s ceiling because it happens over the pole's own
   // unbending (measured; see tools/seamcheck.ts).
-  [0.0, 12],
+  [0.0, 12.00],
   // W.131: THE SWING IS BUILT FROM A RATE, NOT FROM ANGLES. The old keys ran
   // 12 -> 94 by 0.52 and then 94 -> 166 by 0.86, and the cubic between those
   // uneven intervals peaked at -904 deg/s at pole 0.70 (tools/pitchrate.ts):
@@ -651,14 +651,14 @@ const POLE_PITCH: readonly [number, number][] = [
   // near 400 deg/s: 26 deg per 0.10 up to 0.50, a settle onto the top at 0.60, then
   // a held invert -- measured 0.25 s flat at -163 deg, with 0.2 deg of give (the
   // pole unbending under a rising hip) and the breathing on top -- out to 0.90.
-  [0.10, 38],
-  [0.20, 64],
-  [0.30, 91],
-  [0.40, 117],
-  [0.50, 143],
-  [0.60, 170],
-  [0.70, 168.5],
-  [0.82, 169.3],
+  [0.10, 38.00],
+  [0.20, 64.00],
+  [0.30, 91.00],
+  [0.40, 117.00],
+  [0.50, 165.13],
+  [0.60, 170.00],
+  [0.70, 169.73],
+  [0.82, 169.87],
   // 127 by 1.02), which drew the athlete flattening during the last tenth of
   // the swing — the owner read it as losing the height he had just built. The
   // trunk now goes to 170 deg (10 off vertical) by 0.86 and stays there to
@@ -668,13 +668,13 @@ const POLE_PITCH: readonly [number, number][] = [
   // reversal. (0.76 is 167.0: the last 3 deg of the rise. The chest normal is
   // at or below horizontal from 0.84; at 0.76 it is 0.21 — see invertcheck's
   // chest@0.76 fact, which allows 0.25 there.)
-  [0.87, 169.8],
+  [0.87, 169.96],
   // PASS W.49: THE TURN'S TOP IS AT 0.90, NOT 0.84. The old table reached 170 at
   // 0.84 and held it to 0.945; turncheck counted the hold as a reversal (the
   // pitch turns back toward level before it has finished rising) and the snap out
   // of it as a 3-5x kick. The rise now finishes at 0.90 and the lay-out leaves
   // from there in one even turn.
-  [0.90, 170],
+  [0.90, 170.00],
   // the snap's own ease: a single 170 -> 127 segment made the monotone cubic
   // start flat and then burst (posecheck measured a 0.30 m toe step at 0.97);
   // these keys make it an ease-in-out, so the hand-over is fast but continuous
@@ -684,10 +684,10 @@ const POLE_PITCH: readonly [number, number][] = [
   // speed died under it (seamvel: 3.8 -> 2.9 m/s at frame 341). Now the
   // last 0.11 s of the pole turns the trunk out of the invert continuously
   // and the release takes it at the angle it is actually moving at.
-  [0.96, 156],
-  [1.01, 141],
-  [1.07, 127],
-  [1.2, 127],
+  [0.96, 167.48],
+  [1.01, 164.77],
+  [1.07, 162.25],
+  [1.2, 162.25],
 ];
 /** PASS O: the yaw's own window. It opens only once the drawn invert is past
  *  level — measured pitch -95 deg at 0.72, -92.7 at 0.70 — and lands on the
@@ -2117,11 +2117,12 @@ export class VaultSim {
     // start from a stale pose. Keys at or above 127 are remapped from the
     // table's 170 deg invert down to the bar's own crossing angle; the invert
     // itself (170, held from 0.84) is untouched.
-    this.pitchKeys = POLE_PITCH.map(([t, d]) => {
-      if (d < 127) return [t, d] as [number, number];
-      const end = this.crossAng / D2R;
-      return [t, 170 - (170 - end) * ((170 - d) / 43)] as [number, number];
-    });
+    // W.137: THE TABLE IS AUTHORED IN CROSSING-ANGLE SPACE. Every key in
+    // POLE_PITCH is already the value this map used to produce (end = crossAng =
+    // 162.250 deg), so the map is the identity and the drawn rate is the table's
+    // own slope. The map used to run on every key >= 127 and doubled the swing's
+    // slope on its way to the screen: 117 -> 143 authored, 117 -> 165.13 drawn.
+    this.pitchKeys = POLE_PITCH;
     this.stage = 'run';
     this.time = 0;
     this.stageTime = 0;
