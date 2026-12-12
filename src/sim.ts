@@ -987,8 +987,8 @@ function atP(table: readonly [number, number][], p: number): number {
 // must hold on the whole ladder, not only the 4.90 rung (crosscheck: 5.90 was
 // +0.05 above the hips with a single key).
 const FLIGHT_HIP: readonly [number, number][] = [
-  [0.0, -16],
-  [0.20, -15],
+  [0.0, 4],
+  [0.20, 5],
   [0.24, -45],
   [0.26, -72],
   [0.32, -72],
@@ -1376,8 +1376,8 @@ const AIR_CURL_BASE: readonly [number, number][] = [
 const FLIGHT_FLEX: readonly [number, number][] = [
   [0.0, 0.0],
   [0.04, 0.0],
-  [0.12, 0.62],
-  [0.30, 0.62],
+  [0.12, 0.43],
+  [0.30, 0.43],
   [0.40, 0.06],
   [0.44, 0.06],
   [0.50, -0.10],
