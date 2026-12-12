@@ -20,6 +20,15 @@
 // W.137: the map at 2122 is now the identity - POLE_PITCH is authored in
 // crossing-angle space, all 18 keys including the 1.01/1.07/1.20 tail. The table's
 // own slope from 0.10 to 0.56 is 263-307 deg/s, inside the 400 cap by construction.
+// W.138: THE ROCK BACK AT THE PLANT WAS TRIED AND BREAKS THE PLANT'S SOLVE.
+// Easing the run's lean 9.31 deg into the swing's opening over the last 40% of
+// the plant blend (src/sim.ts:2751) lowers the peak to -488 at pole 0.400, but it
+// also moves the plant's own geometry: the drawn hip peak 5.6200 -> 5.6148, the
+// top hand 4.907 -> 4.899, posecheck 4 facts -> 8, gripcheck's held jump 0.0098 ->
+// 0.0109 and its bottom hand 0.034 -> 0.037. A gentler 3 deg rock back reads
+// -489 at pole 0.129 with posecheck 7. The lean is an INPUT to plantLean()'s
+// hand/hip solve (src/sim.ts:2520), so the rock back cannot be added without
+// re-solving the plant: it is not a one-line change, and it is reverted.
 // What still reads -511 is NOT the table: it is the stage-seam blend at
 // src/sim.ts:4573, which chases the moving target over STAGE_SEAM_TIME.
 import { VaultSim, C } from '../src/sim';
