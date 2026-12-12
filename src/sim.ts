@@ -1362,8 +1362,10 @@ const AIR_CURL_BASE: readonly [number, number][] = [
 // come up before the calves meet the foam), with no 2 deg hold over 0.15 s.
 const FLIGHT_FLEX: readonly [number, number][] = [
   [0.0, 0.0],
-  [0.07, 0.0],
-  [0.14, 0.06],
+  [0.04, 0.0],
+  [0.12, 0.62],
+  [0.30, 0.62],
+  [0.40, 0.06],
   [0.44, 0.06],
   [0.50, -0.10],
   [0.56, -0.34],
