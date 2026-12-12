@@ -903,6 +903,23 @@ function legClock(p: number, crossU: number): number {
   return p <= c ? (p * 0.26) / c : 0.26 + ((p - c) * 0.74) / (1 - c);
 }
 /** A key table read at the turn's progress `p` in 0..1 (smooth between keys). */
+/** W.132: a STRAIGHT read of a key table - the segment's own slope, no ease.
+ *  The drawn pitch is a rate authored as a table now, and a smoothstep (atP) or
+ *  a cubic (monoCubic) adds its own acceleration between keys: atP peaks at 1.5x
+ *  the chord slope and monoCubic at 2.4x, which is how a 263 deg/s table read
+ *  -904 deg/s at the bar. Linear keeps the rate the table's own. */
+function linP(table: readonly [number, number][], p: number): number {
+  if (p <= table[0][0]) return table[0][1];
+  for (let i = 1; i < table.length; i++) {
+    if (p < table[i][0]) {
+      const [p0, v0] = table[i - 1];
+      const [p1, v1] = table[i];
+      return lerp(v0, v1, (p - p0) / (p1 - p0));
+    }
+  }
+  return table[table.length - 1][1];
+}
+
 function atP(table: readonly [number, number][], p: number): number {
   if (p <= table[0][0]) return table[0][1];
   for (let i = 1; i < table.length; i++) {
@@ -3098,7 +3115,7 @@ export class VaultSim {
     // PASS W: the drawn tables are authored in REFERENCE pole time (a 5.08 m
     // grip); a shorter pole runs the same beats faster, so they are read on
     // the scaled clock. One owner for that scale (clockK).
-    this.drawnPitch = monoCubic(this.pitchKeys, t / this.clockK) * D2R;
+    this.drawnPitch = linP(this.pitchKeys, t / this.clockK) * D2R;
 
     // don't let the athlete rotate through the pole's plane
     if (this.psi > 3.32) {
