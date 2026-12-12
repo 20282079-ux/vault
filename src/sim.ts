@@ -1039,7 +1039,7 @@ const KNEE_PUMP = { from: 0.8, ramp: 0.12, cycle: 0.52, swing: 6, lead: 0.11 };
  *  6.018 before kneeF 6.082 before toeF 6.102) at 0.008, 0.02 and 0.06 alike.
  *  The near leg's own row is right (toeN 6.036 < ankleN 6.060 < kneeN 6.113).
  *  Fixing the far order means the hand-over's far leg, not this lead. */
-const FAR_LEG_LEAD = 0.008;
+const FAR_LEG_LEAD = 0.004;
 /** The same settle target in the air's +2PI branch: after the long-way roll the
  *  drawn body sits near +277 deg, so the mat's give must be measured in that
  *  branch too (the old -81 deg target would have unwound the whole 199 deg
