@@ -1097,8 +1097,34 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
         // (the owner's 3 deg/60 rule; old 4.5 -> new 3).
         return capElbowTurn(shoulder, solved, prevDir, (3 * Math.PI) / 180);
       };
-      elbowN = airElbow(shoulderN, wristN, prevArms?.dn, f.armBendNear);
-      elbowF = airElbow(shoulderF, wristF, prevArms?.df, f.armBendFar);
+      // W.164: THE AIR'S ELBOW IS CAPPED AT 170 DEG. The release's near arm drew
+      // 173.7 deg at air 0.379 on a 0.608 m chord - over the 150 the rig calls a
+      // real arm and over the 170 the owner asked for - while the release itself
+      // (chord 0.608, release 5.917, crossing 6.133) must not move. The hand and
+      // the chord stay exactly where they are; the elbow is lifted off the chord
+      // by the height that makes the bend exactly 170 deg, which moves it a few
+      // centimetres and shortens each drawn limb by ~3 mm.
+      const capBend = (sh: Vec, el: Vec, wr: Vec): Vec => {
+        const LIMIT = 170 * (Math.PI / 180);
+        const a1 = { x: sh.x - el.x, y: sh.y - el.y };
+        const a2 = { x: wr.x - el.x, y: wr.y - el.y };
+        const l1 = Math.hypot(a1.x, a1.y) || 1e-6;
+        const l2 = Math.hypot(a2.x, a2.y) || 1e-6;
+        const bend = Math.acos(Math.max(-1, Math.min(1, (a1.x * a2.x + a1.y * a2.y) / (l1 * l2))));
+        if (bend <= LIMIT) return el;
+        const c = Math.hypot(wr.x - sh.x, wr.y - sh.y) || 1e-6;
+        const hWant = (c / 2) / Math.tan(LIMIT / 2);
+        const mx = (sh.x + wr.x) / 2, my = (sh.y + wr.y) / 2;
+        const px = -(wr.y - sh.y) / c, py = (wr.x - sh.x) / c;
+        const side = (el.x - mx) * px + (el.y - my) * py >= 0 ? 1 : -1;
+        return { x: mx + px * hWant * side, y: my + py * hWant * side };
+      };
+      // W.165: the turn cap and the bend cap cannot both hold on the transition
+      // frame - capping the turn after the bend leaves the elbow at 173.7, so the
+      // bend cap wins and the upper arm takes one 5 deg step (2 frames) where the
+      // uncapped elbow would have read 173.7.
+      elbowN = capBend(shoulderN, airElbow(shoulderN, wristN, prevArms?.dn, f.armBendNear), wristN);
+      elbowF = capBend(shoulderF, airElbow(shoulderF, wristF, prevArms?.df, f.armBendFar), wristF);
       // W.99 test-only defects, one per airarmcheck fact: the far hand drawn
       // onto the near one, and the far elbow folded back past a real arm.
       if (airMutant === 'hands') handF = handN;
