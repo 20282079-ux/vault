@@ -1097,49 +1097,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
         // (the owner's 3 deg/60 rule; old 4.5 -> new 3).
         return capElbowTurn(shoulder, solved, prevDir, (3 * Math.PI) / 180);
       };
-      // W.155: THE FREE HAND CANNOT TRAVEL THROUGH THE HEAD. The air's hand
-      // walks 2% of its gap per frame and that path is a chord through the head
-      // (W.154: the drawn chord 0.158 m at air 0.812 while the authored radius
-      // is 0.540). The clamp is geometric, on the DRAWN hands, so it holds at
-      // every frame: a hand inside 0.26 m of the head's centre is pushed out
-      // along its own radial from the head, which slides it around the head.
-      // W.156: THE SLIDE KEEPS THE CHORD. Pushing the hand straight out from
-      // the head lengthened the shoulder-hand chord and straightened the elbow
-      // (174.4 deg at air 0.896). The clamp now slides the hand around the head
-      // ON ITS OWN ARC: the pushed point is the intersection of the head's
-      // 0.26 m circle with the hand's own shoulder radius, so the chord - and
-      // therefore the elbow - does not change at all.
-      for (const k of ['handN', 'handF'] as const) {
-        const hand = k === 'handN' ? handN : handF;
-        const sh = k === 'handN' ? shoulderN : shoulderF;
-        const HEAD_CLEAR = LIMB.head + 0.15;
-        const dh = Math.hypot(hand.x - head.x, hand.y - head.y);
-        if (dh >= HEAD_CLEAR) continue;
-        const c = Math.hypot(hand.x - sh.x, hand.y - sh.y);
-        const d = Math.hypot(head.x - sh.x, head.y - sh.y) || 1e-6;
-        const sideP = (hand.x - sh.x) * (head.y - sh.y) - (hand.y - sh.y) * (head.x - sh.x);
-        let pushed: Vec;
-        if (d > c + HEAD_CLEAR - 1e-9 || d < Math.abs(c - HEAD_CLEAR) + 1e-9) {
-          // no intersection: slide on the head's circle, along the hand's side
-          const a = Math.atan2(hand.y - head.y, hand.x - head.x);
-          pushed = { x: head.x + Math.cos(a) * HEAD_CLEAR, y: head.y + Math.sin(a) * HEAD_CLEAR };
-        } else {
-          const a = (d * d + c * c - HEAD_CLEAR * HEAD_CLEAR) / (2 * d);
-          const hh = Math.sqrt(Math.max(0, c * c - a * a));
-          const bx = sh.x + ((head.x - sh.x) / d) * a;
-          const by = sh.y + ((head.y - sh.y) / d) * a;
-          const px = -(head.y - sh.y) / d, py = (head.x - sh.x) / d;
-          const s1 = { x: bx + px * hh, y: by + py * hh };
-          const s2 = { x: bx - px * hh, y: by - py * hh };
-          const sp = (hand.x - sh.x) * (head.y - sh.y) - (hand.y - sh.y) * (head.x - sh.x);
-          pushed = Math.sign(sp) === Math.sign(sideP) ? s1 : s2;
-          // pick the one nearest the hand's own radial (smallest visible slide)
-          const d1 = Math.hypot(s1.x - hand.x, s1.y - hand.y), d2 = Math.hypot(s2.x - hand.x, s2.y - hand.y);
-          pushed = d1 <= d2 ? s1 : s2;
-        }
-        if (k === 'handN') handN = pushed;
-        else handF = pushed;
-      }
       elbowN = airElbow(shoulderN, wristN, prevArms?.dn, f.armBendNear);
       elbowF = airElbow(shoulderF, wristF, prevArms?.df, f.armBendFar);
       // W.99 test-only defects, one per airarmcheck fact: the far hand drawn
