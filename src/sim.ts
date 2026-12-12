@@ -1032,7 +1032,13 @@ const KNEE_PUMP = { from: 0.8, ramp: 0.12, cycle: 0.52, swing: 6, lead: 0.11 };
  *  is a SMALL one because the leg tables are steep: 0.02 splits the drawn
  *  ankles 0.394 m and 0.06 splits them 0.782 m (airfootcheck's 0.3 m limit),
  *  while 0.008 keeps them together and takes the far ankle 0.062 -> 0.052 m
- *  above the near one. The bar's toe order does not read this lead. */
+ *  above the near one.
+ *  It does NOT own the bar's toe order. The order is read in the first 0.13 s
+ *  of the air, where the pole's last drawn legs (releaseLegs, the hand-over)
+ *  still own the pose - and the far leg's order there is REVERSED (ankleF
+ *  6.018 before kneeF 6.082 before toeF 6.102) at 0.008, 0.02 and 0.06 alike.
+ *  The near leg's own row is right (toeN 6.036 < ankleN 6.060 < kneeN 6.113).
+ *  Fixing the far order means the hand-over's far leg, not this lead. */
 const FAR_LEG_LEAD = 0.008;
 /** The same settle target in the air's +2PI branch: after the long-way roll the
  *  drawn body sits near +277 deg, so the mat's give must be measured in that
