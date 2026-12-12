@@ -1026,7 +1026,7 @@ const FLIGHT_KNEE: readonly [number, number][] = [
  *  it, and W.83's own 1.3 s hold fact hid a 0.379 s plateau from air 0.99 to
  *  1.37 (the owner measured it). It runs to the air's last frame (the land's
  *  stage seam blends from the drawn legs). */
-const KNEE_PUMP = { from: 0.8, ramp: 0.12, cycle: 0.72, swing: 9, lead: 0.11 };
+const KNEE_PUMP = { from: 0.8, ramp: 0.12, cycle: 0.72, swing: 9, lead: 0.04 };
 /** PASS W.120: the far leg's lead over the near one, in the flight's own phase
  *  (0.004 of the air = 0.007 s; halved from 0.008, which put the far ankle 5.2 cm
  *  above the near - airfootcheck's 2 cm). It is a real lead, not a pose offset,
