@@ -6108,14 +6108,20 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       // from that side and eases to world down in the rig over 0.06 s (three
       // or more drawn frames), so the one seam crossing is a transition, not a
       // single-frame switch.
-      // W.113: THE AIR WALKS TO THE MAT'S ELBOW SIDE BEFORE THE SEAM. Starting
-      // the down side only at land 0.033 snapped the far elbow 0.315 m in one
-      // 60 Hz frame. The last 0.24 s of air takes the same down hint, and the
-      // rig's 3 deg/frame air cap walks it there; the land then continues the
-      // side instead of flipping.
-      if (st === 'air' && this.stageTime >= 1.9) {
-        armBendNear = { x: 0, y: -1 };
-        armBendFar = { x: 0, y: -1 };
+      // W.113: THE AIR WALKS TO THE SEAM'S ELBOW SIDE BEFORE THE SEAM, so the
+      // side is one pose across the hand-over instead of a single-frame flip.
+      // The side is the LANDING's (see the W.120 note in the block below); the
+      // rig's 3 deg/frame air cap walks it there over the last 0.26 s.
+      if (st === 'air' && this.stageTime >= this.airTurnT - 0.26) {
+        // PASS W.120: the elbow side is the LANDING's, not the mat's old down
+        // side. The land's own pose (landPose) solves both free arms with the
+        // elbow ABOVE the shoulder-hand chord; the air's last frame used to
+        // put the far elbow under it (skin 3.9 cm inside the foam at land
+        // 0.00) and the seam then lifted it 0.36 m in one frame. The air now
+        // walks to the same side over its last 0.26 s, so the seam is one
+        // pose and the far elbow clears the pad.
+        armBendNear = { x: 0, y: 1 };
+        armBendFar = { x: 0, y: 1 };
       }
       }
     }
