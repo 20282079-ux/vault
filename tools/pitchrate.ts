@@ -3,6 +3,22 @@
 // the rate the drawn body turns. This prints that rate (deg/s) for every 0.02 of
 // pole stage time, plus the peak, so a table edit is judged on the rate instead
 // of on a downstream joint's step.
+// W.134: WHAT THIS TOOL SETTLED (three diagnostics on the 263 vs 409 gap).
+//  1. The table IS the writer in the swing. With every POLE_PITCH value set to
+//     12 the drawn attitude reads -12.0 exactly and the rate is 0 deg/s from
+//     pole 0.50 to 0.61. Nothing hidden rewrites `up` there.
+//  2. The stage seam blend at src/sim.ts:4573 (`blendFrom` -> `u`, k =
+//     smooth(stageTime / STAGE_SEAM_TIME)) is NOT the amplifier: halving its
+//     gain (STAGE_SEAM_TIME 0.18 -> 0.36) moved the peak -511 -> -506 and only
+//     shifted it, 0.129 -> 0.246.
+//  3. The pinTh roll at src/sim.ts:6378 (a post-frame rotation of f.up/f.fwd,
+//     settling from 0.86) is NOT it either: disabling it leaves the peak at
+//     -511 at pole 0.129.
+// What is left is the reader's own clock, src/sim.ts:3101: the table is read at
+// t / clockK, and if clockK or the stage clock is not 1:1 with phaseTime, the
+// printed phase of a rate sample is not the phase the rate belongs to. The
+// 263 -> 409 gap is unresolved; do not re-time the table again until that clock
+// is measured directly.
 import { VaultSim, C } from '../src/sim';
 
 const sim = new VaultSim();
