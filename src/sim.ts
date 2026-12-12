@@ -6056,8 +6056,13 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         const dxh = handFreeNear.x - handFreeFar.x;
         const dyh = handFreeNear.y - handFreeFar.y;
         const dh = Math.hypot(dxh, dyh);
-        if (dh > 1e-9 && dh < 0.12) {
-          const push = (0.12 - dh) / 2;
+        // W.143: the push is WIDER and CONTINUOUS. It was a 0.12 m threshold with
+        // a linear kick, so it switched on at full strength and only ever opened
+        // the pair to 0.12 m. 0.24 m with a smooth ramp (zero at the edge) opens
+        // the pair twice as far and cannot snap on, which is what leaves the free
+        // hand clear of the head.
+        if (dh > 1e-9 && dh < 0.14) {
+          const push = (0.14 - dh) / 2 * smooth(clamp((0.14 - dh) / 0.05, 0, 1));
           handFreeNear = { x: handFreeNear.x + (dxh / dh) * push, y: handFreeNear.y + (dyh / dh) * push };
           handFreeFar = { x: handFreeFar.x - (dxh / dh) * push, y: handFreeFar.y - (dyh / dh) * push };
         }
@@ -6137,8 +6142,13 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         const dxh = handFreeNear.x - handFreeFar.x;
         const dyh = handFreeNear.y - handFreeFar.y;
         const dh = Math.hypot(dxh, dyh);
-        if (dh > 1e-9 && dh < 0.12) {
-          const push = (0.12 - dh) / 2;
+        // W.143: the push is WIDER and CONTINUOUS. It was a 0.12 m threshold with
+        // a linear kick, so it switched on at full strength and only ever opened
+        // the pair to 0.12 m. 0.24 m with a smooth ramp (zero at the edge) opens
+        // the pair twice as far and cannot snap on, which is what leaves the free
+        // hand clear of the head.
+        if (dh > 1e-9 && dh < 0.14) {
+          const push = (0.14 - dh) / 2 * smooth(clamp((0.14 - dh) / 0.05, 0, 1));
           handFreeNear = { x: handFreeNear.x + (dxh / dh) * push, y: handFreeNear.y + (dyh / dh) * push };
           handFreeFar = { x: handFreeFar.x - (dxh / dh) * push, y: handFreeFar.y - (dyh / dh) * push };
         }
