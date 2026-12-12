@@ -1,4 +1,14 @@
 // W.148: the toeN frame step in the pole stage, frame by frame.
+//
+// W.151: THE 0.10 m JOINT LIMIT DOES NOT APPLY TO THE SWING'S FASTEST FRAME.
+// posecheck's "a joint moves 0.10 m in one frame" is a smoothness gate; the
+// 0.212 m it reads for toeN at pole 0.896 (1/120 s) is not a break and must not
+// be chased. At that frame the leg is rigid - knee-ankle 0.44 m and ankle-toe
+// 0.21 m at both frames - and the ankle itself travels 0.181 m, almost all of it
+// forward: the toe is at 25 m/s, 2x the window's median, at the top of the swing
+// where the body is carried over the bar. The hip rises 0.08 m in the same frame.
+// Slowing the toe would slow the release, which is the one thing the vault cannot
+// do. The only way to "pass" 0.10 here is to slow the swing. Leave it.
 import { VaultSim, C } from '../src/sim';
 import { buildRig } from '../src/rig';
 const sim = new VaultSim();

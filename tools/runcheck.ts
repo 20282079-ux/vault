@@ -40,6 +40,9 @@ type Run = {
   carry: number;
   /** PASS W.3: the mid-run carry's angle up-forward, degrees (the coaching fact) */
   midCarryAng: number;
+  // W.150: the carried pole's butt stub against the head (centre distance, m)
+  stubHead: number;
+  stubHeadAt: string;
   midCarry: number;
   plantDip: number;
   takeoff: number;
@@ -73,6 +76,8 @@ function run(plantQ: number, carry?: { x0: number; y0: number; tilt: number }): 
     minSwing: Infinity,
     carry: -99,
     midCarryAng: -99,
+    stubHead: 99,
+    stubHeadAt: '',
     midCarry: -99,
     plantDip: -99,
     takeoff: -99,
@@ -222,6 +227,26 @@ function run(plantQ: number, carry?: { x0: number; y0: number; tilt: number }): 
     }
     if (p < 0.05) out.carry = Math.max(out.carry, tip.y - f.poleHand.y);
     const rp = sim.runProgress();
+    // W.150: THE CARRIED POLE AGAINST THE HEAD. The 0.25 m behind the top hand
+    // (f.poleAbove) is drawn back along the pole; at the plant's last stride the
+    // hand has not yet risen over the head, and in W.147 that stub's free end sat
+    // at the chin (0.007 m from the head's centre, radius 0.11) for 0.05 s. The
+    // fact is the distance from the head's centre to the stub, and it must stay
+    // outside the head plus 0.05 m of margin.
+    {
+      const above = f.poleAbove ?? C.POLE_ABOVE;
+      if (above > 0.02) {
+        const hand = f.poleHand;
+        const dxs = hand.x - tip.x, dys = hand.y - tip.y;
+        const ns = Math.hypot(dxs, dys) || 1;
+        const ex = hand.x + (dxs / ns) * above, ey = hand.y + (dys / ns) * above;
+        const vx = ex - hand.x, vy = ey - hand.y;
+        const tt = Math.max(0, Math.min(1, ((rig.j.head.x - hand.x) * vx + (rig.j.head.y - hand.y) * vy) / (vx * vx + vy * vy || 1)));
+        const px = hand.x + vx * tt, py = hand.y + vy * tt;
+        const dStub = Math.hypot(rig.j.head.x - px, rig.j.head.y - py);
+        if (dStub < out.stubHead) { out.stubHead = dStub; out.stubHeadAt = `run@${sim.time.toFixed(2)}`; }
+      }
+    }
     if (rp > 0.42 && rp < 0.62) {
       out.midCarry = Math.max(out.midCarry, tip.y - f.poleHand.y);
       // PASS W.3: the coaching fact is the pole's angle up-forward (25-35 deg).
@@ -524,7 +549,7 @@ for (const [i, r] of runs.entries()) {
       `contact heel ${(r.strikeHeel * 100).toFixed(1)} cm toe ${(r.strikeTouch * 100).toFixed(1)} cm  ` +
       `toe-off ${(r.offToe * 100).toFixed(1)} cm  lowest sole ${(r.soleMin * 100).toFixed(1)} cm  swing toe min ${r.minSwing.toFixed(2)} m  ` +
       `carry +${r.carry.toFixed(2)} m  mid carry ${r.midCarry.toFixed(2)} m  plant dip ${r.plantDip.toFixed(2)} m  ` +
-      `hand fwd ${(r.carryFwd * 100).toFixed(0)} cm y ${r.carryYMin.toFixed(2)}-${r.carryYMax.toFixed(2)}  ` +
+      `hand fwd ${(r.carryFwd * 100).toFixed(0)} cm y ${r.carryYMin.toFixed(2)}-${r.carryYMax.toFixed(2)}  stub-head ${r.stubHead.toFixed(3)}  ` +
       `head ${(r.headTilt * 180 / Math.PI).toFixed(1)} deg  takeoff ankle ${r.takeoff.toFixed(3)} m`,
   );
 }
@@ -575,6 +600,9 @@ for (const [i, r] of runs.entries()) {
   // pole drawn full length. The window is where that carry actually is.
   if (r.carryFwd < 0.30 || r.carryFwd > 0.55) problems.push(`plantQ ${q}: carry hand rides ${(r.carryFwd * 100).toFixed(0)} cm from the hip (PASS T: ahead of the hip, +0.30..+0.55 m - a shoulder-height carry)`);
   if (r.carryYMin < 1.25 || r.carryYMax > 1.6) problems.push(`plantQ ${q}: carry hand height ${r.carryYMin.toFixed(2)}-${r.carryYMax.toFixed(2)} m (PASS T: 1.25-1.60 m - at the shoulder, the pole drawn full length)`);
+  // W.150: the carried pole's back end vs the head. Head radius LIMB.head
+  // (0.11 m) plus 0.05 m of margin: the stub must never touch the face.
+  if (r.stubHead < LIMB.head + 0.05) problems.push(`plantQ ${q}: the carried pole's back end passes ${r.stubHead.toFixed(3)} m from the head's centre (${r.stubHeadAt}; want >= ${(LIMB.head + 0.05).toFixed(2)} m: head 0.11 + 0.05 clear)`);
   const HEAD_MAX = 0.1;
   if (r.headTilt > HEAD_MAX) problems.push(`plantQ ${q}: the run's head is ${(r.headTilt * 180 / Math.PI).toFixed(0)} deg off level (want the eyes up and level, <= ${(HEAD_MAX * 180 / Math.PI).toFixed(1)} deg)`);
 }
