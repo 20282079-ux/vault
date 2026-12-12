@@ -3568,7 +3568,7 @@ export class VaultSim {
     // follows it over while the trunk is still steep: at 150 the head grazed the
     // bar (-0.003 m). 132 lays the body out far enough by the plane for the
     // whole silhouette to clear (0.24 m), still head-down 55-75 deg.
-    const planeAtt = 132 * D2R;
+    const planeAtt = 140 * D2R;
     // the flight's own attitude schedule, one function: the seam below reads its
     // rate at u=0 exactly instead of guessing a slope from two frames
     const attAt = (uu: number): number => {
@@ -5163,7 +5163,7 @@ export class VaultSim {
         // the trunk at the crossing - the ankles 0.61 m above the pelvis, a
         // handstand over the bar - and opened only after it. The table's shape
         // is kept; its plane plateau is moved onto the crossing this vault has.
-        const pLeg = legClock(p, this.crossU + 0.035);
+        const pLeg = legClock(p, this.crossU + 0.20);
         thighNear = a + atP(FLIGHT_HIP, pLeg) * D2R;
         thighFar = a + (atP(FLIGHT_HIP, pLeg) + 2) * D2R;
         kneeNear = atP(FLIGHT_KNEE, pLeg) * D2R;
