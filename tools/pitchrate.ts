@@ -3,22 +3,22 @@
 // the rate the drawn body turns. This prints that rate (deg/s) for every 0.02 of
 // pole stage time, plus the peak, so a table edit is judged on the rate instead
 // of on a downstream joint's step.
-// W.134: WHAT THIS TOOL SETTLED (three diagnostics on the 263 vs 409 gap).
-//  1. The table IS the writer in the swing. With every POLE_PITCH value set to
-//     12 the drawn attitude reads -12.0 exactly and the rate is 0 deg/s from
-//     pole 0.50 to 0.61. Nothing hidden rewrites `up` there.
-//  2. The stage seam blend at src/sim.ts:4573 (`blendFrom` -> `u`, k =
-//     smooth(stageTime / STAGE_SEAM_TIME)) is NOT the amplifier: halving its
-//     gain (STAGE_SEAM_TIME 0.18 -> 0.36) moved the peak -511 -> -506 and only
-//     shifted it, 0.129 -> 0.246.
-//  3. The pinTh roll at src/sim.ts:6378 (a post-frame rotation of f.up/f.fwd,
-//     settling from 0.86) is NOT it either: disabling it leaves the peak at
-//     -511 at pole 0.129.
-// What is left is the reader's own clock, src/sim.ts:3101: the table is read at
-// t / clockK, and if clockK or the stage clock is not 1:1 with phaseTime, the
-// printed phase of a rate sample is not the phase the rate belongs to. The
-// 263 -> 409 gap is unresolved; do not re-time the table again until that clock
-// is measured directly.
+// W.135: THE AMPLIFIER, NAMED. src/sim.ts:2122, the `POLE_PITCH.map` in reset().
+// Every key >= 127 is compressed into the 166-170 band (end = crossAng/D2R), so
+// the authored 117 -> 143 (26 deg per 0.10, 263 deg/s) is drawn as 117 -> 167.5:
+// 50.5 deg in 0.0987 s = 512 deg/s, which is this tool's measured peak to the
+// digit. Make that remap the identity and the same segment draws 274 deg/s - the
+// table's own slope. The peak is a transform of the table, not the table.
+//
+// Two smaller writers, measured, for the next pass:
+//   - src/sim.ts:4573, the `blendFrom` seam blend, adds to the table's rate over
+//     the first 0.18 s: halving its gain (STAGE_SEAM_TIME 0.18 -> 0.36) moved the
+//     peak -511 -> -506 and shifted it 0.129 -> 0.246.
+//   - with the table flattened to a constant the rate is 0 deg/s through the
+//     swing but a -430 deg/s remains at pole 0.850, so one late writer is still
+//     unnamed (it is not the pinTh roll at 6378: disabling that changes nothing).
+// Do not re-time POLE_PITCH again until 2122 is authored in crossed-angle space:
+// every hand-keyed edit is doubled on its way to the screen.
 import { VaultSim, C } from '../src/sim';
 
 const sim = new VaultSim();
