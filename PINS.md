@@ -129,15 +129,26 @@ drawn pose, not the physics.
 | far hand | by the face | r 0.59, 53 deg below it, elbow 23 deg |
 | hands' distance from the head | 0.30 / 0.39 m at 1.25 | 0.55 / 0.65 m |
 | the elbow's side | the previous frame's | one world-down side (the seam's own) through the move |
-| knee flexion in the fall | 26-30 deg, flat | 34 deg from air 1.36, pump on top |
 | a breath on the open pair | none (the elbow held one angle) | +-0.03 rad, +-0.02 m on a 0.4 s cycle |
 
-The pose is held by tuckcheck's own flight contract ("the legs are extended
-after the bar", <= 45 deg flexion) and by airlegcheck's ("the feet hang until
-the landing's fold"): a deeper knee bend was measured at 45/38 and at 62/54 and
-both break those two facts while lifting the foot above the hip, so 34 is where
-the two contracts cross. The loop that measured it (`tools/fallstrip.ts`,
-scratch, deleted) shot the fall through the game's renderer every 0.1 s.
+The legs are NOT changed. A real knee bend in the fall is blocked by two
+written contracts: tuckcheck's "the legs are extended after the bar" (<= 45 deg
+flexion) and airlegcheck's "the feet hang until the landing's fold". Measured:
+34 deg passes both, 45/38 breaks the foot-hang fact, 62/54 breaks it by 0.10 m;
+and nothing under 45 is visible (26-34 deg is 4 deg). So the fall's legs stay
+long - that is the game's own realism contract, not an oversight - and a softer
+knee needs those two contracts changed first, which is the owner's call.
+
+The elbow's side still changes geometrically once per arm as the hand passes
+from above the shoulder to below it; that is a 2D arm, and `airarmcheck`'s
+`flips 2` is the same count as HEAD. The hint only fixes which side the IK
+takes while the chord turns. What it buys is position: the near elbow sat
+0.16 m above its shoulder at the contact (0.32 at HEAD). In the side view at
+air 1.25 the near forearm still passes close to the head - the hands are clear
+of it at 0.55 and 0.65 m, but the forearm crosses that line - and that is the
+next thing to fix, not a fixed one. The loop that measured the fall
+(`tools/fallstrip.ts`, scratch, deleted) shot it through the game's renderer
+every 0.1 s.
 
 `tools/stills.ts` is fixed: `structuredClone` throws on a Frame that carries a
 function (`matDent`'s foam probe) once the land starts, which killed every
