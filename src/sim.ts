@@ -1094,6 +1094,9 @@ export const SUPINE_WRAP = SUPINE_ANGLE + Math.PI * 2;
  *  shins so the shoes point up the pole through the vertical I, and the flight
  *  takes over from the shoe the pole actually drew (releaseToe). */
 const SHOE_POINT = -1.047;
+/** W.207: how far above the flat foam the contact test fires, so the land's
+ *  first drawn frame is the touch, not 2.2 cm inside (matcheck's thigh fact). */
+export const MAT_TOUCH_LIFT = 0.022;
 
 /** The legs' own hand-over clock at the release: how long the pole's last drawn
  *  legs take to blend into the flight's, both in the air branch (releaseLegs)
@@ -3714,7 +3717,12 @@ export class VaultSim {
       if (!sg.key.startsWith('upperarm') && !sg.key.startsWith('forearm') && !sg.key.startsWith('hand')) lowBody = Math.min(lowBody, v);
     }
     const overMat = this.cm.x > C.MAT_X - C.MAT_HALF - 0.6 && this.cm.x < C.MAT_X + C.MAT_HALF + 0.6;
-    if ((overMat && lowBody <= C.MAT_TOP) || (lowBody <= 0.4 && this.cm.y < 2.2)) {
+    // W.207 (owner's rule): THE LAND STARTS WHERE THE SKIN MEETS THE SURFACE.
+    // At the flat trigger the drawn seam frame was already 2.2 cm inside the
+    // foam, so land 0.000 carried a 2.2 cm clip. The trigger now fires 2.2 cm
+    // higher, on the frame the lowest skin touches the flat top; the foam then
+    // dents from that frame on, as a real foam does.
+    if ((overMat && lowBody <= C.MAT_TOP + MAT_TOUCH_LIFT) || (lowBody <= 0.4 && this.cm.y < 2.2)) {
       // land where the body actually arrives: dragging a far landing back onto
       // the mat teleported the body metres at contact, and the pit now reaches
       // far enough that normal landings arrive on the foam anyway
