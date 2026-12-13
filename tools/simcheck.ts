@@ -225,7 +225,9 @@ const CLEAR_BAND = [0.12, 0.3] as const;
  *  arc had to rise for the shoulder to clear the bar. Old -> new: peak band
  *  5.32..5.62 -> 5.48..5.78 (measured 5.660), CM-at-plane band 0.42..0.62 ->
  *  0.58..0.78 (measured 0.757). Both stay two-sided and 0.20/0.30 wide. */
-const PEAK_BAND = [5.48, 5.78] as const;
+// Bar-relative (at 4.90 the old world band 5.48..5.78 is bar + 0.58..0.88), so
+// a rung change cannot fail the band on a flight that follows the bar.
+const PEAK_BAND = [0.58, 0.88] as const;
 // The owner's ceiling for the CM at its own plane crossing, 0.25-0.45 above
 // the bar. It is a ballistic number: the drawn roll cannot move it, so the
 // plant sits 4 cm deeper (C.BOX_Y) and the whole arc is 4 cm lower. The drawn
@@ -245,8 +247,8 @@ for (const p of arcFaults(r.arcSamples)) arcProblems.push(p);
 if (!inBand(r.cmPlane - C.BAR_H, CM_PLANE_BAND)) {
   arcProblems.push(`the CM is ${(r.cmPlane - C.BAR_H).toFixed(3)} m above the bar at the plane; want ${CM_PLANE_BAND[0]}..${CM_PLANE_BAND[1]}`);
 }
-if (!inBand(r.cmPeak, PEAK_BAND)) {
-  arcProblems.push(`the CM peaks at ${r.cmPeak.toFixed(3)} m; want ${PEAK_BAND[0]}..${PEAK_BAND[1]}`);
+if (!inBand(r.cmPeak - C.BAR_H, PEAK_BAND)) {
+  arcProblems.push(`the CM peaks at ${r.cmPeak.toFixed(3)} m = bar + ${(r.cmPeak - C.BAR_H).toFixed(3)}; want bar + ${PEAK_BAND[0]}..${PEAK_BAND[1]}`);
 }
 // zeroing test: the same predicate must reject values either side of both bands,
 // so a flight that drifted out of the contract cannot pass silently
@@ -297,7 +299,9 @@ if (arcProblems.length) {
   const ys = r.arcSamples.map((s) => s.y);
   console.log(
     `\nARC BANDS OK: plane clearance ${r.barCrossMargin.toFixed(3)} m (${r.worstPt}, air ${r.clearT.toFixed(3)}, pelvis x ${r.crossX.toFixed(2)}) in [${CLEAR_BAND[0]}, ${CLEAR_BAND[1]}], ` +
-      `CM ${(r.cmPlane - C.BAR_H).toFixed(3)} m above the bar at the plane in [${CM_PLANE_BAND[0]}, ${CM_PLANE_BAND[1]}], peak ${r.cmPeak.toFixed(3)} m in [${PEAK_BAND[0]}, ${PEAK_BAND[1]}]; ` +
+      `CM ${r.cmPlane.toFixed(3)} = bar ${C.BAR_H.toFixed(3)} + ${(r.cmPlane - C.BAR_H).toFixed(3)} m at the plane in [${CM_PLANE_BAND[0]}, ${CM_PLANE_BAND[1]}], ` +
+      `peak ${r.cmPeak.toFixed(3)} = bar + ${(r.cmPeak - C.BAR_H).toFixed(3)} m in [bar + ${PEAK_BAND[0]}, bar + ${PEAK_BAND[1]}], ` +
+      `top hand ${(r.sim.result ? r.sim.result.peakHand : r.sim.peakHand).toFixed(3)} = bar + ${((r.sim.result ? r.sim.result.peakHand : r.sim.peakHand) - C.BAR_H).toFixed(3)} (the release's own hand; world = bar + relative); ` +
       `post-cross arc ${r.arcSamples.length} fr up.y ${Math.min(...ys).toFixed(2)}..${Math.max(...ys).toFixed(2)}, ${arcFacts(r.arcSamples).sweepDeg.toFixed(0)} deg in-plane, head-down pass ${arcFacts(r.arcSamples).minY.toFixed(2)}; zeroing each band and each arc fact rejects`,
   );
 }

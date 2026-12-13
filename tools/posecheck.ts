@@ -74,7 +74,7 @@ const turn = {
   worstStep: 0,
   n: 0,
   crossed: false,
-  cross: { chestY: -9, upX: 9, headX: 9, pelvisX: 9, pelvisY: 0, toeX: -9, upY: 9 },
+  cross: { chestY: -9, upX: 9, headX: 9, headY: 0, pelvisX: 9, pelvisY: 0, toeX: -9, upY: 9 },
 };
 // The fold at the bar: the body is INVERTED (the head below the hips, the lab's
 // bar frame) and the knees are folded (the anatomical flexion, not the old
@@ -723,6 +723,7 @@ while (sim.time < 14) {
         upX: f.up.x,
         upY: f.up.y,
         headX: r.j.head.x,
+        headY: r.j.head.y,
         pelvisX: r.j.pelvis.x,
         pelvisY: r.j.pelvis.y,
         toeX: Math.max(r.j.toeN.x, r.j.toeF.x),
@@ -817,6 +818,17 @@ console.log(
     `drawn turn ${(turn.total * 180 / Math.PI).toFixed(0)} deg over ${turn.n} frames, ${turn.reversals} reversals (worst ${(turn.worstStep * 180 / Math.PI).toFixed(1)} deg); ` +
     `crossing at${turn.crossed ? '' : ' (never)'}up.x ${turn.cross.upX.toFixed(2)} chest.y ${turn.cross.chestY.toFixed(2)} ` +
     `head.x ${turn.cross.headX.toFixed(2)} hips.x ${turn.cross.pelvisX.toFixed(2)} toe.x ${turn.cross.toeX.toFixed(2)}`,
+);
+// The pins in PINS.md are world numbers, so they move when the bar moves. The
+// bar-relative number is the one that must not: print both on every run, at the
+// run's own bar, so a rung change cannot silently re-place the flight.
+console.log(
+  `PINS (bar ${C.BAR_H.toFixed(3)}): ` +
+    (turn.crossed
+      ? `crossing head ${turn.cross.headY.toFixed(3)} = bar + ${(turn.cross.headY - C.BAR_H).toFixed(3)}; ` +
+        `crossing hips ${turn.cross.pelvisY.toFixed(3)} = bar + ${(turn.cross.pelvisY - C.BAR_H).toFixed(3)}; `
+      : 'crossing never reached; ') +
+    `hand-head ${Math.min(airArms.minN, airArms.minF).toFixed(3)} m (a distance: the same in the world and from the bar)`,
 );
 console.log(
   `flight arms (air): ${airArms.n} frames, closest hand-to-head ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m; at the mat (land 0..0.2) ${matArms.min.toFixed(2)} m at ${matArms.at} over ${matArms.n} frames; shortest arm over the bar ${reach.minSpan.toFixed(2)} m at ${reach.at} over ${reach.n} frames; at the contact the shorter arm ${chest.minSpan.toFixed(2)} m (${chest.at}, ${chest.n} frames); rest span ${fold.maxSpan.toFixed(2)} m at ${fold.at} (rest span: old 0.32 -> new <= ${REST_SPAN.toFixed(2)})`,
