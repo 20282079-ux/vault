@@ -6410,6 +6410,46 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         this.cmDraw = null;
       }
     }
+    // W.182: THE ARMS AFTER THE TURN. Both arms straight up past the pole read
+    // as a mannequin: a real vaulter pulls the TOP arm in under the body (elbow
+    // bent, hand toward the hip line, on the pole's side) and lets the BOTTOM
+    // arm come off and swing out to the far side, clear of the body. One ramp
+    // over air 0.90-1.05 s, each hand on a short arc about its own shoulder so
+    // no chord passes through the shoulder and folds the elbow. The pose holds
+    // at 1.05 and lets go before the catch (1.30), so the authored arms carry
+    // the flight into the land. The top hand swings to the pole side of the
+    // body's line, away from the far hand.
+    if (st === 'air' && handFreeNear && handFreeFar && this.stageTime > 0.90) {
+      const after =
+        smooth(clamp((this.stageTime - 0.90) / 0.15, 0, 1)) *
+        (1 - smooth(clamp((this.stageTime - 1.05) / 0.35, 0, 1)));
+      if (after > 0) {
+        const arc = (hand: Vec, rTo: number, aTo: number, frac: number): Vec => {
+          const shA = gripShoulders(root, up, fwd, this.drawCurlNow, 0, girdleAt(this.stageTime));
+          const o = hand === handFreeNear || Math.hypot(hand.x - shA.n.x, hand.y - shA.n.y) < Math.hypot(hand.x - shA.f.x, hand.y - shA.f.y) ? shA.n : shA.f;
+          const dx = hand.x - o.x;
+          const dy = hand.y - o.y;
+          const r0 = Math.hypot(dx, dy);
+          const a0 = Math.atan2(dy, dx);
+          let da = aTo - a0;
+          while (da > Math.PI) da -= Math.PI * 2;
+          while (da < -Math.PI) da += Math.PI * 2;
+          const r = Math.max(0.26, r0 + (rTo - r0) * after);
+          const a = a0 + da * after * frac;
+          return { x: o.x + Math.cos(a) * r, y: o.y + Math.sin(a) * r };
+        };
+        const downA = Math.atan2(-up.y, -up.x) - 0.5;
+        const outA = Math.atan2(fwd.y * 0.42 - up.y * 0.20, fwd.x * 0.42 - up.x * 0.20);
+        // the hand comes back out as the ramp lets go, so it clears the head
+        handFreeNear = arc(handFreeNear, 0.42 - 0.15 * after, downA, 0.55);
+        handFreeFar = arc(handFreeFar, 0.52, outA, 0.60);
+        // the feet relax with it: the pole's point hands the flight a foot in
+        // line with the shin; past the pole the drawn ankle comes back to the
+        // SHOE_POINT hang (60 deg to the shin), so the toes hang
+        ankleNear = lerp(ankleNear, SHOE_POINT, after);
+        ankleFar = lerp(ankleFar, SHOE_POINT, after);
+      }
+    }
     const f: Frame = {
       stage: st,
       onMat: st === 'land' || st === 'done',
