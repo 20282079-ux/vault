@@ -1093,7 +1093,7 @@ export const SUPINE_WRAP = SUPINE_ANGLE + Math.PI * 2;
 /** The pole's pointed-shoe ankle: from the rockback the toes line up with the
  *  shins so the shoes point up the pole through the vertical I, and the flight
  *  takes over from the shoe the pole actually drew (releaseToe). */
-const SHOE_POINT = -1.047;
+const SHOE_POINT = -1.520;
 /** W.207: how far above the flat foam the contact test fires, so the land's
  *  first drawn frame is the touch, not 2.2 cm inside (matcheck's thigh fact). */
 export const MAT_TOUCH_LIFT = 0.022;
@@ -6559,7 +6559,13 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         // over the last 0.05 s. The number is the measured shin shift, not a
         // taste value: it holds the drawn ankle on the owner's -124 at 1.05
         // (-146.5 at 0.900, the owner's -147).
-        const hang = SHOE_POINT + 0.122 * smooth(clamp((this.stageTime - 1.0) / 0.05, 0, 1));
+        // W.132: THE AIR FOOT IS POINTED. The old hang held the foot 60 deg to
+        // the shin (a broken ankle no vaulter has); the owner's rule is a foot
+        // in line with the shin, 175-180 deg, from the release to the contact.
+        // The 0.122 shin compensation is gone with it: it existed to keep the
+        // hung foot on the owner's world pitch. A +-2 deg slow breath replaces
+        // the dead hold, so the foot is never frozen and never steps.
+        const hang = SHOE_POINT + 0.035 * Math.sin((2 * Math.PI * (this.stageTime - 1.0)) / 0.25);
         ankleNear = lerp(ankleNear, hang, after);
         ankleFar = lerp(ankleFar, hang, after);
       }
@@ -6950,9 +6956,12 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // keeps pointing, in a straight ramp from the stop to the full point (the
     // ankle at -90 deg, the toes in line with the shin) by the release: the
     // drawn joint moves 150 -> 180 and the air hands over the full point.
-    const full = clamp((t - 0.58) / 0.38, 0, 1);
-    let ankleN = lerp(lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point), -Math.PI / 2, full);
-    let ankleF = lerp(lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point), -Math.PI / 2, full);
+    // W.132: the point must be COMPLETE on the last drawn pole frame (the air
+    // hands over what the pole drew), so it lands at 0.88 instead of running
+    // past the release. 0.58 -> 0.55, 0.38 -> 0.33.
+    const full = clamp((t - 0.55) / 0.33, 0, 1);
+    let ankleN = lerp(lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point), -Math.PI / 2, full) + 0.055 * Math.sin((2 * Math.PI * t) / 0.28) * (1 - smooth(clamp((t - 0.93) / 0.05, 0, 1)));
+    let ankleF = lerp(lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point), -Math.PI / 2, full) + 0.055 * Math.sin((2 * Math.PI * t) / 0.28) * (1 - smooth(clamp((t - 0.93) / 0.05, 0, 1)));
 
     // turn: the vaulter turns over the top — and brings his legs DOWN with him.
     // The lab's bar frame has the legs folded with the feet hanging down toward
@@ -7012,7 +7021,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       // its ankle at the release. Without it the far leg crossed the bar ankle
       // first (posecheck: ankleF 6.018 before toeF 6.042); the air's first frame
       // copies this row through seamLegs, so it is the only writer.
-      far: { thigh: far + relArch, knee: farKnee, ankle: ankleF + 0.26 },
+      far: { thigh: far + relArch, knee: farKnee, ankle: ankleF + 0.03 },
       pike,
     };
   }

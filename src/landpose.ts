@@ -156,8 +156,16 @@ const KEYS: Key[] = [
   K(0.950, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 128, kneeN: 147, ankleN: 152, hipF: 173, kneeF: 145, ankleF: 164,
     neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
+  // W.133: THE REST PUTS THE FEET DOWN. The 0.65-1.20 rows held the near knee
+  // at 147 deg with the thigh at 128: the near toe sat at 0.658 m, hip height,
+  // so one shoe was held up for the whole rest. The last 0.25 s now straightens
+  // the near leg onto the foam (hip 128 -> 168, knee 147 -> 152) and the far
+  // follows it down; the toes finish below the hips and on the pad.
+  K(1.050, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
+    hipN: 150, kneeN: 149, ankleN: 156, hipF: 173, kneeF: 145, ankleF: 164,
+    neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
   K(1.200, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
-    hipN: 128, kneeN: 147, ankleN: 152, hipF: 173, kneeF: 145, ankleF: 164,
+    hipN: 168, kneeN: 152, ankleN: 178, hipF: 173, kneeF: 145, ankleF: 174,
     neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
 ];
 
