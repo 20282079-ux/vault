@@ -92,6 +92,7 @@ sim.plantQ = 1;
 let swingDone = false;
 let turnDone = false;
 const rows: Row[] = [];
+const perLimbOut: Record<string, { d: number; at: number }> = {};
 let guard = 0;
 while (sim.stage !== 'done' && guard++ < 6000) {
   if (sim.stage === 'pole') {
@@ -109,6 +110,7 @@ while (sim.stage !== 'done' && guard++ < 6000) {
   if (f.stage === 'done') break;
   if (f.stage !== 'air' && f.stage !== 'land') continue;
   let low = Infinity;
+  const perLimb: Record<string, { d: number; at: number }> = perLimbOut;
   let lowX = f.root.x;
   let lowKey = '';
   for (const sg of bodySegments(f)) {
@@ -123,6 +125,21 @@ while (sim.stage !== 'done' && guard++ < 6000) {
       low = b;
       lowX = sg.b.x;
       lowKey = sg.key;
+    }
+  }
+  // W.202 (audit): PER-LIMB GAPS, so one limb cannot hide behind another. The
+  // tests above report only the body's single worst clip; the near foot was
+  // 4.4 cm inside the foam at the rest and never appeared because the far foot
+  // was deeper. Read at each capsule END's own x.
+  if (f.stage === 'land') {
+    for (const sg of bodySegments(f)) {
+      const k = String(sg.key);
+      if (!/footn|footf|thighn/.test(k)) continue;
+      for (const [q, r] of [[sg.a, sg.ra], [sg.b, sg.rb]] as const) {
+        const d = foamTopAt(q.x, f.matDent, f.root.x) - (q.y - r);
+        const cur = perLimb[k];
+        if (!cur || d > cur.d) perLimb[k] = { d, at: f.phaseTime };
+      }
     }
   }
   rows.push({ t: f.time, stage: f.stage, sT: f.phaseTime, rx: f.root.x, ry: f.root.y, dent: f.matDent, low, lowX, lowKey, upY: f.up.y });
@@ -265,6 +282,8 @@ if (firstLand < 1) {
     console.log(
       `body-x gap: the worst surface-under-the-body minus the lowest skin is ${(bodyX.d * 100).toFixed(1)} cm at land ${bodyX.at.toFixed(2)} (wide allowance 10 cm; positive = a clip under the body)`,
     );
+    for (const k of Object.keys(perLimbOut).sort())
+      console.log(`per-limb: ${k} ${(perLimbOut[k].d * 100).toFixed(1)} cm at land ${perLimbOut[k].at.toFixed(2)} (positive = the skin is inside the foam)`);
     if (worst.d > 0.006)
       bad.push(`the mat's top is ${(worst.d * 100).toFixed(1)} cm ABOVE the body's lowest skin at land ${worst.at.toFixed(2)} (${worst.key}, surface ${worst.surf.toFixed(3)} vs skin ${worst.low.toFixed(3)}, at x ${worst.dx.toFixed(2)} m from the press): the body clips through the foam`);
     else console.log(`dent: the drawn surface stays under the body's lowest skin (worst ${(worst.d * 1000).toFixed(0)} mm, positive = the surface above the skin)`);
