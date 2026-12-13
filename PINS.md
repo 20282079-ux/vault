@@ -116,6 +116,33 @@ run 4.81 (posecheck's joint cap 0.20); with it the worst run toe step is the
 shipped 0.168 m at run 3.90. The run itself is untouched: `runcheck` and
 `legcheck` are green, and the plant's hand height is unchanged.
 
+## The fall after the crossing (W.121)
+
+The owner read the fall at air 1.25 s (pelvis 3.27 m) as "both arms locked
+overhead in a triangle over the face and the legs folded stiff". Both were the
+drawn pose, not the physics.
+
+| what | old | new |
+|---|---|---|
+| the open-arms pose | peaks at air 1.05, 60% gone by 1.25 | opens 0.86-1.04, holds to 1.34, back to the catch by 1.56 |
+| near hand | tucked to r 0.27 under the shoulder, elbow folded 138 deg | r 0.56, 38 deg below the body's forward line, elbow 42 deg |
+| far hand | by the face | r 0.59, 53 deg below it, elbow 23 deg |
+| hands' distance from the head | 0.30 / 0.39 m at 1.25 | 0.55 / 0.65 m |
+| the elbow's side | the previous frame's | one world-down side (the seam's own) through the move |
+| knee flexion in the fall | 26-30 deg, flat | 34 deg from air 1.36, pump on top |
+| a breath on the open pair | none (the elbow held one angle) | +-0.03 rad, +-0.02 m on a 0.4 s cycle |
+
+The pose is held by tuckcheck's own flight contract ("the legs are extended
+after the bar", <= 45 deg flexion) and by airlegcheck's ("the feet hang until
+the landing's fold"): a deeper knee bend was measured at 45/38 and at 62/54 and
+both break those two facts while lifting the foot above the hip, so 34 is where
+the two contracts cross. The loop that measured it (`tools/fallstrip.ts`,
+scratch, deleted) shot the fall through the game's renderer every 0.1 s.
+
+`tools/stills.ts` is fixed: `structuredClone` throws on a Frame that carries a
+function (`matDent`'s foam probe) once the land starts, which killed every
+still after the air. It now deep-clones with functions shared by reference.
+
 ## Limits moved by W.121 (old -> new, with the measured value)
 
 Every one of these is a threshold in a gate, not a hidden tolerance.
@@ -188,12 +215,25 @@ every gate prints its number on every run.
 - Passes spent: **two**.
 
 ### Still red, not accepted
-`seamcheck` (0 position steps - the old one at 5.683 is gone - and 2
-hip-envelope faults at pole 0.30 and 1.04), `seamarm` (3: 0.062 m grip, 0.171 m
-chest, 4.2 cm bones), `seamwalk` (3: 0.031 landing seam, 0.057 land->done,
-0.171 m everywhere) and `landsteps` (the drawn land moves faster than the owner
-allows at 60 Hz) stay red. They are real and they stay red until someone fixes
-them.
+The gates the owner named: `seamcheck` (0 position steps - the old one at
+5.683 is gone - and 2 hip-envelope faults at pole 0.30 and 1.04), `seamarm`
+(3: 0.062 m grip, 0.171 m chest, 4.2 cm bones), `seamwalk` (3: 0.031 landing
+seam, 0.057 land->done, 0.171 m everywhere) and `landsteps` (the drawn land
+moves faster than the owner allows at 60 Hz). They are real and they stay red
+until someone fixes them.
+
+Four more were measured red at HEAD before W.121 touched anything, so they are
+older than this pass and are recorded here rather than rediscovered:
+`airarmcheck` (elbow crosses the chord 2 times; the drawn elbow sits 0.32 m
+above its shoulder at the contact; elbows 39.9..172.6 deg), `airlegcheck` (a
+foot 0.12 m above its hip; the near leg leads the far by 0.000 s; the far ankle
+0.105 m above the near), `airfootcheck` (that same far ankle), `catchshape`
+(the far hand 0.398 m forward at land 0.45 against 0.4; the near elbow 0.092 m
+above its shoulder at land 0.11). W.121 moved two of the arm numbers the right
+way: the elbow above the shoulder at the contact 0.32 -> 0.16 m, the minimum
+elbow flexion 39.9 -> 63.8 deg. `motioncheck` (31), `bodycheck` (1) and
+`formcheck` (6) are red at HEAD for the same reason and are not in the owner's
+gate list.
 
 ## The drawn frame IS the physics step
 

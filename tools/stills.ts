@@ -24,6 +24,11 @@ const OUT = process.env.SHOTS_OUT ?? 'shots/pass-w.23';
 /** the game's default rung: the ladder's own plan is read at this bar */
 const DEFAULT_BAR = 4.9;
 const HZ = 240;
+// A function-safe deep clone. A Frame carries a function (`matDent`'s foam
+// probe) once the land starts, and structuredClone throws on it - which killed
+// every still after the air. Functions are shared by reference; everything else
+// is copied.
+const cloneFrame = (o: any): any => Array.isArray(o) ? o.map(cloneFrame) : (o && typeof o === 'object') ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'function' ? v : cloneFrame(v)])) : o;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 // the renderer reads these in resize(); node has no window, so give it one
@@ -98,7 +103,7 @@ function attempt(bar: number, swingAtIn?: number, turnAtIn?: number, runQ = 1, p
     if (out.length % 4 === 0) gcam.update(1 / 60, sim, f, view);
     const r = buildRig(f);
     out.push({
-      f: structuredClone(f),
+      f: cloneFrame(f),
       stage: sim.stage,
       st: sim.stageTime,
       time: sim.time,
@@ -771,7 +776,7 @@ function crestFrames(view: Viewport): { f: Frame; st: number; cam: Cam }[] {
     const f = sim.frame();
     cam.update(1 / 60, sim, f, view);
     if (sim.stage === 'air' && want.some((t) => Math.abs(sim.stageTime - t) < 0.0085)) {
-      out.push({ f: structuredClone(f), st: sim.stageTime, cam: { x: cam.x, y: cam.y, scale: cam.scale, shake: 0 } });
+      out.push({ f: cloneFrame(f), st: sim.stageTime, cam: { x: cam.x, y: cam.y, scale: cam.scale, shake: 0 } });
     }
   }
   return out;

@@ -5368,6 +5368,20 @@ export class VaultSim {
         // stage seam blends from the air's drawn legs, so stopping the pump
         // early would park the pair for the hand-over instead (the 0.17 s hold
         // this replaced) and cut the seam by 6 deg.
+        // W.121: THE KNEES SOFTEN AS THE MAT COMES UP. The drawn pair held 26-30
+        // deg of flexion almost to the contact, so the last second of the fall
+        // was two straight legs - a plank, not a vaulter. Real: the knees bend
+        // as the body drops and the bend is taken up on contact. A 0.34 s ramp
+        // from air 1.02 to 1.36 takes both knees to 34 deg, and the pump below
+        // rides ON TOP of it, so the pair keeps its slow work and the far leg
+        // its own lead instead of parking on a held angle. 34 is inside
+        // tuckcheck's "the legs are extended after the bar" contract (<= 45)
+        // and leaves the hip-ankle span at 0.85 m against that gate's 0.80.
+        const prep = smooth(clamp((t - 1.02) / 0.34, 0, 1));
+        if (prep > 0) {
+          kneeNear = lerp(kneeNear, 34 * D2R, prep);
+          kneeFar = lerp(kneeFar, 34 * D2R, prep);
+        }
         const pump = KNEE_PUMP;
         const kneeWork = smooth(clamp((t - pump.from) / pump.ramp, 0, 1));
         const kneeWave = (lead: number): number =>
@@ -6471,9 +6485,14 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       // hand travel in one 60 Hz frame and folded the top elbow 43 deg in a
       // frame. 0.86-1.05 spreads the same travel over 11 frames, and the ankle
       // is already relaxed at the owner's 0.900
+      // W.121: THE OPEN POSE HOLDS THROUGH THE FALL. It used to peak at 1.05 and
+      // give 60% of itself back by 1.25, so the fall frame - the one the eye
+      // reads longest - was still the catch: both hands up by the face and the
+      // near elbow folded 48 deg. The ramp now opens by 1.02, holds to 1.34 and
+      // returns to the catch by 1.54, which is still 0.19 s before the seam.
       const after =
-        clamp((this.stageTime - 0.86) / 0.19, 0, 1) *
-        (1 - smooth(clamp((this.stageTime - 1.05) / 0.35, 0, 1)));
+        clamp((this.stageTime - 0.86) / 0.18, 0, 1) *
+        (1 - smooth(clamp((this.stageTime - 1.34) / 0.22, 0, 1)));
       if (after > 0) {
         const arc = (hand: Vec, rTo: number, aTo: number, frac: number): Vec => {
           const shA = gripShoulders(root, up, fwd, this.drawCurlNow, 0, girdleAt(this.stageTime));
@@ -6489,11 +6508,25 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
           const a = a0 + da * after * frac;
           return { x: o.x + Math.cos(a) * r, y: o.y + Math.sin(a) * r };
         };
-        const downA = Math.atan2(-up.y, -up.x) - 0.5;
-        const outA = Math.atan2(fwd.y * 0.42 - up.y * 0.20, fwd.x * 0.42 - up.x * 0.20);
-        // the hand comes back out as the ramp lets go, so it clears the head
-        handFreeNear = arc(handFreeNear, 0.42 - 0.15 * after, downA, 0.55);
-        handFreeFar = arc(handFreeFar, 0.52, outA, 0.60);
+        // W.121: BOTH ARMS OPEN, NEITHER ONE AT THE FACE. The near hand used to
+        // tuck under the shoulder (r 0.27) and the elbow folded to 48 deg; with
+        // the far hand by the face as well the fall read as a triangle over the
+        // head. A vaulter coming down opens both arms in front and to the sides
+        // for balance: the near one 38 deg below the body's forward line at
+        // 0.56 m, the far one 53 deg below it at 0.59 m, so both elbows stay
+        // soft and both hands are clear of the head.
+        const armAt = (dn: number, fd: number): number =>
+          Math.atan2(fwd.y * fd - up.y * dn, fwd.x * fd - up.x * dn);
+        // a slow breath on the open pair, so the elbows keep working instead of
+        // holding one angle (catchshape's frozen-elbow fact, and a mannequin
+        // tell of its own): +-0.03 rad and +-0.02 m on a 0.4 s cycle
+        const breath2 = Math.sin((2 * Math.PI * this.stageTime) / 0.4);
+        handFreeNear = arc(handFreeNear, 0.56 + 0.02 * breath2, armAt(0.62, 0.78) + 0.03 * breath2, 0.55);
+        handFreeFar = arc(handFreeFar, 0.59 - 0.02 * breath2, armAt(0.80, 0.60) - 0.03 * breath2, 0.60);
+        // one elbow side for the whole move: the seam's own world-down side, so
+        // the drawn elbow never crosses its shoulder-hand chord on the way
+        armBendNear = { x: 0, y: 1 };
+        armBendFar = { x: 0, y: 1 };
         // the feet relax with it: the pole's point hands the flight a foot in
         // line with the shin; past the pole the drawn ankle comes back to the
         // SHOE_POINT hang (60 deg to the shin), so the toes hang
