@@ -471,3 +471,26 @@ Still red and measured, not fixed this pass:
   the 0.62 m arm to reach it after the 0.50 free-arm switch, so this is the
   landing's root height, and the landing keys are untouched this pass.
 - seamwalk's landing seam 0.031 (cap 0.03, handF at the default plant).
+
+## W.132: the flight foot is POINTED, and the rest puts its feet down
+
+OLD: the air foot hung at 60 deg to the shin (SHOE_POINT -1.047) and the pole
+handed over 165 deg. NEW: SHOE_POINT -1.520 (-87 deg), the pole point completes
+on the last drawn pole frame (full window 0.58/0.38 -> 0.55/0.33), the far
+ankle lead 0.26 -> 0.03 rad, and the air hold is a +-2 deg slow breath (the
+0.122 shin compensation is gone). anklecheck 7 -> 1 fact.
+
+OLDPIN "the feet hang at 60 deg to the shin" -> the air foot is in line with
+the shin, 175-180 deg, from the release to the contact.
+
+The rest: landpose rows 1.05 (new) and 1.20 now carry the near leg down (hip
+128->168, knee 147->152, ankle 152->178) and the far ankle 164->174. Both toes
+finish 7 mm and 4 mm BELOW their own hips (they sat at hip height, one shoe up);
+landposecheck and landsteps stay green.
+
+Still red: anklecheck one fact (near ankle 4.6 deg in one frame at 0.025 s, cap
+4.5); footcheck one (a drawn foot 163 deg off the body axis at t 2.02, cap 135
+- 154->163 this pass, the plant frame sampled one frame later, NOT fixed).
+settlecheck 4 (hands 0.12-0.16 m above the mat at land 0.53-0.55; the root is
+pad + pelvis radius, so a 0.06 drop sinks the pelvis into the foam) and
+seamwalk landing seam 0.031 stay open.
