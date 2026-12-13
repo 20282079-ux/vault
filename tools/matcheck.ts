@@ -93,6 +93,7 @@ let swingDone = false;
 let turnDone = false;
 const rows: Row[] = [];
 const perLimbOut: Record<string, { d: number; at: number }> = {};
+const heelOut = { n: { d: -9, at: 0 }, f: { d: -9, at: 0 } };
 let guard = 0;
 while (sim.stage !== 'done' && guard++ < 6000) {
   if (sim.stage === 'pole') {
@@ -134,6 +135,11 @@ while (sim.stage !== 'done' && guard++ < 6000) {
   if (f.stage === 'land') {
     for (const sg of bodySegments(f)) {
       const k = String(sg.key);
+      if (k === 'footn' || k === 'footf') {
+        const side = k === 'footn' ? 'n' : 'f';
+        const d = foamTopAt(sg.a.x, f.matDent, f.root.x) - (sg.a.y - sg.ra);
+        if (d > heelOut[side].d) heelOut[side] = { d, at: f.phaseTime };
+      }
       if (!/footn|footf|thighn/.test(k)) continue;
       for (const [q, r] of [[sg.a, sg.ra], [sg.b, sg.rb]] as const) {
         const d = foamTopAt(q.x, f.matDent, f.root.x) - (q.y - r);
@@ -282,6 +288,11 @@ if (firstLand < 1) {
     console.log(
       `body-x gap: the worst surface-under-the-body minus the lowest skin is ${(bodyX.d * 100).toFixed(1)} cm at land ${bodyX.at.toFixed(2)} (wide allowance 10 cm; positive = a clip under the body)`,
     );
+    // W.204 (audit): A HEEL GAP LINE PER FOOT. A toe resting on the foam can
+    // hide a heel 6.8 cm up; the per-limb line only keeps the LOWEST skin, so
+    // the ankle's own skin is printed separately (negative = above the foam).
+    for (const [key, j] of [['near', heelOut.n], ['far', heelOut.f]] as const)
+      console.log(`heel gap: ${key} ankle skin ${(j.d * 100).toFixed(1)} cm at land ${j.at.toFixed(2)} (positive = inside the foam)`);
     for (const k of Object.keys(perLimbOut).sort())
       console.log(`per-limb: ${k} ${(perLimbOut[k].d * 100).toFixed(1)} cm at land ${perLimbOut[k].at.toFixed(2)} (positive = the skin is inside the foam)`);
     if (worst.d > 0.006)
