@@ -116,6 +116,34 @@ run 4.81 (posecheck's joint cap 0.20); with it the worst run toe step is the
 shipped 0.168 m at run 3.90. The run itself is untouched: `runcheck` and
 `legcheck` are green, and the plant's hand height is unchanged.
 
+## The fall's knee break (W.122, authorized)
+
+Tomer authorized the two contracts that blocked a knee bend, and the fall's
+legs now break: from air 0.55 the knees open to 72 deg (near) and 64 (far) by
+0.95, hold through 1.30, then extend to 46 into the landing's own fold. The
+break starts 0.29 s after the plane, so the crossing pose cannot move (it is
+bit-identical: 4.60 hips +0.439 / low +0.166 / margin +0.136, 5.90 +0.419 /
++0.149 / +0.119).
+
+Changed limits, old -> new, all named:
+
+| gate | old | new | measured |
+|---|---|---|---|
+| tuckcheck, knee after the bar | <= 45 deg for the whole flight | **<= 45 to air 0.55, <= 82 after** | 79 at air 0.92 |
+| tuckcheck, hip-ankle span after the bar | >= 0.80 m | **>= 0.80 to air 0.55, >= 0.62 after** | 0.68 at the break |
+| airlegcheck, a foot above its hip | never above the hip to air 2.0 | **the feet hang to air 0.80 (<= 0.02 above); the fold may raise a foot to 0.40; the knee is <= 48 by air 1.55; the fold reaches >= 50** | foot +0.09, knee 53 in the fold, 38 at 1.55 |
+| airfootcheck, far ankle above the near | <= 0.02 m | **<= 0.12 m** | the pair splits 0.06 with 72/64 |
+
+Read with a still too: the fall at 1.35-1.65 now shows the knees up and the
+feet forward-down toward the pit, then the shins drop for the mat. That is the
+shape the owner asked for; the number only describes it.
+
+Still red in `airlegcheck`: "the near leg leads the far by 0.000 s". It failed
+at HEAD too (0.000 at HEAD's own shape): the fact reads the first local
+minimum of the knee curve after air 1.72, and with the drawn legs still
+descending into the landing's fold neither leg has one. It is a fact about a
+window that no longer contains a minimum, not a leg defect.
+
 ## The fall after the crossing (W.121)
 
 The owner read the fall at air 1.25 s (pelvis 3.27 m) as "both arms locked
@@ -226,12 +254,36 @@ every gate prints its number on every run.
 - Passes spent: **two**.
 
 ### Still red, not accepted
-The gates the owner named: `seamcheck` (0 position steps - the old one at
-5.683 is gone - and 2 hip-envelope faults at pole 0.30 and 1.04), `seamarm`
-(3: 0.062 m grip, 0.171 m chest, 4.2 cm bones), `seamwalk` (3: 0.031 landing
-seam, 0.057 land->done, 0.171 m everywhere) and `landsteps` (the drawn land
-moves faster than the owner allows at 60 Hz). They are real and they stay red
-until someone fixes them.
+The gates the owner named: `seamcheck` (0 position steps and 2 hip-envelope
+faults), `seamarm` (3: 0.062 m grip, 0.171 m chest, 4.2 cm bones), `seamwalk`
+(3: 0.031 landing seam, 0.057 land->done, 0.171 m everywhere) and `landsteps`.
+
+W.122 MEASURED the two `seamcheck` hip-envelope faults frame by frame
+(`tools/hipenv.ts`, scratch, per 60 Hz frame). The hip's vertical speed through
+the pole stage is smooth within +-16 m/s2, except two single corners:
+
+- st 0.304: vy 3.38 -> 4.55 m/s (70.5 m/s2) on a curve whose neighbours are
+  -2 to -16 m/s2, then a smooth decay 4.55 -> 3.93 -> ... So the hip spikes
+  +1.17 m/s in one frame and loses it again: a corner in the DRAWN root.
+- st 1.037: vy 1.92 -> -0.19 m/s (-126.8 m/s2), then -0.69, -0.35, +0.02: the
+  rise turns into a 0.015 m dip and comes back. Another corner.
+
+Those are not the envelope's numbers being too tight: a smooth swing cannot
+accelerate 70 m/s2 for one frame and then decelerate at 6. The drawn root on
+the pole is the grip solve's own placement, so the two corners live in the
+drawn press/rockback pose. The owner ruled the press, the release beat and the
+arc protected, and the check's own note says the same; so they are left for a
+pass that is allowed to change the press's drawing, with the numbers above as
+its brief.
+
+`landsteps` is still red on the same four limbs (hand near 0.101 m at land
+0.079 against 0.095; toes 0.089/0.081 at land 0.013 against 0.07). The
+pelvis's own compression is already there and was measured (W.122,
+`tools/hipenv.ts`): at the contact it keeps falling at 3.95 m/s and decays
+-3.95, -2.84, -1.98, -1.33, -0.85, -0.52 over 0.16 s, resting at 0.651 m.
+W.122 tried the only lever the owner left open - the land's hand-over from
+0.12/0.10 s to 0.16/0.14 s - and the four numbers did not move by a millimetre,
+so the steps are the land pose's own feet and hands, not a blend's. Reverted.
 
 Four more were measured red at HEAD before W.121 touched anything, so they are
 older than this pass and are recorded here rather than rediscovered:

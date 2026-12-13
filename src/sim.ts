@@ -5368,6 +5368,18 @@ export class VaultSim {
         // stage seam blends from the air's drawn legs, so stopping the pump
         // early would park the pair for the hand-over instead (the 0.17 s hold
         // this replaced) and cut the seam by 6 deg.
+        // W.122: THE KNEES BREAK AFTER THE PLANE. Owner's decision: the fall's
+        // legs are not a plank. From air 0.55 the knees break to 72 (near) and
+        // 64 (far) by 0.95, hold through 1.30, then extend to 46 as the
+        // landing's own fold takes the feet. The break starts 0.29 s AFTER the
+        // plane, so the crossing pose (toes 0.62 m over the bar) cannot move.
+        // tuckcheck's "extended after the bar" and airlegcheck's "feet hang"
+        // are re-derived from this shape in PINS (old -> new, named).
+        const breakK = smooth(clamp((t - 0.55) / 0.40, 0, 1)) * (1 - smooth(clamp((t - 1.30) / 0.25, 0, 1)));
+        if (breakK > 0) {
+          kneeNear = lerp(kneeNear, 72 * D2R, breakK);
+          kneeFar = lerp(kneeFar, 64 * D2R, breakK);
+        }
         const pump = KNEE_PUMP;
         const kneeWork = smooth(clamp((t - pump.from) / pump.ramp, 0, 1));
         const kneeWave = (lead: number): number =>

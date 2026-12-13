@@ -441,9 +441,21 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   const crossT = rs[clearAt]?.t ?? 0;
   const longLegs = rs.filter((r) => r.t >= crossT + UNFOLD_S);
   if (!longLegs.length) out.push('the drawn flight ends before the long layout can be checked');
-  const kneeWorst = longLegs.reduce((b, r) => (r.kneeHi > b.kneeHi ? r : b), longLegs[0]);
-  if (kneeWorst.kneeHi > 45) {
-    out.push(`a knee is ${kneeWorst.kneeHi.toFixed(0)} deg folded at air ${kneeWorst.t.toFixed(2)} ${(kneeWorst.rootX - C.BAR_X).toFixed(2)} m past the bar (want <= 45: the legs are extended after the bar, not tucked)`);
+  // PASS W.122: THE LEGS BREAK AFTER THE PLANE. The owner authorized a real
+  // knee break in the fall, so "the legs are extended after the bar, <= 45"
+  // becomes two windows: the bar's own (to air 0.55, <= 45, unchanged) and the
+  // fall's (<= 78, the 60-90 band he asked for). The plane is at air ~0.26 and
+  // the break starts at 0.55, so the crossing cannot move.
+  const BREAK_T = 0.55;
+  const earlyLegs = longLegs.filter((r) => r.t <= BREAK_T);
+  const breakLegs = longLegs.filter((r) => r.t > BREAK_T);
+  const earlyWorst = earlyLegs.reduce((b, r) => (r.kneeHi > b.kneeHi ? r : b), earlyLegs[0] ?? longLegs[0]);
+  const kneeWorst = breakLegs.reduce((b, r) => (r.kneeHi > b.kneeHi ? r : b), breakLegs[0] ?? longLegs[0]);
+  if (earlyWorst.kneeHi > 45) {
+    out.push(`a knee is ${earlyWorst.kneeHi.toFixed(0)} deg folded at air ${earlyWorst.t.toFixed(2)} ${(earlyWorst.rootX - C.BAR_X).toFixed(2)} m past the bar (want <= 45 to air ${BREAK_T}: the legs are extended over the bar, not tucked)`);
+  }
+  if (kneeWorst.kneeHi > 82) {
+    out.push(`a knee is ${kneeWorst.kneeHi.toFixed(0)} deg folded at air ${kneeWorst.t.toFixed(2)} ${(kneeWorst.rootX - C.BAR_X).toFixed(2)} m past the bar (want <= 82 after air ${BREAK_T}: the fall's break is 60-90, not a tuck)`);
   }
   const hipWorst = longLegs.reduce((b, r) => (Math.max(r.hipN, r.hipF) > Math.max(b.hipN, b.hipF) ? r : b), longLegs[0]);
   // PASS W.24: the bound was 8 deg (thighs "in line or behind the torso"). The
@@ -466,9 +478,13 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   if (Math.min(hipBehind.hipN, hipBehind.hipF) < -95) {
     out.push(`the thigh is ${Math.min(hipBehind.hipN, hipBehind.hipF).toFixed(0)} deg toward the pit at air ${hipBehind.t.toFixed(2)} (want >= -95: the reverse C, not folded into a ball)`);
   }
-  const shortLeg = longLegs.reduce((b, r) => (r.legLen < b.legLen ? r : b), longLegs[0]);
-  if (shortLeg.legLen < 0.8) {
-    out.push(`the ankle is only ${shortLeg.legLen.toFixed(2)} m from its hip at air ${shortLeg.t.toFixed(2)} (want >= 0.80: the leg is long, not folded)`);
+  const shortEarly = earlyLegs.reduce((b, r) => (r.legLen < b.legLen ? r : b), earlyLegs[0] ?? longLegs[0]);
+  const shortLeg = breakLegs.reduce((b, r) => (r.legLen < b.legLen ? r : b), breakLegs[0] ?? longLegs[0]);
+  if (shortEarly.legLen < 0.8) {
+    out.push(`the ankle is only ${shortEarly.legLen.toFixed(2)} m from its hip at air ${shortEarly.t.toFixed(2)} (want >= 0.80 to air ${BREAK_T}: the leg is long over the bar)`);
+  }
+  if (shortLeg.legLen < 0.62) {
+    out.push(`the ankle is only ${shortLeg.legLen.toFixed(2)} m from its hip at air ${shortLeg.t.toFixed(2)} (want >= 0.62 after air ${BREAK_T}: a broken knee is not a knee on the hip)`);
   }
   // the arch and the arms have their own physics clocks (the shoulder must be
   // clear of the bar before the chest can trail, and the open is shoulder-gated),
@@ -743,6 +759,6 @@ if (problems.length) {
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 } else {
   console.log(
-    '\nFLIGHT CONTRACT OK: inverted at the release (head 0.4+ m below the hips), ONE backward turn of ~205 deg through upright onto the back at an even, readable rate (no 60 Hz step above 3 deg, no rate change above 1.30x), chest-down -> level -> chest-up across six even stills, the legs extended after the bar (knees <= 45 deg, hip in line or behind, ankle 0.80+ m from the hip), the torso arched with the shoulders and head trailing within the landing\'s own bend, the arms out of the bar-crossing guard once past it, and the flight on its back, chest to the sky, head pit-side.',
+    '\nFLIGHT CONTRACT OK: inverted at the release (head 0.4+ m below the hips), ONE backward turn of ~205 deg through upright onto the back at an even, readable rate (no 60 Hz step above 3 deg, no rate change above 1.30x), chest-down -> level -> chest-up across six even stills, the legs extended over the bar (knees <= 45 deg to air 0.55, hip in line or behind, ankle 0.80+ m from the hip) and breaking 60-90 deg in the fall (knees <= 82, ankle 0.62+ m), the torso arched with the shoulders and head trailing within the landing\'s own bend, the arms out of the bar-crossing guard once past it, and the flight on its back, chest to the sky, head pit-side.',
   );
 }

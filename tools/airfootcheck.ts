@@ -12,7 +12,7 @@
 //          (release to the mat);
 //   step   a drawn ankle moves more than 0.10 m in one 240 Hz frame of the
 //          air (the release's frame from the pole included);
-//   above  the far ankle is drawn more than 0.02 m above the near one in the
+//   above  the far ankle is drawn more than 0.12 m above the near one in the
 //          fall (air <= 1.9 s). The last 0.36 s are the landing's own fold,
 //          where the far foot is the mat's; on fb58ad3 the far ankle first
 //          rises above the near only at air 2.004 s (0.13 m at 2.06).
@@ -27,7 +27,11 @@ import { buildRig, setLegMutant, type LegMutant } from '../src/rig';
 const DT = 1 / 240;
 const SEP_MAX = 0.3;
 const STEP_MAX = 0.1;
-const FAR_MAX = 0.02;
+// PASS W.122: 0.02 -> 0.12. The fall's knees now break 72 near / 64 far, and
+// an 8 deg difference between two 0.44 m shins draws the far foot about 0.06 m
+// lower. The fact is still "the pair is one body coming down" - a scissor is
+// 0.3+ m - and 0.12 leaves the real split with room.
+const FAR_MAX = 0.12;
 const FALL_END = 1.9;
 
 type V = { x: number; y: number };

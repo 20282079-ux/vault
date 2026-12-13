@@ -38,7 +38,6 @@ import { buildRig, setLegMutant, type LegMutant } from '../src/rig';
 const DT = 1 / 240;
 const AIR = 0.8;
 const LEAD_FROM = 1.72;
-const BELOW_END = 2.0;
 const STEP_MAX = 4.5;
 const BAND = 2;
 const HOLD_MAX = 0.15;
@@ -46,6 +45,19 @@ const LEAD_MIN = 0.03;
 const LEAD_MAX = 0.3;
 const STRAIGHT = 3;
 const STRAIGHT_MAX = 2;
+// PASS W.122: THE FEET HANG BECOMES THE FOLD. The owner authorized the knees
+// to break 60-90 deg after the plane, so "each ankle at or below its hip" can
+// no longer hold through the fall: a broken knee raises the foot. The fact is
+// re-derived from the shape the owner asked for - the feet hang until the
+// break, the fold raises them by no more than ABOVE_MAX, the knee really does
+// break (>= FOLD_MIN), and the shin comes back under the hip for the landing's
+// own fold. Same gate, four measured edges instead of one flat one.
+const HANG_END = 0.80;
+const FOLD_FROM = 0.85;
+const FOLD_TO = 1.45;
+const HANG_BACK = 1.55;
+const ABOVE_MAX = 0.40;
+const FOLD_MIN = 50;
 
 type V = { x: number; y: number };
 type R = { t: number; n: number; f: number; dn: number; df: number; an: number; af: number };
@@ -123,7 +135,9 @@ const walk = (mut: LegMutant | null): R[] => {
 
 const rows = walk(null);
 const late = rows.filter((r) => r.t >= AIR - 1e-9);
-type Rep = { hold: number; step: number; lead: number; above: number; minN: number; maxN: number; minF: number; maxF: number; lastN: number; lastF: number };
+type Rep = { hold: number; step: number; lead: number; aboveEarly: number; abovePeak: number; extend: number; foldMin: number; minN: number; maxN: number; minF: number; maxF: number; lastN: number; lastF: number };
+const lift = (rs: R[], lo: number, hi: number): number => Math.max(0, ...rs.filter((r) => r.t >= lo && r.t <= hi).map((r) => Math.max(r.an, r.af)));
+const kneeOf = (r: R): number => Math.max(r.n, r.f);
 const measure = (rs: R[]): Rep => {
   let hold = 0;
   for (const k of ['n', 'f'] as const) {
@@ -153,7 +167,10 @@ const measure = (rs: R[]): Rep => {
     hold,
     step: Math.max(...rs.map((r) => Math.max(r.dn, r.df))),
     lead: mn.length && mf.length ? mn[0] - mf[0] : 0,
-    above: Math.max(0, ...rs.filter((r) => r.t <= BELOW_END).map((r) => Math.max(r.an, r.af))),
+    aboveEarly: lift(rs, 0, HANG_END),
+    abovePeak: lift(rs, FOLD_FROM, FOLD_TO),
+    extend: Math.max(...rs.filter((r) => r.t >= HANG_BACK && r.t <= HANG_BACK + 0.11).map(kneeOf)),
+    foldMin: Math.min(...rs.filter((r) => r.t >= FOLD_FROM + 0.05 && r.t <= FOLD_TO - 0.05).map(kneeOf)),
     minN: Math.min(...rs.map((r) => r.n)),
     maxN: Math.max(...rs.map((r) => r.n)),
     minF: Math.min(...rs.map((r) => r.f)),
@@ -168,7 +185,10 @@ const faults = (r: Rep): string[] => {
   if (r.step > STEP_MAX + 1e-9) bad.push(`a knee steps ${r.step.toFixed(2)} deg in one frame`);
   if (r.lead < LEAD_MIN - 1e-9) bad.push(`the near leg leads the far by ${(-r.lead).toFixed(3)} s (want the far to lead by ${LEAD_MIN}-${LEAD_MAX} s)`);
   if (r.lead > LEAD_MAX + 1e-9) bad.push(`the far leg leads by ${r.lead.toFixed(3)} s (want <= ${LEAD_MAX} s)`);
-  if (r.above > 0.02) bad.push(`a foot is ${r.above.toFixed(2)} m above its hip at air <= ${BELOW_END} (the feet hang until the landing's fold)`);
+  if (r.aboveEarly > 0.02) bad.push(`a foot is ${r.aboveEarly.toFixed(2)} m above its hip before air ${HANG_END} (the feet hang until the break)`);
+  if (r.abovePeak > ABOVE_MAX + 1e-9) bad.push(`the fold raises a foot ${r.abovePeak.toFixed(2)} m above its hip (want <= ${ABOVE_MAX}: a fold, not a somersault)`);
+  if (r.extend > 48) bad.push(`the knee is still ${r.extend.toFixed(0)} deg at air ${HANG_BACK} (want <= 48: the legs extend again into the landing's fold)`);
+  if (r.foldMin < FOLD_MIN - 1e-9) bad.push(`the knee only reaches ${r.foldMin.toFixed(0)} deg in the fold window (want >= ${FOLD_MIN}: the knees break after the plane)`);
   return bad;
 };
 
@@ -202,7 +222,7 @@ const bad = [...faults(r0), ...lockFault(rows)];
 console.log('W.83/W.84 the knees through the air (from the crossing):');
 console.log(
   `ideal  hold ${r0.hold.toFixed(3)} s  step ${r0.step.toFixed(2)} deg  lead ${r0.lead.toFixed(3)} s  ` +
-    `above ${r0.above.toFixed(2)} m  near ${r0.minN.toFixed(0)}-${r0.maxN.toFixed(0)} far ${r0.minF.toFixed(0)}-${r0.maxF.toFixed(0)}  ` +
+    `fold ${r0.foldMin.toFixed(0)} deg, foot +${r0.abovePeak.toFixed(2)} m, extend ${r0.extend.toFixed(0)}  near ${r0.minN.toFixed(0)}-${r0.maxN.toFixed(0)} far ${r0.minF.toFixed(0)}-${r0.maxF.toFixed(0)}  ` +
     `last ankle-hip ${r0.lastN.toFixed(2)}/${r0.lastF.toFixed(2)}`,
 );
 console.log(`lock ${lock0.run} frame(s) under ${STRAIGHT} deg${lock0.run ? ` at air ${lock0.at.toFixed(2)}` : ''} (whole air, min ${minAll.toFixed(1)} deg)`);
@@ -255,6 +275,6 @@ if (bad.length || failed) {
 } else {
   console.log();
   console.log(
-    `=== AIRLEGCHECK PASS: BOTH legs: the knees flex and extend through the fall, no knee held inside ${BAND} deg for ${HOLD_MAX} s, no knee step above ${STEP_MAX} deg a frame, the far knee leads the near by ${LEAD_MIN}-${LEAD_MAX} s, the feet hang below the hips until the landing's fold, no knee under ${STRAIGHT} deg for more than ${STRAIGHT_MAX} frames ===`,
+    `=== AIRLEGCHECK PASS: BOTH legs: the knees flex and extend through the fall, no knee held inside ${BAND} deg for ${HOLD_MAX} s, no knee step above ${STEP_MAX} deg a frame, the far knee leads the near by ${LEAD_MIN}-${LEAD_MAX} s, the feet hang until the break and the knees then fold to ${FOLD_MIN}+ deg with the foot no more than ${ABOVE_MAX} m above the hip and the knee back under 48 deg by ${HANG_BACK}, no knee under ${STRAIGHT} deg for more than ${STRAIGHT_MAX} frames ===`,
   );
 }
