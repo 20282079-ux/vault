@@ -9,13 +9,18 @@
 // plant hand-overs hands 0.09 / feet 0.07, all printed every run).
 import { readLand } from './landread';
 
-const rows = readLand(4).filter((r) => r.stage === 'land');
+// W.196: PAIR ACROSS THE STAGE BOUNDARY. Filtering to land before pairing
+// skips the first land row (no predecessor), which is exactly the seam frame
+// the owner asked this gate to watch: at land 0.0125 the whole body moved
+// 0.09-0.10 m in one drawn frame while every joint's direction held (a hitch).
+const rows = readLand(4);
 const step = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 type Worst = { v: number; at: number; who: string };
 const w = (): Worst => ({ v: 0, at: 0, who: '' });
 const elbow = w(), handN = w(), handF = w(), footN = w(), footF = w();
 for (let i = 1; i < rows.length; i++) {
+  if (rows[i].stage !== 'land') continue;
   const a = rows[i - 1].j, b = rows[i].j, t = rows[i].t;
   // the gate's own metric: the row's jointTurn, computed over this rate's gap
   const r = rows[i];
@@ -39,7 +44,7 @@ const rate = (stage: string) => {
   return `${stage}: 240 Hz ${b.v.toFixed(2)} (${b.k} at ${b.at.toFixed(3)}) | 60 Hz ${a.v.toFixed(2)} (${a.k} at ${a.at.toFixed(3)})`;
 };
 const line = (n: string, x: Worst, cap: number, unit: string) =>
-  `${n} ${x.v.toFixed(2)} ${unit} at land ${x.at.toFixed(3)} (${x.who}) [cap ${cap}]${x.v > cap ? ' RED' : ''}`;
+  `${n} ${x.v.toFixed(3)} ${unit} at land ${x.at.toFixed(3)} (${x.who}) [cap ${cap}]${x.v > cap ? ' RED' : ''}`;
 console.log('limits, per drawn 60 Hz frame: a joint turns <= 12 deg; a limb point moves <= 0.05 m; the plant hand-overs keep hands 0.095 m and feet 0.07 m (land < 0.10) and print every run. 240 Hz shown beside them.');
 console.log(`[RATE] worst joint turn: 240 Hz ${e240.toFixed(2)} deg (${e240k} at land ${e240at.toFixed(3)}) | 60 Hz ${elbow.v.toFixed(2)} deg (${elbow.who} at land ${elbow.at.toFixed(3)})`);
 console.log(`[RATE] ${rate('air')}`);
