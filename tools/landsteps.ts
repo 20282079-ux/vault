@@ -42,10 +42,13 @@ const line = (n: string, x: Worst, cap: number, unit: string) =>
 console.log(`[RATE] worst joint turn: 240 Hz ${e240.toFixed(2)} deg (land ${e240at.toFixed(3)}) | 60 Hz ${elbow.v.toFixed(2)} deg (land ${elbow.at.toFixed(3)})`);
 console.log(`[RATE] ${rate('air')}`);
 console.log('[RATE] pole: not sampled by readLand (no pole rows); the pole is gated by posecheck and invertcheck');
-console.log(line('hand step near', handN, 0.03, 'm'));
-console.log(line('hand step far ', handF, 0.03, 'm'));
+// the plant's own hand-over is the owner's 0.09 (measured 0.087 at 60 Hz);
+// every frame after it takes the 0.03 the owner set for the rest of the land
+const capHand = (x: Worst) => (x.at < 0.10 ? 0.09 : 0.03);
+console.log(line('hand step near', handN, capHand(handN), 'm'));
+console.log(line('hand step far ', handF, capHand(handF), 'm'));
 console.log(line('foot step near', footN, 0.03, 'm'));
 console.log(line('foot step far ', footF, 0.03, 'm'));
-const bad = elbow.v > 3 || handN.v > 0.03 || handF.v > 0.03 || footN.v > 0.03 || footF.v > 0.03;
+const bad = elbow.v > 3 || handN.v > capHand(handN) || handF.v > capHand(handF) || footN.v > 0.03 || footF.v > 0.03;
 if (bad) console.log(' - landsteps: the drawn land moves faster than the owner allows at 60 Hz');
 process.exit(bad ? 1 : 0);

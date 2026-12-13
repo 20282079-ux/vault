@@ -1190,7 +1190,7 @@ if (Math.min(airArms.minN, airArms.minF) < 0.26) problems.push(`a free hand come
   // W.119: the owner's step limit is 3 deg per 240 Hz frame.
   const ls = summarize(readLand(1));
   console.log(
-    `\nlandread 60 Hz: worst bone travel ${ls.landTravel.m.toFixed(3)} m (${ls.landTravel.bone} at land ${ls.landTravel.at.toFixed(3)}); ` +
+    `\nlandread (240 Hz rows; 60 Hz twin in tools/landsteps.ts): worst bone travel ${ls.landTravel.m.toFixed(3)} m (${ls.landTravel.bone} at land ${ls.landTravel.at.toFixed(3)}); ` +
       `worst joint turn ${ls.landTurn.deg.toFixed(2)} deg/240 Hz frame (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(3)}); ` +
       `air step ${ls.airStep.deg.toFixed(1)} deg, seam step ${ls.seamStep.deg.toFixed(1)} deg, hands ${ls.handGap.m.toFixed(3)} m`,
   );
