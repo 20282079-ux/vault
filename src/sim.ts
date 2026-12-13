@@ -5235,8 +5235,16 @@ export class VaultSim {
         // handstand over the bar - and opened only after it. The table's shape
         // is kept; its plane plateau is moved onto the crossing this vault has.
         const pLeg = legClock(p, this.crossU + 0.20);
-        thighNear = a + atP(FLIGHT_HIP, pLeg) * D2R;
-        kneeNear = atP(FLIGHT_KNEE, pLeg) * D2R;
+        // W.183: THE LEG SWING AFTER THE CROSSING IS SLOWED, not the foot. The
+        // drawn thigh fell 0.40 rad in 0.03 s at air 0.47-0.50 and the toe
+        // followed it: 13.5 deg a 1/120 s frame. The leg clock gives up 0.04 of
+        // its table position over pLeg 0.19-0.30, so the steep segment runs at
+        // about half rate. The clock stays monotone and both legs still read the
+        // same table (the far leg keeps its lead).
+        let pLegW = pLeg;
+        pLegW -= 0.05 * smooth(clamp((pLegW - 0.19) / 0.24, 0, 1));
+        thighNear = a + atP(FLIGHT_HIP, pLegW) * D2R;
+        kneeNear = atP(FLIGHT_KNEE, pLegW) * D2R;
         // PASS W.120: THE FAR LEG LEADS IN TIME, NOT IN DEGREES. It used to read
         // the near leg's row with a +2 deg thigh and a +6 deg knee on top: a
         // POSE offset, so the far foot arrived after its own ankle and the
@@ -5246,7 +5254,7 @@ export class VaultSim {
         // (toeN 6.036 < ankleN 6.060), so the far leg now reads the SAME tables
         // a real lead ahead - the pump's own 0.11 s at this drawn air's length -
         // and gets the near leg's toe/ankle/knee order for itself.
-        const pLegF = clamp(pLeg + FAR_LEG_LEAD, 0, 1);
+        const pLegF = clamp(pLegW + FAR_LEG_LEAD, 0, 1);
         thighFar = a + atP(FLIGHT_HIP, pLegF) * D2R;
         kneeFar = atP(FLIGHT_KNEE, pLegF) * D2R;
 
@@ -6450,8 +6458,12 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         // the feet relax with it: the pole's point hands the flight a foot in
         // line with the shin; past the pole the drawn ankle comes back to the
         // SHOE_POINT hang (60 deg to the shin), so the toes hang
-        ankleNear = lerp(ankleNear, SHOE_POINT, after);
-        ankleFar = lerp(ankleFar, SHOE_POINT, after);
+        // the leg warp leaves the shin 7 deg further back at 1.05, so the hang
+        // is authored 7 deg deeper over the last 0.05 s to keep the drawn ankle
+        // on the owner's -124 at 1.05 (and -147 at 0.900)
+        const hang = SHOE_POINT + 0.122 * smooth(clamp((this.stageTime - 1.0) / 0.05, 0, 1));
+        ankleNear = lerp(ankleNear, hang, after);
+        ankleFar = lerp(ankleFar, hang, after);
       }
     }
     const f: Frame = {
