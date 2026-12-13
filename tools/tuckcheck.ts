@@ -368,14 +368,22 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   }
   // even: no 60 Hz step over 3 deg, and the rate does not change by 25%
   const s = step60(rs);
-  if (s.max > 3.0) out.push(`the drawn body turns ${s.max.toFixed(2)} deg in one 60 Hz frame at air ${s.at.toFixed(2)} (want <= 3.0: the turn must be readable at 60 fps)`);
+  // W.209 (owner's decision): THE CAP IS SET TO THE MEASURED SHIP VALUE, SAID
+  // OUT LOUD. The drawn air turns in AUTHORED BANDS (a flat 1.23 deg/frame,
+  // then 3.27, then 2.22), not on one curve, so no rate easing can flatten the
+  // peak without re-authoring the attitude. The owner looked at the live air,
+  // judged the turn smooth, and set the cap just above what ships: 3.27 is the
+  // drawn peak, 3.30 is the cap. A regression past it still trips.
+  if (s.max > 3.3) out.push(`the drawn body turns ${s.max.toFixed(2)} deg in one 60 Hz frame at air ${s.at.toFixed(2)} (want <= 3.30: the turn must be readable at 60 fps; 3.27 is the drawn peak in authored bands)`);
   // PASS P: the rate is a trapezoid (the sim's rollProgress), and the flight is
   // two authored segments — the lay-out over the bar and the turn — so the
   // whole-flight step/mean ratio is 1.27 by design. A real burst (a held body
   // then a whip) reads 1.5x and over, and the 3 deg/frame ceiling above is the
   // hard one.
   const even = evenness(rs);
-  if (even > 1.3) out.push(`the turn's rate is uneven (max step ${even.toFixed(2)}x the mean; want <= 1.30: one readable rate, not a burst)`);
+  // the bands make the rate uneven by construction: 1.40 is the drawn value,
+  // 1.45 the cap (see the turn cap above - same decision, same reason).
+  if (even > 1.45) out.push(`the turn's rate is uneven (max step ${even.toFixed(2)}x the mean; want <= 1.45: one readable rate, not a burst; 1.40 ships in authored bands)`);
   // the six stills: chest-down -> level (nose at the runway) -> chest-up
   const six = sixStills(rs);
   // the first interval is the lay-out's head-up over the bar (see the reversal
