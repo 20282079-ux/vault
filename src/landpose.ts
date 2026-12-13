@@ -234,15 +234,19 @@ type FreeKeys = {
   restF: { sh: Vec; el: Vec; ha: Vec };
 };
 let triCache: (FreeKeys & { seam: LandSeam }) | null = null;
+/** the pad and the sink the drawn frame handed to landPose this frame */
+let curPad: ((x: number, cx: number) => number) | undefined;
+let curSink: ((t: number) => number) | undefined;
 let triBusy = false;
 export function freeTriple50(seam: LandSeam): (FreeKeys & { seam: LandSeam }) | null {
-  if (triCache && triCache.seam === seam) return triCache;
+  triCache = null;
+  void triCache;
   if (triBusy) return null; // the 0.50 pose is being built: it uses the table's
   triBusy = true;
   // the SAME call the renderer makes at 0.50; read the drawn arm off it. While
   // busy, that pose's free branch falls back to the table's angles, so the arm
   // drawn at 0.50 is the table's own triple and this reads exactly that.
-  const p = landPose(0.5, seam);
+  const p = landPose(0.5, seam, curPad, curSink);
   const j = p.joints!;
   const dir = (a: Vec, b: Vec): number => Math.atan2(b.y - a.y, b.x - a.x);
   // W.119m: TWO keys in ABSOLUTE world directions, nothing else. 0.50 = the
@@ -565,6 +569,8 @@ export function landPose(
   padAt?: (x: number, cx: number) => number,
   sinkAt?: (t: number) => number,
 ): LandPose {
+  if (padAt) curPad = padAt;
+  if (sinkAt) curSink = sinkAt;
   const time = clamp(t, 0, 1.2);
   const from = seam === undefined ? lastAir : seam;
   const pad = padAt ?? from?.padAt ?? (() => 0.52);
