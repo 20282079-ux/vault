@@ -233,20 +233,25 @@ type FreeKeys = {
   restN: { sh: Vec; el: Vec; ha: Vec };
   restF: { sh: Vec; el: Vec; ha: Vec };
 };
-let triCache: (FreeKeys & { seam: LandSeam }) | null = null;
-/** the pad and the sink the drawn frame handed to landPose this frame */
-let curPad: ((x: number, cx: number) => number) | undefined;
-let curSink: ((t: number) => number) | undefined;
+let triCache: (FreeKeys & { seam: LandSeam; sig: string }) | null = null;
 let triBusy = false;
-export function freeTriple50(seam: LandSeam): (FreeKeys & { seam: LandSeam }) | null {
-  triCache = null;
-  void triCache;
+/** The free chain's keys, built from the pose the renderer draws at each key.
+ *  W.186: the PAD and the SINK are the caller's, explicitly. The 0.50 key used
+ *  to be built by landPose(0.5, seam) with neither - the seam's own foam and a
+ *  derived sink - so its hand sat 0.0786 m below the drawn 0.50 hand and the
+ *  near hand stepped 0.0791 m in one frame at land 0.5042 (elbow 4.88 deg).
+ *  Every key now takes the same pair the drawn frame takes. The cache is keyed
+ *  on the mat's own reading (the pad at two x) and the sink at 0.50, so a mat
+ *  that moves rebuilds the keys and a still one does not. */
+export function freeTriple50(seam: LandSeam, pad?: (x: number, cx: number) => number, sink?: (t: number) => number): (FreeKeys & { seam: LandSeam }) | null {
   if (triBusy) return null; // the 0.50 pose is being built: it uses the table's
+  const sig = (pad ? pad(5, seam.root.x).toFixed(6) + ',' + pad(6.5, seam.root.x).toFixed(6) : 'nopad') + '|' + (sink ? sink(0.5).toFixed(6) : 'nosink');
+  if (triCache && triCache.seam === seam && triCache.sig === sig) return triCache;
   triBusy = true;
   // the SAME call the renderer makes at 0.50; read the drawn arm off it. While
   // busy, that pose's free branch falls back to the table's angles, so the arm
   // drawn at 0.50 is the table's own triple and this reads exactly that.
-  const p = landPose(0.5, seam, curPad, curSink);
+  const p = landPose(0.5, seam, pad, sink);
   const j = p.joints!;
   const dir = (a: Vec, b: Vec): number => Math.atan2(b.y - a.y, b.x - a.x);
   // W.119m: TWO keys in ABSOLUTE world directions, nothing else. 0.50 = the
@@ -270,8 +275,8 @@ export function freeTriple50(seam: LandSeam): (FreeKeys & { seam: LandSeam }) | 
 
   // while busy this pose's free branch falls back to the IK hand, which is on
   // the mat at 0.800, so the shoulders are the table's own and no recursion runs
-  const p65 = landPose(0.65, seam).joints!;
-  const p8 = landPose(0.8, seam).joints!;
+  const p65 = landPose(0.65, seam, pad, sink).joints!;
+  const p8 = landPose(0.8, seam, pad, sink).joints!;
   const midOf = (sh8: Vec, ha0: Vec, r: { el: Vec; ha: Vec }, upBone: number, loBone: number, frac = 0.5, restConv = false): { u: number; f: number } => {
     // x interpolated between the 0.50 and the 1.200 hand x (the same fraction
     // at both mid keys, which sit close enough for the rule the owner set)
@@ -301,10 +306,10 @@ export function freeTriple50(seam: LandSeam): (FreeKeys & { seam: LandSeam }) | 
     for (let i = 1; i < list.length; i++) list[i] = { ...list[i], u: wrap(list[i].u, list[i - 1].u), f: wrap(list[i].f, list[i - 1].f) };
     return list;
   };
-  const p10 = landPose(1.0, seam).joints!;
-  const p11 = landPose(1.1, seam).joints!;
-  const p115 = landPose(1.15, seam).joints!;
-  const p12 = landPose(1.2, seam).joints!;
+  const p10 = landPose(1.0, seam, pad, sink).joints!;
+  const p11 = landPose(1.1, seam, pad, sink).joints!;
+  const p115 = landPose(1.15, seam, pad, sink).joints!;
+  const p12 = landPose(1.2, seam, pad, sink).joints!;
   const v = {
     seam,
     absN: absKeys(j.shoulderN, j.elbowN, j.handN, rN, p65.shoulderN, p8.shoulderN, p10.shoulderN, p11.shoulderN, p115.shoulderN, p12.shoulderN, seam.bones['shoulderN-elbowN'], seam.bones['elbowN-handN']),
@@ -312,7 +317,7 @@ export function freeTriple50(seam: LandSeam): (FreeKeys & { seam: LandSeam }) | 
     restN: rN,
     restF: rF,
   };
-  triCache = v;
+  triCache = { ...v, sig };
   triBusy = false;
   return v;
 }
@@ -394,7 +399,7 @@ function solve2(a: Vec, b: Vec, l1: number, l2: number, side: number): Vec {
   return { x: a.x + ux * ex - uy * h * side, y: a.y + uy * ex + ux * h * side };
 }
 
-function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSeam, t: number, padAt: (x: number, cx: number) => number): LandJoints {
+function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSeam, t: number, padAt: (x: number, cx: number) => number, sinkAt?: (t: number) => number): LandJoints {
   const up = norm(p.up);
   const pelvis = add(p.root, up, 0.01);
   const s = seam.joints;
@@ -478,7 +483,7 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // typed); it blends to the table's 0.55 key over 50 ms, so 0.50 is exact and
   // 0.55 onward is the authored curve. Guarded: below 0.50 no derivation runs,
   // which is also what stops landPose re-entering here.
-  const triRaw = t <= FREE ? null : freeTriple50(seam);
+  const triRaw = t <= FREE ? null : freeTriple50(seam, padAt, sinkAt);
   // W.119m: free arm = TWO keys in ABSOLUTE world directions, linear in the
   // unwrapped angle from 0.50 to 1.200. No chest->shoulder base, no side, no
   // offsets, so a straight line between two ends cannot step.
@@ -569,8 +574,6 @@ export function landPose(
   padAt?: (x: number, cx: number) => number,
   sinkAt?: (t: number) => number,
 ): LandPose {
-  if (padAt) curPad = padAt;
-  if (sinkAt) curSink = sinkAt;
   const time = clamp(t, 0, 1.2);
   const from = seam === undefined ? lastAir : seam;
   const pad = padAt ?? from?.padAt ?? (() => 0.52);
@@ -591,7 +594,7 @@ export function landPose(
   const rootY = from ? from.root.y - sink : pad(rootX, rootX) + ROOT_SKIN;
   const root = { x: rootX, y: rootY };
   const p = { angles: c.a, root, up: c.up };
-  const joints = from ? buildJoints(p, from, time, pad) : null;
+  const joints = from ? buildJoints(p, from, time, pad, sinkAt) : null;
   return { t: time, angles: c.a, root, up: c.up, seamFrame: false, seam: from ?? null, joints, contacts: from?.contacts ?? null };
 }
 
