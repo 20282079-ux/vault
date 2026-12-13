@@ -39,6 +39,7 @@ const rate = (stage: string) => {
 };
 const line = (n: string, x: Worst, cap: number, unit: string) =>
   `${n} ${x.v.toFixed(2)} ${unit} at land ${x.at.toFixed(3)} (${x.who}) [cap ${cap}]${x.v > cap ? ' RED' : ''}`;
+console.log('limits: 3 deg and 0.03 m per 60 Hz frame. The land gates\' 3 deg is per 240 Hz frame - 4x stricter here. A 60 Hz number that reads 4x a 240 Hz number is the same motion.');
 console.log(`[RATE] worst joint turn: 240 Hz ${e240.toFixed(2)} deg (${e240k} at land ${e240at.toFixed(3)}) | 60 Hz ${elbow.v.toFixed(2)} deg (${elbow.who} at land ${elbow.at.toFixed(3)})`);
 console.log(`[RATE] ${rate('air')}`);
 console.log('[RATE] pole: not sampled by readLand (no pole rows); the pole is gated by posecheck and invertcheck');
