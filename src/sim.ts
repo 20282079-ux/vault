@@ -1647,6 +1647,9 @@ export interface Frame {
    *  invert, drive-up, release and landing stills).
    */
   chin?: number;
+  /** W.181: the drawn chest-pelvis direction through the flip, radians; the rig
+   *  places the chest at this angle on the 0.321 m bone instead of the arch's. */
+  chestAng?: number;
   /** PASS W.77: the pole's OWN head turn, radians, + = the drawn head tips back
    *  (the chin up) against the pelvis -> near-shoulder line; 0 in every other
    *  stage (the run's level head, the flight's chin and the landing's look-back
@@ -6484,6 +6487,15 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       // sat on the sternum through the hand-over; the last 0.09 s now extend
       // the neck (the rig's chin frees the head from 0.65 of the spine's bend).
       chin: st === 'air' ? chinAir : st === 'pole' ? smooth(clamp((this.stageTime - 0.86) / 0.09, 0, 1)) : 0,
+      // W.181: ONE CONSTANT RATE THROUGH THE FLIP. The drawn chest-pelvis angle
+      // turned 4.89 deg in one 60 Hz frame at air 0.679. Over 0.612-0.896 s it
+      // travels -112.98 -> -62.15 deg (51 deg in 18 frames), so the rig is given
+      // that angle as a straight line: 2.83 deg a frame, both ends exactly the
+      // old pose. Only the pose BETWEEN those two times changes.
+      chestAng:
+        st === 'air' && this.stageTime > 0.612 && this.stageTime < 0.896
+          ? lerp(-112.98, -62.15, (this.stageTime - 0.612) / 0.284) * D2R
+          : undefined,
       // PASS W.77: the pole's head looks up at the top hand, keeps looking at
       // the bar through the swing, tucks as the hips come over and drops back
       // to the pit; the other stages keep their own head logic.

@@ -738,6 +738,16 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   const foldBow = f.stage === 'air' ? 0.045 * foldW : 0;
   const spine = add(add(pelvis, up, 0.16), fwd, bendBy(f.curl, 0.16) - foldBow);
 
+  // W.181: the flip's constant-rate chest. The sim hands over the drawn
+  // chest-pelvis direction for the 0.612-0.896 s window; the bone keeps its
+  // 0.321 m and the arch's own bend is replaced for those frames only.
+  if (f.chestAng != null) {
+    chest = {
+      x: pelvis.x + Math.sin(f.chestAng) * 0.321,
+      y: pelvis.y + Math.cos(f.chestAng) * 0.321,
+    };
+  }
+
   // PASS W.3: the FLIGHT's chin tuck (f.chin, 0 everywhere else). The arch bends
   // the neck and head by the same 0.5 as the chest; tucked, the neck keeps 0.65
   // of that bend and the head 0.32, so the head comes level with the chest and
