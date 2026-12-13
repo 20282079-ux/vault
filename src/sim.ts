@@ -6904,9 +6904,11 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         const relArch = -0.13 * smooth(clamp((t - 0.87) / 0.09, 0, 1));
     // W.184: THE PIKE'S RISE IS SOFTER. At pole 0.90 it lifted the thigh
     // 0.33 rad in 0.029 s, and the drawn toe (1.2 m out) travelled 0.21 m in
-    // one 1/120 s frame. The same 0.55 rad fold, the same ends (0 at 0.84 and
-    // 0.97): the window is 0.13 s instead of 0.11, so the peak rate falls 15%
-    // and the feet at invertcheck's 0.86/0.96 samples move under 1 cm.
+    // one 1/120 s frame. Same 0.55 rad fold, same end (0 at 0.97): the window
+    // is 0.13 s from 0.84 instead of 0.11 from 0.86, so the peak rate falls
+    // 15%. The pole toe step is 0.159 m at pole 0.887. The two frames the new
+    // start catches (0.8458, 0.8542) move 0.004 and 0.032 m; nothing below
+    // 0.84 or above 0.97 moves at all.
     const pike = t <= 0.84 || t >= 0.97 ? 0 : 0.55 * Math.sin((Math.PI * (t - 0.84)) / 0.13) ** 2;
     return {
       near: { thigh: near + relArch, knee: nearKnee, ankle: ankleN },
