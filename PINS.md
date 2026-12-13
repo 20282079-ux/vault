@@ -396,3 +396,27 @@ landsteps stays red; its limits were not touched.
 
 **Land done 0.057** (seamwalk, cap 0.005): not investigated this pass.
 **st 0.304 and seamarm's seam grip/bones**: left measured (see W.123).
+
+## W.125: the land — feet pinned at first touch, a six-frame hand plant
+
+**Feet (`landpose.ts`).** The ankle was pinned to the foam only from 0.50
+(near) / 0.45 (far); before that it followed the authored pose, so the toes'
+first drawn frame moved 0.089 / 0.081 m — the pelvis's own 0.089 m drop. The
+ankle's y now stays at the seam's own ankle (the first touch) and settles onto
+the measured contact over 0.30 s on the same clock as its x, blended 0.85 to
+the pin so the knee's turn stays inside its limit: the foot stays, the knee
+folds, the pelvis eases. Toe steps: 0.089 / 0.081 -> 0.032 / 0.034 at land
+0.013; worst foot step 0.043 / 0.040 (cap 0.05); worst joint turn 9.22 deg
+(cap 12). `landsteps` PASSES.
+
+**Hand (`landpose.ts`).** The plant was 5 frames at kP linear: 0.473 m arrived
+as 0.069 / 0.079 / 0.092 / 0.099 / 0.101 — speeding up into the mat. It is now
+6 frames (PLANT 5/60 -> 6/60) on kP = 1.15u - 0.15u^2: 0.067 / 0.072 / 0.080 /
+0.083 / 0.081 / 0.076 / 0.023, falling once it is near the mat, all under the
+0.095 cap, and the hand touches once. No limit changed.
+
+**Land done 0.057: measured, not fixed.** The drawn root is 0.657 m on the
+land's last frames and 0.657 m on the first `done` frame, so the body does NOT
+float at the boundary; the near hand alone moves 0.807 -> 0.864. The cap's
+window is the last land frame vs the first done frame, where the sim swaps
+stage and the land pose's hand is rebuilt. Not re-derived without proof.

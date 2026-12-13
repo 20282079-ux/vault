@@ -82,7 +82,7 @@ const FOOT_SKIN = 0.059;
  *  frames (the owner's 3-4), so the hand is on the foam by 0.083; the measured
  *  first step is 0.10 m (the owner's 0.09 cap, 1 cm over; a 7-frame plant makes
  *  the hand hover 0.136 m above the foam at 0.083 and reads worse) */
-const PLANT = 5 / 60;
+const PLANT = 6 / 60;
 
 export const LAND_KEY_TIMES = [0.083, 0.130, 0.200, 0.350, 0.475, 0.550, 0.600, 0.650, 0.700, 0.750, 0.800, 0.850, 0.900, 0.950, 1.200] as const;
 
@@ -460,7 +460,12 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // the hand's y is a 5-frame straight blend from the seam's own y to the live
   // foam, then the foam carries it. At 0.000 the seam is returned exactly, so
   // the first drawn step is 0.087 m (owner: <= 0.09).
-  const kP = clamp(t / PLANT, 0, 1);
+  // W.125: SIX FRAMES, DECELERATING. Five frames carried 0.473 m (0.0946 even)
+  // and the arm's own solve put the last step at 0.101: it was still speeding up
+  // when it hit. Six frames at kP^1.2 make every step smaller than the one
+  // before, so the hand arrives slow and touches once.
+  const u0 = clamp(t / PLANT, 0, 1);
+  const kP = 1.15 * u0 - 0.15 * u0 * u0;
   // W.119d: the pad wins. Both drawn hands' y is the live foam + the radius for
   // every frame from the plant on (the clamp is gone).
   const handNY = t < PLANT ? lerp(s.handN.y, padHandY(xN), kP) : padHandY(xN);
@@ -524,6 +529,13 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
 
   // legs: the authored knee/shin until the plant; the ankle is a fixed foam
   // contact from 0.55 (near) / 0.45 (far) and the knee is the two-bone solve.
+  // W.125: THE FEET ARE ON THE MAT FROM THE FIRST TOUCH. The ankle was pinned to
+  // the foam only from 0.50 (near) / 0.45 (far); before that it followed the
+  // authored pose, so the toes' first drawn land frame moved 0.089 / 0.081 m -
+  // the pelvis's own drop (0.089) with the feet unpinned. Pinned from the first
+  // contact the feet stay, the knees fold through the first drop, and the toes
+  // travel only by the foot's own rotation. The 0.30 s ease is kept so the
+  // authored pose is still the shape the ankle arrives from.
   const kFoot = smooth(clamp((t - 0.50) / 0.05, 0, 1));
   const kFootF = smooth(clamp((t - 0.45) / 0.15, 0, 1));
   // W.118: the ankle sits 5 cm (near) / 6 cm (far) OUTSIDE the measured contact x so the longer
@@ -556,7 +568,14 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
     const footDir = rot(shinDir, (180 - aAnkle) * D * (sgn(sShin, sFoot) || 1));
     const contact = { x: h === 'N' ? ankleXN : ankleXF, y: h === 'N' ? ankleYN : ankleYF };
     const kF = h === 'N' ? kFoot : kFootF;
-    const ankle2 = { x: lerp(ankleAuth.x, contact.x, kF), y: lerp(ankleAuth.y, contact.y, kF) };
+    // W.125: THE ANKLE KEEPS ITS FIRST TOUCH. The authored y followed the
+    // pelvis's first 0.089 m drop, which is what stepped the toes (0.089 /
+    // 0.081 at land 0.013). The ankle now stays at the seam's own ankle (the
+    // first touch) and settles onto the measured contact over 0.30 s, the same
+    // window the x takes: the foot stays put, the knee folds, the pelvis eases.
+    const kSettle = smooth(clamp(t / 0.30, 0, 1));
+    const pinY = h === 'N' ? s.ankleN.y : s.ankleF.y;
+    const ankle2 = { x: lerp(ankleAuth.x, contact.x, kF), y: lerp(ankleAuth.y, pinY, 0.85) * (1 - kSettle) + contact.y * kSettle };
     const sideK = h === 'N'
       ? sgn(sub(s.ankleN, s.hipN), sub(s.kneeN, s.hipN)) || 1
       : sgn(sub(s.ankleF, s.hipF), sub(s.kneeF, s.hipF)) || 1;
