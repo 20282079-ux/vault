@@ -5296,11 +5296,12 @@ export class VaultSim {
         // the air. 12 deg on a 0.45 m thigh puts the knees 0.094 m apart - inside
         // the 0.12 m limit - and the hips, the trunk and the near leg do not move.
         {
-          // W.175: the pair is briefly together as the pole comes away (0.40-0.56,
-          // a 45% dip) - the legs are long off the plant - then split again for the
-          // turn. That dip is what keeps airfootcheck's 0.30 m ankle pair at 0.45 s
-          // while the six reported frames keep their full 8.8 deg.
-          const dip = 1 - 0.55 * smooth(clamp((t - 0.4) / 0.06, 0, 1)) * (1 - smooth(clamp((t - 0.56) / 0.1, 0, 1)));
+          // W.176: the dip is SHALLOW. W.175's 45% dip collapsed the split to 4.1
+          // deg for 0.16 s, which reads as the legs fluttering together - and
+          // airfootcheck's 0.30 m ankle pair at 0.45 s does not need it: a 12% dip
+          // (split 8.1 deg at the bottom) keeps that pair at 0.20 m, 0.10 m inside
+          // the limit, and the pair stays split through the whole flight.
+          const dip = 1 - 0.12 * smooth(clamp((t - 0.4) / 0.06, 0, 1)) * (1 - smooth(clamp((t - 0.56) / 0.1, 0, 1)));
           const trail = 9.2 * D2R * dip * smooth(clamp((t - 0.04) / 0.12, 0, 1)) * smooth(clamp((1.24 - t) / 0.14, 0, 1));
           if (st === 'air' && trail > 0) thighFar -= trail;
         }
