@@ -617,6 +617,18 @@ export function landPose(
   const root = { x: rootX, y: rootY };
   const p = { angles: c.a, root, up: c.up };
   const joints = from ? buildJoints(p, from, time, pad, sinkAt) : null;
+  // W.204 (audit): SEAT THE TOE'S SOLE, NOT A SECOND CONSTANT. The ankle's seat
+  // already carries the sole (FOOT_SKIN = 0.059, the one owner); W.203 added it
+  // again and left both feet floating 0.3 / 1.5 cm above the foam. What is
+  // still inside is the SHOE'S TOE: when the foot pitches down, the sole under
+  // the toe goes under the dent. Pitch the toe's own y up to the foam at its
+  // own x - the ankle stays, x never moves, nothing moves down.
+  if (joints) {
+    for (const [toe] of [[joints.toeN], [joints.toeF]] as const) {
+      const clip = pad(toe.x, rootX) - (toe.y - FOOT_SKIN);
+      if (clip > 0) toe.y += clip;
+    }
+  }
   return { t: time, angles: c.a, root, up: c.up, seamFrame: false, seam: from ?? null, joints, contacts: from?.contacts ?? null };
 }
 
