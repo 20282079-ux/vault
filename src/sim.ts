@@ -4828,6 +4828,12 @@ export class VaultSim {
         this.plantHang = { x: this.hangFoll.x, y: this.hangFoll.y };
         this.hangFollInit = false;
       }
+      // W.123: a step mean on the solve's TARGET was measured and dropped: the
+      // 2.5 cm error cap makes the drawn root track the target, so averaging the
+      // target moved the kink, not the root (3.36 -> 4.61 at st 0.304, no better
+      // than 3.36 -> 4.61 without it). The cause is inside gripShift's own
+      // tangency; it needs the press arm's 3 cm budget to absorb, so it is left
+      // for a pass that can reshape the solve itself (PINS).
       const hk = Math.min(1, Math.max(1e-4, this.stepDt) * 13);
       this.hangFoll.x += (hang.x - this.hangFoll.x) * hk;
       this.hangFoll.y += (hang.y - this.hangFoll.y) * hk;
@@ -4946,6 +4952,14 @@ export class VaultSim {
         // PASS-W.35.md for the full sweep.
         root = { x: root.x + need + C.PRESS_OFF, y: root.y };
       }
+      // W.123: THE RELEASE'S OWN HEIGHT was built and measured, then REVERTED.
+      // Walking the drawn offset onto the flight's own -up*0.08 from TURN_IDEAL
+      // removed the 2 cm sink (the root rose 5.331 -> 5.340 and never fell, and
+      // seamcheck's 1.92 -> -0.19 became 1.37 -> 0.28), but the seam's own
+      // velocity changed with it and seamBlend carried that into the flight:
+      // 4.60 moved +0.439 -> +0.449, low skin +0.166 -> +0.170, margin +0.136 ->
+      // +0.140, and 5.90 did the same. The crossing numbers are a hard gate, so
+      // the beat keeps its old curve until a pass can hold both (PINS).
       this.drawnRootX = root.x;
       // Pass K: no drawn-root rate limiter. The old 2 cm-per-build clamp held
       // the pelvis behind the grip solve for the whole press and released that

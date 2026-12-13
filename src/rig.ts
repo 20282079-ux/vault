@@ -742,10 +742,22 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   // chest-pelvis direction for the 0.612-0.896 s window; the bone keeps its
   // 0.321 m and the arch's own bend is replaced for those frames only.
   if (f.stage === 'air' && f.chestAng != null) {
-    chest = {
+    // W.123: THE CHEST'S HAND-OVER IS A WALK. The keyed direction starts 0.115 m
+    // from the arch's own at air 0.612, and the switch drew it in one frame:
+    // seamarm read the chest 0.171 m in one 1/240 s frame at 6.483 and seamwalk
+    // called it the only "everywhere" fault left. Ease the arch's own chest onto
+    // the keyed direction over 12 frames, keeping the 0.321 m bone.
+    const keyed = {
       x: pelvis.x + Math.sin(f.chestAng) * L.chestUp,
       y: pelvis.y + Math.cos(f.chestAng) * L.chestUp,
     };
+    const kk =
+      smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.612) / 0.055))) *
+      (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.846) / 0.050))));
+    chest = { x: chest.x + (keyed.x - chest.x) * kk, y: chest.y + (keyed.y - chest.y) * kk };
+    const cpk = sub(chest, pelvis);
+    const clk = len(cpk) || 1;
+    chest = add(pelvis, mul(cpk, 0.321 / clk));
     // the spine stays on the same curve: 0.16 up the NEW chord with the waist
     // bow across it (0.045 m along the chord's own normal), so the pelvis-chest
     // line and the drawn spine cannot shear apart for these 17 frames

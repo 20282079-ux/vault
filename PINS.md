@@ -338,3 +338,37 @@ Consequence for `seamcheck`'s "toe far 0.273 m in one frame" at t 5.683
 release, not a teleport. At the game's own 60 Hz step it is real motion, and the
 check already labels every other row of that sweep "already sweeping". The toe
 is not a snap and needs no bound; do not re-measure it at 240 Hz.
+
+## W.123: the chest's hand-over (shipped); the press step and the release height (measured, not shipped)
+
+**Shipped: the chest's hand-over is a walk (rig.ts).** `f.chestAng` switched
+the drawn chest in and out in one frame at air 0.612 and again at 0.896:
+seamarm read the chest 0.171 m in one 1/240 s frame at 6.483 and seamwalk
+called it the only "everywhere" fault left. Both ends are now 12-frame
+smoothsteps (0.612-0.667 in, 0.846-0.896 out) that keep the 0.321 m bone.
+seamarm's `everywhere` and seamwalk's `everywhere` are gone (0.171 -> under
+0.10). This is the pass's visible change.
+
+**st 0.304, the press's step: measured and NOT fixed.** A two-frame mean of
+the solve's target moves the kink, not the root: the follower's 2.5 cm error
+cap makes the drawn root track the target (3.36 -> 4.61 with the mean,
+3.38 -> 4.55 without). The cause is inside `gripShift`'s two-reach geometry
+near its tangency, and any lag that would absorb it spends the press arm's
+3 cm budget that armcheck guards. The follower's lag cap was NOT raised.
+
+**st 1.037, the release's height: built, measured, REVERTED.** Walking the
+drawn offset onto the flight's own -up*0.08 from TURN_IDEAL removed the sink:
+the root rose 5.331 -> 5.340 and never fell, and seamcheck's frame 347 went
+1.92 -> -0.19 (60%) to 1.37 -> 0.28 (31%). But the seam's own velocity moved
+with it, seamBlend carried that into the flight, and the crossing numbers
+moved: 4.60 +0.439 -> +0.449, low skin +0.166 -> +0.170, margin +0.136 ->
++0.140 (5.90 the same). The crossing numbers are the hard gate, so the beat
+keeps its old curve. A later pass can hold both by shaping the beat's curve
+inside seamBlend's own surplus instead of at the pole's root.
+
+**Still red after W.123:** seamcheck 2 hip-envelope faults (st 0.304 26%,
+st 1.037 60%); seamarm's seam grip 0.062 m (the far hand's plant hand-over,
+cap 0.05) and seam bones 4.2 cm (cap 4.0); seamwalk's landing seam 0.031 m
+(cap 0.03) and land done 0.057 m (cap 0.005); landsteps' near hand 0.101 m at
+land 0.079 (cap 0.095) and both toes 0.089 / 0.081 m at land 0.013 (cap 0.07).
+No limit was re-derived or loosened.
