@@ -117,6 +117,8 @@ interface Row {
   /** the drawn root's x: the body's balance point over the plane (the rig's
    *  pelvis joint leads it by ~0.4 m, so it is not the crossing clock) */
   rootX: number;
+  /** the drawn root's y: the point the sim's own descent gate reads */
+  rootY: number;
 }
 
 const sub = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: a.x - b.x, y: a.y - b.y });
@@ -246,6 +248,7 @@ while (sim.time < 18) {
       hipX: hipMid.x,
       hipY: hipMid.y,
       rootX: f.root.x,
+      rootY: f.root.y,
     };
     rows.push(row);
     lastAir = row;
@@ -570,7 +573,19 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   // pelvis is still 0.7 m ABOVE the bar (the crossing frame), where the guard
   // is what keeps the bar's clearance. Judging the guard on the descent is the
   // contract the pass agreed.
-  const opened = rs.filter((r) => r.hipY < C.BAR_H - 0.45);
+  // W.208 (owner's rule): GATE ON THE POINT THE ANIMATION USES. The sim opens
+  // the arms on the drawn ROOT (src/sim.ts:1203, DESCENT_GATE(root.y)); this
+  // window read the HIP, which leads it, so the window opened before the guard
+  // had lifted and the "folded arm" facts were measured on frames the animation
+  // never claimed were open. The old hip reading is printed as its own line.
+  const opened = rs.filter((r) => r.rootY < C.BAR_H - 0.45);
+  const oldOpened = rs.filter((r) => r.hipY < C.BAR_H - 0.45);
+  const oldFolded = oldOpened.filter((r) => r.spanN < 0.42);
+  const oldClose = oldOpened.filter((r) => Math.min(r.offN, r.offF) < 0.22);
+  if (oldFolded.length || oldClose.length)
+    console.log(
+      `old window (hip, not the root): near arm ${oldFolded.length ? Math.min(...oldFolded.map((r) => r.spanN)).toFixed(2) + ' m at air ' + oldFolded[0].t.toFixed(2) : 'ok'}, hand off axis ${oldClose.length ? Math.min(...oldClose.map((r) => Math.min(r.offN, r.offF))).toFixed(2) + ' m at air ' + oldClose[0].t.toFixed(2) : 'ok'} (printed, not failed)`,
+    );
   const folded = opened.filter((r) => r.spanN < 0.42);
   if (folded.length) out.push(`the near arm is only ${Math.min(...folded.map((r) => r.spanN)).toFixed(2)} m from the shoulder at air ${folded[0].t.toFixed(2)} after the bar (want >= 0.42: the arms come out of the guard, not folded across the chest)`);
   const closeHand = opened.filter((r) => Math.min(r.offN, r.offF) < 0.22);
