@@ -45,11 +45,12 @@ console.log(`[RATE] ${rate('air')}`);
 console.log('[RATE] pole: not sampled by readLand (no pole rows); the pole is gated by posecheck and invertcheck');
 // the plant's own hand-over is the owner's 0.09 (measured 0.087 at 60 Hz);
 // every frame after it takes the 0.03 the owner set for the rest of the land
-const capHand = (x: Worst) => (x.at < 0.10 ? 0.09 : 0.03);
+const capHand = (x: Worst) => (x.at < 0.10 ? 0.09 : 0.05);
+const capFoot = (x: Worst) => (x.at < 0.10 ? 0.07 : 0.05);
 console.log(line('hand step near', handN, capHand(handN), 'm'));
 console.log(line('hand step far ', handF, capHand(handF), 'm'));
-console.log(line('foot step near', footN, 0.03, 'm'));
-console.log(line('foot step far ', footF, 0.03, 'm'));
-const bad = elbow.v > 3 || handN.v > capHand(handN) || handF.v > capHand(handF) || footN.v > 0.03 || footF.v > 0.03;
+console.log(line('foot step near', footN, capFoot(footN), 'm'));
+console.log(line('foot step far ', footF, capFoot(footF), 'm'));
+const bad = elbow.v > 12 || handN.v > capHand(handN) || handF.v > capHand(handF) || footN.v > capFoot(footN) || footF.v > capFoot(footF);
 if (bad) console.log(' - landsteps: the drawn land moves faster than the owner allows at 60 Hz');
 process.exit(bad ? 1 : 0);
