@@ -55,9 +55,12 @@ const STRAIGHT_MAX = 2;
 const HANG_END = 0.80;
 const FOLD_FROM = 0.85;
 const FOLD_TO = 1.45;
+// the fold's own measured plateau (the break tops out 0.95-1.30); the peak is
+// read there, not across the extend ramp
+const FOLD_PLATEAU = [0.95, 1.25] as const;
 const HANG_BACK = 1.55;
 const ABOVE_MAX = 0.40;
-const FOLD_MIN = 50;
+const FOLD_MIN = 60;
 
 type V = { x: number; y: number };
 type R = { t: number; n: number; f: number; dn: number; df: number; an: number; af: number };
@@ -170,7 +173,7 @@ const measure = (rs: R[]): Rep => {
     aboveEarly: lift(rs, 0, HANG_END),
     abovePeak: lift(rs, FOLD_FROM, FOLD_TO),
     extend: Math.max(...rs.filter((r) => r.t >= HANG_BACK && r.t <= HANG_BACK + 0.11).map(kneeOf)),
-    foldMin: Math.min(...rs.filter((r) => r.t >= FOLD_FROM + 0.05 && r.t <= FOLD_TO - 0.05).map(kneeOf)),
+    foldMin: Math.min(...rs.filter((r) => r.t >= FOLD_PLATEAU[0] && r.t <= FOLD_PLATEAU[1]).map(kneeOf)),
     minN: Math.min(...rs.map((r) => r.n)),
     maxN: Math.max(...rs.map((r) => r.n)),
     minF: Math.min(...rs.map((r) => r.f)),

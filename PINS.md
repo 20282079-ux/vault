@@ -131,7 +131,7 @@ Changed limits, old -> new, all named:
 |---|---|---|---|
 | tuckcheck, knee after the bar | <= 45 deg for the whole flight | **<= 45 to air 0.55, <= 82 after** | 79 at air 0.92 |
 | tuckcheck, hip-ankle span after the bar | >= 0.80 m | **>= 0.80 to air 0.55, >= 0.62 after** | 0.68 at the break |
-| airlegcheck, a foot above its hip | never above the hip to air 2.0 | **the feet hang to air 0.80 (<= 0.02 above); the fold may raise a foot to 0.40; the knee is <= 48 by air 1.55; the fold reaches >= 50** | foot +0.09, knee 53 in the fold, 38 at 1.55 |
+| airlegcheck, a foot above its hip | never above the hip to air 2.0 | **the feet hang to air 0.80 (<= 0.02 above); the fold may raise a foot to 0.40; the knee is <= 48 by air 1.55; the fold reaches >= 60** | foot +0.09, knee 64 in the fold, 38 at 1.55 |
 | airfootcheck, far ankle above the near | <= 0.02 m | **<= 0.12 m** | the pair splits 0.06 with 72/64 |
 
 Read with a still too: the fall at 1.35-1.65 now shows the knees up and the
@@ -269,12 +269,13 @@ the pole stage is smooth within +-16 m/s2, except two single corners:
   rise turns into a 0.015 m dip and comes back. Another corner.
 
 Those are not the envelope's numbers being too tight: a smooth swing cannot
-accelerate 70 m/s2 for one frame and then decelerate at 6. The drawn root on
-the pole is the grip solve's own placement, so the two corners live in the
-drawn press/rockback pose. The owner ruled the press, the release beat and the
-arc protected, and the check's own note says the same; so they are left for a
-pass that is allowed to change the press's drawing, with the numbers above as
-its brief.
+accelerate 70 m/s2 for one frame and then decelerate at 6. The audit measured
+the physical CM beside the drawn root: at st 0.288 the CM is smooth (1.18 ->
+1.14 m/s) while the drawn root jumps 3.38 -> 4.55, so that corner is the DRAW
+LAYER's own root blend, not the physics. It can be fixed without touching the
+press, the release beat or the arc, and that is the next pass's first job. At
+st 1.02 the corner is mixed (the CM 2.06 -> 0.56 as well), so it is a different
+defect and must be measured the same way before anything is changed.
 
 `landsteps` is still red on the same four limbs (hand near 0.101 m at land
 0.079 against 0.095; toes 0.089/0.081 at land 0.013 against 0.07). The
