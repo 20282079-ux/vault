@@ -39,11 +39,13 @@ const rate = (stage: string) => {
 };
 const line = (n: string, x: Worst, cap: number, unit: string) =>
   `${n} ${x.v.toFixed(2)} ${unit} at land ${x.at.toFixed(3)} (${x.who}) [cap ${cap}]${x.v > cap ? ' RED' : ''}`;
-console.log(`[RATE] elbow turn: 240 Hz ${e240.toFixed(2)} deg (land ${e240at.toFixed(3)}) | 60 Hz ${elbow.v.toFixed(2)} deg (land ${elbow.at.toFixed(3)})`);
+console.log(`[RATE] worst joint turn: 240 Hz ${e240.toFixed(2)} deg (land ${e240at.toFixed(3)}) | 60 Hz ${elbow.v.toFixed(2)} deg (land ${elbow.at.toFixed(3)})`);
 console.log(`[RATE] ${rate('air')}`);
-console.log(`[RATE] ${rate('pole')}`);
-console.log(line('hand step', handN.v > handF.v ? handN : handF, 0.03, 'm'));
-console.log(line('foot step', footN.v > footF.v ? footN : footF, 0.03, 'm'));
+console.log('[RATE] pole: not sampled by readLand (no pole rows); the pole is gated by posecheck and invertcheck');
+console.log(line('hand step near', handN, 0.03, 'm'));
+console.log(line('hand step far ', handF, 0.03, 'm'));
+console.log(line('foot step near', footN, 0.03, 'm'));
+console.log(line('foot step far ', footF, 0.03, 'm'));
 const bad = elbow.v > 3 || handN.v > 0.03 || handF.v > 0.03 || footN.v > 0.03 || footF.v > 0.03;
 if (bad) console.log(' - landsteps: the drawn land moves faster than the owner allows at 60 Hz');
 process.exit(bad ? 1 : 0);

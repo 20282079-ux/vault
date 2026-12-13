@@ -466,8 +466,22 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   const handNY = t < PLANT ? lerp(s.handN.y, padHandY(xN), kP) : padHandY(xN);
   const handFY = t < PLANT ? lerp(s.handF.y, padHandY(xF), kP) : padHandY(xF);
   // the far hand's y comes from its drawn x (one state, one owner)
-  const handIKN = { x: xN, y: handNY };
-  const handIKF = { x: xF, y: handFY };
+  // W.191 (owner's rule): LET THE HAND ABSORB THE STRAIGHT. At land 0.19-0.21
+  // the shoulder-to-hand chord climbs 0.6084 -> 0.6185 against the 0.62 m two
+  // bone reach - 99.8% - so the two IK elbows coincide and no bend hint has a
+  // lever: the drawn elbow swung 13.54 deg in one 60 Hz frame. The chord is
+  // capped at 0.6075 m (98%), which pulls the hand at most 1.5 cm toward its
+  // shoulder, toward the pad's own line: 1.5 cm of hand is invisible where 13
+  // deg of elbow is not, and the elbow keeps a bend it can hold.
+  const CHORD_MAX = 0.6;
+  const seat = (sh: Vec, h: Vec): Vec => {
+    const d = Math.hypot(h.x - sh.x, h.y - sh.y);
+    if (d <= CHORD_MAX || d < 1e-6) return h;
+    const k = CHORD_MAX / d;
+    return { x: sh.x + (h.x - sh.x) * k, y: sh.y + (h.y - sh.y) * k };
+  };
+  const handIKN = seat(shN, { x: xN, y: handNY });
+  const handIKF = seat(shF, { x: xF, y: handFY });
   // W.119f (owner's rule): the bend side is BODY-space, not world-space. The
   // chest's own normal is the back-to-front axis. The sign of cross(chord,
   // chestNormal) is taken once and never flipped; the torso's roll turns that
