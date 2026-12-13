@@ -1,0 +1,49 @@
+// W.190: THE LAND AT THE RATE THE PLAYER SEES.
+//
+// Every other land gate samples 240 Hz, but the game draws 60 Hz: a 4.45 deg
+// turn at 240 Hz is 13.54 deg in the frames a player actually sees, and a
+// hand step that reads 0.02 at 240 can read 0.09 at 60. This tool prints both
+// rates for the elbow and, for each limb, the worst 60 Hz step of the drawn
+// hand and foot from contact to the settle end - the owner's rule (<= 0.03 m)
+// and the elbow's own (<= 3 deg). It fails on either at 60 Hz.
+import { readLand } from './landread';
+
+const rows = readLand(4).filter((r) => r.stage === 'land');
+const step = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+type Worst = { v: number; at: number; who: string };
+const w = (): Worst => ({ v: 0, at: 0, who: '' });
+const elbow = w(), handN = w(), handF = w(), footN = w(), footF = w();
+for (let i = 1; i < rows.length; i++) {
+  const a = rows[i - 1].j, b = rows[i].j, t = rows[i].t;
+  // the gate's own metric: the row's jointTurn, computed over this rate's gap
+  const r = rows[i];
+  if (r.jointTurn > elbow.v) Object.assign(elbow, { v: r.jointTurn, at: t, who: r.jointTurnK });
+  const sN = step(a.handN, b.handN), sF = step(a.handF, b.handF);
+  if (sN > handN.v) Object.assign(handN, { v: sN, at: t, who: 'near hand' });
+  if (sF > handF.v) Object.assign(handF, { v: sF, at: t, who: 'far hand' });
+  const fN = step(a.toeN, b.toeN), fF = step(a.toeF, b.toeF);
+  if (fN > footN.v) Object.assign(footN, { v: fN, at: t, who: 'near toe' });
+  if (fF > footF.v) Object.assign(footF, { v: fF, at: t, who: 'far toe' });
+}
+// the same land at 240 Hz, for the side-by-side the owner asked for
+const fine = readLand(1).filter((r) => r.stage === 'land');
+let e240 = 0, e240at = 0;
+for (const r of fine) if (r.jointTurn > e240) { e240 = r.jointTurn; e240at = r.t; }
+// the air and the pole, both rates, the same way
+const rate = (stage: string) => {
+  let a = { v: 0, at: 0 }, b = { v: 0, at: 0 };
+  for (const r of readLand(4)) if (r.stage === stage && r.jointTurn > a.v) a = { v: r.jointTurn, at: r.t };
+  for (const r of readLand(1)) if (r.stage === stage && r.jointTurn > b.v) b = { v: r.jointTurn, at: r.t };
+  return `${stage}: 240 Hz ${b.v.toFixed(2)} (${b.at.toFixed(3)}) | 60 Hz ${a.v.toFixed(2)} (${a.at.toFixed(3)})`;
+};
+const line = (n: string, x: Worst, cap: number, unit: string) =>
+  `${n} ${x.v.toFixed(2)} ${unit} at land ${x.at.toFixed(3)} (${x.who}) [cap ${cap}]${x.v > cap ? ' RED' : ''}`;
+console.log(`[RATE] elbow turn: 240 Hz ${e240.toFixed(2)} deg (land ${e240at.toFixed(3)}) | 60 Hz ${elbow.v.toFixed(2)} deg (land ${elbow.at.toFixed(3)})`);
+console.log(`[RATE] ${rate('air')}`);
+console.log(`[RATE] ${rate('pole')}`);
+console.log(line('hand step', handN.v > handF.v ? handN : handF, 0.03, 'm'));
+console.log(line('foot step', footN.v > footF.v ? footN : footF, 0.03, 'm'));
+const bad = elbow.v > 3 || handN.v > 0.03 || handF.v > 0.03 || footN.v > 0.03 || footF.v > 0.03;
+if (bad) console.log(' - landsteps: the drawn land moves faster than the owner allows at 60 Hz');
+process.exit(bad ? 1 : 0);
