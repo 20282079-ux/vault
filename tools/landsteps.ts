@@ -28,18 +28,18 @@ for (let i = 1; i < rows.length; i++) {
 }
 // the same land at 240 Hz, for the side-by-side the owner asked for
 const fine = readLand(1).filter((r) => r.stage === 'land');
-let e240 = 0, e240at = 0;
-for (const r of fine) if (r.jointTurn > e240) { e240 = r.jointTurn; e240at = r.t; }
+let e240 = 0, e240at = 0, e240k = '';
+for (const r of fine) if (r.jointTurn > e240) { e240 = r.jointTurn; e240at = r.t; e240k = r.jointTurnK; }
 // the air and the pole, both rates, the same way
 const rate = (stage: string) => {
-  let a = { v: 0, at: 0 }, b = { v: 0, at: 0 };
-  for (const r of readLand(4)) if (r.stage === stage && r.jointTurn > a.v) a = { v: r.jointTurn, at: r.t };
-  for (const r of readLand(1)) if (r.stage === stage && r.jointTurn > b.v) b = { v: r.jointTurn, at: r.t };
-  return `${stage}: 240 Hz ${b.v.toFixed(2)} (${b.at.toFixed(3)}) | 60 Hz ${a.v.toFixed(2)} (${a.at.toFixed(3)})`;
+  let a = { v: 0, at: 0, k: '' }, b = { v: 0, at: 0, k: '' };
+  for (const r of readLand(4)) if (r.stage === stage && r.jointTurn > a.v) a = { v: r.jointTurn, at: r.t, k: r.jointTurnK };
+  for (const r of readLand(1)) if (r.stage === stage && r.jointTurn > b.v) b = { v: r.jointTurn, at: r.t, k: r.jointTurnK };
+  return `${stage}: 240 Hz ${b.v.toFixed(2)} (${b.k} at ${b.at.toFixed(3)}) | 60 Hz ${a.v.toFixed(2)} (${a.k} at ${a.at.toFixed(3)})`;
 };
 const line = (n: string, x: Worst, cap: number, unit: string) =>
   `${n} ${x.v.toFixed(2)} ${unit} at land ${x.at.toFixed(3)} (${x.who}) [cap ${cap}]${x.v > cap ? ' RED' : ''}`;
-console.log(`[RATE] worst joint turn: 240 Hz ${e240.toFixed(2)} deg (land ${e240at.toFixed(3)}) | 60 Hz ${elbow.v.toFixed(2)} deg (land ${elbow.at.toFixed(3)})`);
+console.log(`[RATE] worst joint turn: 240 Hz ${e240.toFixed(2)} deg (${e240k} at land ${e240at.toFixed(3)}) | 60 Hz ${elbow.v.toFixed(2)} deg (${elbow.who} at land ${elbow.at.toFixed(3)})`);
 console.log(`[RATE] ${rate('air')}`);
 console.log('[RATE] pole: not sampled by readLand (no pole rows); the pole is gated by posecheck and invertcheck');
 // the plant's own hand-over is the owner's 0.09 (measured 0.087 at 60 Hz);
