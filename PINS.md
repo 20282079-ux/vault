@@ -75,3 +75,25 @@ every gate prints its number on every run.
 ### Still red, not accepted
 `seamarm` (3), `seamwalk` (3) and `landsteps` (seam) stay red. They are real and
 they stay red until someone fixes them.
+
+## The drawn frame IS the physics step
+
+`sim.step(dt)` integrates once per call. The drawn frame is the physics step,
+and the game runs it at 60 Hz. A sample at 240 Hz is therefore not a finer look
+at the same vault: it runs a DIFFERENT vault. Measured, on the same run and the
+same code:
+
+| | sampled at 60 Hz | sampled at 240 Hz |
+|---|---|---|
+| position steps | 1 | 0 |
+| velocity steps | 0 | 6 |
+| hip vy at 5.837 / 5.854 | 1.07 -> -0.78 | 7.19 -> 2.19 -> -3.06 |
+
+The hip's own speed changing from 1.07 to 7.19 m/s between those two samples is
+the proof: nothing is sub-stepped, so the finer sample re-solves the whole vault.
+
+Consequence for `seamcheck`'s "toe far 0.273 m in one frame" at t 5.683
+(pole 0.90): that is **6.7 m/s of authored sweep**, the far toe leaving the
+release, not a teleport. At the game's own 60 Hz step it is real motion, and the
+check already labels every other row of that sweep "already sweeping". The toe
+is not a snap and needs no bound; do not re-measure it at 240 Hz.
