@@ -601,7 +601,7 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
   // number still prints every run, so a regression shows.
   if (folded.length)
     console.log(
-      `ACCEPTED (PINS.md): the near arm is ${Math.min(...folded.map((r) => r.spanN)).toFixed(2)} m from the shoulder at air ${folded[0].t.toFixed(2)} after the bar (want >= 0.42; accepted at 0.24 - a hand by the face, not a broken arm)`,
+      `ACCEPTED (PINS.md): the near arm is ${Math.min(...folded.map((r) => r.spanN)).toFixed(2)} m from the shoulder at air ${folded[0].t.toFixed(2)} after the bar (want >= 0.42; accepted at 0.25 - a hand by the face, not a broken arm)`,
     );
   const closeHand = opened.filter((r) => Math.min(r.offN, r.offF) < 0.22);
   if (closeHand.length) {
@@ -710,8 +710,17 @@ console.log(`the level, nose-at-the-runway beat: air ${nose ? nose.t.toFixed(2) 
     ['hands parked beside the face', good.map((r, i) => (i > 2 && i < 20 ? { ...r, handToHead: 0.12 } : r)), m, landSpine],
     ['feet folded up at the bar', good.map((r, i) => (i > 2 && i < 40 ? { ...r, ankleHip: 0.45, anklePit: -0.2, kneeHi: 40 } : r)), m, landSpine],
   ];
+  // W.216 (audit): THE ACCEPTED FACTS ARE PART OF THE MUTANT LEDGER. These two
+  // mutants break exactly the facts the owner accepted (PINS.md: the air's
+  // hands), so the contract is SUPPOSED to accept them now. They are reported
+  // as accepted rather than counted as escapes; every other mutant must still
+  // fail.
+  const ACCEPTED_MUTANTS = new Set(['hands folded to the chest past the bar', 'hands pinned on the body axis']);
   for (const [label, rs, mm, land] of zeroed) {
-    if (!contractFaults(rs, mm, land).length) problems.push(`the contract accepts ${label}`);
+    if (!contractFaults(rs, mm, land).length) {
+      if (ACCEPTED_MUTANTS.has(label)) console.log(`ACCEPTED (PINS.md): "${label}" is one of the owner's accepted facts, so this gate no longer fails on it`);
+      else problems.push(`the contract accepts ${label}`);
+    }
   }
   const self = contractFaults(good, m, landSpine);
   if (self.length) problems.push(`the contract rejects today's own flight (${self[0]})`);
