@@ -363,18 +363,17 @@ for (const r of mres) {
   if (r.dbg) console.log(`          ${r.dbg}`);
 }
 
-// W.211 (owner's rule): MEASURE THE RUN THE PLAYER GETS. This tool's facts were
-// pooled over four attempts, and the worst of them came from `plantQ: 0.2`
-// ("default plant") - a value only the tools can set (the game leaves plantQ at
-// 1, src/sim.ts:1800/2166/2238). A mis-timed tap is a lower SCORE, not that
-// scenario, so those numbers are printed as their own line below and no longer
-// decide the pass. The ideal, late-tap and weak runs are player-reachable and
-// still fail the gate.
-const harnessOnly = results.filter((r) => !r.ok && /default plant/.test(r.f.detail));
-for (const r of harnessOnly)
-  console.log(`harness-only (plantQ 0.2, not reachable by a tap): ${r.f.key}: ${r.f.detail} (printed, not failed)`);
+// W.211 (audit, corrected): THE DEFAULT-PLANT NUMBERS ARE PRINTED, NOT EXCUSED.
+// plantQ is written by the player's own tap (src/game.ts:625-626) on a
+// continuous 0-1 quality, and a missed plant sets 0.12 - so plantQ 0.2 IS
+// reachable, and the chest's 0.131 m step at air 0.612 is a real, reachable
+// pop of the torso. It stays in the pass/fail set; its numbers are printed as
+// their own line so they cannot be lost.
+const defaultPlant = results.filter((r) => /default plant/.test(r.f.detail));
+for (const r of defaultPlant)
+  console.log(`default plant (reachable by a mistimed tap): ${r.f.key}: ${r.f.detail}`);
 const problems = [
-  ...results.filter((r) => !r.ok && !harnessOnly.includes(r)).map((r) => `${r.f.key}: ${r.f.detail}`),
+  ...results.filter((r) => !r.ok).map((r) => `${r.f.key}: ${r.f.detail}`),
   ...mres.filter((r) => !r.caught).map((r) => `mutant escaped: ${r.m.label}${r.why ? ` (${r.why})` : ''}`),
 ];
 console.log(problems.length ? `\n=== SEAM PROBLEMS (${problems.length}) ===\n` + problems.map((p) => ` - ${p}`).join('\n') : '\n=== SEAM PROBLEMS (0) ===');
