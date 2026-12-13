@@ -71,6 +71,9 @@ export type LandPose = {
 const KEY_LOCAL_X = 0.780;
 const ROOT_SKIN = 0.08;
 const HAND_R = 0.048;
+/** how far the shoe's slab hangs below the foot line (SHOE_SOLE in src/sim.ts;
+ *  kept here so the ankle's seat can carry it). */
+const SHOE_SEAT = 0.059;
 const HAND_SKIN = 0.016;
 /** the ankle centre sits the drawn calf's radius above the pad, so the calf
  *  rests ON the foam instead of 2.6 cm through it */
@@ -530,8 +533,13 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // hip->ankle chord lets the calf lie at <= 0.09 m on the foam (it was 0.11).
   const ankleXN = c.nearAnkleX - 0.05;
   const ankleXF = c.farAnkleX - 0.06;
-  const ankleYN = padAt(ankleXN, p.root.x) + c.footSkin;
-  const ankleYF = padAt(ankleXF, p.root.x) + c.footSkin;
+  // W.203: THE SHOE'S SOLE SITS ON THE FOAM, NOT THE ANKLE'S RADIUS. The
+  // ankle was seated at the pad + its own skin, but the shoe's slab hangs
+  // SHOE_SEAT below the foot line, so both feet's lowest skin lay that far
+  // inside the foam at the rest (far 5.3 cm, near 4.4 cm - matcheck's per-limb
+  // lines). The seat carries the shoe now, so the drawn sole rests on the dent.
+  const ankleYN = padAt(ankleXN, p.root.x) + c.footSkin + SHOE_SEAT;
+  const ankleYF = padAt(ankleXF, p.root.x) + c.footSkin + SHOE_SEAT;
   const leg = (h: 'N' | 'F'): { knee: Vec; ankle: Vec; toe: Vec } => {
     const hip = h === 'N' ? hipN : hipF;
     const sHip = h === 'N' ? sHipN : sHipF;
