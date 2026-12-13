@@ -736,15 +736,24 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   const foldW =
     Math.max(0, Math.min(1, (f.phaseTime - 0.62) / 0.05)) * Math.max(0, Math.min(1, (0.88 - f.phaseTime) / 0.05));
   const foldBow = f.stage === 'air' ? 0.045 * foldW : 0;
-  const spine = add(add(pelvis, up, 0.16), fwd, bendBy(f.curl, 0.16) - foldBow);
+  let spine = add(add(pelvis, up, 0.16), fwd, bendBy(f.curl, 0.16) - foldBow);
 
   // W.181: the flip's constant-rate chest. The sim hands over the drawn
   // chest-pelvis direction for the 0.612-0.896 s window; the bone keeps its
   // 0.321 m and the arch's own bend is replaced for those frames only.
-  if (f.chestAng != null) {
+  if (f.stage === 'air' && f.chestAng != null) {
     chest = {
-      x: pelvis.x + Math.sin(f.chestAng) * 0.321,
-      y: pelvis.y + Math.cos(f.chestAng) * 0.321,
+      x: pelvis.x + Math.sin(f.chestAng) * L.chestUp,
+      y: pelvis.y + Math.cos(f.chestAng) * L.chestUp,
+    };
+    // the spine stays on the same curve: 0.16 up the NEW chord with the waist
+    // bow across it (0.045 m along the chord's own normal), so the pelvis-chest
+    // line and the drawn spine cannot shear apart for these 17 frames
+    const dx = (chest.x - pelvis.x) / L.chestUp;
+    const dy = (chest.y - pelvis.y) / L.chestUp;
+    spine = {
+      x: pelvis.x + dx * 0.16 + dy * foldBow,
+      y: pelvis.y + dy * 0.16 - dx * foldBow,
     };
   }
 
