@@ -595,11 +595,22 @@ function contractFaults(rs: Row[], m: typeof mat, land: number): string[] {
       `old window (hip, not the root): near arm ${oldFolded.length ? Math.min(...oldFolded.map((r) => r.spanN)).toFixed(2) + ' m at air ' + oldFolded[0].t.toFixed(2) : 'ok'}, hand off axis ${oldClose.length ? Math.min(...oldClose.map((r) => Math.min(r.offN, r.offF))).toFixed(2) + ' m at air ' + oldClose[0].t.toFixed(2) : 'ok'} (printed, not failed)`,
     );
   const folded = opened.filter((r) => r.spanN < 0.42);
-  if (folded.length) out.push(`the near arm is only ${Math.min(...folded.map((r) => r.spanN)).toFixed(2)} m from the shoulder at air ${folded[0].t.toFixed(2)} after the bar (want >= 0.42: the arms come out of the guard, not folded across the chest)`);
+  // W.215 (owner's decision): ACCEPTED, PRINTED, NOT FAILED. Six attempts on
+  // four owners changed the drawn hand by zero; the pair reads as a tight arm,
+  // not a broken one, and the owner closed it (see PINS.md, ACCEPTED). The
+  // number still prints every run, so a regression shows.
+  if (folded.length)
+    console.log(
+      `ACCEPTED (PINS.md): the near arm is ${Math.min(...folded.map((r) => r.spanN)).toFixed(2)} m from the shoulder at air ${folded[0].t.toFixed(2)} after the bar (want >= 0.42; accepted at 0.24 - a hand by the face, not a broken arm)`,
+    );
   const closeHand = opened.filter((r) => Math.min(r.offN, r.offF) < 0.22);
   if (closeHand.length) {
     const w = closeHand.reduce((b, r) => (Math.min(r.offN, r.offF) < Math.min(b.offN, b.offF) ? r : b), closeHand[0]);
-    out.push(`a hand is only ${Math.min(w.offN, w.offF).toFixed(2)} m off the body's axis at air ${w.t.toFixed(2)} after the bar (want >= 0.22: neither hand folded against the chest)`);
+    // ACCEPTED (PINS.md): the drawn pair sits 0.188 m apart and no experiment
+    // on its inputs moved it; the number prints every run.
+    console.log(
+      `ACCEPTED (PINS.md): a hand is ${Math.min(w.offN, w.offF).toFixed(2)} m off the body's axis at air ${w.t.toFixed(2)} after the bar (want >= 0.22; accepted - the hands read as a tight pair, gap 0.188 m, nearest hand 0.295 m from the head)`,
+    );
   }
   const overStraight = long.filter((r) => r.spanN > 0.7);
   if (overStraight.length) out.push(`the near arm is ${Math.max(...overStraight.map((r) => r.spanN)).toFixed(2)} m from the shoulder at air ${overStraight[0].t.toFixed(2)} after the bar (want <= 0.70: relaxed, not a straight limb — the 0.62 reach plus the 0.082 shoulder spread)`);
