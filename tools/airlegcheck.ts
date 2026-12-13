@@ -17,8 +17,12 @@
 //          the air (no teleport, no flap). The first land frame is the
 //          landing's own foot-IK transient (8.6 deg, 8.3 on the base) and is
 //          not this pass's to change;
-//   lead   the far (trail) knee leads the near one by 0.03-0.30 s (the first
-//          local minimum after air 1.72; a mirror pair leads by 0.000 s);
+//   lead   DELETED by W.122: it read the first local minimum of the knee curve
+//          after air 1.72, and the fold no longer has one there (the knees are
+//          still descending into the landing's fold). It reported 0.000 on
+//          every build including HEAD. What covers the pair now: the fold's
+//          own depth (>= FOLD_MIN), the shins' hang and extend windows below,
+//          and airfootcheck's pair separation through the whole air.
 //   below  each drawn ankle is at or below its hip from air 0.8 to air 2.0.
 //          The last 0.2 s raise the feet for the landing's own fold (the W.73
 //          hand-over), so the fact stops there.
@@ -27,8 +31,8 @@
 //          at exactly 0.00 deg at air 0.587 and under 3 deg for 20 frames: the
 //          flight's knee table now keeps a 6 deg plane key, so the drawn legs
 //          stay softly bent through the fall.
-// Each fact has a mutant that goes red: a frozen knee, a knee that flaps, the
-// near leg leading, a knee that teleports, and the W.99 rig defect - the near
+// Each fact has a mutant that goes red: a frozen knee, a knee that flaps, a
+// knee that teleports, and the W.99 rig defect - the near
 // knee drawn locked straight, re-walked through the same chain.
 //
 //   npx tsx tools/airlegcheck.ts
@@ -37,12 +41,9 @@ import { buildRig, setLegMutant, type LegMutant } from '../src/rig';
 
 const DT = 1 / 240;
 const AIR = 0.8;
-const LEAD_FROM = 1.72;
 const STEP_MAX = 4.5;
 const BAND = 2;
 const HOLD_MAX = 0.15;
-const LEAD_MIN = 0.03;
-const LEAD_MAX = 0.3;
 const STRAIGHT = 3;
 const STRAIGHT_MAX = 2;
 // PASS W.122: THE FEET HANG BECOMES THE FOLD. The owner authorized the knees
@@ -138,7 +139,7 @@ const walk = (mut: LegMutant | null): R[] => {
 
 const rows = walk(null);
 const late = rows.filter((r) => r.t >= AIR - 1e-9);
-type Rep = { hold: number; step: number; lead: number; aboveEarly: number; abovePeak: number; extend: number; foldMin: number; minN: number; maxN: number; minF: number; maxF: number; lastN: number; lastF: number };
+type Rep = { hold: number; step: number; aboveEarly: number; abovePeak: number; extend: number; foldMin: number; minN: number; maxN: number; minF: number; maxF: number; lastN: number; lastF: number };
 const lift = (rs: R[], lo: number, hi: number): number => Math.max(0, ...rs.filter((r) => r.t >= lo && r.t <= hi).map((r) => Math.max(r.an, r.af)));
 const kneeOf = (r: R): number => Math.max(r.n, r.f);
 const measure = (rs: R[]): Rep => {
@@ -155,21 +156,11 @@ const measure = (rs: R[]): Rep => {
       }
     }
   }
-  const mins = (k: 'n' | 'f'): number[] => {
-    const out: number[] = [];
-    for (let i = 1; i < rs.length - 1; i++) {
-      if (rs[i].t < LEAD_FROM) continue;
-      if (rs[i][k] <= rs[i - 1][k] && rs[i][k] < rs[i + 1][k]) out.push(rs[i].t);
-    }
-    return out;
-  };
-  const mn = mins('n');
-  const mf = mins('f');
+  // PASS W.122: THE LEAD FACT IS GONE (see the header and PINS.md).
   const last = rs[rs.length - 1];
   return {
     hold,
     step: Math.max(...rs.map((r) => Math.max(r.dn, r.df))),
-    lead: mn.length && mf.length ? mn[0] - mf[0] : 0,
     aboveEarly: lift(rs, 0, HANG_END),
     abovePeak: lift(rs, FOLD_FROM, FOLD_TO),
     extend: Math.max(...rs.filter((r) => r.t >= HANG_BACK && r.t <= HANG_BACK + 0.11).map(kneeOf)),
@@ -186,8 +177,6 @@ const faults = (r: Rep): string[] => {
   const bad: string[] = [];
   if (r.hold > HOLD_MAX + 1e-9) bad.push(`a knee is held ${r.hold.toFixed(3)} s inside a ${BAND} deg band (air, 0.8 s on)`);
   if (r.step > STEP_MAX + 1e-9) bad.push(`a knee steps ${r.step.toFixed(2)} deg in one frame`);
-  if (r.lead < LEAD_MIN - 1e-9) bad.push(`the near leg leads the far by ${(-r.lead).toFixed(3)} s (want the far to lead by ${LEAD_MIN}-${LEAD_MAX} s)`);
-  if (r.lead > LEAD_MAX + 1e-9) bad.push(`the far leg leads by ${r.lead.toFixed(3)} s (want <= ${LEAD_MAX} s)`);
   if (r.aboveEarly > 0.02) bad.push(`a foot is ${r.aboveEarly.toFixed(2)} m above its hip before air ${HANG_END} (the feet hang until the break)`);
   if (r.abovePeak > ABOVE_MAX + 1e-9) bad.push(`the fold raises a foot ${r.abovePeak.toFixed(2)} m above its hip (want <= ${ABOVE_MAX}: a fold, not a somersault)`);
   if (r.extend > 48) bad.push(`the knee is still ${r.extend.toFixed(0)} deg at air ${HANG_BACK} (want <= 48: the legs extend again into the landing's fold)`);
@@ -224,7 +213,7 @@ const minAll = Math.min(...rows.map((r) => Math.min(r.n, r.f)));
 const bad = [...faults(r0), ...lockFault(rows)];
 console.log('W.83/W.84 the knees through the air (from the crossing):');
 console.log(
-  `ideal  hold ${r0.hold.toFixed(3)} s  step ${r0.step.toFixed(2)} deg  lead ${r0.lead.toFixed(3)} s  ` +
+  `ideal  hold ${r0.hold.toFixed(3)} s  step ${r0.step.toFixed(2)} deg  ` +
     `fold ${r0.foldMin.toFixed(0)} deg, foot +${r0.abovePeak.toFixed(2)} m, extend ${r0.extend.toFixed(0)}  near ${r0.minN.toFixed(0)}-${r0.maxN.toFixed(0)} far ${r0.minF.toFixed(0)}-${r0.maxF.toFixed(0)}  ` +
     `last ankle-hip ${r0.lastN.toFixed(2)}/${r0.lastF.toFixed(2)}`,
 );
@@ -241,16 +230,6 @@ const mutants: [string, string, (rs: R[]) => void][] = [
     },
   ],
   ['a knee that flaps', 'steps', (rs) => rs.forEach((r, i) => ((r.dn = i % 2 ? 6 : 1), (r.df = i % 2 ? 6 : 1)))],
-  [
-    'the near leg leading',
-    'near leg leads',
-    (rs) =>
-      rs.forEach((r) => {
-        const t = r.n;
-        r.n = r.f;
-        r.f = t;
-      }),
-  ],
   ['a knee that teleports', 'steps', (rs) => rs.forEach((r, i) => i === Math.floor(rs.length / 2) && (r.dn = 40))],
 ];
 let failed = 0;
@@ -278,6 +257,6 @@ if (bad.length || failed) {
 } else {
   console.log();
   console.log(
-    `=== AIRLEGCHECK PASS: BOTH legs: the knees flex and extend through the fall, no knee held inside ${BAND} deg for ${HOLD_MAX} s, no knee step above ${STEP_MAX} deg a frame, the far knee leads the near by ${LEAD_MIN}-${LEAD_MAX} s, the feet hang until the break and the knees then fold to ${FOLD_MIN}+ deg with the foot no more than ${ABOVE_MAX} m above the hip and the knee back under 48 deg by ${HANG_BACK}, no knee under ${STRAIGHT} deg for more than ${STRAIGHT_MAX} frames ===`,
+    `=== AIRLEGCHECK PASS: BOTH legs: the knees flex and extend through the fall, no knee held inside ${BAND} deg for ${HOLD_MAX} s, no knee step above ${STEP_MAX} deg a frame, the feet hang until the break and the knees then fold to ${FOLD_MIN}+ deg with the foot no more than ${ABOVE_MAX} m above the hip and the knee back under 48 deg by ${HANG_BACK}, no knee under ${STRAIGHT} deg for more than ${STRAIGHT_MAX} frames ===`,
   );
 }

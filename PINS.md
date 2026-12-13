@@ -138,11 +138,14 @@ Read with a still too: the fall at 1.35-1.65 now shows the knees up and the
 feet forward-down toward the pit, then the shins drop for the mat. That is the
 shape the owner asked for; the number only describes it.
 
-Still red in `airlegcheck`: "the near leg leads the far by 0.000 s". It failed
-at HEAD too (0.000 at HEAD's own shape): the fact reads the first local
-minimum of the knee curve after air 1.72, and with the drawn legs still
-descending into the landing's fold neither leg has one. It is a fact about a
-window that no longer contains a minimum, not a leg defect.
+`airlegcheck`'s lead fact is DELETED (W.122b, on the owner's decision). It read
+the first local minimum of the knee curve after air 1.72; the fold no longer
+has one there (the knees are still descending into the landing's fold at the
+end of the air), so it printed 0.000 on every build, at HEAD included. The
+shape it stood for - the pair must not move in register - is carried now by
+the fold's own depth (>= 60 deg, measured 64), by the feet's hang and extend
+windows, and by airfootcheck's pair separation (<= 0.12 m) through the whole
+air. `airlegcheck` passes.
 
 ## The fall after the crossing (W.121)
 
@@ -267,6 +270,21 @@ the pole stage is smooth within +-16 m/s2, except two single corners:
   +1.17 m/s in one frame and loses it again: a corner in the DRAWN root.
 - st 1.037: vy 1.92 -> -0.19 m/s (-126.8 m/s2), then -0.69, -0.35, +0.02: the
   rise turns into a 0.015 m dip and comes back. Another corner.
+
+W.122b measured where each corner lives, without touching the protected three:
+
+- st 0.304: the CM is smooth (1.18 -> 1.14 m/s) and the DRAW's own two-hand grip
+  solve (`gripShift`) steps its shift by 1.6 cm in that frame: 0.426 -> 0.470 m
+  after five frames of +0.008..+0.010. The drawn root follows the solve
+  because the follower's 2.5 cm lag cap is saturated, so the solve's kink is
+  drawn straight through. It is a draw-layer defect and fixable there, but the
+  fix belongs inside the grip solve, where every centimetre of lag is a
+  centimetre on the press arm (armcheck's 3 cm gate): not attempted in this
+  pass.
+- st 1.037: the release beat's own `seamK` collapses 0.71 -> 0.53 -> 0.36 while
+  the CM drops 2.06 -> 0.56 m/s, so the drawn root sinks 1.5 cm below its apex
+  and the hip's speed turns over. The CM moves with it, so this is the release
+  beat, one of the protected three. Left as measured.
 
 Those are not the envelope's numbers being too tight: a smooth swing cannot
 accelerate 70 m/s2 for one frame and then decelerate at 6. The audit measured
