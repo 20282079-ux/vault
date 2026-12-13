@@ -72,8 +72,11 @@ type Run = {
   gap: number;
   /** how far the lower hand slides along the shaft in the plant's first 0.25 s */
   slide: number;
-  /** the band's own edge hits, printed on their own line (never a slide) */
-  edge: string;
+  /** frames whose best-fit u sat on the band's own end (a clamped seat) */
+  edgeFrames: number;
+  /** the observed along-shaft band, printed with the slide */
+  uLo: number;
+  uHi: number;
 };
 
 const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, plantQ: number): Run => {
@@ -162,13 +165,14 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
     if (sim.stage === 'done') break;
     sim.step(DT);
   }
-  // a jump counts only when it persists two frames
-  for (let i = 2; i < gripU.length; i++) slide = Math.max(slide, Math.abs(gripU[i] - gripU[i - 2]));
-  slide *= C.GRIP;
+  // W.218 (audit): TOTAL TRAVEL, not a two-frame difference. A two-frame rule
+  // bounds motion per two frames, so a 1 mm/frame slide (30 cm over the plant)
+  // read as 0.2 cm and passed. At 400 samples the total range is 9.9 mm, so the
+  // refinement alone is what clears the cap.
   const uLo = gripU.length ? Math.min(...gripU) : 1;
   const uHi = gripU.length ? Math.max(...gripU) : 1;
-  const edge = `band edge: ${gripEdge} frame(s) with the lower hand at the 0.8-1.0 band's end (${uLo.toFixed(4)}..${uHi.toFixed(4)}); printed on its own line so an edge cannot hide a slide`;
-  return { label, rows, gap, slide, edge };
+  slide = (uHi - uLo) * C.GRIP;
+  return { label, rows, gap, slide, uLo, uHi, edgeFrames: gripEdge };
 };
 
 const STAGES = ['run', 'pole', 'air', 'land', 'done'] as const;
@@ -245,7 +249,7 @@ const freeTrunk = Math.max(...allRows.filter((r) => r.st === 'air').map((r) => M
 facts.push({
   key: 'grip pose',
   ok: worstGap <= 0.02 && worstSlide <= 0.01 && freeTrunk <= arms + 0.05,
-  detail: `lower hand off its seat ${(worstGap * 100).toFixed(1)} cm (want <= 2), plant slide ${(worstSlide * 100).toFixed(1)} cm (want <= 1), flight hands ${freeTrunk.toFixed(3)} m from the trunk anchor (want <= ${(arms + 0.05).toFixed(3)}: the arm's root is the drawn shoulder cap, up to ~4 cm off the trunk)`,
+  detail: `lower hand off its seat ${(worstGap * 100).toFixed(1)} cm (want <= 2), plant slide ${(worstSlide * 100).toFixed(2)} cm (want <= 1), flight hands ${freeTrunk.toFixed(3)} m from the trunk anchor (want <= ${(arms + 0.05).toFixed(3)}: the arm's root is the drawn shoulder cap, up to ~4 cm off the trunk)`,
 });
 
 // ---- the zeroing mutants ----------------------------------------------------
@@ -349,10 +353,10 @@ for (const r of mres) {
 }
 console.log(
   `\ngrip: ` +
-    runs.map((r) => `${r.label} ${(r.gap * 100).toFixed(1)} cm off the seat, ${(r.slide * 100).toFixed(1)} cm plant slide`).join('; '),
+    runs.map((r) => `${r.label} ${(r.gap * 100).toFixed(1)} cm off the seat, ${(r.slide * 100).toFixed(2)} cm plant slide`).join('; '),
   );
 console.log(
-  runs.map((r) => `${r.label}: ${r.edge}`).join('\n'),
+  runs.map((r) => `${r.label}: band edge ${r.edgeFrames} frame(s) at the 0.8-1.0 band's end (u ${r.uLo.toFixed(4)}..${r.uHi.toFixed(4)}) - a seat clamped at the edge fails the fact`).join('\n'),
 );
 
 const problems = [
