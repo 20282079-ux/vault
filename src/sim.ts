@@ -5237,8 +5237,8 @@ export class VaultSim {
         const pLeg = legClock(p, this.crossU + 0.20);
         // W.183: THE LEG SWING AFTER THE CROSSING IS SLOWED, not the foot. The
         // drawn thigh fell 0.40 rad in 0.03 s at air 0.47-0.50 and the toe
-        // followed it: 13.5 deg a 1/120 s frame. The leg clock gives up 0.04 of
-        // its table position over pLeg 0.19-0.30, so the steep segment runs at
+        // followed it: 13.5 deg a 1/120 s frame. The leg clock gives up 0.05 of
+        // its table position over pLeg 0.19-0.43, so the steep segment runs at
         // about half rate. The clock stays monotone and both legs still read the
         // same table (the far leg keeps its lead).
         let pLegW = pLeg;
@@ -6458,9 +6458,11 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         // the feet relax with it: the pole's point hands the flight a foot in
         // line with the shin; past the pole the drawn ankle comes back to the
         // SHOE_POINT hang (60 deg to the shin), so the toes hang
-        // the leg warp leaves the shin 7 deg further back at 1.05, so the hang
-        // is authored 7 deg deeper over the last 0.05 s to keep the drawn ankle
-        // on the owner's -124 at 1.05 (and -147 at 0.900)
+        // W.183 pairs with the leg warp above: the warp leaves the shin 7 deg
+        // further back at 1.05, so the hang is authored 7 deg deeper (0.122 rad)
+        // over the last 0.05 s. The number is the measured shin shift, not a
+        // taste value: it holds the drawn ankle on the owner's -124 at 1.05
+        // (-146.5 at 0.900, the owner's -147).
         const hang = SHOE_POINT + 0.122 * smooth(clamp((this.stageTime - 1.0) / 0.05, 0, 1));
         ankleNear = lerp(ankleNear, hang, after);
         ankleFar = lerp(ankleFar, hang, after);
