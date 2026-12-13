@@ -99,9 +99,10 @@ bar), the chest and head sit 0.30..0.34 over the bar, and the toes lead at
 0.62..0.65, which is 0.19..0.23 ABOVE the hips. The whole silhouette is above
 the bar with 0.12..0.14 m of air under its lowest point at the plane.
 
-For the record, the old flight at the same sampling: hips +0.82 / +0.70 / +0.84
-/ +0.81, lowest skin +0.37 / +0.17 / +0.27 / +0.29 (the body sailed 0.5-0.8 m
-over the bar and only the trailing arm came near it).
+For the record, the old flight (the same 60 Hz sampling, measured in the pass
+that moved the grip): the hips crossed +0.70..+0.84 m over the bar and the
+lowest skin at the plane was +0.17..+0.37, so the body sailed half a metre to
+0.8 m over the bar and only the trailing arm came near it.
 
 ### The takeoff follows the grip
 
