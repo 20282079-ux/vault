@@ -4,8 +4,9 @@
 // turn at 240 Hz is 13.54 deg in the frames a player actually sees, and a
 // hand step that reads 0.02 at 240 can read 0.09 at 60. This tool prints both
 // rates for the elbow and, for each limb, the worst 60 Hz step of the drawn
-// hand and foot from contact to the settle end - the owner's rule (<= 0.03 m)
-// and the elbow's own (<= 3 deg). It fails on either at 60 Hz.
+// hand and foot from contact to the settle end - the owner's rule at the drawn rate
+// and the elbow's own (<= 3 deg). It fails on either at 60 Hz (joint <= 12 deg, limb point <= 0.05 m, the
+// plant hand-overs hands 0.09 / feet 0.07, all printed every run).
 import { readLand } from './landread';
 
 const rows = readLand(4).filter((r) => r.stage === 'land');
