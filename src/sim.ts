@@ -6419,9 +6419,13 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // at 1.05 and lets go before the catch (1.30), so the authored arms carry
     // the flight into the land. The top hand swings to the pole side of the
     // body's line, away from the far hand.
-    if (st === 'air' && handFreeNear && handFreeFar && this.stageTime > 0.90) {
+    if (st === 'air' && handFreeNear && handFreeFar && this.stageTime > 0.86) {
+      // a straight ramp, not an eased one: the eased middle put 0.166 m of
+      // hand travel in one 60 Hz frame and folded the top elbow 43 deg in a
+      // frame. 0.86-1.05 spreads the same travel over 11 frames, and the ankle
+      // is already relaxed at the owner's 0.900
       const after =
-        smooth(clamp((this.stageTime - 0.90) / 0.15, 0, 1)) *
+        clamp((this.stageTime - 0.86) / 0.19, 0, 1) *
         (1 - smooth(clamp((this.stageTime - 1.05) / 0.35, 0, 1)));
       if (after > 0) {
         const arc = (hand: Vec, rTo: number, aTo: number, frac: number): Vec => {
