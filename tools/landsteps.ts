@@ -5,7 +5,7 @@
 // hand step that reads 0.02 at 240 can read 0.09 at 60. This tool prints both
 // rates for the elbow and, for each limb, the worst 60 Hz step of the drawn
 // hand and foot from contact to the settle end - the owner's rule at the drawn rate
-// and the elbow's own (<= 3 deg). It fails on either at 60 Hz (joint <= 12 deg, limb point <= 0.05 m, the
+// and the drawn-rate joint limit (<= 12 deg a frame). It fails on either at 60 Hz.
 // plant hand-overs hands 0.09 / feet 0.07, all printed every run).
 import { readLand } from './landread';
 
@@ -40,7 +40,7 @@ const rate = (stage: string) => {
 };
 const line = (n: string, x: Worst, cap: number, unit: string) =>
   `${n} ${x.v.toFixed(2)} ${unit} at land ${x.at.toFixed(3)} (${x.who}) [cap ${cap}]${x.v > cap ? ' RED' : ''}`;
-console.log('limits: 3 deg and 0.03 m per 60 Hz frame. The land gates\' 3 deg is per 240 Hz frame - 4x stricter here. A 60 Hz number that reads 4x a 240 Hz number is the same motion.');
+console.log('limits, per drawn 60 Hz frame: a joint turns <= 12 deg; a limb point moves <= 0.05 m; the plant hand-overs keep hands 0.09 m and feet 0.07 m (land < 0.10) and print every run. 240 Hz shown beside them.');
 console.log(`[RATE] worst joint turn: 240 Hz ${e240.toFixed(2)} deg (${e240k} at land ${e240at.toFixed(3)}) | 60 Hz ${elbow.v.toFixed(2)} deg (${elbow.who} at land ${elbow.at.toFixed(3)})`);
 console.log(`[RATE] ${rate('air')}`);
 console.log('[RATE] pole: not sampled by readLand (no pole rows); the pole is gated by posecheck and invertcheck');
