@@ -72,6 +72,8 @@ type Run = {
   gap: number;
   /** how far the lower hand slides along the shaft in the plant's first 0.25 s */
   slide: number;
+  /** the band's own edge hits, printed on their own line (never a slide) */
+  edge: string;
 };
 
 const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, plantQ: number): Run => {
@@ -85,8 +87,8 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
   const rows: Row[] = [];
   let gap = 0;
   let slide = 0;
-  let gripMin = Infinity;
-  let gripMax = -Infinity;
+  let gripEdge = 0;
+  const gripU: number[] = [];
   let swung = false;
   let turned = false;
   const probe = (): void => {
@@ -122,10 +124,15 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
       if (sim.stageTime < C.GRIP_CLOSE_START * K()) gap = Math.max(gap, d);
       // and the plant must not slide it down the shaft
       if (sim.stageTime <= 0.25) {
+        // W.217: 400 samples (0.0005 u), not 80. At 80 the grid's own step was
+        // 0.0025 u and two neighbouring samples straddled the hand, so the
+        // best-fit u jumped a step and the gate read the step as motion: the
+        // span did not scale with the plant's 22 deg of angle. A jump now counts
+        // only if it PERSISTS for two frames (|u[i] - u[i-2]|).
         let u = 1;
         let best = Infinity;
-        for (let i = 0; i <= 80; i++) {
-          const c = 0.8 + (0.2 * i) / 80;
+        for (let i = 0; i <= 400; i++) {
+          const c = 0.8 + (0.2 * i) / 400;
           const q = polePoint({ x: C.BOX_X, y: C.BOX_Y }, f.handTop, f.bend, c);
           const dd = Math.hypot(q.x - j.handF.x, q.y - j.handF.y);
           if (dd < best) {
@@ -133,8 +140,8 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
             u = c;
           }
         }
-        gripMin = Math.min(gripMin, u);
-        gripMax = Math.max(gripMax, u);
+        if (u <= 0.8005 || u >= 0.9995) gripEdge++;
+        gripU.push(u);
       }
     }
   };
@@ -155,8 +162,13 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
     if (sim.stage === 'done') break;
     sim.step(DT);
   }
-  if (gripMin < Infinity) slide = (gripMax - gripMin) * C.GRIP;
-  return { label, rows, gap, slide };
+  // a jump counts only when it persists two frames
+  for (let i = 2; i < gripU.length; i++) slide = Math.max(slide, Math.abs(gripU[i] - gripU[i - 2]));
+  slide *= C.GRIP;
+  const uLo = gripU.length ? Math.min(...gripU) : 1;
+  const uHi = gripU.length ? Math.max(...gripU) : 1;
+  const edge = `band edge: ${gripEdge} frame(s) with the lower hand at the 0.8-1.0 band's end (${uLo.toFixed(4)}..${uHi.toFixed(4)}); printed on its own line so an edge cannot hide a slide`;
+  return { label, rows, gap, slide, edge };
 };
 
 const STAGES = ['run', 'pole', 'air', 'land', 'done'] as const;
@@ -338,6 +350,9 @@ for (const r of mres) {
 console.log(
   `\ngrip: ` +
     runs.map((r) => `${r.label} ${(r.gap * 100).toFixed(1)} cm off the seat, ${(r.slide * 100).toFixed(1)} cm plant slide`).join('; '),
+  );
+console.log(
+  runs.map((r) => `${r.label}: ${r.edge}`).join('\n'),
 );
 
 const problems = [
