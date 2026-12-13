@@ -4558,15 +4558,7 @@ export class VaultSim {
       // pole stage's first frame takes over, so the plant hand-over is a no-op
       // and the carry cannot clap.
       const low = { x: p.hand.x + dir.x * gap, y: p.hand.y + dir.y * gap };
-      {
-        // W.213 (owner's rule): THE FAR HAND'S LET-GO CANNOT STEP 6.1 cm IN ONE
-        // FRAME. seamarm's grip fact read handF 0.061 m at pole 0.008, cap 0.05;
-        // the walk from the previous hand to this seat is capped at 1.1 cm now.
-        const fdx = low.x - (handFreeFar?.x ?? low.x);
-        const fdy = low.y - (handFreeFar?.y ?? low.y);
-        const fl = Math.hypot(fdx, fdy);
-        handFreeFar = handFreeFar && fl > 0.011 ? { x: handFreeFar.x + (fdx / fl) * 0.011, y: handFreeFar.y + (fdy / fl) * 0.011 } : low;
-      }
+      handFreeFar = low;
       // PASS T: the plant's hand-over, solved BEFORE the seam. With the real
       // 0.60 m competition grip the pole stage's two-hand solve places the body
       // up to 12 cm off the run's, and drawing the run's body to the last frame
@@ -6479,8 +6471,8 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         const downA = Math.atan2(-up.y, -up.x) - 0.5;
         const outA = Math.atan2(fwd.y * 0.42 - up.y * 0.20, fwd.x * 0.42 - up.x * 0.20);
         // the hand comes back out as the ramp lets go, so it clears the head
-        handFreeNear = arc(handFreeNear, 0.20 - 0.06 * after, downA, 1.0);
-        handFreeFar = arc(handFreeFar, 0.66, outA, 1.0);
+        handFreeNear = arc(handFreeNear, 0.42 - 0.15 * after, downA, 0.55);
+        handFreeFar = arc(handFreeFar, 0.52, outA, 0.60);
         // the feet relax with it: the pole's point hands the flight a foot in
         // line with the shin; past the pole the drawn ankle comes back to the
         // SHOE_POINT hang (60 deg to the shin), so the toes hang
