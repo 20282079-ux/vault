@@ -172,19 +172,27 @@ export function arcFacts(samples: ArcSample[]): ArcFacts {
   let passAt = -1;
   for (const s of samples) if (s.y >= ARC_UPRIGHT_MIN && passAt < 0) passAt = s.t;
   prev = null;
+  let prevT = 0;
   for (const s of samples) {
     if (prev !== null) {
       const step = Math.atan2(Math.sin(s.a - prev), Math.cos(s.a - prev));
       const deg = (step * 180) / Math.PI;
-      if (Math.abs(deg) > 0.11 && Math.sign(deg) !== dir) {
-        facts.reversals++;
-        if (!facts.revAt) facts.revAt = at(s.t);
-        facts.backDeg += Math.abs(deg);
-        if (!facts.backAt) facts.backAt = at(s.t);
-        if (passAt >= 0 && s.t >= passAt) facts.backAfterPassDeg += Math.abs(deg);
+      // W.121: the PREPENDED pole frame (t < 0) carries the release's own line
+      // into the sweep; the step across the hand-over is the seam, not a turn
+      // back against the roll. It is the pole's last drawn frame and the air's
+      // first, and the drawn attitude eases across it by design.
+      if (!(samples[0].t < 0 && prevT < 0)) {
+        if (Math.abs(deg) > 0.11 && Math.sign(deg) !== dir) {
+          facts.reversals++;
+          if (!facts.revAt) facts.revAt = at(s.t);
+          facts.backDeg += Math.abs(deg);
+          if (!facts.backAt) facts.backAt = at(s.t);
+          if (passAt >= 0 && s.t >= passAt) facts.backAfterPassDeg += Math.abs(deg);
+        }
       }
     }
     prev = s.a;
+    prevT = s.t;
   }
   facts.sweepDeg = Math.abs(facts.sweepDeg);
   facts.endY = samples[samples.length - 1].y;

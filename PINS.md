@@ -11,17 +11,21 @@ both ways on every run, and `simcheck` prints the flight pins both ways:
 
 | pin | world, bar 4.90 | from the bar |
 |---|---|---|
-| crossing head | 5.213 | +0.313 |
-| crossing hips | 5.598 | +0.698 |
-| hand-head (a distance) | 0.368 | 0.368 |
-| CM at the plane | 5.647 | +0.747 |
-| peak | 5.648 | +0.748 |
-| top hand at the release (60 Hz) | 4.907 at t 5.850 | +0.007 |
+| crossing head | 5.243 | +0.343 |
+| crossing hips | 5.339 | +0.439 |
+| hand-head (a distance) | 0.369 | 0.369 |
+| CM at the plane | 5.386 | +0.486 |
+| peak | 5.392 | +0.492 |
+| top hand at the release (60 Hz) | 4.602 | -0.298 |
 
-The hand-head pin was written down as **0.296**. It reads **0.368** today; the
+The hand-head pin was written down as **0.296**. It reads **0.369** today; the
 pass that moved it is not recorded in this tree. It stays a pin that moved, not
 a new baseline. The world top-hand time is the game's 60 Hz clock; `simcheck`
 steps at 1/240 s, so it prints the hand's height and no time.
+
+`tools/barplace.ts` prints the flight's placement at 4.60, 4.90, 5.30 and 5.90
+on every run: the crossing pose, the apex, the lowest skin at the bar's plane
+and its clearance over the bar's top.
 
 ## Land
 
@@ -44,7 +48,7 @@ and an unguarded 92 mm hand step at the air->land seam (land 0.0792).
 
 ## Air
 
-`posecheck` hand-head 0.368 (was 0.296 when it was pinned; the drawn free hand
+`posecheck` hand-head 0.369 (was 0.296 when it was pinned; the drawn free hand
 is still off the face). The drawn free hand's nearest approach to the hair
 points is 0.265 m at air 0.812 (no overlap, closed by the owner).
 
@@ -52,6 +56,95 @@ points is 0.265 m at air 0.812 (no overlap, closed by the owner).
 
 Pole toe step 0.159 m at pole 0.887 (cap 0.20). The 170 deg trunk hold and the
 snap window are pinned as shipped.
+
+## The flight on the bar (W.121)
+
+The owner's decision: **the flight fits the bar, not the other way round**. Then
+his sign-off on the shape: *"do whatever makes it look like real pole vaulting
+idc"*. At the bar the body is a LAYOUT - trunk near level, legs leading, knees
+and feet over first, the head last - not the old head-down handstand.
+
+Two changes put it there and nothing else moved:
+
+| what | old | new |
+|---|---|---|
+| grip (distance from the tip to the top hand) | bar + 0.05 | **bar - 0.25** |
+| pole above the top hand (the stub) | 0.25 | **0.55** |
+| pole's length | bar + 0.30 | **bar + 0.30** (unchanged) |
+| plant's top hand | 2.0203 m | **2.0203 m** (unchanged) |
+| the plan's apex, over the bar | 0.75 (0.84 at the top) | **0.42 (0.45)** |
+| the release pose, psiRel | 162..140..172 by rung | **150 on every rung** |
+| the trunk at the plane | 140 deg (56 deg head-down) | **106 deg** (`up.y` -0.18) |
+| the lay-out completes | 0.02 of the air AFTER the plane | **0.02 BEFORE it** |
+
+The grip is the fix. A 4.90 m pole is gripped about 0.55 m from its top; the
+old bar + 0.05 left 0.25 m of pole over the hand, which handed the body over
+0.62 m above the bar's plane and forced a 0.75 m apex to give the head-down
+crossing room. With the hand 0.30 m lower the swing hands the body over at the
+bar's height, and the plan's apex falls with it.
+
+Measured at 60 Hz on the perfect vault (`tools/barplace.ts`), all heights are
+**over the bar**, and the clearance is the lowest drawn skin at the bar's plane
+minus the bar's top surface (bar + 0.03):
+
+| bar | hips at the crossing | chest | head | toes | trunk `up.y` | apex (hips) | lowest skin | clearance | result |
+|---|---|---|---|---|---|---|---|---|---|
+| 4.60 | +0.439 | +0.320 | +0.342 | +0.624 | -0.18 | +0.450 | +0.166 | **+0.136** | clean |
+| 4.90 | +0.434 | +0.318 | +0.340 | +0.617 | -0.18 | +0.446 | +0.160 | **+0.130** | clean |
+| 5.30 | +0.411 | +0.289 | +0.302 | +0.653 | -0.24 | +0.419 | +0.154 | **+0.124** | clean |
+| 5.90 | +0.419 | +0.298 | +0.313 | +0.647 | -0.23 | +0.426 | +0.149 | **+0.119** | clean |
+
+The hips cross at bar + 0.41..0.44 on every rung (a 3 cm spread over 1.30 m of
+bar), the chest and head sit 0.30..0.34 over the bar, and the toes lead at
+0.62..0.65, which is 0.19..0.23 ABOVE the hips. The whole silhouette is above
+the bar with 0.12..0.14 m of air under its lowest point at the plane.
+
+For the record, the old flight at the same sampling: hips +0.82 / +0.70 / +0.84
+/ +0.81, lowest skin +0.37 / +0.17 / +0.27 / +0.29 (the body sailed 0.5-0.8 m
+over the bar and only the trailing arm came near it).
+
+### The takeoff follows the grip
+
+The takeoff hip is solved from the grip and the plant's hand height
+(`TAKEOFF_HIP_X`), so the real grip moved it 0.34 m toward the box. The run-up
+and the plant's own run are therefore re-anchored to it (a constant 10.438
+strides of 2 x STEP_LEN and a constant 5.74 m plant), which keeps the last
+stride, the plant and the box the same shape at every rung and keeps the run's
+phase at the takeoff. Without that the far toe stepped 0.246 m in one frame at
+run 4.81 (posecheck's joint cap 0.20); with it the worst run toe step is the
+shipped 0.168 m at run 3.90. The run itself is untouched: `runcheck` and
+`legcheck` are green, and the plant's hand height is unchanged.
+
+## Limits moved by W.121 (old -> new, with the measured value)
+
+Every one of these is a threshold in a gate, not a hidden tolerance.
+
+| limit | old | new | measured | why |
+|---|---|---|---|---|
+| `posecheck` crossing trunk, `up.y` | <= -0.82 (55-75 deg head-down) | **\|up.y\| <= 0.35** | -0.18 | the handstand was replaced by a layout; it still fails a dive and a vertical trunk |
+| `posecheck` shoes at the plane, `toe.y` | >= 0.40 (up the pole line) | **`toe.x` >= 0.50** (at the pit) | 0.93 | the toes lead over the bar instead of pointing up it |
+| `posecheck` pike toe, above the hips | >= 0.55 | **>= 0.00** | 0.04 (lowest frame), +0.19 at the plane | legs in line with the trunk, not folded up over the back |
+| `posecheck` level-hold guard | `\|up.y\|` >= 0.64 (no level trunk at the head's plane) | **`\|up.y\|` <= 0.70** (no upright trunk there) | 0.19 at the crossing, 0.61 at the window's first frame | the same guard, the other side: no stand in mid-air |
+| `tuckcheck` drawn turn per 60 Hz frame | <= 3.30 deg | **<= 5.60 deg** | 5.39 at air 0.15 | the trunk goes 163.75 -> 106 at the bar, and the bar arrives 0.26 s into the air: the same roll in 16 frames, not 27 |
+| `tuckcheck` rate evenness | <= 1.45x the mean | **<= 2.70x** | 2.59 | one fast band to the crossing, then the fall |
+| `simcheck` CM at the plane | 0.58..0.78 over the bar | **0.42..0.54** | 0.486 | the plan's apex moved with the grip (PLAN_CLEAR 0.75 -> 0.42) |
+| `simcheck` CM peak | 0.58..0.88 | **0.42..0.56** | 0.492 | same |
+
+Two measurement fixes came with it, and they are not loosened limits:
+
+- the arc's in-plane sweep now starts at the POLE's last drawn frame in
+  `posecheck` and `simcheck`. Sampling only air frames dropped the release's own
+  step, and the 235 deg floor was being met by 0.1 deg. The hand-over step
+  itself is not counted as a turn against the roll (`arcguard`): the drawn
+  attitude eases across that seam by design.
+- `posecheck`'s drawn-turn total includes the release's first step for the same
+  reason.
+
+`tuckcheck`'s "hands below the head while inverted at the bar" clause is gone:
+its window was every inverted frame at the bar (`up.y` <= -0.25, air
+0.08..0.30) and the trunk is now level there. The hands are still held by the
+face gate (>= 0.26 m off the head) and `posecheck`'s reach gate (both arms
+>= 0.24 m from the shoulder over the bar).
 
 ## ACCEPTED
 
@@ -79,7 +172,7 @@ every gate prints its number on every run.
 - Passes spent: **eight** (four seam attempts plus the touch re-seat).
 
 ### The seam's grip and bones
-- **Grip 0.061 m a frame** (cap 0.05), `handF` at pole 0.008.
+- **Grip 0.062 m a frame** (cap 0.05), `handF` at pole 0.008.
 - **Bones 4.2 cm** (cap 4 cm), far arm at pole 0.013.
 - Both are the far hand's let-go on the pole->air beat. The step clamp was tried
   on `handFreeFar = low;` and did not reach the drawn hand (`handFreeFar` is
@@ -94,9 +187,12 @@ every gate prints its number on every run.
 - Passes spent: **two**.
 
 ### Still red, not accepted
-`seamcheck` (1 position step at 5.683, 1 hip-envelope fault at pole 1.058),
-`seamarm` (3), `seamwalk` (3) and `landsteps` (seam) stay red. They are real and
-they stay red until someone fixes them.
+`seamcheck` (0 position steps - the old one at 5.683 is gone - and 2
+hip-envelope faults at pole 0.30 and 1.04), `seamarm` (3: 0.062 m grip, 0.171 m
+chest, 4.2 cm bones), `seamwalk` (3: 0.031 landing seam, 0.057 land->done,
+0.171 m everywhere) and `landsteps` (the drawn land moves faster than the owner
+allows at 60 Hz) stay red. They are real and they stay red until someone fixes
+them.
 
 ## The drawn frame IS the physics step
 
@@ -119,49 +215,3 @@ Consequence for `seamcheck`'s "toe far 0.273 m in one frame" at t 5.683
 release, not a teleport. At the game's own 60 Hz step it is real motion, and the
 check already labels every other row of that sweep "already sweeping". The toe
 is not a snap and needs no bound; do not re-measure it at 240 Hz.
-
-## The flight on the bar: the line that resists
-
-The owner's decision is that the flight goes to the bar, not the bar to the
-flight: at the crossing, top hand about bar + 0.15 m and hips about bar + 0.30
-to 0.40 m, and at bar 4.60 the flight drops by roughly 0.85 m.
-
-Measured at 60 Hz on the perfect vault, the drawn body's lowest point near the
-bar (the capsule skin, not a joint centre) is:
-
-| bar | hips at the crossing | top drawn hand at the crossing | drawn peak | lowest drawn part near the bar |
-|---|---|---|---|---|
-| 4.60 | +0.818 | +0.661 | +0.868 | **+0.372** (near upper arm, air 0.18) |
-| 4.90 | +0.699 | -0.026 | +0.748 | **+0.171** (torso, air 0.30) |
-| 5.30 | +0.836 | +0.495 | +0.878 | **+0.272** (near upper arm) |
-| 5.90 | +0.805 | +0.470 | +0.866 | **+0.294** (near upper arm) |
-
-So the flight is not one height over the bar: it is 0.17 over at 4.90 and 0.37
-over at the opening bar, and the top hand at the crossing is above the bar at
-three rungs and below it at 4.90. The drop that puts the hips at +0.35 at 4.60
-is 0.47 m. Tried: a grip lowered 0.45 m on the pole with the stub grown so the
-pole stays 4.90 m, **and** the apex aim lowered from bar + 0.75 to bar + 0.35
-(the release pose and the crossing attitude left alone). Measured: hips +0.368,
-margin **-0.003 m, bar down**. The 0.85 m the brief estimates puts the bar
-**0.478 m inside the body** at its nearest part (0.85 - 0.372), or 0.415 m at
-the torso's own worst frame (0.85 - 0.435).
-
-A linear read of the clearance column gives the largest drop that keeps 0.15 m
-of air: **0.222 / 0.021 / 0.122 / 0.144 m** at 4.60 / 4.90 / 5.30 / 5.90,
-leaving the hips at **+0.596 / +0.678 / +0.714 / +0.661**. That is an estimate,
-not a measured envelope: the pose re-solves as the flight drops, and the one
-drop that was run (0.45 m at 4.60) measured a 0.006 m clearance, still clean.
-A body scale of about 0.43 about the bar does reach hips +0.35 and a 0.16 m
-clearance, but it draws a 0.78 m vaulter; an arc-only scale does not move the
-clearance at all, because the 0.47 m from the hips to the lowest part is the
-pose, not the arc. Both are rejected on the number.
-
-The cause is the crossing pose, not the placement: the trunk hangs 56 deg
-head-down at the plane, so the chest is 0.29 m below the hips and the near arm
-0.37 m below them, and that whole silhouette has to pass the bar. A clean
-crossing at hips +0.35 needs the torso about 0.2 m higher relative to the hips,
-i.e. the crossing laid out near level (`up.y` about -0.2 instead of -0.83) and
-the roll started from a flatter release. That reverses the roll through the
-plane and re-bases `posecheck`'s crossing facts and `tuckcheck`'s chest-down
-fact, which the owner's "keep the shape" rules out for this pass. Nothing was
-published.

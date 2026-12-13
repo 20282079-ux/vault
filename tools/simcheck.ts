@@ -62,6 +62,10 @@ function attempt(o: RunOpts = {}) {
 
   while (sim.time < 14) {
     const prevStage = sim.stage;
+    // W.121: the pole's last DRAWN frame, taken before the step. The arc's sweep
+    // must start there or the release's own step is lost and the band's floor is
+    // met by a tenth of a degree (posecheck had the same gap).
+    const upBefore = prevStage === 'pole' ? sim.frame().up : null;
     sim.step(dt);
     if (prevStage === 'run' && sim.stage === 'pole') tTakeoff = sim.time;
     if (sim.stage === 'air' || sim.stage === 'land') cmPeak = Math.max(cmPeak, sim.cm.y);
@@ -107,6 +111,9 @@ function attempt(o: RunOpts = {}) {
       // already turning over), so the arc's facts are judged on the whole air —
       // the same window flightcheck and posecheck use. Gating on the head's
       // crossing was the old level-flight contract and reads a short sweep.
+      if (!arcSamples.length && upBefore) {
+        arcSamples.push({ y: upBefore.y, a: Math.atan2(upBefore.x, upBefore.y), t: -1 / 240 });
+      }
       arcSamples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t: sim.airTime });
     }
     if (sim.stage === 'pole' && Math.floor(sim.stageTime * 10) !== Math.floor((sim.stageTime - dt) * 10)) {
@@ -213,6 +220,13 @@ if (noEnd) {
 // clearance is measured on the capsules that can actually be AT the plane (see
 // the definition in attempt()); a point 0.6 m past the bar is not one of them.
 const CLEAR_BAND = [0.12, 0.3] as const;
+/** W.121: the OWNER'S LAYOUT CROSSING. The flight no longer sails 0.75 m over
+ *  the bar to clear it: the grip sits where a real pole is gripped (bar - 0.25,
+ *  0.55 m of pole above the hand) and the bar's plan asks for the bar + 0.42, so
+ *  the drawn hips cross at +0.43 (they were +0.70) and the CM peaks at +0.49
+ *  (it was +0.75). Both bands move with the plan and are still two-sided.
+ *  OLD -> NEW: CM at the plane 0.58..0.78 -> 0.42..0.54 (measured 0.485);
+ *  peak 0.58..0.88 -> 0.42..0.56 (measured 0.492). */
 /** PASS W.3: +0.17 m on both, by the owner's own authorised plan change
  *  (PLAN_CLEAR 0.45 -> 0.62, PLAN_CLEAR_TOP 0.58 -> 0.72): the apex the flat
  *  body was fitted to was 0.17 m too low for the arched crossing, and every
@@ -227,14 +241,14 @@ const CLEAR_BAND = [0.12, 0.3] as const;
  *  0.58..0.78 (measured 0.757). Both stay two-sided and 0.20/0.30 wide. */
 // Bar-relative (at 4.90 the old world band 5.48..5.78 is bar + 0.58..0.88), so
 // a rung change cannot fail the band on a flight that follows the bar.
-const PEAK_BAND = [0.58, 0.88] as const;
+const PEAK_BAND = [0.42, 0.56] as const;
 // The owner's ceiling for the CM at its own plane crossing, 0.25-0.45 above
 // the bar. It is a ballistic number: the drawn roll cannot move it, so the
 // plant sits 4 cm deeper (C.BOX_Y) and the whole arc is 4 cm lower. The drawn
 // clearance comes down with it and still holds its band.
 // PASS W.4: moved with the vertical crossing's plan (+0.16 m, see PEAK_BAND):
 // 0.42..0.62 -> 0.58..0.78, measured 0.757 m.
-const CM_PLANE_BAND = [0.58, 0.78] as const;
+const CM_PLANE_BAND = [0.42, 0.54] as const;
 const inBand = (v: number, band: readonly [number, number]) => v >= band[0] && v <= band[1];
 const arcProblems: string[] = [];
 if (!inBand(r.barCrossMargin, CLEAR_BAND)) {

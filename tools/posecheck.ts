@@ -93,7 +93,7 @@ const flyaway = {
   // the hold: worst |up.y| while the head is still at the plane. PASS W.24: the
   // clause is an INVERSION guard (see the fault text) - at bar clearance the
   // real trunk is within ~35 deg of vertical, not level.
-  holdY: 9, holdAt: '', holdN: 0,
+  holdY: 9, holdAt: '', holdN: 0, holdMax: 0, holdMaxAt: '',
   // the roll's last 60%: highest drawn point and pelvis x while it happens
   rollFrom: -1, rollHigh: 0, rollX: 9, rollN: 0,
   endHead: -9, endToe: 9, endShin: 9, endAnkle: 9, endKnee: -9,
@@ -226,7 +226,15 @@ while (sim.time < 14) {
   // the post-crossing arc: every air frame, from the release itself (the flight
   // leaves the pole already turning; sampling only after FLY_FROM read a 12 deg
   // short sweep once Pass I's dive moved the end of the turn).
-  if (f.stage === 'air') arcSamples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t: f.phaseTime });
+  if (f.stage === 'air') {
+    // W.121: the sweep starts at the POLE's last drawn frame. Sampling only air
+    // frames dropped the release's own 0.9 deg step, and the band's floor (235)
+    // was met by 0.1 deg - a measurement that thin is not a measurement.
+    if (!arcSamples.length && shoes.lastPoleUp) {
+      arcSamples.push({ y: shoes.lastPoleUp.y, a: Math.atan2(shoes.lastPoleUp.x, shoes.lastPoleUp.y), t: -1 / 120 });
+    }
+    arcSamples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t: f.phaseTime });
+  }
   if (f.stage === 'run') {
     for (const ft of [f.footNear, f.footFar]) {
       if (!ft?.planted) continue;
@@ -492,6 +500,10 @@ while (sim.time < 14) {
           flyaway.holdY = Math.abs(f.up.y);
           flyaway.holdAt = `air@${t.toFixed(2)}`;
         }
+        if (Math.abs(f.up.y) > flyaway.holdMax) {
+          flyaway.holdMax = Math.abs(f.up.y);
+          flyaway.holdMaxAt = `air@${t.toFixed(2)}`;
+        }
       }
       // The post-crossing arc, on the drawn up-vector. The old plank guard
       // required near-straight knees, and the roll's own tuck meant it could
@@ -701,6 +713,9 @@ while (sim.time < 14) {
     let ang = Math.atan2(f.up.x, f.up.y);
     if (turn.prevAng === null) {
       turn.startAng = ang;
+      if (shoes.lastPoleUp) {
+        turn.total = ang - Math.atan2(shoes.lastPoleUp.x, shoes.lastPoleUp.y);
+      }
     } else {
       while (ang - turn.prevAng > Math.PI) ang -= 2 * Math.PI;
       while (ang - turn.prevAng < -Math.PI) ang += 2 * Math.PI;
@@ -894,7 +909,10 @@ if (shoes.poleToeY < 0.5) problems.push(`at the pole top the shoes do not point 
 // the toes point UP along the shins (measured +0.74), not down the pit side (the
 // old -0.50 was the flat crossing's hang). The fact is still "the shoe rides its
 // own shin" (<= 30 deg) plus the toe's direction with the leg.
-if (shoes.airAng > 30 || shoes.airToeY < 0.4) problems.push(`across the bar the shoes do not point up with the legs (${shoes.airAng.toFixed(0)} deg off the shin, toe.y ${shoes.airToeY.toFixed(2)}; want >= 0.40: the legs up through the bar)`);
+// W.121: OLD toe.y >= 0.40 (the shoes point up the pole line, the handstand
+// crossing) -> NEW toe.x >= 0.50: at the layout crossing the toes lead the body
+// at the bar and point at the pit. Measured min toe.x 0.93 at 4.90.
+if (shoes.airAng > 30 || shoes.airToeX < 0.5) problems.push(`across the bar the shoes do not point at the pit with the leading legs (${shoes.airAng.toFixed(0)} deg off the shin, toe.x ${shoes.airToeX.toFixed(2)}; want >= 0.50: the toes lead over the bar)`);
 if (shoes.seamOff > 0.03) problems.push(`the pole-to-air seam snaps the drawn body (off by ${shoes.seamOff.toFixed(2)})`);
 // the shoes' world direction: the owner's "feet point away from the runway"
 if (feet.iN < 4) problems.push(`the turn-over's shoes were not sampled (${feet.iN} frames)`);
@@ -969,8 +987,13 @@ if (!turn.crossed) problems.push('the drawn hips never reach the bar plane');
 // horizontal): the trunk is head-down over the bar and its top leans back
 // toward the runway. "The head itself trails the runway" is the next check,
 // measured on the drawn head (0.23 m behind the hips).
-if (turn.cross.upY > -0.82) {
-  problems.push(`at the crossing the trunk is not hanging head-down over the bar (up.y ${turn.cross.upY.toFixed(2)}; want <= -0.82, i.e. 55-75 deg below horizontal)`);
+// W.121: THE CROSSING IS A LAYOUT, NOT A HANDSTAND. The owner discarded the
+// head-down crossing and asked for the trunk near level with the legs leading.
+// OLD: up.y <= -0.82 (55-75 deg below horizontal, the handstand). NEW: a
+// two-sided bound, |up.y| <= 0.35 - the trunk is near level and still leans
+// back toward the runway. Measured at 4.90: up.y -0.19 (11 deg below level).
+if (Math.abs(turn.cross.upY) > 0.35) {
+  problems.push(`at the crossing the trunk is not near level over the bar (up.y ${turn.cross.upY.toFixed(2)}; want |up.y| <= 0.35: a layout, neither the old handstand nor a dive)`);
 }
 if (turn.cross.upX > -0.15) {
   problems.push(`at the crossing the drawn trunk leans toward the pit, not back toward the runway (up.x ${turn.cross.upX.toFixed(2)}; want <= -0.15)`);
@@ -993,7 +1016,11 @@ if (pike.n < 5) problems.push(`the crossing hold was not sampled (${pike.n} fram
 // above the hips by construction. The fact the old <= 0.05 stood for - "the legs
 // are long, not folded up over the back" - is now the toe being WITH the legs:
 // >= 0.55 above the hips, the user's own ankle gate.
-if (pike.lowToe < 0.55) problems.push(`the crossing does not carry the feet up with the legs: the lowest toe is only ${pike.lowToe.toFixed(2)} m above the hips at the bar (want >= 0.55: the legs are up through the bar with the pelvis highest)`);
+// W.121: OLD >= 0.55 (the legs up through the bar with the pelvis highest, the
+// handstand) -> NEW >= 0.0. In the layout the legs are in line with the level
+// trunk, so the toes cross at or above hip height and lead toward the pit;
+// measured 0.04 at the lowest frame of the window, +0.19 at the crossing.
+if (pike.lowToe < 0) problems.push(`the crossing lets the feet hang below the hips (the lowest toe is ${pike.lowToe.toFixed(2)} m above the hips at the bar; want >= 0.00: the legs lead over the bar, at or above the hips)`);
 if (pike.crossHip < 0.15) problems.push(`the crossing is not hips-high over the bar (the hips are only ${pike.crossHip.toFixed(2)} m above it at the plane, want >=0.15)`);
 // Pass J: one even roll, so by the time the hips reach the bar the trunk is
 // nearly level and the head is 0.25 m under them, not the held pike's 0.45.
@@ -1018,7 +1045,13 @@ if (flyaway.holdN < 10) problems.push(`the level flight window was not sampled (
 // 2:25-30, n=71) - a vaulted body, not a horizontal one. The guard is now the
 // inversion it should always have been: while the head is at the plane the
 // trunk may not be laid out level.
-if (flyaway.holdY < Math.sin(40 * D2R)) problems.push(`the trunk is laid out level while the head is at the plane (|up.y| ${flyaway.holdY.toFixed(2)} at ${flyaway.holdAt}; want |up.y| >= ${Math.sin(40 * D2R).toFixed(2)}, i.e. within 40 deg of vertical: a real bar clearance is inverted - Duplantis 6.21, refs/pv-sequence.jpg, trunk ~30 deg off vertical at the bar; Gudelj et al. 2013 ATL 123.4 deg)`);
+// W.121: THE OTHER SIDE OF THE SAME GUARD. The old clause forbade a LEVEL trunk
+// while the head was at the plane (|up.y| >= 0.64, the inverted crossing). The
+// owner replaced that crossing with a layout, so the guard now forbids an
+// UPRIGHT trunk there: |up.y| <= 0.70. Measured at 4.90: 0.19 at the crossing;
+// the window opens while the trunk is still coming down (0.61 at air 0.12).
+// Old limit: |up.y| >= 0.64, the inverted crossing the owner discarded.
+if (flyaway.holdN < 5 || flyaway.holdMax > 0.7) problems.push(`the trunk is drawn upright while the head is at the plane (|up.y| peaks at ${flyaway.holdMax.toFixed(2)} at ${flyaway.holdMaxAt}; want <= 0.70: the layout crossing, neither a handstand nor a stand in mid-air)`);
 // the outcome the whole flyaway exists for: the body arrives on the mat the
 // right way round. It used to be printed only, so a regression to head-back
 // toward the runway would have shown beside a green run.

@@ -2108,6 +2108,20 @@ export class VaultSim {
     // carry can put the apex on the bar.
     C.TAKEOFF_HIP_X = C.BOX_X - C.GRIP * Math.cos(C.PLANT_ANGLE_DEG * D2R) + 0.0212;
     C.STEP_LEN = 1.918 * (plan.speed / 9.2);
+    // W.121: THE RUN-UP KEEPS ITS PHASE AT THE TAKEOFF. The takeoff hip is solved
+    // from the grip and the plant's hand height, so a grip that moves to fit a
+    // bar also moves where the athlete leaves the ground. The gait is a
+    // continuous cycle from START_X, so leaving START_X fixed made the plant
+    // land at a different point of the stride: at 4.60 the last drawn toe jumped
+    // 0.25 m in one frame at the takeoff (run@4.81, posecheck's joint cap 0.20).
+    // START_X now follows the takeoff at the same cycle it always had - 10.526
+    // strides of 2*STEP_LEN - so the last stride, the plant and the box are the
+    // same shape on every rung and the run's length is a constant 40.4 m.
+    C.START_X = C.TAKEOFF_HIP_X - 10.438 * 2 * C.STEP_LEN;
+    // ...and the plant's own run (the last 5.74 m, where the pole comes up and
+    // the last two strides shorten) keeps its length too, or the final stride
+    // stretches with the takeoff and the far toe jumps 0.25 m at the seam.
+    C.PLANT_START_X = C.TAKEOFF_HIP_X - 5.74;
     // the release's own pose: Pass T's swing already arrives at 112 deg, so a
     // 4.90 m bar keeps it bit for bit; the ladder's higher bars carry the swing
     // further up over the hand (the plan's psiRel) and the drawn table's end
@@ -2131,6 +2145,10 @@ export class VaultSim {
     // the back at the contact). The rung no longer reaches into it: a drawn
     // trunk at 178 was a headstand on the bar and made the flight turn 255
     // deg, which is a different vault, not a higher one.
+    // W.121: psiRel 150 on every rung, so the drawn release is 163.75 deg
+    // (up.y -0.96): the athlete is over the top hand, the hips above it. The air
+    // then rolls the trunk to the level crossing at the bar in 0.26 s - the
+    // drawn peak 5.39 deg per 60 Hz frame, named in tuckcheck.
     this.crossAng = clamp((166 + (plan.psiRel - 165) * 0.15) * D2R, 160 * D2R, 172 * D2R);
     this.pitchEnd = this.crossAng;
     // PASS W: the drawn table's crossing end is the SAME number as the air's
@@ -3630,15 +3648,18 @@ export class VaultSim {
     // bar, and the shoulders are half a metre behind: the crossing is a layout,
     // not a handstand. From there ONE rotation to the mat - no hold at the
     // plane, no second owner of the attitude.
-    const FLAT_AT = this.crossU + 0.02;
-    // PASS W.120: the trunk's attitude AT the plane. 150 was W.119's value, and
-    // it read as a handstand because W.119 had 0.6 s of air to lay the body out
-    // in. The real 4.95 m grip hands the body over already above the bar, so the
-    // plane arrives 0.2 s into the flight and the head (0.5 m behind the pelvis)
-    // follows it over while the trunk is still steep: at 150 the head grazed the
-    // bar (-0.003 m). 132 lays the body out far enough by the plane for the
-    // whole silhouette to clear (0.24 m), still head-down 55-75 deg.
-    const planeAtt = 140 * D2R;
+    // W.121: the lay-out completes 0.02 of the air BEFORE the drawn pelvis
+    // reaches the bar, so the trunk IS planeAtt at the crossing (the old code
+    // finished it 0.02 after, which left the crossing mid-roll: measured up.y
+    // -0.48 at the plane and a 5.4 deg/frame whip to reach the layout).
+    const FLAT_AT = this.crossU - 0.02;
+    // PASS W.121: THE CROSSING IS A LAYOUT. OLD 140 deg (the trunk 56 deg
+    // head-down, the chest 0.29 m under the hips, the near arm 0.37 m under
+    // them: "a rigid handstand", the owner). NEW 106 deg: up.y -0.18, the head
+    // and chest about 0.13 m under the hips and both ABOVE the bar, the legs in
+    // line and leading at +0.62. Measured at 4.60-5.90: up.y -0.18..-0.24,
+    // chest +0.29..+0.32, head +0.30..+0.34, toes +0.62..+0.66 (over the bar).
+    const planeAtt = 106 * D2R;
     // the flight's own attitude schedule, one function: the seam below reads its
     // rate at u=0 exactly instead of guessing a slope from two frames
     const attAt = (uu: number): number => {
@@ -7394,27 +7415,36 @@ const BAND_SPEED: readonly [number, number][] = [
  * curve through anchors (4.90 -> 4.10) that put the top hand 0.80 m UNDER the
  * bar: a 4.37 m pole cannot reach a 4.90 m bar, so the sim had to throw the
  * body 1.82 m above its own top hand to clear it. The curve is replaced by the
- * real pole's own geometry (see gripFor): the hand sits bar + 0.05, the pole is
- * bar + 0.30, at every rung.
- */
-/** PASS W.120: THE GRIP TRACKS THE BAR. The owner measured W.119's 4.10 m grip
- *  on a 4.90 m bar: a 4.37 m pole 1.07 m short of the bar, so the sim threw the
- *  body 1.82 m above its own top hand to clear a bar the pole could not reach.
- *  A real 4.90 m bar uses a 5.20 m pole, gripped 0.25 m from the top: the hand
- *  sits at bar + 0.05 on every rung, and the pole is bar + 0.30.
+ * real pole's own geometry: the pole is bar + 0.30 at every rung.
  *
- *  The old anchor curve is kept below only as the record of the grip ladder the
- *  physics was tuned against (the ladder tools still read it for their notes). */
+ * PASS W.121: THE GRIP IS WHERE A REAL VAULTER GRIPS, and this is the change
+ * that put the flight on the bar. The owner's decision was "the flight fits the
+ * bar, not the other way round": at bar 4.60 the drawn hips crossed 0.82 m
+ * over the bar and the whole body sailed a metre clear of it. The cause was not
+ * the plan's apex but the release: gripping bar + 0.05 (0.25 m of pole above the
+ * hand) handed the body over 0.62 m above the bar's plane, so the ballistic arc
+ * had to be 0.75-0.84 m high to give the old head-down crossing room.
+ * A 4.90 m pole is gripped about 0.55 m from the top, so the hand sits at
+ * bar - 0.25 and the release is 0.30 m lower. Measured: the drawn hips cross at
+ * +0.43 instead of +0.70 to +0.84, and the apex falls with them. The pole's
+ * LENGTH is untouched (stub 0.55 keeps it bar + 0.30), the plant's hand height
+ * is untouched (PLANT_HAND_Y), and the takeoff follows the plant's own geometry
+ * (the run's start and the plant's start move with it, see reset()).
+ */
 function gripFor(bar: number): number {
-  return clamp(bar + 0.05, 3.6, 6.15);
+  return clamp(bar - 0.25, 3.6, 6.15);
 }
 /**
  * The release pose: the body's angle at the release, in the drawn-angle
- * convention. With the grip now 0.75-0.95 m under every bar, the body has to
- * go up and OVER the top hand at every rung, so the pose is no longer a wedge
- * either: it is the same self-similar crossing on the whole ladder. 162 deg at
- * 4.60 (the trunk 18 deg past horizontal, hips above the hand) rising gently
- * to 172 at 6.05 as the bar-over-hand gap widens to 0.95.
+ * convention. It is the physical swing's own end (psiRel), so it is the number
+ * the crossing is built on.
+ *
+ * PASS W.121: ONE VALUE ON THE LADDER. With the grip at bar - 0.25 the top hand
+ * is 0.55 m under the pole's top on every rung, so the same swing hands the body
+ * over at the same height over the bar at every rung: 150 measured the drawn
+ * hips at +0.41 to +0.44 over the bar from 4.60 to 5.90 (a 3 cm spread). The
+ * old per-rung table chased the height the old crossing needed; nothing needs
+ * chasing now.
  */
 const PSI_TABLE: readonly [number, number][] = [
   // PASS W.6: the release pose no longer has to chase the taller grip ladder.
@@ -7422,7 +7452,7 @@ const PSI_TABLE: readonly [number, number][] = [
   // after the release (margin 0.013 on the pelvis at (1.61, 6.05)). The pose is
   // held a little less inverted at the top so the hips rise PAST the bar at the
   // plane instead of brushing it on the way up.
-  [4.6, 162], [4.9, 140], [5.2, 167], [5.5, 169], [5.8, 171], [5.9, 171.5], [6.05, 172],
+  [4.6, 150], [4.9, 150], [5.2, 150], [5.5, 150], [5.8, 150], [5.9, 150], [6.05, 150],
 ];
 /**
  * PASS W: how far the CM's apex sits over the bar. V.1's 0.45 came from "the
@@ -7435,7 +7465,15 @@ const PSI_TABLE: readonly [number, number][] = [
  * the brief's own model names: the CM rises over the top hand, and the hand
  * sits 0.75-0.95 under the bar.)
  */
-const PLAN_CLEAR = 0.75;
+/* PASS W.121: THE APEX IS THE BAR'S, NOT THE POLE'S. OLD 0.75 (and 0.84 at the
+ * top rung) -> NEW 0.42 (0.45). The old numbers were fitted to the head-down
+ * crossing, whose chest and near arm hung 0.29-0.37 m below the hips: the whole
+ * arc had to rise so that silhouette could pass the bar. With the layout
+ * crossing (the trunk level at the plane) the hips cross at the apex, 0.43 m
+ * over the bar, and the lowest skin at the plane is 0.15-0.17 m over it. The
+ * plan is still the FLOOR a weak swing gets (vyRel = max(planVy, swing)), so a
+ * mistimed attempt launches lower and shorter exactly as before. */
+const PLAN_CLEAR = 0.42;
 /** The top hand's height at the plant: the reach of a standing vaulter's
  *  extended top arm (Pass T's own plant: BOX_Y + 5.27 sin 25.4 deg). PASS W:
  *  the plant ANGLE is no longer a constant - a shorter pole plants steeper to
@@ -7445,7 +7483,7 @@ const PLAN_CLEAR = 0.75;
 export const PLANT_HAND_Y = 2.0203;
 /** ...rising with the bar: the skin crosses the plane before the apex, so the
  *  top rungs ask for a little more apex to land the measured 0.30 m. */
-const PLAN_CLEAR_TOP = 0.84;
+const PLAN_CLEAR_TOP = 0.45; // OLD 0.84 -> 0.45, see PLAN_CLEAR
 export function planFor(bar: number): Plan {
   const u = clamp((bar - PLAN_BASE.bar) / 1.0, 0, 1);
   const speed = Math.max(PLAN_BASE.runTop, piecewise(BAND_SPEED, bar));
@@ -7457,7 +7495,7 @@ export function planFor(bar: number): Plan {
   const gap = clamp(PLAN_BASE.gap * (0.62 + 0.38 * k), 0.52, 0.68);
   // PASS W.120: a constant 0.25 m above the top hand (the coaching grip), so
   // the pole is always bar + 0.30 and the drawn pole is one length everywhere.
-  const stub = 0.25;
+  const stub = 0.55;
   const psiRel = clamp(piecewise(PSI_TABLE, bar), 110, 174);
   return { grip, gap, stub, speed, rise, psiRel };
 }
