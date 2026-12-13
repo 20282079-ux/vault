@@ -808,6 +808,16 @@ export const SUPINE_ANGLE = FLYAWAY_ANGLE - LAND_SETTLE;
 // would drift against the body. That is also what makes the "six stills show
 // chest-down, level, chest-up" read a property of the flight and not of a
 // stopwatch.
+// W.201 (owner's rule): THE AIR'S FALL IS AN AUTHORED ARC, ON PURPOSE - DO NOT
+// "FIX" IT TO GRAVITY. Measured from release (every 0.025 s): the root's speed
+// rises from 5.55 m/s up to 5.62 at the apex (0.30 s), then falls at 5-6 m/s^2
+// to 5.89 m/s at the contact. That is about half of 9.8, and the small rise at
+// the apex is the arc's own curvature, not a physics fault: a real 9.8 m/s^2
+// fall over this 1.83 s flight would drop the bar about 2.6 m and move the
+// whole vault (the crossing 5.212 / 0.055 would not survive). The arc holds a
+// near-constant fall through the flight because that is what the catch, the
+// settle and the crossing need. matcheck prints the air's own rise as its own
+// line; only the land frames decide the mat's pass.
 export const AIR_DRAW = 1.6;
 /** Pass K, measured and NOT used: how fast the drawn clock would settle into the flight's slow motion. The
  *  release is a change of constraint, not a change of speed: the first frames

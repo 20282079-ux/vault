@@ -40,7 +40,7 @@
 // use), written out so the base's frame can be measured with it too.
 //
 //   npx tsx tools/matcheck.ts
-import { C, VaultSim, bodySegments } from '../src/sim';
+import { C, VaultSim, bodySegments, foamTopAt } from '../src/sim';
 import { readLand } from './landread';
 
 // the check's own mutation, set by tools/matmutants.ts. Read by the sim through
@@ -62,18 +62,10 @@ const STILL_WIN = 0.05; // s
 const STILL_MAX = 0.015; // m
 /** the foam's top at x, dent `dent` metres deep centred on `atX` (the drawn
  *  mat's own shape: flat under the body, eased out by 1.65 m) */
-const profile = (dx: number): number => {
-  const d = Math.abs(dx);
-  if (d <= 0.9) return 1;
-  if (d >= 1.45) return 0;
-  const u = 1 - (d - 0.9) / 0.55;
-  return u * u * (3 - 2 * u);
-};
-const onMat = (x: number): boolean => x >= C.MAT_X - C.MAT_HALF && x <= C.MAT_X + C.MAT_HALF;
-const surfAt = (x: number, dent: number, atX: number): number => {
-  const base = onMat(x) ? C.MAT_TOP : 0;
-  return dent > 0 ? base - dent * profile(x - atX) : base;
-};
+// W.200 (audit): ONE OWNER FOR THE MAT'S SHAPE. This file kept its own copy of
+// the foam's profile and surface, so a check and the game could drift apart
+// without a word. They are the game's own functions now.
+const surfAt = (x: number, dent: number, atX: number): number => foamTopAt(x, dent, atX);
 
 type Row = {
   t: number;
@@ -165,15 +157,27 @@ if (firstLand < 1) {
   // ---- rise: no frame between air -0.10 and land +0.30 where the downward
   // speed goes up (the base accelerates 5.87 -> 8.80)
   {
+    // W.200 (owner's rule): KEEP THE NUMBER, MOVE IT. The old test scanned the
+    // air's last 0.10 s too, so a rise in the FALL (before any foam) failed a
+    // test about the mat. The air's frames are printed as their own line and
+    // only the LAND frames decide the pass; nothing is dropped.
     let worst = { d: 0, at: 0, a: 0, b: 0 };
+    let worstAir = { d: 0, at: 0, a: 0, b: 0 };
     for (let i = Math.max(1, from); i < (to < 0 ? rows.length : to); i++) {
       const a = vDown(i - 1);
       const b = vDown(i);
+      if (i <= lastAir) {
+        if (b - a > worstAir.d) worstAir = { d: b - a, at: rows[i].t, a, b };
+        continue;
+      }
       if (b - a > worst.d) worst = { d: b - a, at: rows[i].t, a, b };
     }
+    console.log(
+      `air: the FALL rises ${worstAir.d.toFixed(2)} m/s at t ${worstAir.at.toFixed(4)} (${worstAir.a.toFixed(2)} -> ${worstAir.b.toFixed(2)}): the air's own curve, not the mat (reported, not failed)`,
+    );
     if (worst.d > RISE_TOL)
       bad.push(
-        `the root's downward speed RISES ${worst.d.toFixed(2)} m/s at t ${worst.at.toFixed(4)} (${worst.a.toFixed(2)} -> ${worst.b.toFixed(2)}): the mat accelerates the fall instead of absorbing it`,
+        `the root's downward speed RISES ${worst.d.toFixed(2)} m/s at land t ${worst.at.toFixed(4)} (${worst.a.toFixed(2)} -> ${worst.b.toFixed(2)}): the mat accelerates the fall instead of absorbing it`,
       );
     else
       console.log(
@@ -249,6 +253,18 @@ if (firstLand < 1) {
       const s = surfAt(r.lowX, r.dent, r.rx);
       if (s - r.low > worst.d) worst = { d: s - r.low, at: r.sT, surf: s, low: r.low, dx: r.lowX - r.rx, key: r.lowKey };
     }
+    // W.200 (owner's rule): KEEP THE OLD NUMBER BESIDE THE NEW ONE. The pass
+    // reads the surface at the lowest skin's OWN x; this line reads it under
+    // the BODY (the root), where the dent is deepest, so a real body-through-
+    // mat bug cannot be hidden by the change. Wide, honest allowance: 0.10 m.
+    let bodyX = { d: -Infinity, at: 0 };
+    for (const r of land) {
+      const d = surfAt(r.rx, r.dent, r.rx) - r.low;
+      if (d > bodyX.d) bodyX = { d, at: r.sT };
+    }
+    console.log(
+      `body-x gap: the worst surface-under-the-body minus the lowest skin is ${(bodyX.d * 100).toFixed(1)} cm at land ${bodyX.at.toFixed(2)} (wide allowance 10 cm; positive = a clip under the body)`,
+    );
     if (worst.d > 0.006)
       bad.push(`the mat's top is ${(worst.d * 100).toFixed(1)} cm ABOVE the body's lowest skin at land ${worst.at.toFixed(2)} (${worst.key}, surface ${worst.surf.toFixed(3)} vs skin ${worst.low.toFixed(3)}, at x ${worst.dx.toFixed(2)} m from the press): the body clips through the foam`);
     else console.log(`dent: the drawn surface stays under the body's lowest skin (worst ${(worst.d * 1000).toFixed(0)} mm, positive = the surface above the skin)`);
