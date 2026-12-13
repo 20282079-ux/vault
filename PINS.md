@@ -372,3 +372,27 @@ cap 0.05) and seam bones 4.2 cm (cap 4.0); seamwalk's landing seam 0.031 m
 (cap 0.03) and land done 0.057 m (cap 0.005); landsteps' near hand 0.101 m at
 land 0.079 (cap 0.095) and both toes 0.089 / 0.081 m at land 0.013 (cap 0.07).
 No limit was re-derived or loosened.
+
+## W.124: the chest walk spread to 0.12 s
+
+The W.123 walk retired the 0.171 m chest step over 0.055 s a side, which still
+moved the chest 0.115 m at 3.5 cm a drawn 60 Hz frame: a flinch. Both ends now
+take 0.12 s (0.612-0.732 in, 0.776-0.896 out), same start and end poses, same
+arch, same 0.321 m bone. seamarm's `everywhere` is 0.092 m (toeF, not the
+chest) against the 0.1 gate. Crossing exact: 4.60 +0.439 / +0.166 / +0.136,
+5.90 +0.419 / +0.149 / +0.119.
+
+**The land's hand and toe keys: measured, not changed.** At 60 Hz the pelvis
+drops 0.089 m on the first drawn land frame and 0.066 / 0.048 / 0.033 / 0.022
+after it. The near hand's plant carries 0.473 m from the seam frame to the
+foam in 5 drawn frames: its measured steps are 0.069 / 0.079 / 0.092 / 0.099 /
+0.101 / 0.033, i.e. it ACCELERATES into the mat (the arm's solve lags early and
+catches up late). The owner's plant is 3-4 drawn frames and the cap is 0.095,
+so 0.473 m over 5 frames is 0.0946 a frame even: no key order puts every frame
+under 0.095 unless the plant gets longer (the hand then hovers) or the hand
+starts lower. The toes' 0.089 / 0.081 at land 0.013 IS the pelvis's own first
+drop (0.089): the feet are not pinned to the mat on the contact frame.
+landsteps stays red; its limits were not touched.
+
+**Land done 0.057** (seamwalk, cap 0.005): not investigated this pass.
+**st 0.304 and seamarm's seam grip/bones**: left measured (see W.123).

@@ -751,9 +751,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
       x: pelvis.x + Math.sin(f.chestAng) * L.chestUp,
       y: pelvis.y + Math.cos(f.chestAng) * L.chestUp,
     };
+    // W.124: 0.055 -> 0.12 s a side. At 0.055 the chest still crossed 0.115 m in
+    // 3.5 cm a drawn frame: a flinch. 0.12 s reads as a bend (1.4 cm a frame at
+    // 60 Hz) and keeps the same start and end poses, the arch and every
+    // crossing number (the crossing is at air 0.26, after both walks).
     const kk =
-      smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.612) / 0.055))) *
-      (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.846) / 0.050))));
+      smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.612) / 0.12))) *
+      (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.776) / 0.12))));
     chest = { x: chest.x + (keyed.x - chest.x) * kk, y: chest.y + (keyed.y - chest.y) * kk };
     const cpk = sub(chest, pelvis);
     const clk = len(cpk) || 1;
