@@ -6530,8 +6530,13 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         // a slow breath on the open pair (+-0.03 rad, +-0.02 m, 0.4 s), so the
         // elbows keep working instead of holding one angle
         const breath2 = Math.sin((2 * Math.PI * this.stageTime) / 0.4);
-        handFreeNear = arc(handFreeNear, 0.56 + 0.02 * breath2, armAt(0.62, 0.78) + 0.03 * breath2, 0.55);
-        handFreeFar = arc(handFreeFar, 0.59 - 0.02 * breath2, armAt(0.80, 0.60) - 0.03 * breath2, 0.60);
+        // W.126: THE UPPER ARMS STAY OFF THE TRUNK. Measured 1.0-1.35 s they
+        // sat 52-61 deg off the trunk (want >= 60) - a pair of arms held across
+        // the chest. The targets sit further down the body (0.62 -> 1.02 near,
+        // 0.80 -> 1.18 far) so both upper arms open past 60 deg and neither
+        // forearm crosses the chest; the hands stay 0.45+ m from the head.
+        handFreeNear = arc(handFreeNear, 0.56 + 0.02 * breath2, armAt(1.02, 0.62) + 0.03 * breath2, 0.55);
+        handFreeFar = arc(handFreeFar, 0.59 - 0.02 * breath2, armAt(1.18, 0.50) - 0.03 * breath2, 0.60);
         // ONE ELBOW SIDE through the move, the seam's own world-down side, so
         // the side does not switch mid-move. It cannot stop the geometric flip
         // the chord itself makes as the hand passes from below the shoulder to

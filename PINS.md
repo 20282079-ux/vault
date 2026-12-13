@@ -420,3 +420,26 @@ land's last frames and 0.657 m on the first `done` frame, so the body does NOT
 float at the boundary; the near hand alone moves 0.807 -> 0.864. The cap's
 window is the last land frame vs the first done frame, where the sim swaps
 stage and the land pose's hand is rebuilt. Not re-derived without proof.
+
+## W.126: the fall's arms open wider; the upright beat is a trade, not fixed
+
+**Arms (`sim.ts`, the W.121 open pose).** Measured 1.05-1.33 s the near upper
+arm sat 52-61 deg off the trunk and the far 79-88; the near one read as an arm
+held across the chest. The open targets moved down the body (near 0.62 -> 1.02,
+far 0.80 -> 1.18 in the armAt pair): near 63-72 deg, far 87-92 deg, both hands
+0.55-0.62 m from the head, no forearm across the chest. The breath and the
+hold/return clocks are unchanged. Feet stay behind through the fall (near toe
+x -0.83 .. -0.99, runway side) and the knee break is kept.
+
+**THE UPRIGHT BEAT (air 1.15-1.30, up.y 1.00) IS NOT FIXED.** The crossing's
+drawn trunk faces (-0.98, -0.18); the landing's own pose faces (+0.995, +0.10).
+The trunk must therefore turn through 180 deg between them, and in a 2D side
+view there are only two roads: through upright (up.y +1, the current 244 deg
+roll) or through head-down (up.y -1, the front-flip the arc guard was written
+to forbid). The owner's cap (up.y <= 0.35 to the contact, 0.10 at it) rules out
+the first and forces the second: a 176 deg turn 100 -> 276 through 180, which
+puts the chest straight down in mid-air. It cannot be done without changing the
+landing's own facing, which was out of scope. The measured trade is recorded
+here for the pass that can change both ends together: keep the landing's up and
+hold up.y <= 0.35 / 0.10, or keep the crossing-to-landing facing and accept a
+head-down pass.
