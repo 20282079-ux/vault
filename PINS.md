@@ -443,3 +443,31 @@ landing's own facing, which was out of scope. The measured trade is recorded
 here for the pass that can change both ends together: keep the landing's up and
 hold up.y <= 0.35 / 0.10, or keep the crossing-to-landing facing and accept a
 head-down pass.
+
+## W.131: the rest holds the land's last drawn pose
+
+`landPose` steps the near hand 0.057 m between land 1.150 and 1.154 (the free
+arm's 1.15 key), and the `done` frame used the later time, so the stage swap
+walked a hand that had nothing left to do (seamwalk's land done 0.057 against
+0.005). The rest now freezes `landT` at the land's own last time (1.15): the two
+frames are identical by construction and seamwalk's land done reads **0.000**.
+
+Still red and measured, not fixed this pass:
+- motioncheck's foam lift is **0.00 m** on every path (the "1.46 m" reading was
+  not this build); its reds are the drawn turn's 60 Hz step (6.3 deg against
+  3.0) and the turn's rate (2.89x its mean) — the fall's trunk clock, parked by
+  the owner.
+- anklecheck 7 facts, all on the foot's point: the pole's far ankle reaches 165
+  deg at the release (want >= 178), both air ankles start at 165 and re-point
+  only to 143 (want >= 177), both are held 0.32 s inside 2 deg (want < 0.15),
+  and the near ankle moves 4.6 deg at air 0.025 (allow 4.5). The shipped air
+  ankle is the SHOE_POINT hang (60 deg to the shin), so the 177 deg "finish the
+  point" facts describe a foot the art does not draw; forcing them re-keys the
+  foot through the flight.
+- footcheck: one drawn foot points 154 deg off the body's axis at t 2.01 (want
+  <= 135), a run-pose frame.
+- settlecheck: both hands 0.12-0.16 m above the mat at land 0.53-0.55 (want
+  <= 0.10). The hand's own target is on the foam; the SHOULDER is too high for
+  the 0.62 m arm to reach it after the 0.50 free-arm switch, so this is the
+  landing's root height, and the landing keys are untouched this pass.
+- seamwalk's landing seam 0.031 (cap 0.03, handF at the default plant).

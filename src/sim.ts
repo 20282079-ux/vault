@@ -4092,6 +4092,12 @@ export class VaultSim {
     // is dropped at the top of every step), so a head-first arrival cannot sink
     if (this.landT > 1.15) {
       this.stage = 'done';
+      // W.131: the rest is the pose the land last DREW, not the next 4 ms of it.
+      // landPose steps the near hand 0.057 m between t 1.150 and 1.154 (the
+      // free arm's 1.15 key), and the done frame took the later time, so the
+      // stage swap walked a hand that had nothing left to do. Frozen at the
+      // land's own last time the two frames are identical by construction.
+      this.landT = 1.15;
       this.finish();
     }
   }
