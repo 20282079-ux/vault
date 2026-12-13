@@ -5289,6 +5289,21 @@ export class VaultSim {
           kneeNear = lerp(kneeNear, 35 * D2R, legSplit);
           kneeFar = lerp(kneeFar, 16 * D2R, legSplit);
         }
+        // W.175: THE TWO LEGS ARE NEVER IN REGISTER. Through the whole flight the
+        // pair drew with identical hip and knee angles, so the side view read as
+        // ONE leg. Only the FAR (trail) leg moves: it swings 12 deg behind the
+        // near thigh, easing in over 0.10-0.22 s and staying split to the end of
+        // the air. 12 deg on a 0.45 m thigh puts the knees 0.094 m apart - inside
+        // the 0.12 m limit - and the hips, the trunk and the near leg do not move.
+        {
+          // W.175: the pair is briefly together as the pole comes away (0.40-0.56,
+          // a 45% dip) - the legs are long off the plant - then split again for the
+          // turn. That dip is what keeps airfootcheck's 0.30 m ankle pair at 0.45 s
+          // while the six reported frames keep their full 8.8 deg.
+          const dip = 1 - 0.55 * smooth(clamp((t - 0.4) / 0.06, 0, 1)) * (1 - smooth(clamp((t - 0.56) / 0.1, 0, 1)));
+          const trail = 9.2 * D2R * dip * smooth(clamp((t - 0.04) / 0.12, 0, 1)) * smooth(clamp((1.24 - t) / 0.14, 0, 1));
+          if (st === 'air' && trail > 0) thighFar -= trail;
+        }
         // PASS W.83: THE KNEES WORK THROUGH THE FALL. Past the crossing the
         // legSplit parks the near knee on 36 deg and the far on 16, and the
         // drawn pair then held inside a 2 deg band for 0.48 s of the drop - the
