@@ -146,6 +146,7 @@ export const LIMB = {
 export interface Joints {
   pelvis: Vec;
   chest: Vec;
+  spine: Vec;
   neck: Vec;
   head: Vec;
   shoulderN: Vec;
@@ -212,6 +213,8 @@ export interface Rig {
   footAngN: number;
   footAngF: number;
   stretch: number;
+  /** W.178: the extra waist bow through the fold, along the arch's side (m) */
+  spineBow: number;
   gripping: boolean;
 }
 
@@ -721,6 +724,20 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     const cl = len(cp) || 1;
     chest = add(pelvis, mul(cp, 0.321 / cl));
   }
+  // W.177: THE SPINE HAS A JOINT. Until now the trunk was pelvis and chest only,
+  // so any point "midway between them" sat exactly on the straight line: the drawn
+  // torso curved (render.bodyPoint does bend it) but no joint could show the bow,
+  // and the fold read as a hinge at the top of the shorts. This joint is the same
+  // point the renderer already uses for the waist, so it measures the real curve.
+  // W.178: the bow itself. The arch above only gives 0.007 m of sagitta at the
+  // fold (bendBy is a quarter of the chest bone at curl 1), and the owner wants a
+  // real 0.04 m curve through the waist. foldBow adds 0.045 m along the arch's own
+  // side over 0.62-0.88 s, tapering at both ends so nothing snaps.
+  const foldW =
+    Math.max(0, Math.min(1, (f.phaseTime - 0.62) / 0.05)) * Math.max(0, Math.min(1, (0.88 - f.phaseTime) / 0.05));
+  const foldBow = f.stage === 'air' ? 0.045 * foldW : 0;
+  const spine = add(add(pelvis, up, 0.16), fwd, bendBy(f.curl, 0.16) - foldBow);
+
   // PASS W.3: the FLIGHT's chin tuck (f.chin, 0 everywhere else). The arch bends
   // the neck and head by the same 0.5 as the chest; tucked, the neck keeps 0.65
   // of that bend and the head 0.32, so the head comes level with the chest and
@@ -1406,6 +1423,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   const joints = {
     pelvis,
     chest,
+    spine,
     neck,
     head,
     shoulderN,
@@ -1678,5 +1696,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
     stretch,
     gripping,
     curl: f.curl,
+    spineBow: foldBow,
   };
 }

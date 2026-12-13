@@ -25,7 +25,7 @@ export type LandAngles = {
 };
 
 export type LandJoints = {
-  pelvis: Vec; chest: Vec; neck: Vec; head: Vec;
+  pelvis: Vec; chest: Vec; /** W.178: the waist joint the rig bows through the fold */ spine: Vec; neck: Vec; head: Vec;
   shoulderN: Vec; elbowN: Vec; handN: Vec;
   shoulderF: Vec; elbowF: Vec; handF: Vec;
   hipN: Vec; kneeN: Vec; ankleN: Vec; toeN: Vec;
@@ -545,7 +545,11 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   const legF = leg('F');
 
   return {
-    pelvis, chest, neck, head,
+    pelvis, chest,
+    // W.178: this pose builder has no arch of its own; the waist joint sits on
+    // the pelvis-chest line. The rig supplies the bowed one in the app.
+    spine: { x: (pelvis.x + chest.x) / 2, y: (pelvis.y + chest.y) / 2 },
+    neck, head,
     shoulderN: shN, elbowN: elN, handN,
     shoulderF: shF, elbowF: elF, handF,
     hipN, kneeN: legN.knee, ankleN: legN.ankle, toeN: legN.toe,

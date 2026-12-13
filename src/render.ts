@@ -933,7 +933,11 @@ export class Renderer {
   private bodyPoint(rig: Rig, dx: number, dy: number): Vec {
     // the spine's arch: the same trail the rig bends the chest into, so the
     // drawn torso curves instead of staying a straight slab through the roll
-    const bend = bendBy(rig.curl, Math.max(0, dy));
+    // W.178: the waist bow the rig adds through the fold, shaped to zero at the
+    // pelvis and the chest so the torso keeps its two ends and only the middle
+    // moves.
+    const bow = (rig.spineBow ?? 0) * Math.sin(Math.PI * Math.min(1, Math.max(0, dy / 0.321)));
+    const bend = bendBy(rig.curl, Math.max(0, dy)) - bow;
     return {
       x: rig.j.pelvis.x + rig.fwd.x * (dx + bend) + rig.up.x * dy,
       y: rig.j.pelvis.y + rig.fwd.y * (dx + bend) + rig.up.y * dy,
