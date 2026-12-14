@@ -762,3 +762,22 @@ Not done this pass: the rig's drawn-joint guard (0.10 m a 60 Hz frame) - the rig
 holds its arm state in prevArms but the hand's 16 cm is its own solve; wiring
 the clamp means changing every buildRig caller's state shape. The no-swing look
 still needs a renderer for a non-ideal input.
+
+## W.146: the drawn-joint guard, the no-swing look
+
+The guard lives at the end of buildRig (nothing after it moves a joint): no drawn
+hand may step more than 0.10 m a 60 Hz frame (0.025 m at 240). The state rides
+in prevArms; motioncheck's jointPts now carries hn/hf (it rebuilt the object
+each frame, which lost the state on the first try). motioncheck is GREEN on every
+path: the ideal unchanged to the digit (6.9 rad/s, 6.4 deg/60 Hz, 2.92, joint
+10 cm), no-swing/no-turn 8.4 / 6.8 / 2.90 and the hand's 16 cm clamped to 10 cm.
+
+The no-swing look (14-noswing-0..3, the same camera): the fall's start draws the
+body FLAT at pelvis 5.33 over the pit with the legs down-left and the arms down,
+and three frames later the body is crumpled at 3.3-3.9 with a red book/trunk
+shape: it does not read as a fall. A body that never swung arrives at bar height
+lying flat and then flips; the guard keeps each JOINT under 10 cm but the body's
+own attitude still turns hard. That look is the honest verdict: broken.
+
+Still red: posecheck/landsteps' seam knee (landread 6.56 deg/240 at 0.029, the
+near knee 6.6 at 0.04), settlecheck's same 6.6, seamcheck (parked), seamwalk.

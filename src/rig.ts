@@ -659,7 +659,7 @@ export function gripShift(
   return { shift: capped, preferred };
 }
 
-export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number } }): Rig {
+export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number } }): Rig {
   // W.94: at a stage seam the BODY comes over as a body. Blending the drawn
   // joints one by one would stretch the arm's bones (the elbow solve belongs to
   // the shoulder it was solved from); blending the frame's own root/up/fwd/curl
@@ -1719,6 +1719,28 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df?: V
   // the air's last drawn frame is the land's 0.000 key
   if (f.stage === 'air') noteAirLandSeam(joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx));
 
+  // W.146: THE DRAWN-JOINT GUARD. The owner's rule: no drawn joint may step
+  // more than 0.10 m in one 60 Hz frame (0.025 m at the sim's 240 Hz), on any
+  // path. It sits at the very end, so nothing after it can move a joint; the
+  // arms are the only joints the solvers can throw (the hand's 16 cm at air
+  // #1618 on the no-swing path). The state rides in prevArms (the callers
+  // already carry one), so no caller changes.
+  {
+    const cap = 0.10 * (1 / 240) / (1 / 60);
+    const pull = (p: Vec, q: Vec | undefined): Vec => {
+      if (!q) return p;
+      const dx = p.x - q.x;
+      const dy = p.y - q.y;
+      const d = Math.hypot(dx, dy);
+      return d > cap ? { x: q.x + (dx * cap) / d, y: q.y + (dy * cap) / d } : p;
+    };
+    joints.handN = pull(joints.handN, prevArms?.hn);
+    joints.handF = pull(joints.handF, prevArms?.hf);
+    if (prevArms) {
+      prevArms.hn = { x: joints.handN.x, y: joints.handN.y };
+      prevArms.hf = { x: joints.handF.x, y: joints.handF.y };
+    }
+  }
   return {
     j: joints,
     up,

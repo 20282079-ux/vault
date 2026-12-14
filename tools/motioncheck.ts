@@ -137,7 +137,7 @@ function poseMsg(why: string): string {
 }
 
 /** Every drawn joint, so a one-frame pop at a stage seam cannot hide. */
-function jointPts(f: Frame, prevArms?: { n: { x: number; y: number }; f: { x: number; y: number } }): Record<string, { x: number; y: number }> {
+function jointPts(f: Frame, prevArms?: { n: { x: number; y: number }; f: { x: number; y: number }; hn?: { x: number; y: number }; hf?: { x: number; y: number } }): Record<string, { x: number; y: number }> {
   const j = buildRig(f, prevArms).j;
   return {
     pelvis: j.pelvis, chest: j.chest, head: j.head,
@@ -166,7 +166,7 @@ for (const [name, p] of PATHS) {
   let turnDone = p.turnAt === null;
   // thread the drawn elbows, as the renderer does, so this measures the arm
   // the player actually sees rather than a fresh solve per frame
-  let prevArms: { n: { x: number; y: number }; f: { x: number; y: number } } | undefined;
+  let prevArms: { n: { x: number; y: number }; f: { x: number; y: number }; hn?: { x: number; y: number }; hf?: { x: number; y: number } } | undefined;
   const samples: Sample[] = [];
   let releaseAt = -1;
 
@@ -191,7 +191,7 @@ for (const [name, p] of PATHS) {
     const f = sim.frame();
     const [kNear, kFar] = kneeAngles(f);
     const pts = jointPts(f, prevArms);
-    prevArms = { n: pts.elbowN, f: pts.elbowF };
+    prevArms = { n: pts.elbowN, f: pts.elbowF, hn: pts.handN, hf: pts.handF };
     samples.push({
       draw: drawnAng(f),
       kNear,
