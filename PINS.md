@@ -1314,3 +1314,14 @@ simcheck stay green.
 (34%) at st 0.4542, and seamcheck's hip gate does not see it (its denominator is a
 ±5-frame peak of the hip, not the root). The whole-run clock, the air pitch's
 0.1 deg margin and `h2`'s graze were not touched in this pass.
+
+**W.159b — the zero-crossing stop, measured and held.** Removing the straight
+clamp entirely (the drawn bend whips past straight by 0.6, 1 and 2 cm) does
+remove the apex switch: the CM's own vy becomes **2.11, 2.00, 1.90, 1.80, 1.70,
+1.60, 1.50** — a 5% decay a frame, no step. But the drawn hand is still rising
+when the pole lets go (handTop.y 4.6140, 4.6199, 4.6254), so the air's own path
+cannot take over without a step: seamcheck reads the drawn hip 0.90 → −0.60 m/s
+(45%) at st 1.05 and landsteps fails its hand cap. With a 6 mm whip seamcheck
+still reads one velocity step; with 2 cm, two. So the fix is right in the CM and
+wrong at the hand-over: the air's first frames must carry the hand's rise (the
+release seam), which is the next change. The 12/s taper (a5984d0) stays.
