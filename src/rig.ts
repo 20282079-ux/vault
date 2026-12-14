@@ -1740,13 +1740,47 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const cs = Math.cos(dA);
       const sn = Math.sin(dA);
       const k = f.phaseTime <= 0.1 ? 0 : smoothstep((f.phaseTime - 0.1) / 0.15);
+      // The rigid body (the crossing's pose, rotated about the pelvis and
+      // translated onto the fall's pelvis), joint by joint.
+      const rigid: Record<string, Vec> = {};
       for (const key of Object.keys(joints) as (keyof Joints)[]) {
         const v = c.j[key];
         const dx = v.x - c.pelvis.x;
         const dy = v.y - c.pelvis.y;
-        const rx = joints.pelvis.x + dx * cs - dy * sn;
-        const ry = joints.pelvis.y + dx * sn + dy * cs;
-        joints[key] = k === 0 ? { x: rx, y: ry } : { x: rx + (joints[key].x - rx) * k, y: ry + (joints[key].y - ry) * k };
+        rigid[key] = { x: joints.pelvis.x + dx * cs - dy * sn, y: joints.pelvis.y + dx * sn + dy * cs };
+      }
+      if (k === 0) {
+        for (const key of Object.keys(joints) as (keyof Joints)[]) joints[key] = rigid[key];
+      } else {
+        // W.149a (audit): the hand-over is in ANGLE space, not positions. A
+        // positional lerp between two skeletons shortens every bone (the audit
+        // measured a 0.509 body), so each bone keeps its length and only its
+        // DIRECTION from its parent blends: no compression is possible at any k,
+        // and at k=1 the drawn body is the fall's own pose.
+        const parentOf: Record<string, string | null> = {
+          pelvis: null, spine: 'pelvis', chest: 'spine', neck: 'chest', head: 'neck',
+          shoulderN: 'chest', shoulderF: 'chest', hipN: 'pelvis', hipF: 'pelvis',
+          kneeN: 'hipN', kneeF: 'hipF', ankleN: 'kneeN', ankleF: 'kneeF',
+          toeN: 'ankleN', toeF: 'ankleF', elbowN: 'shoulderN', elbowF: 'shoulderF',
+          handN: 'elbowN', handF: 'elbowF',
+        };
+        const order = ['pelvis', 'spine', 'chest', 'neck', 'head', 'shoulderN', 'shoulderF', 'hipN', 'hipF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF', 'elbowN', 'elbowF', 'handN', 'handF'];
+        const out: Record<string, Vec> = { pelvis: joints.pelvis };
+        for (const key of order) {
+          const par = parentOf[key];
+          if (!par || !out[par] || !(joints as any)[key] || !rigid[key]) continue;
+          // the bone's length in each pose is its own; the fall's skeleton's
+          // length is the truth, the rigid body's is the crossing's
+          const b0 = { x: rigid[key].x - rigid[par].x, y: rigid[key].y - rigid[par].y };
+          const b1 = { x: (joints as any)[key].x - (joints as any)[par].x, y: (joints as any)[key].y - (joints as any)[par].y };
+          let dA = Math.atan2(b1.y, b1.x) - Math.atan2(b0.y, b0.x);
+          while (dA > Math.PI) dA -= 2 * Math.PI;
+          while (dA < -Math.PI) dA += 2 * Math.PI;
+          const a = Math.atan2(b0.y, b0.x) + dA * k;
+          const L = Math.hypot(b0.x, b0.y) * (1 - k) + Math.hypot(b1.x, b1.y) * k;
+          out[key] = { x: out[par].x + Math.cos(a) * L, y: out[par].y + Math.sin(a) * L };
+        }
+        for (const key of order) if (out[key]) (joints as any)[key] = out[key];
       }
     }
   }

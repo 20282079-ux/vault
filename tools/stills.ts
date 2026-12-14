@@ -101,7 +101,11 @@ function attempt(bar: number, swingAtIn?: number, turnAtIn?: number, runQ = 1, p
     // the stills are shot through the game's own camera, not a second framing
     if (out.length === 0) gcam.cut(sim, f, view);
     if (out.length % 4 === 0) gcam.update(1 / 60, sim, f, view);
-    const r = buildRig(f);
+    // W.149a (audit): one persistent state object, mutated - the re-seed must
+    // run in the stills exactly as it runs in the game.
+    if (!rigP) rigP = { n: { x: 0, y: 0 }, f: { x: 0, y: 0 } };
+    const r = buildRig(f, rigP as any);
+    rigP.n = r.j.elbowN; rigP.f = r.j.elbowF; (rigP as any).hn = r.j.handN; (rigP as any).hf = r.j.handF;
     out.push({
       f: cloneFrame(f),
       stage: sim.stage,

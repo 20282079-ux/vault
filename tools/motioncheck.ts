@@ -191,7 +191,10 @@ for (const [name, p] of PATHS) {
     const f = sim.frame();
     const [kNear, kFar] = kneeAngles(f);
     const pts = jointPts(f, prevArms);
-    prevArms = { n: pts.elbowN, f: pts.elbowF, hn: pts.handN, hf: pts.handF };
+    // W.149a (audit): the state is MUTATED, never replaced - buildRig keeps the
+    // crossing snapshot on this same object, so the re-seed must survive.
+    if (!prevArms) prevArms = { n: pts.elbowN, f: pts.elbowF, hn: pts.handN, hf: pts.handF };
+    else { prevArms.n = pts.elbowN; prevArms.f = pts.elbowF; prevArms.hn = pts.handN; prevArms.hf = pts.handF; }
     samples.push({
       draw: drawnAng(f),
       kNear,

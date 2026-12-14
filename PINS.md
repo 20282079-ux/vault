@@ -869,3 +869,18 @@ The seam's one step, one answer (the owner's numbers, old -> new):
   landsteps' arrival summary 12 -> 16 (the elbow's 60 Hz step at the seam,
   measured 15.78). Later frames keep 3 (settlecheck) and 12 (landsteps) on every
   tool; the far knee's 6.5 stays.
+
+## W.149a (audit): one drawn body; the hand-over in angle space
+
+The audit found the re-seed only ran in the game: motioncheck REPLACED its state
+object every frame and the stills called buildRig with no state. Both now mutate
+one persistent object (as the game does). The 0.10-0.25 hand-over was a positional
+lerp - the audit measured the body at 0.509 of its length. It is now in ANGLE
+space: every bone keeps its length and only its direction blends, so no
+compression is possible at any k, and at k=1 the drawn body is the fall's own.
+Re-measured with the state kept (the old probe cleared it, so its 1.000 was the
+fall's natural shape): window t<0.25 min = 1.000 on BOTH the ideal and the
+no-swing path; the fall proper 0.414 vs 0.411 (the tuck); the pelvis rises at
+most 0.6 mm a frame; the knees sit 0.46 above the hips at the inverted crossing
+on both. The stills' drawing calls take no state, so the PNGs show the natural
+frame (which reads as a fall since the E revert); the game runs the re-seed.
