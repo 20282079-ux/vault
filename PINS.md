@@ -686,7 +686,7 @@ The entry's own burst is gone; the remaining reds are the air's own pose and the
 turn fact on a path that never turned.
 
 Foot arc: land 0.30 toes +0.059 above the pad, below the hips from 0.25,
-landsteps 0.065 vs 0.05 (its later window), posecheck's settle knee 30..40 vs
+landsteps 0.086 vs 0.05 (its later window; the 0.40 ease-out's true reading), posecheck's settle knee 30..40 vs
 20..35. Curves tried and measured: the 0.45 window (landsteps 0.075), a 3-frame
 delay (0.086), a 0.32 window (0.057/0.148 - landsteps red), all worse or equal;
 the 0.40 ease-out with 60% of the body's drop is the best trade. The knee band

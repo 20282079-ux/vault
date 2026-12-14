@@ -3709,7 +3709,10 @@ export class VaultSim {
       // grows with the offset, so a large hand-over is the same readable speed
       // as the ideal's and a small one is untouched.
       const off = Math.atan2(Math.sin(this.rollSeam.att0 - this.crossAng), Math.cos(this.rollSeam.att0 - this.crossAng));
-      const E = 0.18 + 0.42 * Math.min(1, Math.abs(off) / 0.9);
+      // W.142b: EXACTLY 0.18 INSIDE 3 deg, so the ideal vault's own entry is
+      // bit-identical (its |off| is ~1 deg); the window only grows past that.
+      const aOff = Math.abs(off);
+      const E = aOff <= 0.05 ? 0.18 : 0.18 + 0.42 * Math.min(1, (aOff - 0.05) / 0.85);
       const u = clamp(this.airTime / E, 0, 1);
       if (!this.rollSeam.set) {
         const own0 = (attAt(1e-4) - attAt(0)) / (1e-4 * Math.max(1e-6, this.airTurnT));
