@@ -5037,7 +5037,11 @@ export class VaultSim {
         // (sqrt(u + 0.02^2) - 0.02) is exactly zero and flat at the graze and
         // the shipped numbers away from it.
         const dx = Math.sqrt(Math.max(0, reachTarget * reachTarget - py * py) + 4e-4) - 2e-2;
-        const need = Math.max(0, dx - px);
+        // W.163: C1 CLAMP. max(0, dx - px) has a corner where the push starts;
+        // a smooth max (q + sqrt(q^2 + e^2)) / 2 has zero slope at q = 0 and
+        // equals max(0, q) to 1 mm for |q| > 1 cm. e = 2 mm.
+        const qN = dx - px;
+        const need = 0.5 * (qN + Math.sqrt(qN * qN + 4e-6));
         // PASS W.35: the body offset, kept as a documented knob so the pass's
         // clearance ledger is reproducible. The press solve puts the top shoulder
         // on the arm's reach circle; PRESS_OFF carries the whole drawn body that

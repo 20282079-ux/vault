@@ -1412,3 +1412,23 @@ the hip read 0.33, 5.42, 5.29 m/s. `src/sim.ts` is back at `d155274`'s behaviour
 **The graze's knee (2 cm) stays; 5 cm was measured and rejected** — it moves the
 step from 81% to 64% and adds a 34% one on the next frame. A C1 clamp of `need`
 is the right fix and is the next pass's work.
+
+## W.163 — the C1 clamp of `need` (shipped) and the whip's named stop
+
+**1. The clamp (shipped).** `need = max(0, dx − px)` became
+`need = (q + sqrt(q² + 4e-6)) / 2` with q = dx − px: zero slope where the push
+starts, equal to the old value to 1 mm for |q| > 1 cm. The gate keeps its ten
+greens. **It does not remove the 81%**: instrumented, `need` is 0.0000 at st
+0.6625–0.7042 and q goes −0.033 → +0.0135 in one frame at st 0.708–0.713, so the
+step is in `px` (the drawn shoulder's own x), not in the clamp. That is the next
+target.
+
+**2. The whip, measured with the seam already proved step-free.** With the 2 cm
+whip the CM's decay is clean and the hip's step MOVES and is NAMED: drawn hip vy
+2.05, 1.81, 1.47, 1.14, 0.84, 0.84, 1.00, 0.67, 0.50, **−0.38**, −0.73 at st
+1.004–1.046, and the drawn top hand's y peaks at **4.6270 at st 1.0417** — the
+frame the hip reverses. So the stopper is the top hand's own apex at 1.0417 (was
+1.0292), not the seam. The step is 0.50 → −0.38 = 34% (was 58%). seamcheck's
+st 1.04 line falls to 34%; landsteps reports a failing rate it did not have at
+HEAD, so the whip is NOT shipped this pass — the air's carry of the top hand's
+rise is still missing, exactly as the owner said.
