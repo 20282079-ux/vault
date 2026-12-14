@@ -177,6 +177,7 @@ export function readLand(every: number = DRAW_EVERY): LandFrame[] {
   let prev: Chain | undefined;
   let prevStage: string | undefined;
   let prevFrame: { stage: string; root: Vec; up: Vec; fwd: Vec; curl: number } | undefined;
+    const landKneeState = { t: -1, prevN: null as number | null, prevF: null as number | null, kneeN: 0, kneeF: 0 };
   let prevJoints: Record<string, Vec> | undefined;
   let seamRef: Chain['seam'];
   const rows: LandFrame[] = [];
@@ -217,12 +218,15 @@ export function readLand(every: number = DRAW_EVERY): LandFrame[] {
     }
     prevFrame = { stage: f.stage, root: f.root, up: f.up, fwd: f.fwd, curl: f.curl };
     prevStage = f.stage;
+    // W.168: readLand DRAWS this vault, so it owns the landing cap's state and
+    // passes the SAME object every frame. (It used to build a fresh prevArms
+    // each frame, so the cap's state was born new every frame and never ran.)
     const rig = buildRig(
       f,
       prev
-        ? { n: prev.n, f: prev.f, dn: prev.dn, df: prev.df, seam: seamRef }
+        ? { n: prev.n, f: prev.f, dn: prev.dn, df: prev.df, seam: seamRef, landKnee: landKneeState }
         : seamRef
-          ? { n: f.root, f: f.root, dn: undefined, df: undefined, seam: seamRef }
+          ? { n: f.root, f: f.root, dn: undefined, df: undefined, seam: seamRef, landKnee: landKneeState }
           : undefined,
     );
     prevJoints = rig.j as unknown as Record<string, Vec>;

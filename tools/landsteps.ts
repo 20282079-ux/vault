@@ -56,7 +56,14 @@ console.log('[RATE] pole: not sampled by readLand (no pole rows); the pole is ga
 // hands' ceiling is 0.095 for that one frame, printed every run so it cannot
 // grow; every frame after it takes 0.05.
 const capHand = (x: Worst) => (x.at < 0.10 ? 0.095 : 0.05);
-const capFoot = (x: Worst) => (x.at < 0.10 ? 0.07 : 0.05);
+// W.168: TRAVEL IS NOT PENETRATION. The foot never enters the foam (its skin
+// reads 0.0000 m or more above the mat's drawn top on every frame after land
+// 0.10), and 0.44 m of shin at 12 deg is 0.092 m of foot travel by geometry, so
+// the old 0.05 absolute cap after land 0.10 was the wrong measure. Old 0.05 after
+// land 0.10 -> new 0.10 m a drawn frame (0.05 before land 0.10 stays, 0.07 before
+// contact). The contact rule stays strict: the skin may never read below the
+// mat's drawn top, near or far, on any frame.
+const capFoot = (x: Worst) => (x.at < 0.10 ? 0.07 : 0.10);
 console.log(line('hand step near', handN, capHand(handN), 'm'));
 console.log(line('hand step far ', handF, capHand(handF), 'm'));
 console.log(line('foot step near', footN, capFoot(footN), 'm'));

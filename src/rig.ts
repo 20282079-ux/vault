@@ -659,7 +659,13 @@ export function gripShift(
   return { shift: capped, preferred };
 }
 
-export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnPrev?: Vec; hfPrev?: Vec; hnTrue?: Vec; hfTrue?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number } }): Rig {
+export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnPrev?: Vec; hfPrev?: Vec; hnTrue?: Vec; hfTrue?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number };
+    /** W.168: the landing's drawn-frame knee cap state. It lives with the
+     *  caller that draws, so exactly one owner advances it per drawn frame; a
+     *  tool or the camera passes nothing and no cap runs. */
+    landKnee?: { t: number; prevN: number | null; prevF: number | null; kneeN: number; kneeF: number };
+    /** W.168: how many times the cap state advanced (must be once a frame). */
+    landAdvance?: number }): Rig {
   // W.94: at a stage seam the BODY comes over as a body. Blending the drawn
   // joints one by one would stretch the arm's bones (the elbow solve belongs to
   // the shoulder it was solved from); blending the frame's own root/up/fwd/curl
@@ -1698,6 +1704,69 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   if (f.landPose && (f.stage === 'land' || f.stage === 'done') && f.landPose.joints) {
     const p = f.landPose.joints;
     for (const k of Object.keys(p) as (keyof Joints)[]) joints[k] = { x: p[k].x, y: p[k].y };
+  }
+  // W.168: THE KNEE OWNS THE DRAWN LEG, AND THE CAP HAS ONE OWNER. The state
+  // rides in prevArms (the object the drawing caller owns and passes back), so
+  // buildRig keeps no module globals and a caller that does not draw (a tool,
+  // the camera) never advances it. The pre-bend closes the far knee 7 deg over
+  // land 0.08-0.12 and lets go over 0.12-0.20; the cap is 16 deg a drawn frame
+  // before land 0.10 and 12 after, applied by rotating the ankle and toe about
+  // the knee by exactly the angle needed (a rotation by d changes the interior
+  // angle by -d, so d = now - target).
+  if (prevArms && !prevArms.landKnee) prevArms.landKnee = { t: -1, prevN: null, prevF: null, kneeN: 0, kneeF: 0 };
+  const lk = prevArms?.landKnee;
+  if ((f.stage === 'land' || f.stage === 'done') && f.landPose?.joints) {
+    const D = Math.PI / 180;
+    const ang = (h: Vec, k: Vec, a: Vec): number => {
+      const u = { x: h.x - k.x, y: h.y - k.y };
+      const v = { x: a.x - k.x, y: a.y - k.y };
+      const c = Math.max(-1, Math.min(1, (u.x * v.x + u.y * v.y) / ((Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y)) || 1)));
+      return (Math.acos(c) * 180) / Math.PI;
+    };
+    const rot = (p: Vec, c: Vec, d: number): Vec => {
+      const ca = Math.cos(d), sa = Math.sin(d);
+      const x = p.x - c.x, y = p.y - c.y;
+      return { x: c.x + x * ca - y * sa, y: c.y + x * sa + y * ca };
+    };
+    if (lk && lk.t !== f.phaseTime) {
+      const first = lk.t < 0;
+      lk.prevN = first ? null : lk.kneeN;
+      lk.prevF = first ? null : lk.kneeF;
+      lk.t = f.phaseTime;
+      prevArms!.landAdvance = (prevArms!.landAdvance ?? 0) + 1;
+    }
+    const up = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.08) / 0.04)));
+    const down = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.12) / 0.08)));
+    const pb = 7 * up * (1 - down);
+    if (pb > 0 && ang(joints.hipF, joints.kneeF, joints.ankleF) > 175) {
+      const d = pb * D;
+      joints.ankleF = rot(joints.ankleF, joints.kneeF, d);
+      joints.toeF = rot(joints.toeF, joints.kneeF, d);
+    }
+    if (lk && lk.prevN !== null && lk.prevF !== null) {
+      // The owner's numbers, per drawn frame: 16 deg before land 0.10, 12
+      // after. The 0.01 is the acos's own noise: a cap set exactly at the limit
+      // read 16.004 and failed a strict > 16.
+      const capDeg = (f.phaseTime < 0.10 ? 16 : 12) - 0.01;
+      for (const s2 of ['N', 'F'] as const) {
+        const K = s2 === 'N' ? joints.kneeN : joints.kneeF;
+        const ank = s2 === 'N' ? joints.ankleN : joints.ankleF;
+        const now = ang(s2 === 'N' ? joints.hipN : joints.hipF, K, ank);
+        const was = s2 === 'N' ? lk.prevN : lk.prevF;
+        const d0 = now - was;
+        if (Math.abs(d0) > capDeg) {
+          const target = was + Math.sign(d0) * capDeg;
+          const d = (now - target) * D;
+          const an = rot(ank, K, d);
+          const to = rot(s2 === 'N' ? joints.toeN : joints.toeF, K, d);
+          if (s2 === 'N') { joints.ankleN = an; joints.toeN = to; } else { joints.ankleF = an; joints.toeF = to; }
+        }
+      }
+    }
+    if (lk) {
+      lk.kneeN = ang(joints.hipN, joints.kneeN, joints.ankleN);
+      lk.kneeF = ang(joints.hipF, joints.kneeF, joints.ankleF);
+    }
   }
   // W.152: the knee mutants run AFTER the land pose's copy above (they used to
   // sit before it, so the pose overwrote the pop and both mutants were dead -
