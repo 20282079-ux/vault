@@ -1563,12 +1563,19 @@ call (~3.4 deg where 3 was asked) and never binds. **This is a mechanism fault i
 my cap, not a limit problem** — and the foot's 0.092 m at land 0.129 is that same
 mechanism's output, not the path's.
 
-**The sink envelope was implemented and reverted with it.** `landsteps`' foot cap
-became `0.03` after land 0.10 (old: 0.05 absolute; before contact unchanged at
-0.07), but the row's foot measure is TOTAL travel, not the downward component
-into the pad — the body is sliding forward, so 0.09 m of travel is mostly
-horizontal. The 0.10 m total sink needs a vertical field in `landread`, which was
-half-built and reverted with the rest (it also left the tool's type broken).
+**Why the cap never binds: it has seven owners.** `buildRig` is called by
+render.ts, three sim paths, camera.ts, game.ts and every tool, so a module-level
+`landCap` advances four to seven times per drawn frame and its state is shared
+between the camera's build and the tool's. A cap that is only correct when one
+caller exists is not a cap; it needs the caller-owned state (`prevArms`).
+
+**The sink envelope was built, measured and reverted — there is no sink.** The
+foot's skin above the mat's own drawn top reads **0.0000 m or more on every
+frame after land 0.10** (near and far): the pad's give is already in `matDent` /
+`foamTopAt`, so the foot never enters the foam. The far toe's 0.092 m at land
+0.129 is TRAVEL (the body sliding forward), not penetration, and a sink envelope
+has nothing to allow. `landread` got the vertical fields and `landsteps` the
+0.03/0.10 check; both reverted, no limit changed.
 
 **2. dx's ease two frames early changes nothing.** Started at `time − 2/240`:
 seamcheck reads the same **12 root steps** and frame 328 the same `0.23 → 2.67`
