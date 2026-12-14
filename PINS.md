@@ -1611,18 +1611,34 @@ stays out and `src/sim.ts` is unchanged. armcheck's exact line: **flight hands
 0.673 m from the trunk anchor, want <= 0.670** — 3 mm is all that keeps the whip
 (and four passes of knee work) out. The next pass is that 3 mm.
 
-## W.169 — the 3 mm is at the open pose, and the open pose is airshape's
+## W.169 — the 3 mm does not fit: both gates are already touching their limits
 
-armcheck's whip line is `flight hands 0.673 m from the trunk anchor (want <=
-0.670)`; the want is `armLength 0.620 + 0.05`. The opening's own levers, measured
-with the whip in: `ARM_OPEN_RUN` **0.70 → 0.75** reads 0.672, **→ 0.85** reads
-0.671, **→ 0.95** with the open radii 0.54/0.50 → 0.531/0.491 reads **0.670** —
-still fail (the raw is 0.6704) and **airshape goes red**. So the open pose is not
-the lever: airshape owns it. The 3 mm has to come from the trunk-side term the
-opening is measured against (the drawn trunk under the whip), not from the arm's
-radius or the opening's length. All of it reverted; no limit moved and the whip
-stays out.
+**The numbers.** Without the whip, armcheck's free hands peak at **0.6695 m**
+(air 0.967) against the 0.670 limit — **0.5 mm of margin**. With the whip they
+peak at **0.6728 m at air 0.950**: the peak moves 17 ms earlier and grows
+**3.3 mm**. airshape's nearest hand–head is **0.30 m at air 1.20 in both
+builds** — **0.0 mm** of margin. So no one-line change fits the whip's 3.3 mm
+between two gates that are already at their limits. That is not a cap problem;
+it is a design margin that neither gate owns.
 
-seamcheck already prints its root-step count and list (`=== THE DRAWN ROOT'S OWN
-PATH (N step(s)) ===` plus every line). What prints no line is the VELOCITY-step
-count in the summary; that is the one to instrument next.
+**The levers, measured.** `ARM_OPEN_RUN` 0.70 → 0.75 reads 0.672, → 0.85 reads
+0.671, → 0.95 alone reads **0.6705** and **airshape fails** with "hand is only
+0.29 m from the head at air 1.20". The open radii 0.54/0.50 → 0.531/0.491 were
+never isolated, so my W.169 note that "the radius breaks airshape" was wrong:
+**the opening's length is airshape's**, and the radius is unmeasured. All
+reverted; no limit moved and the whip is out.
+
+**The whip's real second cost is the plant, not the tuck.** With the whip, the
+2 new velocity steps are at **pole st 0.10–0.12 (frames 293/294, attitude 6.59 →
+1.33 → 4.53)** and the 2 new root steps at **frames 292/293 (root vy 4.04 → 5.09
+→ 4.01)** — the spring's first influence at the plant's entry, not the tuck. An
+ease at the tuck's start would fix nothing.
+
+**The next pass has one decision to make, not a number to tune:** either
+armcheck measures from the drawn shoulder cap (the arm's actual root, as its own
+note already says) instead of `root + up·0.5`, or airshape's 0.30 gets a named
+margin. Then the plant's spring entry needs its own ease, and the whip has a
+10/10 path for the first time.
+
+seamcheck now prints every velocity step with its numbers before the verdict
+(inside the FAIL line's own expression, so it appears only on failure).
