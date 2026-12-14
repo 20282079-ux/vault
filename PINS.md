@@ -2050,14 +2050,17 @@ arm, not a broken one).
 **Route D (the shaft's own angle through the pass), built and measured.** The
 carried angle steepens from 32° at plantT 0.19 (4.30 s) to `RUN_CARRY_STEEP` by
 plantT 0.64, then the aim takes it to the box. The knob is a runtime constant
-(default 32 = the published angle), so every row below reproduces:
-`tools/w176d.ts` prints the pass per frame (the shaft's angle, the near
-interior, the pair, the far chord, the step, the tip's height and speed).
+(default 32 = the published angle), so every row below reproduces without
+editing `src/`: `npx tsx tools/w176d.ts <steep> <bow>` prints the pass per frame
+(the shaft's angle, the near interior, the pair, the far chord, the step, the
+tip's height and speed). The shipped tree keeps the knob and its `lerp` in
+`runPole` (behaviour-identical at 32) rather than reverting the lines, so the
+table stays reproducible.
 
 | steep top | bow | near interior 4.37-4.59 | pair min | tip speed | step |
 |---|---|---|---|---|---|
 | 50-90° | 0.16 (published) | 43.9-45.4° | 0.346-0.372 | 27-46 m/s | 0.031 |
-| 50-90° | 0.30 | 66-68° | 0.315-0.319 | 27-31 m/s | **0.025, 0 frames > 0.03** |
+| 50-90° | 0.30 | 64.8-68.3° | 0.315-0.319 | 27-31 m/s | **0.025, 0 frames > 0.03** |
 | 90° | 0.44 | **73.4°** | 0.282 | 54 m/s | 0.025 |
 | 90° | 0.48 | 74.1° | 0.271 | 54 m/s | 0.025 |
 
@@ -2079,7 +2082,13 @@ head's centre **0.10 m along the neck** in the pole stage (`RUN_POLE_HEAD_UP`,
 0 = the published rig), eased in over pole 0.25-0.60 s and out over the air's
 first 0.20 s. Measured at pole 0.79: the hand-head **0.271**, the torso **0.187**,
 the shoulder **0.118**; the pole->air seam's drawn head steps 0.037 m, the same
-as the published rig (the offset adds nothing). The head's ANGLE is untouched,
+as the published rig (the offset adds nothing). **The fix's cost, named:** the
+drawn chest->head distance goes 0.316 -> **0.416 m** at pole 0.79 (a 10 cm
+longer neck for the rockback), easing back to 0.345 / 0.324 / 0.319 m at air
+0.06 / 0.11 / 0.21 s; `stills/w176-pole.png` shows the pole's four frames and
+the air's three, so the longer neck and its return are both on screen. No tool
+gates the neck's length; this is the fix's one visible tell and it is the
+owner's call whether a head hanging clear of the shoulders is worth it. The head's ANGLE is untouched,
 so the look, sweep, hold, snap and turn facts stay green. `headcheck` goes from
 3 red gates to **PASS**; no other tool's state moved. `stills/w176-pole.png`
 shows the head clear of the shoulders and the hands.

@@ -14,6 +14,7 @@ import { buildRig } from '../src/rig';
 const W = 380;
 const H = 330;
 const AT = [0.74, 0.78, 0.82, 0.86];
+const AIR_AT = [0.05, 0.10, 0.20];
 let seamHeadStep = 0;
 let prevHead: V | undefined;
 let prevStage = '';
@@ -59,10 +60,9 @@ while (sim.time < 14) {
     const jj = buildRig(sim.frame()).j;
     seamHeadStep = Math.hypot(jj.head.x - prevHead.x, jj.head.y - prevHead.y);
     console.log(`pole->air seam: the drawn head steps ${seamHeadStep.toFixed(3)} m in one frame`);
-    break;
   }
   prevStage = sim.stage;
-  if (sim.stage !== 'pole' || drawn % 4 !== 0) continue;
+  if (drawn % 4 !== 0) continue;
   const f = sim.frame();
   const dirOf = (e: V, s: V): V => {
     const d = { x: e.x - s.x, y: e.y - s.y };
@@ -79,12 +79,23 @@ while (sim.time < 14) {
   const hF = Math.hypot(j.handF.x - head.x, j.handF.y - head.y);
   const torso = Math.min(segD(head, j.pelvis, j.chest), segD(head, j.chest, mid));
   const sh = Math.min(Math.hypot(head.x - j.shoulderN.x, head.y - j.shoulderN.y), Math.hypot(head.x - j.shoulderF.x, head.y - j.shoulderF.y));
-  if (want >= AT.length || sim.stageTime < AT[want]) continue;
+  const neck = Math.hypot(head.x - j.chest.x, head.y - j.chest.y);
   const cam = { x: j.pelvis.x + (j.chest.x - j.pelvis.x) * 0.4, y: j.pelvis.y + (j.chest.y - j.pelvis.y) * 0.4, scale: H / 2.9, shake: 0 };
-  shots.push({ f, cam, t: sim.stageTime, label: `pole ${sim.stageTime.toFixed(2)}  hand-head ${Math.min(hN, hF).toFixed(3)}  torso ${torso.toFixed(3)}  shoulder ${sh.toFixed(3)}` });
-  console.log(`pole ${sim.stageTime.toFixed(3)}  hand-head ${Math.min(hN, hF).toFixed(3)}  torso ${torso.toFixed(3)}  shoulder ${sh.toFixed(3)}`);
-  console.log(`   head ${head.x.toFixed(3)},${head.y.toFixed(3)}  hN ${j.handN.x.toFixed(3)},${j.handN.y.toFixed(3)}  hF ${j.handF.x.toFixed(3)},${j.handF.y.toFixed(3)}  chest ${j.chest.x.toFixed(3)},${j.chest.y.toFixed(3)}  pelv ${j.pelvis.x.toFixed(3)},${j.pelvis.y.toFixed(3)}  shN ${j.shoulderN.x.toFixed(3)},${j.shoulderN.y.toFixed(3)}  up ${f.up.x.toFixed(2)},${f.up.y.toFixed(2)}  fwd ${f.fwd.x.toFixed(2)},${f.fwd.y.toFixed(2)}  curl ${f.curl.toFixed(2)} chin ${(f.chin ?? 0).toFixed(2)}`);
-  want++;
+  if (sim.stage === 'pole') {
+    if (want >= AT.length || sim.stageTime < AT[want]) continue;
+    shots.push({ f, cam, t: sim.stageTime, label: `pole ${sim.stageTime.toFixed(2)}  hand-head ${Math.min(hN, hF).toFixed(3)}  torso ${torso.toFixed(3)}  shoulder ${sh.toFixed(3)}` });
+    console.log(`pole ${sim.stageTime.toFixed(3)}  hand-head ${Math.min(hN, hF).toFixed(3)}  torso ${torso.toFixed(3)}  shoulder ${sh.toFixed(3)}`);
+    console.log(`   neck (chest->head) ${neck.toFixed(3)} m`);
+    want++;
+  } else if (sim.stage === 'air' && want >= AT.length) {
+    const k = want - AT.length;
+    if (k >= AIR_AT.length) break;
+    if (sim.stageTime < AIR_AT[k]) continue;
+    shots.push({ f, cam, t: sim.stageTime, label: `air ${sim.stageTime.toFixed(2)}  neck ${neck.toFixed(3)}` });
+    console.log(`air ${sim.stageTime.toFixed(3)}  neck (chest->head) ${neck.toFixed(3)} m`);
+    want++;
+    if (want === AT.length + AIR_AT.length) break;
+  }
 }
 if (!shots.length) {
   console.log('no pole frames captured');

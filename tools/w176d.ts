@@ -5,10 +5,14 @@
 // reach = the clip), the near elbow's step and the tip's height and speed.
 //
 //   npx tsx tools/w176d.ts
-import { VaultSim } from '../src/sim';
+import { VaultSim, C } from '../src/sim';
 import { buildRig } from '../src/rig';
 
 const DT = 1 / 240;
+// argv: [steep top deg] [bow]  (defaults = the published 32 / 0.16)
+if (process.argv[2]) (C as Record<string, number>).RUN_CARRY_STEEP = Number(process.argv[2]);
+if (process.argv[3]) (C as Record<string, number>).RUN_CARRY_BOW = Number(process.argv[3]);
+console.log(`steep ${C.RUN_CARRY_STEEP} deg by plantT ${C.RUN_CARRY_STEEP_START + C.RUN_CARRY_STEEP_SPAN}, bow ${C.RUN_CARRY_BOW}`);
 const sim = new VaultSim();
 sim.reset();
 sim.runQ = 1;
