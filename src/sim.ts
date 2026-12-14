@@ -2033,6 +2033,8 @@ export class VaultSim {
   private drawnRoot = { x: 0, y: 0 };
   /** W.163b: the physics step counter and the press push's own state. */
   private stepSeq = 0;
+  private dxS = 0;
+  private dxStart = -1;
   private needS = 0;
   private needStep = -1;
   /** the drawn pelvis of the last built frame and its per-step velocity, for
@@ -2081,6 +2083,8 @@ export class VaultSim {
     // whole press). src/game.ts keeps one sim for the session.
     this.needS = 0;
     this.needStep = -1;
+    this.dxS = 0;
+    this.dxStart = -1;
     this.stepSeq = 0;
     this.stepAcc = 0;
     this.plantHang = null;
@@ -5047,7 +5051,17 @@ export class VaultSim {
         // 8.49 m/s in seamcheck, 10-11 m/s at 240 Hz. A 2 cm smooth knee
         // (sqrt(u + 0.02^2) - 0.02) is exactly zero and flat at the graze and
         // the shipped numbers away from it.
-        const dx = Math.sqrt(Math.max(0, reachTarget * reachTarget - py * py) + 4e-4) - 2e-2;
+        // W.166: dx's SHAPED START (no cap, no owner). The knee's square root
+        // begins at full rate: it reads 0 for ten frames then 0.029, 0.103,
+        // 0.152 (6-18 m/s) and the drawn root's x stepped 0.23 -> 2.67 -> 5.95
+        // with it. A first-order approach to the raw value, with its rate eased
+        // in over four drawn frames (4/240 s) from the press's own start, turns
+        // that into a ramp: old (no shape) -> new (eased arrival).
+        const dxRaw = Math.sqrt(Math.max(0, reachTarget * reachTarget - py * py) + 4e-4) - 2e-2;
+        if (this.dxStart < 0 && dxRaw > 0) this.dxStart = this.time;
+        const easeK = this.dxStart < 0 ? 0 : smooth(clamp((this.time - this.dxStart) / (4 / 240), 0, 1));
+        this.dxS += (dxRaw - this.dxS) * 0.5 * easeK;
+        const dx = this.dxS;
         // W.163: C1 CLAMP. max(0, dx - px) has a corner where the push starts;
         // a smooth max (q + sqrt(q^2 + e^2)) / 2 has zero slope at q = 0 and
         // equals max(0, q) to 1 mm for |q| > 1 cm. e = 2 mm.

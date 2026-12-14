@@ -1514,3 +1514,24 @@ step at 5 m/s, cleared by `reset()`: seamcheck read frame 329 0.23 → 2.67 (33%
 was 31%) and frame 330 2.67 → 5.32 (36%, was 41%) — the worst moved by 5 points
 and the whole-run count went **12 → 15**. Reverted; the graze's step is unchanged
 and waits for a shaped (smoothstep) `dx` start rather than a hard cap.
+
+## W.166 — the knee's pre-bend + cap (measured, the two caps conflict) and dx's shaped start (shipped)
+
+**1. The path's own pose is 12 deg = 9.4 cm of foot.** With the whip in, the
+pre-bend (7 deg on the far knee, in over land 0.08–0.12 and out over 0.12–0.20)
+plus the per-drawn-frame knee cap (16 deg before land 0.10, 12 after) reads at
+60 Hz: **16.26 deg at land 0.029** (the arrival frame, cap 16) and nothing over
+12 after 0.10 — but the far toe then moves **0.092 m at land 0.129** against the
+0.05 m toe cap. The cap holds the knee by rotating the ankle and toe about the
+knee, and 12 deg on a 0.45 m shin moves the toe **9.4 cm**: the knee's 12 and the
+toe's 0.05 cannot both hold after land 0.10 on this leg. Reverted, and no limit
+was touched. The next pass has to pick which cap governs the drawn foot (the
+hand's own ceiling for the same class of step is 0.095 m).
+
+**2. dx's shaped start (shipped).** No cap and no new owner: `dx` approaches its
+raw value with a 0.5 gain whose rate eases in over four drawn frames from the
+press's own start (`dxStart`), and `reset()` clears it. seamcheck keeps its
+**12 root-path steps** and the 41% at frame 330 (`2.67 -> 5.95`) is gone; the
+graze's remaining step is **0.23 -> 2.67 (31%)** at frame 329. The crossing is
+unchanged: CM **5.386 = bar 4.900 + 0.486** at the plane, peak **5.392 = bar +
+0.492**.
