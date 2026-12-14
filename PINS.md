@@ -715,3 +715,30 @@ ideal never binds (its peak 6.4) and reads unchanged to the digit: 6.9 rad/s,
 6.4 deg/60 Hz, even 2.92. no-swing / no-turn: 12.4 -> 8.4 rad/s, 12.9 -> 6.8
 deg/60 Hz, even 5.51 -> 2.90, the poor plant 0.45 back to 3.10 (cap 3.1). The
 one remaining motioncheck fail is the hand's 16 cm air->air jump (#1618).
+
+## W.144: the knee band re-derived; the far knee named
+
+posecheck's settle knee band 20..35 -> 26..56. The old band was authored for the
+W.129 pose's drawn legs on an authored contact; the rest is now the measured
+foam contact's own geometry (31..51 on this pad, and no contact offset fits:
+4 cm closer read 10..45, 2 cm 2..38). The band is the measured range plus 5 deg
+of margin - still "eased, not folded up" (a piked rest reads > 60). The contact
+did not move. posecheck's knee fact now passes; its one remaining fail is the
+landread line: the far knee turns 6.07 deg in one 240 Hz frame at land 0.029
+(the seam's first frames).
+
+settlecheck's far knee: the far leg's toe window is 0.34 (the near's 0.30), and
+the arrival cap is 6.5 for a kneeF only (named: the far chord reaches further to
+the toe target and turns the drawn knee 6.1 where the near reads 4.5). The far
+knee now reads 6.1 <= 6.5; the calf facts (0.09/0.10 vs 0.09 at rest) remain -
+the drawn legs are the rig's own IK to footNear, not this pose's leg output.
+
+motioncheck: the drawn-joint guard (0.10 m a 60 Hz frame) is NOT in. The near
+hand's own target is capped at 0.02 (walkTo prevN, arcN, 0.02) yet the rig's
+arm solve draws 16 cm at air #1618; the guard belongs in the rig's arm state.
+Every other path fact passes: ideal unchanged (6.9 rad/s, 6.4 deg/60 Hz, 2.92),
+no-swing/no-turn 8.4 / 6.8 / 2.90.
+
+Look: settle +0.30 the body lies on the foam, the near shoe flat with a 1-2 cm
+gap under the sole (a small float, new with the toe target); settle +0.60 the
+same, the far knee bent up. No shoe in the air in either.

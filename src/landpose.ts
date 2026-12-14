@@ -567,8 +567,8 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // hip->ankle chord lets the calf lie at <= 0.09 m on the foam (it was 0.11).
   const ankleXN = c.nearAnkleX - 0.05;
   const ankleXF = c.farAnkleX - 0.06;
-  const ankleYN = padAt(ankleXN, p.root.x) + c.footSkin;
-  const ankleYF = padAt(ankleXF, p.root.x) + c.footSkin;
+  const ankleYN = padAt(ankleXN, p.root.x) + c.footSkin - 0.012;
+  const ankleYF = padAt(ankleXF, p.root.x) + c.footSkin - 0.012;
   const leg = (h: 'N' | 'F'): { knee: Vec; ankle: Vec; toe: Vec } => {
     // W.143: THE TOE IS THE TARGET, IN WORLD SPACE. W.141/W.142 moved the ANKLE
     // on a curve and let the toe fall out of it, so the toe's speed was the
@@ -591,7 +591,9 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
     const toeRest = { x: contact.x + fRest.x * boneFoot, y: padAt(contact.x + fRest.x * boneFoot, p.root.x) + c.footSkin };
     // mostly linear: a smoothstep's 1.5x mid-peak was the step, and the toe's
     // own distance (x and y) is fixed; 0.85*u + 0.15*smooth has a 1.08 peak.
-    const uL = clamp(t / 0.30, 0, 1);
+    // W.144: the far chord is longer, so the far leg gets a slightly longer
+    // window for the same toe step (settlecheck's far knee read 7.0 at 0.10).
+    const uL = clamp(t / (h === 'F' ? 0.34 : 0.30), 0, 1);
     const kLeg = 0.85 * uL + 0.15 * smooth(uL);
     const toe2 = { x: lerp(sToe.x, toeRest.x, kLeg), y: lerp(sToe.y, toeRest.y, kLeg) };
     const f0 = norm(sub(sToe, sAnkle));
