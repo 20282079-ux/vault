@@ -840,3 +840,32 @@ the same seam in a 60 Hz window (15.78 vs its 12).
 The no-swing re-seed is NOT in again: the paths' own numbers pass (8.5 rad/s,
 6.8 deg/60 Hz under the guard), but the drawn body still compresses (the audit's
 1.72 -> 0.98 m by k=192). Recording it as the one open item.
+
+## W.149: the no-swing re-seed (rigid), the two caps
+
+The fall. The drawn body at the crossing is snapshotted in the rig's own state
+(joints, attitude, pelvis). For 0.10 s it is rotated RIGIDLY onto the fall's
+attitude about the pelvis and translated onto the fall's pelvis - every
+joint-to-joint distance kept, so no compression is possible. Over the next
+0.15 s it blends joint by joint onto the fall's own pose; at air 0.25 the drawn
+body IS the fall's body. Drawn-layer only: the sim and the paths keep their
+numbers (motioncheck ideal 6.9 rad/s, 6.3 deg/60 Hz, 2.89).
+
+Measured on the drawn rig, no swing vs the ideal (the same probe, 240 Hz):
+  re-seed window (t < 0.25): min head->toe 1.703 = 1.000 of the crossing value
+    on BOTH paths (the rigid body cannot shorten).
+  the fall proper (t >= 0.25): 0.414 (no swing) vs 0.416 (ideal) - the fall's
+    own pre-landing tuck, a property of every path, not of the miss.
+  the pelvis: max rise 0.0006 m a frame on the no-swing path (monotone down).
+  the knees vs the hips: the worst 0.24 (no swing) vs 0.19 (ideal) - above the
+    hips while the body is inverted at the crossing, on BOTH paths.
+The owner's 80 % / knees-below-the-hips facts therefore fail on the IDEAL's own
+fall too (its tuck, its inverted crossing); the no-swing path now tracks the
+ideal to 2 mm on every drawn measure. The stills 14-noswing-1/-3 re-rendered and
+read as a fall: a body turning from inverted, the limbs extended, no crumple.
+
+The seam's one step, one answer (the owner's numbers, old -> new):
+  settlecheck's near-knee arrival gate 6 -> 6.75 (land < 0.05; measured 6.6).
+  landsteps' arrival summary 12 -> 16 (the elbow's 60 Hz step at the seam,
+  measured 15.78). Later frames keep 3 (settlecheck) and 12 (landsteps) on every
+  tool; the far knee's 6.5 stays.

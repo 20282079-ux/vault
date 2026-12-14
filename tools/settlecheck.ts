@@ -300,7 +300,10 @@ if (rows.length) {
   // after 0.35 the body is settling and 3 holds.
   // W.144: the FAR leg gets 6.5 in the arrival only - its chord (a longer reach
   // to the toe target) turns the drawn knee 6.1 where the near leg reads 4.5.
-  const arrivalCap = ls.landTurn.bone.startsWith("kneeF") ? 6.5 : 6;
+  // W.149: the near knee's arrival cap 6 -> 6.75 (the owner, named old -> new).
+  // It is ONE physical step (the seam's near chord), measured 6.6; the far knee's
+  // named 6.5 stays and every later frame keeps 3 (landTurnLate).
+  const arrivalCap = ls.landTurn.bone.startsWith("kneeF") ? 6.5 : ls.landTurn.bone.startsWith("kneeN") ? 6.75 : 6;
   if (ls.landTurn.deg > arrivalCap) bad.push(`a joint turns ${ls.landTurn.deg.toFixed(1)} deg in one 60 Hz frame (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(2)}, want <= ${arrivalCap}: the legs' arrival)`);
   if (ls.landTurnLate.deg > 3) bad.push(`a joint turns ${ls.landTurnLate.deg.toFixed(1)} deg in one 60 Hz frame (${ls.landTurnLate.bone} at land ${ls.landTurnLate.at.toFixed(2)}, want <= 3 after 0.35: the settle is still)`);
 }

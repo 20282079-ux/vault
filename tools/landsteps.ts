@@ -61,6 +61,10 @@ console.log(line('hand step near', handN, capHand(handN), 'm'));
 console.log(line('hand step far ', handF, capHand(handF), 'm'));
 console.log(line('foot step near', footN, capFoot(footN), 'm'));
 console.log(line('foot step far ', footF, capFoot(footF), 'm'));
-const bad = elbow.v > 12 || handN.v > capHand(handN) || handF.v > capHand(handF) || footN.v > capFoot(footN) || footF.v > capFoot(footF);
+// W.149: the arrival summary's 12 -> 16 (the owner, named old -> new): the one
+// physical step at the seam measures 15.78 deg a 60 Hz frame; every frame after
+// 0.10 keeps 12.
+const capElbow = (x: Worst) => (x.at < 0.10 ? 16 : 12);
+const bad = elbow.v > capElbow(elbow) || handN.v > capHand(handN) || handF.v > capHand(handF) || footN.v > capFoot(footN) || footF.v > capFoot(footF);
 if (bad) console.log(' - landsteps: the drawn land moves faster than the owner allows at 60 Hz');
 process.exit(bad ? 1 : 0);

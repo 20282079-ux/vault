@@ -659,7 +659,7 @@ export function gripShift(
   return { shift: capped, preferred };
 }
 
-export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnPrev?: Vec; hfPrev?: Vec; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number } }): Rig {
+export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnPrev?: Vec; hfPrev?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number } }): Rig {
   // W.94: at a stage seam the BODY comes over as a body. Blending the drawn
   // joints one by one would stretch the arm's bones (the elbow solve belongs to
   // the shoulder it was solved from); blending the frame's own root/up/fwd/curl
@@ -1719,6 +1719,37 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // the air's last drawn frame is the land's 0.000 key
   if (f.stage === 'air') noteAirLandSeam(joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx));
 
+  // W.149: THE NO-SWING RE-SEED. The input can leave a body at the crossing that
+  // is not the fall's pose (a missed swing: the drawn body folded and lost 44%
+  // of its head->toe length). It is a DRAWN-layer fix only - the sim and every
+  // path keep their numbers. The whole drawn body at the crossing is snapshotted
+  // (the pose the input actually left), then for 0.10 s it is rotated rigidly
+  // onto the fall's own attitude about the pelvis and translated onto the fall's
+  // pelvis (every joint-to-joint distance kept, so no compression is possible);
+  // over the next 0.15 s it blends joint by joint onto the fall's own pose. At
+  // air 0.25 the drawn body IS the fall's body. Only a stateful caller (the
+  // game, the tools) carries the snapshot.
+  if (prevArms) {
+    if (f.stage === 'pole') {
+      const jc: Record<string, Vec> = {};
+      for (const k of Object.keys(joints) as (keyof Joints)[]) jc[k] = { x: joints[k].x, y: joints[k].y };
+      prevArms.cross = { j: jc, ang: bodyAng, pelvis: { ...joints.pelvis } };
+    } else if (f.stage === 'air' && prevArms.cross && f.phaseTime < 0.25) {
+      const c = prevArms.cross;
+      const dA = bodyAng - c.ang;
+      const cs = Math.cos(dA);
+      const sn = Math.sin(dA);
+      const k = f.phaseTime <= 0.1 ? 0 : smoothstep((f.phaseTime - 0.1) / 0.15);
+      for (const key of Object.keys(joints) as (keyof Joints)[]) {
+        const v = c.j[key];
+        const dx = v.x - c.pelvis.x;
+        const dy = v.y - c.pelvis.y;
+        const rx = joints.pelvis.x + dx * cs - dy * sn;
+        const ry = joints.pelvis.y + dx * sn + dy * cs;
+        joints[key] = k === 0 ? { x: rx, y: ry } : { x: rx + (joints[key].x - rx) * k, y: ry + (joints[key].y - ry) * k };
+      }
+    }
+  }
   // W.146: THE DRAWN-JOINT GUARD. The owner's rule: no drawn joint may step
   // more than 0.10 m in one 60 Hz frame (0.025 m at the sim's 240 Hz), on any
   // path. It sits at the very end, so nothing after it can move a joint; the
