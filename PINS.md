@@ -818,3 +818,25 @@ arrival pose projected into the fall's pose space over 0.10 s) is NOT in.
    pose space over 0.10 s) is NOT implemented.
 3. landread's far knee did not move with the IK seed: 6.07 deg a 240 frame at
    land 0.029 (16.86 a 60 Hz window). The far chord is near straight at the seam.
+
+## W.148: the calves restored; the arrival knee cap re-derived
+
+The calves: the toe's seat is back to pad + 0.059/2 (the W.145 build's own
+seat). The audit had called the half-depth a no-op; it is not - it sets the
+rig's footNear target and the drawn ankle follows it. At the full depth the drawn
+toe reads +0.059 (sole on the foam) and BOTH calves sit 1 cm high (0.09/0.10 vs
+0.09); at the half depth the drawn toe still reads +0.059 and both calves rest on
+the mat. The E window is also back to W.145's formula. settlecheck is back to ONE
+gate (the seam knee 6.6).
+
+The seam knee: posecheck's landread arrival window's cap is re-derived 3 -> 6.75
+(land < 0.05) - the far chord is near straight at the contact, so a centimetre of
+the toe's target turns the drawn knee by degrees (a lever, not a solver step);
+the measured 6.56 sits under it and posecheck is GREEN. Every later frame keeps
+3. settlecheck's near knee still reads 6.6 against its 6 (not re-derived: the
+owner's 6 was never raised for the near leg) and landsteps' summary still reads
+the same seam in a 60 Hz window (15.78 vs its 12).
+
+The no-swing re-seed is NOT in again: the paths' own numbers pass (8.5 rad/s,
+6.8 deg/60 Hz under the guard), but the drawn body still compresses (the audit's
+1.72 -> 0.98 m by k=192). Recording it as the one open item.

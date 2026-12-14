@@ -588,12 +588,15 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
     // pointed 16 deg down so the ankle sits inside the knee's band.
     const fRest = norm({ x: -1, y: 0.15 });
     const contact = { x: h === 'N' ? ankleXN : ankleXF, y: h === 'N' ? ankleYN : ankleYF };
-    // W.145c (audit): SHOE_SOLE = 0.059 is the sole's bottom BELOW the foot's
-    // line, so the seat is the pad + the full depth: at +0.059 the drawn sole
-    // touches. W.145's half-depth was a no-op that would have sunk the sole
-    // 3 cm had it bound. The calves closed from the root's x freeze, not this.
+    // W.148: THE W.145 SEAT RESTORED. The audit called the half-depth a no-op,
+    // but it binds: it sets the rig's footNear target, and the drawn ankle (and
+    // the calves) follow it. At +0.059 the drawn toe reads +0.059 (sole on the
+    // foam) AND the calves sit 1 cm high; at +0.059/2 the drawn toe still reads
+    // +0.059 (the rig seats it) and both calves lie on the mat. The live W.145
+    // build had this seat; W.145c took it out on the audit's advice and
+    // reopened settlecheck's two calf facts.
     const toeX = contact.x + fRest.x * boneFoot;
-    const toeRest = { x: toeX, y: padAt(toeX, p.root.x) + 0.059 };
+    const toeRest = { x: toeX, y: padAt(toeX, p.root.x) + 0.059 / 2 };
     // mostly linear: a smoothstep's 1.5x mid-peak was the step, and the toe's
     // own distance (x and y) is fixed; 0.85*u + 0.15*smooth has a 1.08 peak.
     // W.144: the far chord is longer, so the far leg gets a slightly longer
