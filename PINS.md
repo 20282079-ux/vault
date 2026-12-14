@@ -1817,7 +1817,8 @@ butt, the far hand 0.837 -> 0.690 m.
 
 | | before | after |
 |---|---|---|
-| far elbow | 157.4 flat | **106.9-122.9** (worst #247) |
+| far elbow, carry | 157.4 flat | **106.9-122.9** (worst #247) |
+| far elbow, whole run | 157.4 flat | 106.9-**157.4**: it leaves 130° at t 4.554 s (plantT 0.65) as the plant's press straightens it |
 | far hand from its shoulder | 0.608 (clamped) | **0.500-0.545** |
 | pair | 0.262-0.322 | **0.305** |
 | top hand ahead of hip | 0.429-0.475 | 0.282-0.333 (runcheck: 0.33 on its own metric) |
@@ -1850,7 +1851,18 @@ plant's 0.44 and reads the carry's 0.305.
 landposecheck, footcheck, armcheck, polecheck, anatomy, airshape). Ten red
 unchanged (motioncheck, seamcheck 12 root steps/1 hip-envelope, seamwalk,
 turncheck, airarmcheck, catchshape, landelbow, landknee, gripcheck, headcheck).
-runcheck **0 problems** (stub-head 0.212, hand fwd 33 cm, y 1.31-1.35, mid carry
+runcheck **0 problems** (stub-head 0.213, hand fwd 32 cm, y 1.31-1.35, mid carry
 2.45 m), runpose PASS, runstep red as at HEAD. Crossing exact: CM **5.386 =
-4.900 + 0.486**, peak **5.392 = bar + 0.492**. The plant's top hand is unchanged
-(seamcheck: 0 position steps, 0 teleports).
+4.900 + 0.486**, peak **5.392 = bar + 0.492**.
+
+**The catch does not move** - measured, not assumed. `tools/carrypair.ts 0.44 0`
+(W.171's state) and the shipped pair print the same last drawn run frame
+(t 4.771 s, plantT 0.993): top hand **-0.045 m ahead of the hip, 2.020 m high,
+pair 0.440 m, far chord 0.577 m, far elbow 136.9°, from the butt 1.100/1.540 m**,
+and seamcheck reads 0 position steps, 0 teleports.
+
+**What the owner will see** (`stills/w172-carry.png`, four carry frames): the
+pole is carried up-forward with both hands on it and both elbows bent; the near
+carrying elbow rides at chin height with the hand at the sternum (43-56°), and
+the far hand is the higher one, 0.30 m up the shaft. That tighter carrying arm
+is the price of the far hand coming inside its reach.

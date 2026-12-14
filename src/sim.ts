@@ -143,11 +143,13 @@ export const C = {
   // 0.608 m), so the seat clamped it and the far arm was drawn 153-157 deg for
   // the whole run. tools/carrypair.ts sweeps the two numbers the carry owns:
   // the split (>= 0.30 so W.91's "hands too close" does not return) and how
-  // far the WHOLE pair is slid down the shaft toward the butt. 0.32 and 0.13
-  // hold the far chord at 0.542 m and its elbow at 106-122 deg on every carry
-  // frame; both return to the plant's (0.44, 0) by the catch, so the hand-over
-  // and the crossing do not move. The pole is rigid: the slide shows as the
-  // 0.13 m of stub that is already past the top hand in the carry.
+  // far the WHOLE pair is slid down the shaft toward the butt. 0.305 and 0.165
+  // hold the far chord at 0.545 m and its elbow at 106.9-122.9 deg on every
+  // carry frame; both return to the plant's (0.44, 0) by the catch, so the
+  // hand-over and the crossing do not move. The carry draws no stub past the
+  // top hand (see the W.172 note in the run's frame builder), so the slide shows
+  // only as the hands sitting 0.385/0.690 m from the butt instead of
+  // 0.550/0.837 m.
   RUN_CARRY_GAP: 0.305, // the carry's two-hand split along the shaft
   RUN_CARRY_SLIDE: 0.165, // the whole pair slid down the shaft toward the butt
   /** Measured peak chord shortening as a fraction of GRIP. A real vaulter's
@@ -1738,6 +1740,12 @@ const lerpAng = (a: number, b: number, k: number): number => {
   return a + d * k;
 };
 
+/** W.172: 0 in the carry, 1 at the catch. The carry's grip pair and the slide
+ *  down the shaft both return to the plant's own values on this clock, so the
+ *  hand-over, the crossing and the drawn pole's tip do not move. Exported so
+ *  tools/carrypair.ts measures the same clock the sim draws on. */
+export const carryPairKAt = (plantT: number): number => smooth(clamp((plantT - 0.55) / 0.45, 0, 1));
+
 export class VaultSim {
   stage: Stage = 'run';
   time = 0;
@@ -2740,17 +2748,14 @@ export class VaultSim {
     };
   }
 
-  /** The carry's own two-hand split: the rig's shoulder width is 0.164 m, and
-   *  the drawn pair holds a real split from the first stride (Pass R). The full
-   *  0.38 m pole grip is only reachable once the shaft tips down into the
-   *  plant (the far arm's 0.60 m cannot cover 0.38 m along a level pole held
-   *  out in front of the chest), so the carry opens to it over the plant. */
-  /** 0 in the carry, 1 at the catch: the carry's pair returns to the plant's
-   *  own grip over the arrival, on the same clock the drawn body slides on. */
   private carryPairK(): number {
-    return smooth(clamp((this.plantT() - 0.55) / 0.45, 0, 1));
+    return carryPairKAt(this.plantT());
   }
 
+  /** The carry's own two-hand split: the rig's shoulder width is 0.164 m, and
+   *  the drawn pair holds a real split from the first stride (Pass R). The full
+   *  0.44 m grip is only reachable once the shaft tips down into the plant, so
+   *  the carry holds its own pair and opens to the plant's over the arrival. */
   private runGripGap(): number {
     // PASS T: the competition grip width for the WHOLE approach - no shrinking,
     // no opening at the plant. Pass S carried a 0.24 m pair (a shoulder-width
