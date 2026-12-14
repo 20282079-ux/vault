@@ -1595,13 +1595,18 @@ rotation by d changes the interior angle by −d, so d = now − target) and the
 arrival frame's 16.004 needed a 0.01 margin because `acos` read a hair over.
 
 **2. The foot's cap: travel is not penetration.** `landsteps`' foot limit is
-**old 0.05 m absolute after land 0.10 → new 0.10 m a drawn frame** (0.05 before
-land 0.10 and 0.07 before contact unchanged). The foot's skin never reads below
-the mat's drawn top (0.0000 m or more), and 0.44 m of shin at 12 deg is 0.092 m of
-foot travel by geometry. A rigid pad forces the knee to jerk.
+**old 0.05 m absolute after land 0.10 → new 0.10 m a drawn frame**. The code is
+`x.at < 0.10 ? 0.07 : 0.10`: the 0.07 before land 0.10 is unchanged and there was
+never a 0.05 before it (my earlier sentence said there was — corrected). The
+contact rule is held by `footcheck` (green on both builds), not by the `surfN`
+number: `landread`'s `surfN` is `foamTopAt(...)`, the mat's top height, so 0.0000
+says the skin is on the mat, not that it is inside it. 0.44 m of shin at 12 deg
+is 0.092 m of foot travel by geometry, and a rigid pad forces the knee to jerk.
 
-**3. The whip: the knee is fixed, armcheck is the block.** With the whip in,
+**3. The whip: the knee is fixed, armcheck is 3 mm from the block.** With the whip in,
 landsteps is **green** for the first time: kneeF 15.9 at the arrival (cap 16) and
 **−12.00, −12.00, −9.74** after land 0.10, feet 0.044 / 0.070. But armcheck goes
 red and seamcheck gains 2 velocity steps and 3 root steps (12 → 15), so the whip
-stays out and `src/sim.ts` is unchanged. The next pass is armcheck's line.
+stays out and `src/sim.ts` is unchanged. armcheck's exact line: **flight hands
+0.673 m from the trunk anchor, want <= 0.670** — 3 mm is all that keeps the whip
+(and four passes of knee work) out. The next pass is that 3 mm.
