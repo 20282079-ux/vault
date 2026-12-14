@@ -1386,3 +1386,31 @@ gate keeps its ten greens.
 hip reads 0.90 → −0.60 (45%) at st 1.05 and landsteps fails. The air's start
 tangent on the drawn TOP HAND is not built; the release's 58% at st 1.04 and the
 hand-over's 81% at the release stand.
+
+## W.162 — the air's start built as a state: measured, not shipped
+
+Built exactly as asked, then reverted. The hand-over values on the ideal path
+(the last pole frame -> the first air frame): drawn root **(1.2744, 5.3403)** at
+air 0.000 moving at **(2.04, 0.07) m/s**; the drawn top hand **(0.6920, 4.6020)**
+with the pole's own rising velocity; the drawn hip's vy at that frame 0.07. The
+pole's last frames run root vx 2.98, 2.92, 2.75, ... 2.22.
+
+The air's start was rebuilt as a tangent-matched cubic Hermite per coordinate:
+p0 = the pole's last drawn root, m0 = the pole's own outgoing velocity, p1 = the
+air's own root this frame, m1 = the air's own previous velocity, over T = 6
+frames and then T = 2. Neither holds:
+
+- **T = 6 frames:** the air's own vx runs 2.43, 2.56, 3.51, 4.67, **5.49**, 5.38
+  (the pole hands over at 2.04) and posecheck gains 4 problems — a joint moves
+  0.20 m in one frame at air 1.20 and the crossing's trunk reads up.y −0.43
+  against a 0.35 cap — plus seamcheck's 2 velocity steps and a bad seam.
+- **T = 2 frames:** the tangent feedback is unstable: the drawn hip reads 0.33,
+  **5.42**, 5.29 m/s at air 0.004-0.017 and seamcheck's root steps rise to 19.
+
+The reason is structural: m1 is estimated from the air's own PREVIOUS frame,
+which is itself already corrected by the Hermite, so the correction feeds back.
+A correct build needs the air's own trajectory solved ahead (or the Hermite
+anchored on the air's *uncorrected* root, stored separately), which is a bigger
+change than this pass could check. `src/sim.ts` is back at `d155274`'s behaviour:
+bundle `index-DeGM98nk.js`, 177,989 bytes, sha256 6810bf1f... and the gate is the
+same ten green, ten red. The whip was NOT put in (its precondition did not hold).
