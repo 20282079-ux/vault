@@ -1188,3 +1188,35 @@ its 0.095 cap and `posecheck` gains 2 problems. Not shipped; neither the spread
 nor the window change was kept. The beat's cause is not yet located — the next
 probe is the extension curve (`d` / `dTarget` at st 1.00–1.08) against the
 pole's `phi` rate, not `PUSH_BRAKE`.
+
+## W.156 — the three sequences, probed (no behavior change)
+
+`tools/w156probe.ts` steps the ideal vault at 240 Hz and prints the drawn hand
+through the hand-over, the drawn root's vy against the CM's through the press,
+and `d` / `dTarget` / `phiDot` through the release. All numbers below are from it
+at `3c16dc3`.
+
+**1. The opening's first frame.** The drawn hand and the schedule's own target
+are the same point on every frame (the tools pass no seam), and the far hand's
+step reads 1.35, 1.46, **2.00**, 1.95, 1.94 cm across air 0.854 → 0.879. The
+schedule's first frame adds **0.06 cm** over its neighbours: p0 is already the
+drawn hand at that frame, so there is no jump to print. The 2.67 is on motioncheck's
+`no swing` / `no turn` paths only; the ideal path's worst here is 2.00.
+
+**2. The press bump.** The drawn root's vy reads 3.22, 3.79, **4.69**, 4.58,
+4.48 at st 0.283–0.300 while the CM holds 1.15, 1.14, 1.13, 1.13. `up.y` changes
+slope at the same frame (0.1625, 0.1413, 0.1126: −0.0202 then −0.0283 a frame),
+so the bump is in the attitude term. A 22 m/s² rate limiter on the drawn root's
+vy was tried and REMOVED: fed back per frame it amplified the bump (6.70 m/s at
+st 0.296) and made the release beat worse (71%). The drawn root leads the CM by
+2.5–3.5 m/s through the press, so a limiter alone cannot bring 3.22 to 1.15
+without moving the drawn pelvis 0.3 m off the solve.
+
+**3. The release beat.** At st 1.0292 `d` 0.845, `dTarget` 0.880 and `phiDot`
+0.455 are all smooth (no step across 1.025 → 1.033), so the extension curve is
+NOT the discontinuity. The root's vy steps 1.35 → −0.47 → −0.81 at that frame,
+and it is the frame the turn fires. The root's own terms there are
+`monoCubic(RELEASE_LEAD, t − turnWall)` (a monotone cubic whose start slope is
+zero by construction), `0.045·extK` and `hang`; the step survives with the lead
+excluded, so it belongs to the release's own hip solve, not to any of the three
+draw offsets. Not fixed.
