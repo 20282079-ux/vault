@@ -588,13 +588,12 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
     // pointed 16 deg down so the ankle sits inside the knee's band.
     const fRest = norm({ x: -1, y: 0.15 });
     const contact = { x: h === 'N' ? ankleXN : ankleXF, y: h === 'N' ? ankleYN : ankleYF };
-    // W.145: THE TOE SEATS ON THE PAD AT THE SHOE'S OWN HALF-DEPTH. W.143 seated
-    // it at the ankle's footSkin (the sole's full depth), which left the drawn
-    // sole 1-2 cm above the foam and the calves 0.09/0.10 high. The pad + the
-    // sole's half-depth is the same seat the hands use (padAt + the hand's own
-    // radius + skin); the sole's bottom then touches.
+    // W.145c (audit): SHOE_SOLE = 0.059 is the sole's bottom BELOW the foot's
+    // line, so the seat is the pad + the full depth: at +0.059 the drawn sole
+    // touches. W.145's half-depth was a no-op that would have sunk the sole
+    // 3 cm had it bound. The calves closed from the root's x freeze, not this.
     const toeX = contact.x + fRest.x * boneFoot;
-    const toeRest = { x: toeX, y: padAt(toeX, p.root.x) + 0.059 / 2 };
+    const toeRest = { x: toeX, y: padAt(toeX, p.root.x) + 0.059 };
     // mostly linear: a smoothstep's 1.5x mid-peak was the step, and the toe's
     // own distance (x and y) is fixed; 0.85*u + 0.15*smooth has a 1.08 peak.
     // W.144: the far chord is longer, so the far leg gets a slightly longer
