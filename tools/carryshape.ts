@@ -21,7 +21,7 @@
 // The search runs the REAL sim for each (slide, tilt) so it measures what is
 // drawn, not a prediction.
 import { VaultSim, C, type Frame, type Vec } from '../src/sim';
-import { buildRig, L, LIMB } from '../src/rig';
+import { buildRig, LIMB } from '../src/rig';
 
 const DT = 1 / 240;
 const DRAW = 4;
@@ -216,4 +216,3 @@ if (args[0] === 'before') {
     table(arr);
   }
 }
-void L;

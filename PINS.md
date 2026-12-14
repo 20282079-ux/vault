@@ -1889,10 +1889,12 @@ the grip point at the hip (0.34 m ahead, 0.12 m above), the stride roll 0.12 rad
 | near elbow | 46.8-56.2° | **90.7-99.4°** |
 | near hand height | 1.306-1.344 m | **0.952-0.992 m** |
 | near hand in front of the torso | +0.145..+0.183 m | **+0.056..+0.084 m** |
-| shaft clearance from the torso | 0.153 m | **0.046 m** (clear at every frame) |
+| shaft clearance from the torso | 0.153 m | **0.046 m** centre-line to the torso's surface; the pole's own 0.05 m stroke leaves **0.021 m** of visible gap |
 | far elbow | 106.9-122.9° | **101.7-111.1°** |
 | far hand from its shoulder | 0.545 m | **0.511 m** |
 | pair | 0.305 m | **0.380 m** |
+| arrival, plantT 0.57 (hand at the shoulder) | 44.5°, hand 1.580 | 48.7°, hand 1.415 |
+| arrival, plantT 0.99 (the catch) | 152.9°, hand 2.030 | 146.7°, hand 2.021 |
 
 **Limits touched, old -> new:** `RUN_CARRY_GAP` 0.305 -> **0.38 m**;
 `RUN_CARRY_SLIDE` 0.165 -> **0.20 m**; the carry hand's grip point
@@ -1912,10 +1914,12 @@ of the hip, **2.020 m** high, pair **0.440**, far chord **0.577**, far elbow
 **136.9°**, from the butt **1.100/1.540**. seamcheck: 0 position steps, 0
 teleports. Crossing exact: CM **5.386 = 4.900 + 0.486**, peak **5.392**.
 
-**Two things the arrival does, honestly:** the near elbow drops to 48.7° at
-plantT 0.57 as the hand rises past the shoulder (a folded arm at the pass, then
-146.7° at the grip), and the far elbow leaves 100-130 at t 4.454 s (plantT 0.49,
-135.9°) into the press. The steady carry holds both bands on every frame.
+**The carry window is plantT <= 0.34** (the table's rows): that is where the
+hand starts its rise to the plant. After it the arrival does two things the
+table's last two rows show: the near elbow drops to 48.7° at plantT 0.57 as the
+hand passes the shoulder (then 146.7° at the grip), and the far elbow leaves
+100-130 at t 4.454 s (plantT 0.49, 135.9°) into the press. Both arms hold their
+bands on every frame of the steady carry.
 
 **State:** all ten green (simcheck, posecheck, settlecheck, landsteps,
 landposecheck, footcheck, armcheck, polecheck, anatomy, airshape); ten red with
@@ -1924,7 +1928,8 @@ the same counts as the published commit (motioncheck 5, seamcheck 1 hip-envelope
 catchshape, landelbow 54, landknee 3, gripcheck 4, headcheck 3). runcheck
 **0 problems** (hand fwd 18 cm, y 0.95-0.99, stub-head 0.190, mid carry 2.59 m),
 runpose PASS, runstep red as at HEAD. runarmcheck 3 gates (was 4): the near
-elbow's step 0.050 m in one frame at the plant's pass (13 frames > 0.03), the
-far elbow's bend 69-78° and its leg correlation -0.03 (both the far arm
-carrying, by W.91/W.172). gripcheck's carry-jump fact 0.0031 -> 0.0067 m per
-1/60 s (its red set unchanged).
+elbow's step 0.041 m in one frame at the plant's pass (12 frames > 0.03; the
+base was 0.032 m and 5 frames - the lower hand's shorter chord makes the same
+pass twice as sensitive), the far elbow's bend 69-78° and its leg correlation
+-0.03 (both the far arm carrying, by W.91/W.172). gripcheck's carry-jump fact
+0.0031 -> 0.0053 m per 1/60 s (its red set is unchanged: 4 facts).

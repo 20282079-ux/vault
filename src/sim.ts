@@ -138,18 +138,15 @@ export const C = {
   // (Neuff pole guide; brianmac: top hand ~12 in down). Pass S's 0.06 m made the
   // hand the very top of the pole, which is not how a pole is held.
   POLE_ABOVE: 0.25, // pole sticking past the upper hand
-  // PASS W.172: THE CARRY'S OWN GRIP PAIR. At the plant's 0.44 m split the
-  // carried lower hand sits 0.78 m from the far shoulder (the reach is
-  // 0.608 m), so the seat clamped it and the far arm was drawn 153-157 deg for
-  // the whole run. tools/carrypair.ts sweeps the two numbers the carry owns:
-  // the split (>= 0.30 so W.91's "hands too close" does not return) and how
-  // far the WHOLE pair is slid down the shaft toward the butt. 0.305 and 0.165
-  // hold the far chord at 0.545 m and its elbow at 106.9-122.9 deg on every
-  // carry frame; both return to the plant's (0.44, 0) by the catch, so the
-  // hand-over and the crossing do not move. The carry draws no stub past the
-  // top hand (see the W.172 note in the run's frame builder), so the slide shows
-  // only as the hands sitting 0.385/0.690 m from the butt instead of
-  // 0.550/0.837 m.
+  // PASS W.172: THE CARRY OWNS ITS GRIP PAIR. At the plant's 0.44 m split the
+  // carried lower hand sat 0.78 m from the far shoulder (the reach is 0.608 m),
+  // so the seat clamped it and the far arm was drawn 153-157 deg for the whole
+  // run. W.173 then moved the pair to the hip (see below): the shipped numbers
+  // are RUN_CARRY_GAP 0.38 and RUN_CARRY_SLIDE 0.20, which hold the far chord at
+  // 0.511 m and its elbow at 101.7-111.1 deg on every steady-carry frame. Both
+  // return to the plant's (0.44, 0) by the catch, so the hand-over and the
+  // crossing do not move. The carry draws no stub past the top hand (see the
+  // W.172 note in the run's frame builder).
   // PASS W.173: THE CARRY'S SHAPE. W.172's slide fixed the far arm but pulled
   // the near carrying hand onto the sternum (elbow 47-56 deg, its arm across
   // the jersey). A carry is the lower hand at the hip with the elbow bent
@@ -2727,7 +2724,7 @@ export class VaultSim {
     // it passed the head at plantT 0.70 and the plant's stub end came within
     // 0.157 m of the head's centre (runcheck wants 0.16). smooth(lift) is 0 at
     // the hip and 1 at the catch, so the carry and the hand-over do not move.
-    const rise = 0.5 * (lift + smooth(lift));
+    const rise = 0.75 * lift + 0.25 * smooth(lift);
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
     const bob = Math.cos(4 * Math.PI * (phase - 0.12)) * 0.012 * (1 - e);
     return {
