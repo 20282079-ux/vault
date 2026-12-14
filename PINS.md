@@ -1228,3 +1228,34 @@ collapse, carried by every term. The real, contained defect the audit found is
 follower integrates per substep, so the drawn pelvis saves ~0.45 cm and spends
 it on the frame's first substep. That is the press's 3.22 → 4.69, and it feeds
 the release's beat too. Not fixed in this pass.
+
+## W.157 — the follower clocked to the step: measured, not shipped
+
+The contained defect is real: `buildFrame` runs several times in one sim step
+(the pole's bend at ~3041, the bar check, the draw), and each call spent another
+`hk` and another error-cap pull on a target that had not moved between those
+calls. Clocking the follower AND its 0.025 m cap to one advance per stageTime
+was built and measured:
+
+- **seamcheck PASSES** — 526 frames, no step above 25%, the release's 1.97 m/s
+  arc stop printed. The st 0.30 fault (3.38 → 4.55) and the release's 1.91 →
+  −0.21 are both gone. That is the first time either has closed.
+- **The press:** drawn root vy 3.24, 3.86, 3.85, 4.76, **4.99**, 4.43 at st
+  0.283–0.304 (was 3.22, 3.79, 4.69, 4.58, 4.48). The bump moved one frame
+  later and is still above 4.0; the CM holds 1.17–1.13.
+- **The cost:** `posecheck` and `simcheck` both fail on ONE fact — the drawn
+  air pitch lands at 235.0 deg, a hair under the 235–255 window — and
+  `motioncheck` goes from 2 hand-step facts to **18** (the follower's lag feeds
+  the air's arm targets). Raising `hk` to 20/s and 26/s keeps seamcheck green
+  and the pitch fault, and keeps the 18.
+
+Not shipped: it trades seamcheck (1 gained) for posecheck + simcheck (2 lost)
+and 16 extra motioncheck facts. `src/sim.ts` is back at `d8a4d2a`'s behaviour;
+the bundle is unchanged.
+
+**motioncheck's 2 × 2.67.** Not decided this pass. The fact's own line puts the
+step at air 0.862 far, the schedule's first frame; the ideal path reads 2.00 cm
+there (neighbours 1.94) and the drawn hand equals the target on every frame.
+The mutants' per-frame hand and pipeline sequences over air 0.845–0.900 were
+not printed: the pass ran out of budget after the follower experiments. The
+window move the owner allowed is therefore NOT applied.
