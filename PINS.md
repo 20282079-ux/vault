@@ -1076,16 +1076,25 @@ hand of the frame** - which is the catch from air 1.17 on - over D = 0.48 s
 it has written exactly the catch, so the catch takes over with no blend of its
 own.
 
-**Arithmetic.** Arc (hand's grip point to catch, body frame): near **1.23 m**,
-far **1.23 m** (worst path 1.30 on the late turn). Peak = `1.875 * 1.23 / 0.48
-= 4.80 m/s = 2.00 cm` a 240 frame per hand. The drawn target's maximum in the
-schedule's own window (0.86-1.34) is **3.24 cm** at air 1.217 (near): the extra
-1.2 cm is the shoulder's own world motion (the root moves 1.2-1.6 cm a frame
-there), which rides the hand. It is under 2.5 for the SCHEDULE but not for the
-drawn target - the target cannot be under the body that carries it.
+**Arithmetic.** Arc (hand's grip point to catch, shoulder frame, summed per
+frame): near **1.185 m**, far **1.116 m**. Peak = `1.875 * 1.185 / 0.48 =
+4.63 m/s = 1.93 cm` a 240 frame (near) and 1.82 (far). The drawn target's
+maximum in the schedule's own window (0.86-1.34) is **3.24 cm** at air 1.217
+(near). At air 1.604 the drawn hand steps 3.59 cm: the SHOULDER alone moves
+**2.46 cm** of it and the hand's own motion relative to the shoulder is
+**1.14 cm**. So the hand's own step is 1.1-1.2 cm all the way; the world step is
+the shoulder's 2.2-2.5 plus it. The target cannot be under the body that
+carries it.
 
 **No seam at 1.34.** Steps at 1.3333 / 1.3375 / 1.3417 / 1.3458: 3.05 / 3.04 /
 3.04 / 3.06 cm - continuous through the schedule's end, no blend of its own.
+
+**The head clearance is composed, not replaced.** W.166/W.170's push runs before
+this block; a plain overwrite dropped it and the drawn hand came **0.249 m**
+from the head (airshape's cap 0.30; the build before this pass read 0.310), and
+the no-swing far hand **0.174**. The same radial push and the 0.14 m pair gap
+are re-applied after the schedule, at radius **0.305 m (old 0.272 for the push's
+own radius, new 0.305)** so the hand clears airshape's 0.30. airshape passes.
 
 **Caps removed.** W.151's `ARC_STEP = 0.018` and `RAD_STEP = 0.010` are GONE
 with the error-fraction formula they bounded; nothing is rate-capped in the

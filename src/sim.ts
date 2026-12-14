@@ -6553,13 +6553,6 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         this.cmDraw = null;
       }
     }
-    // W.182/W.121: THE ARMS AFTER THE TURN. Both arms straight up past the pole
-    // read as a mannequin, and W.182's tuck (near hand under the shoulder) read
-    // as a triangle over the face. Both arms now open out and down - the near
-    // one 38 deg below the body's forward line at 0.56 m, the far 53 deg below
-    // it at 0.59 - on a short arc about each own shoulder, so no chord passes
-    // through the shoulder and folds the elbow. The ramp is air 0.86-1.04, the
-    // pose holds to 1.34 and the catch takes over by 1.56.
     // W.153: THE OPENING IS A TIME-DRIVEN SCHEDULE THAT ENDS ON THE CATCH.
     // The owner's ruling: the opening must end where the catch stage starts, not
     // at the landing pose. That makes the arc short (the catch is a body-frame
@@ -6598,6 +6591,38 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       const preF = handFreeFar;
       handFreeNear = { x: lerp(seedN.x, preN.x, s), y: lerp(seedN.y, preN.y, s) };
       handFreeFar = { x: lerp(seedF.x, preF.x, s), y: lerp(seedF.y, preF.y, s) };
+      // W.153: THE SCHEDULE COMPOSES WITH THE HEAD CLEARANCE, IT DOES NOT REPLACE
+      // IT. W.166/W.170's push runs BEFORE this block, so writing the hand here
+      // discarded it: the drawn hand came 0.249 m from the head (airshape wants
+      // >= 0.30; the build before this pass read 0.310) and the no-swing far
+      // hand 0.174. The same push is applied after the schedule, with its own
+      // 0.272 m radius and the same 0.14 m pair gap (W.112).
+      const bendH = bendBy(curlAir * (1 - 0.68 * chinAir), L.headUp);
+      const headH = {
+        x: root.x + up.x * L.headUp + fwd.x * bendH,
+        y: root.y + up.y * L.headUp + fwd.y * bendH + 0.077,
+      };
+      // 0.272 -> 0.305 (old -> new, WIDER): the pipeline push kept 0.272 and the
+      // chord brought the hand to 0.27, under airshape's own 0.30 cap.
+      const clearR = 0.305;
+      {
+        const dxn2 = handFreeNear.x - headH.x;
+        const dyn2 = handFreeNear.y - headH.y;
+        const dn2 = Math.hypot(dxn2, dyn2);
+        if (dn2 > 1e-6 && dn2 < clearR) handFreeNear = { x: headH.x + (dxn2 / dn2) * clearR, y: headH.y + (dyn2 / dn2) * clearR };
+        const dxf2 = handFreeFar.x - headH.x;
+        const dyf2 = handFreeFar.y - headH.y;
+        const df2 = Math.hypot(dxf2, dyf2);
+        if (df2 > 1e-6 && df2 < clearR) handFreeFar = { x: headH.x + (dxf2 / df2) * clearR, y: headH.y + (dyf2 / df2) * clearR };
+        const dxp = handFreeNear.x - handFreeFar.x;
+        const dyp = handFreeNear.y - handFreeFar.y;
+        const dp = Math.hypot(dxp, dyp);
+        if (dp > 1e-9 && dp < 0.14) {
+          const push = ((0.14 - dp) / 2) * smooth(clamp((0.14 - dp) / 0.05, 0, 1));
+          handFreeNear = { x: handFreeNear.x + (dxp / dp) * push, y: handFreeNear.y + (dyp / dp) * push };
+          handFreeFar = { x: handFreeFar.x - (dxp / dp) * push, y: handFreeFar.y - (dyp / dp) * push };
+        }
+      }
       armBendNear = { x: 0, y: 1 };
       armBendFar = { x: 0, y: 1 };
       // W.153: the FEET keep their own W.151 clock (0.86-1.04 ramp, 1.34-1.56
