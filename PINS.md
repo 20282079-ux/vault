@@ -1206,7 +1206,7 @@ drawn hand at that frame, so there is no jump to print. The 2.67 is on motionche
 **2. The press bump.** The drawn root's vy reads 3.22, 3.79, **4.69**, 4.58,
 4.48 at st 0.283–0.300 while the CM holds 1.15, 1.14, 1.13, 1.13. `up.y` changes
 slope at the same frame (0.1625, 0.1413, 0.1126: −0.0202 then −0.0283 a frame),
-so the bump is in the attitude term. A 22 m/s² rate limiter on the drawn root's
+but that term is only ~0.69 m/s of the 3.5 m/s gap; most of the bump is `hang`. A 22 m/s² rate limiter on the drawn root's
 vy was tried and REMOVED: fed back per frame it amplified the bump (6.70 m/s at
 st 0.296) and made the release beat worse (71%). The drawn root leads the CM by
 2.5–3.5 m/s through the press, so a limiter alone cannot bring 3.22 to 1.15
@@ -1215,8 +1215,16 @@ without moving the drawn pelvis 0.3 m off the solve.
 **3. The release beat.** At st 1.0292 `d` 0.845, `dTarget` 0.880 and `phiDot`
 0.455 are all smooth (no step across 1.025 → 1.033), so the extension curve is
 NOT the discontinuity. The root's vy steps 1.35 → −0.47 → −0.81 at that frame,
-and it is the frame the turn fires. The root's own terms there are
-`monoCubic(RELEASE_LEAD, t − turnWall)` (a monotone cubic whose start slope is
-zero by construction), `0.045·extK` and `hang`; the step survives with the lead
-excluded, so it belongs to the release's own hip solve, not to any of the three
-draw offsets. Not fixed.
+and it is the frame the turn fires. `RELEASE_LEAD` is not it either
+(zeroing the lead leaves 1.81 → 0.17 m/s). The step is the CM's own apex
+collapse at that frame, and every term of the root carries it. Not fixed.
+
+**Corrections after the audit (67aff19).** My first reading of item 2 blamed the
+attitude for the whole press bump: `up` contributes ~0.69 m/s of the 3.5 m/s gap
+and `hang` the rest. My first reading of item 3 blamed the release's hip solve:
+zeroing `RELEASE_LEAD` leaves 1.81 → 0.17, and the step is the CM's own apex
+collapse, carried by every term. The real, contained defect the audit found is
+`hang`'s frame-rate: its target is refreshed once per drawn frame while the
+follower integrates per substep, so the drawn pelvis saves ~0.45 cm and spends
+it on the frame's first substep. That is the press's 3.22 → 4.69, and it feeds
+the release's beat too. Not fixed in this pass.
