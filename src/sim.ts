@@ -1850,6 +1850,8 @@ export class VaultSim {
   private seamLegs: { thN: number; thF: number; knN: number; knF: number; anN: number; anF: number } | null = null;
   private seamCurl: number | null = null;
   private drawCurlNow = 0;
+  /** W.153: the opening's grip point in the shoulders' polar frames (captured once). */
+  private openSeed: { n: { a: number; r: number }; f: { a: number; r: number }; farNear: boolean; t0: number } | null = null;
   /** the hands as the pole left them, in the flight's own arc coordinates, so
    *  the arc starts at the grip itself instead of a chord through the shoulder */
   private releaseArms: { n: { ang: number; rad: number }; f: { ang: number; rad: number } } | null = null;
@@ -6558,93 +6560,59 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // it at 0.59 - on a short arc about each own shoulder, so no chord passes
     // through the shoulder and folds the elbow. The ramp is air 0.86-1.04, the
     // pose holds to 1.34 and the catch takes over by 1.56.
-    if (st === 'air' && handFreeNear && handFreeFar && this.stageTime > 0.86) {
-      // a straight ramp, not an eased one: the eased middle put 0.166 m of
-      // hand travel in one 60 Hz frame and folded the top elbow 43 deg in a
-      // frame. 0.86-1.05 spreads the same travel over 11 frames, and the ankle
-      // is already relaxed at the owner's 0.900
-      // W.121: THE OPEN POSE HOLDS THROUGH THE FALL. It used to peak at 1.05 and
-      // give 60% of itself back by 1.25, so the fall frame - the one the eye
-      // reads longest - was still the catch: both hands up by the face and the
-      // near elbow folded 48 deg. The ramp now opens by 1.04, holds to 1.34 and
-      // returns to the catch by 1.56.
-      const after =
+    // W.153: THE OPENING IS A TIME-DRIVEN SCHEDULE THAT ENDS ON THE CATCH.
+    // The owner's ruling: the opening must end where the catch stage starts, not
+    // at the landing pose. That makes the arc short (the catch is a body-frame
+    // point 0.55 m up-forward of the shoulder, not the 2.60 m sweep around the
+    // shoulder to the 38-deg landing pose), so the same min-jerk clock runs
+    // slower. The hand is a straight interpolation from its own grip point at
+    // air 0.86 to the pipeline's own hand of that frame (which IS the catch from
+    // air 1.17 on), so at s = 1 the schedule has written exactly the catch and
+    // the catch takes over with no seam at all.
+    if (st === 'air' && handFreeNear && handFreeFar && this.stageTime >= 0.86) {
+      const OPEN_D = 0.48;
+      const jerk = (x: number): number => {
+        const q = Math.max(0, Math.min(1, x));
+        return q * q * q * (10 - 15 * q + 6 * q * q);
+      };
+      const shA = gripShoulders(root, up, fwd, this.drawCurlNow, 0, girdleAt(this.stageTime));
+      const pol = (h: Vec, o: Vec): { a: number; r: number } => {
+        const dx = h.x - o.x;
+        const dy = h.y - o.y;
+        return { a: Math.atan2(dy, dx), r: Math.hypot(dx, dy) };
+      };
+      const farNear =
+        Math.hypot(handFreeFar.x - shA.n.x, handFreeFar.y - shA.n.y) <
+        Math.hypot(handFreeFar.x - shA.f.x, handFreeFar.y - shA.f.y);
+      if (this.openSeed === null) {
+        this.openSeed = { n: pol(handFreeNear, shA.n), f: pol(handFreeFar, farNear ? shA.n : shA.f), farNear, t0: this.stageTime };
+      }
+      const seed = this.openSeed;
+      const p = Math.min(1, (this.stageTime - seed.t0) / OPEN_D);
+      const s = jerk(p);
+      const oF = seed.farNear ? shA.n : shA.f;
+      // the seed rides the body: the same polar point about the same shoulder
+      const seedN = { x: shA.n.x + Math.cos(seed.n.a) * seed.n.r, y: shA.n.y + Math.sin(seed.n.a) * seed.n.r };
+      const seedF = { x: oF.x + Math.cos(seed.f.a) * seed.f.r, y: oF.y + Math.sin(seed.f.a) * seed.f.r };
+      const preN = handFreeNear;
+      const preF = handFreeFar;
+      handFreeNear = { x: lerp(seedN.x, preN.x, s), y: lerp(seedN.y, preN.y, s) };
+      handFreeFar = { x: lerp(seedF.x, preF.x, s), y: lerp(seedF.y, preF.y, s) };
+      armBendNear = { x: 0, y: 1 };
+      armBendFar = { x: 0, y: 1 };
+      // W.153: the FEET keep their own W.151 clock (0.86-1.04 ramp, 1.34-1.56
+      // fade), not the arm schedule's. On the schedule's slower middle the ankle
+      // was still partly open at the fall's peak and the drawn foot read 172 deg
+      // off the body's axis (footcheck wants <= 170). The arms are this pass's
+      // subject; the feet are not.
+      const kA =
         clamp((this.stageTime - 0.86) / 0.18, 0, 1) *
         (1 - smooth(clamp((this.stageTime - 1.34) / 0.22, 0, 1)));
-      if (after > 0) {
-        const arc = (hand: Vec, rTo: number, aTo: number, frac: number): Vec => {
-          const shA = gripShoulders(root, up, fwd, this.drawCurlNow, 0, girdleAt(this.stageTime));
-          const o = hand === handFreeNear || Math.hypot(hand.x - shA.n.x, hand.y - shA.n.y) < Math.hypot(hand.x - shA.f.x, hand.y - shA.f.y) ? shA.n : shA.f;
-          const dx = hand.x - o.x;
-          const dy = hand.y - o.y;
-          const r0 = Math.hypot(dx, dy);
-          const a0 = Math.atan2(dy, dx);
-          let da = aTo - a0;
-          while (da > Math.PI) da -= Math.PI * 2;
-          while (da < -Math.PI) da += Math.PI * 2;
-          // W.151: THE OPEN IS A RATE, NOT A JUMP. `after` is a fraction of the
-          // REMAINING error, so the exponential's own speed grew to 12.4 cm a
-          // 240 Hz frame on the no-swing path (the owner's cap is 2.5 cm), and
-          // 4.5 cm even on the ideal. Each frame now advances at most ARC_STEP
-          // along the arc and RAD_STEP in radius. The pose, its clock and both
-          // hands' destinations are unchanged; only the speed is bounded.
-          const ARC_STEP = 0.018;
-          const RAD_STEP = 0.010;
-          const capA = ARC_STEP / Math.max(0.26, r0);
-          const stepA2 = Math.max(-capA, Math.min(capA, da * after * frac));
-          const stepR = Math.max(-RAD_STEP, Math.min(RAD_STEP, (rTo - r0) * after));
-          // W.151: the 0.26 m floor is approached at the same rate, never snapped
-          // to: a hand inside it would otherwise jump out in one frame.
-          const r = Math.max(Math.min(0.26, r0 + RAD_STEP), r0 + stepR);
-          const a = a0 + stepA2;
-          const outH = { x: o.x + Math.cos(a) * r, y: o.y + Math.sin(a) * r };
-          return outH;
-        };
-        // W.121: BOTH ARMS OPEN, NEITHER ONE AT THE FACE. The near hand used to
-        // tuck under the shoulder (r 0.27) and the elbow folded to 48 deg; with
-        // the far hand by the face as well the fall read as a triangle over the
-        // head. A vaulter coming down opens both arms in front and to the sides
-        // for balance: the near one 38 deg below the body's forward line at
-        // 0.56 m, the far one 53 deg below it at 0.59 m, so both elbows stay
-        // soft and both hands are clear of the head.
-        const armAt = (dn: number, fd: number): number =>
-          Math.atan2(fwd.y * fd - up.y * dn, fwd.x * fd - up.x * dn);
-        // a slow breath on the open pair (+-0.03 rad, +-0.02 m, 0.4 s), so the
-        // elbows keep working instead of holding one angle
-        const breath2 = Math.sin((2 * Math.PI * this.stageTime) / 0.4);
-        // W.126: THE UPPER ARMS STAY OFF THE TRUNK. Measured 1.0-1.35 s they
-        // sat 52-61 deg off the trunk (want >= 60) - a pair of arms held across
-        // the chest. The targets sit further down the body (0.62 -> 1.02 near,
-        // 0.80 -> 1.18 far) so both upper arms open past 60 deg and neither
-        // forearm crosses the chest; the hands stay 0.45+ m from the head.
-        handFreeNear = arc(handFreeNear, 0.56 + 0.02 * breath2, armAt(1.02, 0.62) + 0.03 * breath2, 0.55);
-        handFreeFar = arc(handFreeFar, 0.59 - 0.02 * breath2, armAt(1.18, 0.50) - 0.03 * breath2, 0.60);
-        // ONE ELBOW SIDE through the move, the seam's own world-down side, so
-        // the side does not switch mid-move. It cannot stop the geometric flip
-        // the chord itself makes as the hand passes from below the shoulder to
-        // under it (two arms in 2D always cross once); it keeps the drawn elbow
-        // on the side the landing needs. Measured: the near elbow sat 0.16 m
-        // above its shoulder at the contact (0.32 at HEAD).
-        armBendNear = { x: 0, y: 1 };
-        armBendFar = { x: 0, y: 1 };
-        // the feet relax with it: the pole's point hands the flight a foot in
-        // line with the shin; past the pole the drawn ankle comes back to the
-        // SHOE_POINT hang (60 deg to the shin), so the toes hang
-        // W.183 pairs with the leg warp above: the warp leaves the shin 7 deg
-        // further back at 1.05, so the hang is authored 7 deg deeper (0.122 rad)
-        // over the last 0.05 s. The number is the measured shin shift, not a
-        // taste value: it holds the drawn ankle on the owner's -124 at 1.05
-        // (-146.5 at 0.900, the owner's -147).
-        // W.132: THE AIR FOOT IS POINTED. The old hang held the foot 60 deg to
-        // the shin (a broken ankle no vaulter has); the owner's rule is a foot
-        // in line with the shin, 175-180 deg, from the release to the contact.
-        // The 0.122 shin compensation is gone with it: it existed to keep the
-        // hung foot on the owner's world pitch. A +-2 deg slow breath replaces
-        // the dead hold, so the foot is never frozen and never steps.
-        const hang = SHOE_POINT + 0.035 * Math.sin((2 * Math.PI * (this.stageTime - 1.0)) / 0.25);
-        ankleNear = lerp(ankleNear, hang, after);
-        ankleFar = lerp(ankleFar, hang, after);
-      }
+      const hang = SHOE_POINT + 0.035 * Math.sin((2 * Math.PI * (this.stageTime - 1.0)) / 0.25);
+      ankleNear = lerp(ankleNear, hang, kA);
+      ankleFar = lerp(ankleFar, hang, kA);
+    } else if (this.openSeed) {
+      this.openSeed = null;
     }
     // W.151: THE FLIGHT'S HAND TARGET IS NOT CLAMPED IN WORLD SPACE. Measured:
     // the drawn root moves 1.6-1.7 cm a 240 Hz frame through the fall (2.6 near

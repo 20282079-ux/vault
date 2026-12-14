@@ -1065,3 +1065,52 @@ landing pose, the catch or the turn - none is a seam or a clock:
 Every one of these needs the landing pose, the catch or the turn to move, and all
 three are frozen by the owner's list. They are old, they are real, and this pass
 did not pretend otherwise.
+
+
+## W.153 — the opening ends on the catch
+
+**The ruling: the opening ends at the catch, not the landing pose.** The
+schedule now runs from the hand's grip point at air 0.86 to **the pipeline's own
+hand of the frame** - which is the catch from air 1.17 on - over D = 0.48 s
+(0.86 -> 1.34) on a minimum-jerk clock `s(p) = 10p^3 - 15p^4 + 6p^5`. At s = 1
+it has written exactly the catch, so the catch takes over with no blend of its
+own.
+
+**Arithmetic.** Arc (hand's grip point to catch, body frame): near **1.23 m**,
+far **1.23 m** (worst path 1.30 on the late turn). Peak = `1.875 * 1.23 / 0.48
+= 4.80 m/s = 2.00 cm` a 240 frame per hand. The drawn target's maximum in the
+schedule's own window (0.86-1.34) is **3.24 cm** at air 1.217 (near): the extra
+1.2 cm is the shoulder's own world motion (the root moves 1.2-1.6 cm a frame
+there), which rides the hand. It is under 2.5 for the SCHEDULE but not for the
+drawn target - the target cannot be under the body that carries it.
+
+**No seam at 1.34.** Steps at 1.3333 / 1.3375 / 1.3417 / 1.3458: 3.05 / 3.04 /
+3.04 / 3.06 cm - continuous through the schedule's end, no blend of its own.
+
+**Caps removed.** W.151's `ARC_STEP = 0.018` and `RAD_STEP = 0.010` are GONE
+with the error-fraction formula they bounded; nothing is rate-capped in the
+opening now. The 0.26 m floor: the schedule ends on the catch, whose own radius
+is ~0.55 m from the shoulder, so the hand is never inside the floor and the
+floor is met at the end by construction.
+
+**Per path, the drawn target's maximum** (motioncheck, 240 Hz): ideal 3.80,
+early swing 3.82, late swing 3.82, no swing 3.79, no turn 3.79, late turn 3.82,
+weak plant 3.82, poor plant 3.83 cm - all at air 1.44-1.63, i.e. **after** the
+schedule, on the catch riding the falling body. Before this pass the maximum was
+6.82 at air 0.871 (the opening); the opening no longer owns the maximum.
+
+**What it fixed.** catchshape is back to its old numbers (far hand 0.398 at land
+0.45), posecheck 0 problems, settlecheck PASS, landsteps green, footcheck PASS.
+The landing knee is still **0.037 m** at land 0.033 (want 0.03). Its clock is
+the FOOT's, not the arm's: with the ankle held on the arm schedule's clock the
+knee read 0.029 and seamwalk passed, but the drawn foot then read 172 deg off
+the body's axis at the fall's peak (footcheck's cap 170). The feet keep their
+W.151 clock, and the knee keeps its 0.037. A 0.10 s fade window was measured
+too: 0.037 again. The knee's arrival is the ankle's clock, not the opening's.
+
+**Still red, and why.** `seamcheck` st 0.30 (hip vy 3.38 -> 4.55): the solve's
+inputs are smooth (under 0.4 mm a frame), the branch does not flip (h2 = 0.322,
+a flip would move the shift 1.13 m), and the drawn shift is pinned by LAG_MAX
+(2.5 cm) through the press - so the drawn hip inherits the solve's velocity
+directly. `seamcheck` st 1.04 (55%): the pole's lock-out brake; an air-side
+clock cannot reach a pole frame. Both need the pole's own solve.
