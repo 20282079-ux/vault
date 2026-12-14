@@ -1449,3 +1449,24 @@ one's push: drawn root.x at st 0.66 read −0.6888 against −0.7877 on a fresh 
 a 10 cm offset through the whole press — and `src/game.ts` keeps one sim for the
 session. `reset()` now clears them with the step counter. Measured: first vault
 −0.7877, second −0.7877.
+
+## W.164 — the drawn root's y never stepped, and landsteps is right
+
+**1. The "root y 1.90 → −0.16 (58%)" was a hip speed, not a root height.** Every
+writer of `root.y` in the air branch was instrumented per frame across st
+1.000–1.058 (240 Hz): `cm.y` 5.3057 → 5.3453, `hip.y` 0.0343 → 0.0364 (the
+seamHip → hipOwn blend), `airSink` **0.0000 on every frame**, `monoCubic(RELEASE_LEAD)`
+continuous, pre-`seamBlend` 5.3400 → 5.3818, post-`seamBlend` **5.3403, 5.3406,
+5.3410, 5.3413, 5.3418, 5.3422, 5.3427, 5.3432, 5.3438, 5.3443, 5.3449, 5.3455,
+5.3461, 5.3467, 5.3474** — v 0.07 → 0.15 m/s, no step, no writer to fix. The 58%
+is seamcheck's hip's-vertical-speed section (`release: frame 348 st 1.04 1.49 →
+−0.36 m/s`), which the tool itself labels "the arc's own apex frame" and does not
+count as a failure. The drawn root's y has no fault at 1.00–1.06, and my W.162
+report called that number a root step — wrong, corrected here.
+
+**2. landsteps is right; the whip is the thing that fails.** With the 2 cm whip
+the tool reads 60 Hz **16.59 deg in one drawn frame at land 0.129 (kneeF)**; the
+limit is 16 before land 0.10 and **12 after it**, so 16.59 at 0.129 is a real
+failure. Without the whip it reads **15.80 at land 0.029**, inside the 16 the
+seam's arrival allows. The failing joint is the knee, not the elbow. The check was
+not loosened and the whip stays out until the drawn knee's arrival is fixed.
