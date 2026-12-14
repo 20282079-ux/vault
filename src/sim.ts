@@ -3700,15 +3700,22 @@ export class VaultSim {
     // deg/frame here, so the whole window moves the attitude by under 1 deg
     // and no frame's rate is above the flight's own 2.63 deg/frame.
     if (this.rollSeam && seamMutant !== 'roll') {
-      const E = 0.18;
+      // W.142: THE ENTRY BLEND'S WINDOW FOLLOWS ITS OWN OFFSET. The ideal vault
+      // reaches the air within a degree of CROSS_ANGLE, so its 0.18 s blend
+      // moves it by under 1 deg. A vault that never swung reaches the air up to
+      // 60 deg away, and the same 0.18 s started at 2*off/E = 11 deg a 60 Hz
+      // frame: motioncheck read 14.5 deg/60 Hz, 6.26x even and 14.1 rad/s on
+      // the no-swing and no-turn paths at the air's second frame. The window now
+      // grows with the offset, so a large hand-over is the same readable speed
+      // as the ideal's and a small one is untouched.
+      const off = Math.atan2(Math.sin(this.rollSeam.att0 - this.crossAng), Math.cos(this.rollSeam.att0 - this.crossAng));
+      const E = 0.18 + 0.42 * Math.min(1, Math.abs(off) / 0.9);
       const u = clamp(this.airTime / E, 0, 1);
       if (!this.rollSeam.set) {
         const own0 = (attAt(1e-4) - attAt(0)) / (1e-4 * Math.max(1e-6, this.airTurnT));
-        const off = Math.atan2(Math.sin(this.rollSeam.att0 - this.crossAng), Math.cos(this.rollSeam.att0 - this.crossAng));
         this.rollSeam.sv = this.rollSeam.rate - own0 + (2 * off) / E;
         this.rollSeam.set = true;
       }
-      const off = Math.atan2(Math.sin(this.rollSeam.att0 - this.crossAng), Math.cos(this.rollSeam.att0 - this.crossAng));
       this.bodyAng = att + off * (1 - u) * (1 - u) + this.rollSeam.sv * E * (u - 2 * u * u + u * u * u);
       if (u >= 1) this.rollSeam = null;
     }

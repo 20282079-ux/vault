@@ -671,3 +671,27 @@ settlecheck green (joints <= 6 in the arrival, <= 3 after 0.35 - the owner's
 bounds), footcheck green, landposecheck green, landsteps RED on its 0.15-0.20
 window (0.065 vs 0.05), posecheck RED on the knee band. Left as measured: the
 foot's arc cannot arrive by 0.20 and hold landsteps' old 0.05 at the same time.
+
+## W.142: the entry blend's window follows its offset
+
+Old: the air's roll-seam blend was a fixed 0.18 s, shaped off*(1-u)^2. The ideal
+reaches the air within a degree of CROSS_ANGLE, so that is a <1 deg move; a
+vault that never swung reaches it ~60 deg away and the same window started at
+2*off/E = 11 deg a 60 Hz frame. New: E = 0.18 + 0.42*min(1, |off|/0.9) - a
+larger hand-over is spread over a longer window, a small one is untouched.
+no-swing / no-turn: 14.1 -> 11.6 rad/s (under the 12 ceiling), 14.5 -> 12.1 deg
+a 60 Hz frame (the turn's own fact, still over 6.8), evenness 6.26 -> 5.11 (over
+3.1), the hand's jump 16 -> 19 cm (air->air #1618, still over the 0.10 cap).
+The entry's own burst is gone; the remaining reds are the air's own pose and the
+turn fact on a path that never turned.
+
+Foot arc: land 0.30 toes +0.059 above the pad, below the hips from 0.25,
+landsteps 0.065 vs 0.05 (its later window), posecheck's settle knee 30..40 vs
+20..35. Curves tried and measured: the 0.45 window (landsteps 0.075), a 3-frame
+delay (0.086), a 0.32 window (0.057/0.148 - landsteps red), all worse or equal;
+the 0.40 ease-out with 60% of the body's drop is the best trade. The knee band
+is the IK's own chord with the contact fixed by the foam; moving it would move
+the foot.
+
+Look: settle +0.30 the body lies on the foam, the near shoe flat ON the pad, no
+shoe in the air. Settle +0.60 the same, the far knee bent up at the right.
