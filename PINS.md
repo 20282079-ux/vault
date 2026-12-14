@@ -1497,10 +1497,17 @@ starts: the far knee holds **178.3 flat from land 0.033 to 0.112**, then 0.117
 172.0 (−6.30), 0.121 167.6 (−4.37), 0.125 164.9 (−2.77). So the tuck is NOT still
 turning the knee at the arrival: the drawn far leg is straight and still through
 land 0.11, and the landing's own bend begins at **0.117** — the 60 Hz sample at
-0.129 spans 0.112→0.129 and catches four frames of it. The fix is a gentler start
-of the landing's bend (a C1 weight), not the tuck's schedule; the landing pose is
-handed over from the flight's straight-leg pose to the key table between 0.10 and
-0.13, and that hand-over is one drawn frame wide. Not shipped this pass.
+0.129 spans 0.112→0.129 and catches four frames of it. **There is no hand-over at 0.117** (corrected after the probe): `f.landPose.joints`
+is present from land 0.0042 and `rig.ts` copies all 17 joints from it on every land
+frame. The far knee is straight at 178.3 because the hip→ankle chord is at its
+maximum (thigh+shin 0.9000), so the knee has no leverage and then takes the whole
+chord's shortening in the first two frames — the rate is worst at the start.
+**W.165b (measured, not shipped):** the real owner is the order in `rig.ts` —
+W.114's 3 deg/60 Hz bone cap runs *before* W.116's `landPose.joints` copy and the
+copy overwrites it, so the cap is dead code on the land path. Moving the copy
+before W.114 cuts the knee to **14.75 at land 0.146** (was 16.59 at 0.129) but
+moves the toes **0.129/0.131 m at land 0.079** (cap 0.07), so it is reverted.
+The right fix is a drawn-frame joint cap with its own per-rig state.
 
 **2. The `dx` rate cap was measured and reverted.** One owner, advanced once per
 step at 5 m/s, cleared by `reset()`: seamcheck read frame 329 0.23 → 2.67 (33%,
