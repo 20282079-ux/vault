@@ -1669,3 +1669,27 @@ is "crossing exact, ideal unchanged", so the whip stays out and `src/sim.ts` is
 unchanged — that 2 mm is the spring's own force on the CM, not a draw offset.
 The whip's plant cost, for the next pass: frames 292/293 root vy **4.04 → 5.09 →
 4.01**, frames 293/294 attitude **6.59 → 1.33 → 4.53** (46%).
+
+## W.170b — THE WHIP IS IN: the bend has two lives, and the crossing cannot move
+
+**The cause of every failed attempt since W.162: `bend` is not draw-only.** The
+pole's spring feeds `tauPole = POLE_TORQUE * this.bend` and the grip chord
+(`c = GRIP - this.bend`) at four physics sites (2896, 3134, 3145, 3226), so every
+"whip" also changed the pole's torque on the athlete — the crossing moved 2 mm
+(5.386 → 5.384, peak 5.394) and the plant's first frames grew two root steps
+(frames 292/293 root vy 4.04 → 5.09 → 4.01) and two attitude steps (293/294
+6.59 → 1.33 → 4.53).
+
+**The split.** `this.bend` (physics) is untouched: same spring, same 2 cm taper,
+same clamp. `this.bendDrawn` is a second spring on the same target with its own
+clamp that lets the picture pass straight by **2 cm** and the spring bring it
+back. All five draw sites read `bendDrawn` (2870, 3219, 4540, 4734, 4786); every
+physics site reads `bend`. `reset()` clears both.
+
+**Result — all ten green with the whip in, and the crossing exact:**
+CM at the plane **5.386 = bar 4.900 + 0.486**, peak **5.392 = bar + 0.492** —
+identical to the build without the whip. seamcheck stays at **12 root steps, 0
+velocity steps, 1 hip-envelope fault**: the plant's steps the old whip created are
+gone with the physics untouched. landsteps 60 Hz **15.80 at land 0.029** (cap 16),
+feet **0.044 / 0.070**, hands **0.083 / 0.068**; armcheck **0.608** from the drawn
+shoulder cap; airshape's hand–head min **0.30 at 1.21**.

@@ -2036,6 +2036,12 @@ export class VaultSim {
   private dxS = 0;
   private dxStart = -1;
   private dxStep = -1;
+  /** W.170b: the DRAWN bend. Same spring, same target, its own clamp: the pole
+   *  may whip 2 cm past straight in the picture while the physics bend above
+   *  stays clamped (the torque, the grip chord and the hand solve read it, so
+   *  the crossing cannot move). */
+  private bendDrawn = 0;
+  private bendDotDrawn = 0;
   private needS = 0;
   private needStep = -1;
   /** the drawn pelvis of the last built frame and its per-step velocity, for
@@ -2216,6 +2222,8 @@ export class VaultSim {
     this.psiDot = 0;
     this.releaseCurl = 0;
     this.bend = 0;
+    this.bendDrawn = 0;
+    this.bendDotDrawn = 0;
     this.bendDot = 0;
     this.d = C.D0;
     this.dTarget = C.D0;
@@ -2867,7 +2875,7 @@ export class VaultSim {
     this.phi = Math.atan2(pole.hand.x - C.BOX_X, pole.hand.y - C.BOX_Y);
     const chord = vlen(vsub(pole.hand, { x: C.BOX_X, y: C.BOX_Y }));
     this.bend = Math.max(0, C.GRIP - chord);
-    this.handLow = polePoint(this.tip, this.handTop, this.bend, 1 - C.GRIP_GAP / C.GRIP);
+    this.handLow = polePoint(this.tip, this.handTop, this.bendDrawn, 1 - C.GRIP_GAP / C.GRIP);
     this.bendDot = -1.6;
     this.d = C.D0;
     this.psi = C.PSI0;
@@ -3084,6 +3092,21 @@ export class VaultSim {
       this.bend = C.MAX_BEND;
       this.bendDot = Math.min(0, this.bendDot);
     }
+    // W.170b: the drawn bend is a SECOND, draw-only spring on the same target.
+    // It passes straight by 2 cm and the spring brings it back, so the picture
+    // whips; the physics bend above keeps its clamp and every physics term
+    // (the pole's torque, the grip chord, the hand solve) is untouched.
+    const baD = w * w * (target - this.bendDrawn) - 2 * zeta * w * this.bendDotDrawn;
+    this.bendDotDrawn += baD * dt;
+    this.bendDrawn += this.bendDotDrawn * dt;
+    if (this.bendDrawn < -0.02) {
+      this.bendDrawn = -0.02;
+      this.bendDotDrawn = Math.max(0, this.bendDotDrawn);
+    }
+    if (this.bendDrawn > C.MAX_BEND) {
+      this.bendDrawn = C.MAX_BEND;
+      this.bendDotDrawn = Math.min(0, this.bendDotDrawn);
+    }
 
     // the athlete swings and turns on the ideal beats every time: the player's
     // taps only decide the power (the height), so every attempt shows the
@@ -3216,7 +3239,7 @@ export class VaultSim {
     }
 
     this.handTop = hand;
-    this.handLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, hand, this.bend, 1 - C.GRIP_GAP / C.GRIP);
+    this.handLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, hand, this.bendDrawn, 1 - C.GRIP_GAP / C.GRIP);
 
     // recompute cm with the final angles
     this.cm = cm;
@@ -4537,7 +4560,7 @@ export class VaultSim {
     let tip = this.tip;
     let poleHand = this.handTop;
     let poleAbove = C.POLE_ABOVE;
-    let bend = this.bend;
+    let bend = this.bendDrawn;
     let hang: Vec = { x: 0, y: 0 };
     // Pass M: the flight's arch, resolved in the air branch from the drawn
     // shoulder's own position (see AIR_CURL_BASE)
@@ -4731,7 +4754,7 @@ export class VaultSim {
       // frames, the two-hand grip solve moved its own shift 12 cm to follow,
       // and the drawn hips reversed at the hand-over. The follower is a DRAW
       // filter only - the physics, the arc and the release never see it.
-      const bendNow = this.bend * loadIn;
+      const bendNow = this.bendDrawn * loadIn;
       // PASS W.1: the follower used to be effectively OFF after 0.16 s
       // (a 400/s blend at 240 Hz is 1.0 per frame), so the drawn bend was the
       // spring's bend and the drawn body, hanging off it, inherited every fast
@@ -4783,7 +4806,7 @@ export class VaultSim {
       // release; after it the hands are free and the flight draws them.
       // PASS W.38: the seat is the pole's OWN bend, not the drawn one: the drawn
       // bend lags a frame and put the clamped hand 5-8 cm off the 0.44 seat.
-      const drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, this.bend, lowFrac);
+      const drawLow = polePoint({ x: C.BOX_X, y: C.BOX_Y }, this.handTop!, this.bendDrawn, lowFrac);
       // PASS W.48: THE HAND-OVER IS DRIVEN BY THE HANDS, NOT THE CLOCK. The
       // two-circle solve owns the body while the hands are a real grip apart;
       // once they row together the circles coincide and the solve is degenerate,
