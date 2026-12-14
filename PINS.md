@@ -1353,3 +1353,9 @@ pass, so the release still runs on the 12/s taper and the CM reads 2.29, 2.06,
 1.80, 1.70, 1.60, 1.50) is still only reachable once the air's first frames carry
 the drawn top hand's own velocity; that change is the next one, and seamcheck's
 new 1.04 line (58%) is its target.
+
+**W.160b — the scan's fairness (shipped).** The new root sweep had no absolute
+floor, so `air 0.18 root vy −0.17 → −0.07 m/s` (a 0.10 m/s wiggle) read as 25%.
+With a 0.4 m/s floor on the absolute change it reports **13 root-path steps**
+(was 16, three false) and the INFO line now says they are COUNTED, not
+"counted separately". The 13 are real.

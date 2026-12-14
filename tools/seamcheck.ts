@@ -830,8 +830,10 @@ for (let i = 2; i < s.length - 1; i++) {
   };
   const denX = Math.max(0.4, medOf('rx'));
   const denY = Math.max(0.4, medOf('ry'));
-  const stepX = Math.abs(vx1 - vx0) / denX;
-  const stepY = Math.abs(vy1 - vy0) / denY;
+  // W.160b: an absolute floor, so a 0.10 m/s wiggle at rest cannot read as 25%
+  // of a 0.4 m/s median (the old rule had FLOOR_V before its ratio).
+  const stepX = Math.abs(vx1 - vx0) >= 0.4 ? Math.abs(vx1 - vx0) / denX : 0;
+  const stepY = Math.abs(vy1 - vy0) >= 0.4 ? Math.abs(vy1 - vy0) / denY : 0;
   // PASS W.5: the last air frame before the mat is the CONTACT: the foam's own
   // give takes the drawn root from -5.66 to -3.99 m/s and 1.01 to 0.41 m/s at
   // frame 479, which is the landing's braking, not a flight step. The velocity
@@ -878,7 +880,7 @@ const rootPole = rootBad.filter((r) => r.pole);
 const rootBloom = rootBad.filter((r) => !r.pole);
 const rootFail = rootBloom.length + rootPole.length;
 if (rootPole.length) {
-  console.log(`\n--- INFO: ${rootPole.length} pole-stage root step(s) - the grip solve's placement, counted separately (see the note in this file) ---`);
+  console.log(`\n--- the pole-stage root steps: ${rootPole.length}, COUNTED (W.160: the drawn root is the owner's own measure anywhere in the run) ---`);
   for (const r of rootPole) console.log(`  frame ${r.i} ${r.what}: ${r.before.toFixed(2)} -> ${r.after.toFixed(2)}`);
 }
 if (steps + stalls + teleports + posSteps + hipFail + rootFail === 0) {
