@@ -1359,3 +1359,21 @@ floor, so `air 0.18 root vy −0.17 → −0.07 m/s` (a 0.10 m/s wiggle) read as
 With a 0.4 m/s floor on the absolute change it reports **13 root-path steps**
 (was 16, three false) and the INFO line now says they are COUNTED, not
 "counted separately". The 13 are real.
+
+## W.161 — the release's x jump and the press's vx dip, measured at 240 Hz
+
+**2. The drawn root's x does NOT jump at the release.** At 240 Hz the air's own
+frames from air 0.000 read root.x 1.2934, 1.3018, 1.3102, 1.3186 with vx **2.04,
+2.02, 2.02, 2.02** — smooth — and the pole's last frames run vx 2.98, 2.92, 2.75,
+2.88, ... 2.22. The 8.49 m/s step seamcheck prints at st 1.10 exists only in its
+own 60 Hz drawn chain, not in the 240 Hz path.
+
+**3. The press's vx dip is the solve's, not the weight's.** At 240 Hz the drawn
+root's vx runs 3.63, 3.44, 3.23, 3.06, 2.72, 2.49, 2.25, 2.00, 1.62, 1.11, 0.87,
+0.64, 0.51, 0.27, **0.65, 2.94** at st 0.421-0.483. The dip begins at 0.42, well
+before the weight's 0.45 edge, and the recovery at 0.483 is a 2.3 m/s jump: it is
+`gripShift`'s own placement (the same term named in W.159), not the clock.
+
+**1. Not shipped.** The 2 cm whip still breaks the hand-over: with it the drawn
+hip reads 0.90 → −0.60 (45%) at st 1.05 and landsteps fails. The air's start
+tangent on the drawn TOP HAND is not built; the release's 58% at st 1.04 stands.
