@@ -1692,6 +1692,16 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     joints.elbowN = mirror(joints.shoulderN, joints.elbowN, joints.handN);
     joints.elbowF = mirror(joints.shoulderF, joints.elbowF, joints.handF);
   }
+  // W.116: THE LAND IS DRAWN FROM src/landpose.ts. Nothing on the land path
+  // may overwrite a joint after this. The pose builds all 17 joints from the
+  // 17 angles and the constant bone lengths; this block only copies them.
+  if (f.landPose && (f.stage === 'land' || f.stage === 'done') && f.landPose.joints) {
+    const p = f.landPose.joints;
+    for (const k of Object.keys(p) as (keyof Joints)[]) joints[k] = { x: p[k].x, y: p[k].y };
+  }
+  // W.152: the knee mutants run AFTER the land pose's copy above (they used to
+  // sit before it, so the pose overwrote the pop and both mutants were dead -
+  // hidden only because the base's own knee fact was red).
   if (seamMutant && f.stage === 'land' && f.phaseTime < 1 / 240) {
     if (seamMutant === 'kneepop') {
       const mir = (hip: Vec, ank: Vec, kn: Vec): Vec => {
@@ -1709,13 +1719,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     }
   }
 
-  // W.116: THE LAND IS DRAWN FROM src/landpose.ts. Nothing on the land path
-  // may overwrite a joint after this. The pose builds all 17 joints from the
-  // 17 angles and the constant bone lengths; this block only copies them.
-  if (f.landPose && (f.stage === 'land' || f.stage === 'done') && f.landPose.joints) {
-    const p = f.landPose.joints;
-    for (const k of Object.keys(p) as (keyof Joints)[]) joints[k] = { x: p[k].x, y: p[k].y };
-  }
   // the air's last drawn frame is the land's 0.000 key
   if (f.stage === 'air') noteAirLandSeam(joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx));
 

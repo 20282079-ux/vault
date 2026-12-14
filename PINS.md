@@ -973,3 +973,83 @@ better): turncheck, airarmcheck (elbow minimum 58.6 -> 74.6 deg), catchshape,
 landelbow, landknee, gripcheck. Red by this pass's own instruments: motioncheck's
 target fact (8 paths, 3.80-6.82 cm), seamcheck st 0.30 (1 fault), seamwalk's
 landing knee (0.037 m at land 0.033; neighbours 0.026 / 0.024 - a real arrival).
+
+## W.152 — the opening rebuilt, and why it is not shipped
+
+**1. The schedule, built and measured. NOT SHIPPED.** The opening was rebuilt
+exactly as asked: a minimum-jerk progress `s(p) = 10p^3 - 15p^4 + 6p^5` from
+air 0.86, the hand's polar position a function of `s` alone, no error term.
+Distance and duration: the far hand's arc from the pole grip is **2.60 m** and
+the near's **1.62 m**; at D = **0.81 s** the scheduled peak is
+`1.875 * 2.60 / 0.81 = 6.02 m/s = 2.51 cm` a 240 frame (near 1.56) - at the
+owner's 2.5. The measured drawn-target maximum fell **6.82 -> 4.54 cm** (ideal,
+air 1.287 near): the rest is the body's own shoulder motion at that instant
+(~2.0-3.0 cm), which no arm clock can remove.
+
+Why it is not in this build: with the pose reached exactly (the schedule ends at
+it, where the old error-fraction never quite arrived) the catch broke -
+catchshape's near hand read **-0.434 m** forward at land 0.11 (want >= +0.40),
+posecheck failed the pad's first touch and the hand gap (0.084 m), landsteps
+went red, and settlecheck read the near elbow turning **7.5 deg** in one 60 Hz
+frame at land 0.00 (cap 6; the line it names is the landing rig's, not this
+block's - 2.4 deg a 240 frame in that cap changed nothing). Every return was
+measured and is worse: a full timed blend to the catch bends the near elbow
+**0.187 m** in one frame at the seam (D = 0.53), **0.617** (0.26 s), **0.622**
+(60% partial). The old build's "return" was only a FADE of the error fraction -
+it froze the hands where they stood and never travelled to the catch - which is
+why its catch passed. **The schedule is right; the catch's hand pose is the
+blocker.** The next pass must build the catch's hand path first, then land the
+schedule on it.
+
+**2. gripShift at st 0.30: measured, not the solve's geometry.** Logged inside
+`gripShift` from st 0.2833 to 0.3167: `sep` 0.4390, `close` 0.355, `lowReach`
+0.6143, `topReach` 0.6040, and the circle distance `d` 0.44209 -> 0.43861 - every
+input moves by less than 0.4 mm a frame, smoothly, through the kink. The step is
+in the DRAWN root that follows the solve (hip vy 3.38 -> 4.55 m/s) while the true
+CM reads 1.18 -> 1.14. So the two-circle solve is not the source; the drawn
+root's own path is. Three filters on the output were measured and reverted in
+W.151 (4.60 + a new 34% at st 0.50; 4.53; 4.54 + a new 43% at st 0.07), and the
+clamp stays where it is.
+
+**3. The release beat: the flight-side fix does not exist.** Starting the CM
+ease one frame earlier (`u = (airTime + 1/240)/E`) was built and measured: the
+beat at st 1.04 went **55% -> 60%**, slightly worse. st 1.04 is a POLE frame, one
+before the stage changes - the air's clock has not started, so no air-side shift
+can smooth it. Reverted; `hipSnap` stays 0.93-1.05 (W.151's 1.01 -> 1.05). The
+real source is the pole's lock-out brake itself.
+
+**4. Seamwalk: PASSES its facts except the knee, and its teeth are alive again.**
+The knee is 0.037 m at land 0.033 (neighbours 0.026 / 0.024). Two ease attempts
+moved nothing: the legs' seam walk 0.08 -> 0.12 s and the landing rig's bone cap
+3 -> 2.4 deg a 60 Hz frame (both reverted), because the knee is set by the leg
+solver after the walk. **The big find: both knee mutants were DEAD.** They were
+applied before the land pose's copy, which overwrote the pop every frame - and
+nobody saw it because the base's own knee fact was red, so every mutant looked
+"caught". Moved after the pose copy, and the knee fact now gates FLEXION too
+(10 deg across the seam; the base 0.23 deg): the 0.286 m mirror and the 0.05 m
+step are both caught. Hands' seam cap stays 0.04 (the far hand's authored
+0.032 m a frame hand-over, 0.031 at the seam).
+
+**5. The six old-red tools, with their numbers.** All of them measure the
+landing pose, the catch or the turn - none is a seam or a clock:
+- `turncheck` (8): the swing tops at POLE 0.57 (want 0.72-0.94); the top -161 deg
+  (want -168 +- 4); the drawn release ends -156.7 (want -166.0 +- 1.13); the
+  swing frozen at 0.96 deg a 60 frame (want >= 1); the release margin 9.34 over
+  the seat band by 8.20 at POLE 1.087.
+- `airarmcheck` (2): the elbow crosses the chord 2 times in the air; an elbow
+  bends 74.6..172.5 deg (want 5-150) - the far arm is 172.5 at the catch.
+- `catchshape` (6): the far hand 0.398 m forward at land 0.45 (want >= 0.4, 2 mm);
+  the near elbow 0.092 above its shoulder at land 0.11; the far bend DECREASES
+  122.7 -> 119.9 at 0.35; the head 0.031 above the mat at land 0.71 (want <= 0.02);
+  a hand 0.090 from the head at land 0.96 (want >= 0.2); a forearm crosses the
+  trunk's axis at land 0.20.
+- `landelbow` (54 frames): the near/far elbows 0.092 / 0.118 m above their
+  shoulders at land 0.112, easing to 0.065 / 0.116 by 0.196.
+- `landknee`: it CRASHED (`lastAir` undefined - its walk never reached the air).
+  It now says so in one line instead of a stack trace; the walker is still
+  broken and needs its own plant wiring.
+- `gripcheck` (7): the seat is 0.257..0.446 m against the authored 0.44 +- 0.02,
+  so the grip never collapses to one hand's width.
+Every one of these needs the landing pose, the catch or the turn to move, and all
+three are frozen by the owner's list. They are old, they are real, and this pass
+did not pretend otherwise.

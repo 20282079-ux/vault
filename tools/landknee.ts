@@ -124,11 +124,18 @@ const collect = (): R[] => {
   const sim = new VaultSim();
   sim.reset();
   sim.runQ = 1;
-  sim.plantQ = 1;
+  // W.152: the plant is armed at the takeoff's own distance, not at reset. The
+  // sim never left the run with plantQ set up front, so the air had no rows and
+  // lastAir crashed on `undefined.n`.
+  let armed = false;
   let swing = false;
   let turn = false;
   const rows: R[] = [];
   while (sim.time < 18) {
+    if (!armed && sim.stage === 'run' && (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed) < 0.23) {
+      armed = true;
+      sim.plantQ = 1;
+    }
     if (sim.stage === 'pole') {
       if (!swing && sim.stageTime >= C.SWING_IDEAL) {
         swing = true;
@@ -178,6 +185,10 @@ const collect = (): R[] => {
 const rows = collect();
 const air = rows.filter((r) => r.stage === 'air');
 const lastAir = air[air.length - 1];
+if (!lastAir) {
+  console.log('LANDKNEE FAIL: the walk never reached the air (no air rows)');
+  process.exit(1);
+}
 
 type Rep = {
   first: number;

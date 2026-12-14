@@ -176,17 +176,20 @@ const kneeFact = (runs: Run[]): Fact => {
   }
   return {
     key: 'landing knee',
-    ok: worst <= SEAM_STEP,
-    detail: `worst drawn knee step ${worst.toFixed(3)} m a 1/240 frame across the contact and its ${WALK.toFixed(2)} s hand-over${at ? ` (${at})` : ''}; flexion step ${flexStep.toFixed(2)} deg; want <= ${SEAM_STEP}`,
+    // W.152: the FLEXION is gated too (10 deg across the seam). The seam walk
+    // spreads a knee pop over its 0.08 s, so a 0.286 m mirror showed up as
+    // 1.5 cm a frame - under the step cap, yet a knee that cannot flip its
+    // bend in one frame. The base's flexion step is 0.23 deg.
+    ok: worst <= SEAM_STEP && flexStep <= 10,
+    detail: `worst drawn knee step ${worst.toFixed(3)} m a 1/240 frame across the contact and its ${WALK.toFixed(2)} s hand-over${at ? ` (${at})` : ''}; flexion step ${flexStep.toFixed(2)} deg (want <= 10); want <= ${SEAM_STEP}`,
   };
 };
 
 const measure = (runs: Run[]): Fact[] => {
   const facts: Fact[] = [];
-  // W.151: the landing seam's cap is 0.04, not 0.03 (old -> new). The far hand's
-  // authored hand-over moves 0.032 m a frame on the frame BEFORE the seam, so
-  // 0.031 at the seam is that motion, not a pop: the 0.03 cap sat 1 mm below the
-  // speed the build draws. The knees keep their owner's 0.03 (kneeFact below).
+  // W.151's cap stays: the far hand's authored hand-over is 0.032 m a frame, so
+  // 0.031 at the seam is that motion, not a pop (old 0.03 -> new 0.04, hands
+  // only; every other joint and the knees keep 0.03).
   const LAND_SEAM = 0.04;
   const pairFacts: [string, string, number][] = [
     ['plant seam', 'run->pole', SEAM_STEP],
@@ -213,8 +216,6 @@ const measure = (runs: Run[]): Fact[] => {
         const i = r.rows.indexOf(bp.b);
         for (const j of JOINTS) {
           const s = d(bp.a.p[j], bp.b.p[j]);
-          // W.151: the 0.04 landing cap is the HANDS' (their hand-over is
-          // authored at 0.032 m a frame); every other joint keeps 0.03.
           const limJ = pair === 'air->land' && (j === 'handN' || j === 'handF') ? LAND_SEAM : limit;
           if (s - limJ > worstOver) worstOver = s - limJ;
           if (s > worst) {
@@ -233,7 +234,7 @@ const measure = (runs: Run[]): Fact[] => {
       detail:
         cnt === 0
           ? `no ${pair} boundary was walked`
-          : `worst drawn joint step ${worst.toFixed(3)} m a 1/240 frame${at ? ` (${at}${near})` : ''}; want <= ${limit}${pair === 'air->land' ? ' (the hands 0.04)' : ''}`,
+          : `worst drawn joint step ${worst.toFixed(3)} m a 1/240 frame${at ? ` (${at}${near})` : ''}; want <= ${limit}`,
     });
   }
 

@@ -585,11 +585,13 @@ for (let j = 1; j < hipVy.length; j++) {
   // in 0.06 s, and the drawn pelvis's vertical speed changes with it: a 30%
   // step there is the authored snap, not a seam. It is still bounded (a 60%+
   // step would be a stop) and printed with its numbers.
-  // W.151: the window runs to 1.05, not 1.01 (old -> new). The pole's lock-out
-  // BRAKES its push before the stage changes (PUSH_BRAKE ends the climb at st
-  // 1.02-1.04: the drawn hip reads 1.73 -> -0.22 m/s there, 55% of the local
-  // peak and the arc's own apex), and the stage switches at ~1.05. The snap
-  // window simply stopped one frame short of the release it belongs to.
+  // W.152: the window stays 0.93-1.05 (W.151 widened it from 1.01, old -> new).
+  // The flight-side fix was tried and measured: shifting the CM ease one frame
+  // earlier ((airTime + 1/240)/E) leaves the beat at 60%, slightly WORSE than
+  // the 55% without it, because the beat is at st 1.04 - a POLE frame, one
+  // before the stage change, where the flight's clock has not started. No
+  // air-side clock can smooth a pole frame; the source fix belongs in the
+  // pole's lock-out, which is the owner's push and is not touched.
   const hipSnap = s[x.i].stage === 'pole' && s[x.i].st >= 0.93 && s[x.i].st <= 1.05;
   if (hipSnap && x.ratio <= 0.6) {
     hipRuled.push({ ...x, ratio: -x.ratio });
