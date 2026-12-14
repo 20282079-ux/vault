@@ -170,7 +170,6 @@ export const C = {
   // hip and 0 (bow) / 1 (rise, back) at the catch.
   RUN_CARRY_BOW: 0.16, // the uppercut's forward bow, m
   RUN_CARRY_RISE_MIX: 0.10, // rise = (1-mix)*lift + mix*smooth(lift)
-  RUN_CARRY_BACK_MIX: 0, // back = (1-mix)*lift + mix*smooth(lift)
   RUN_CARRY_LIFT_START: 0.20, // the uppercut's lift begins at this plantT (e)
   RUN_CARRY_LIFT_SPAN: 0.80, // ... and completes this much later
   RUN_AIM_START: 0.40, // the shaft's aim into the box begins at this plantT
@@ -2728,7 +2727,7 @@ export class VaultSim {
     // hand already at the plant's height by e 0.64 the seat sat 0.71 m from the
     // far shoulder (a 9 cm over-long drawn arm).
     const lift = smooth(clamp((e - C.RUN_CARRY_LIFT_START) / C.RUN_CARRY_LIFT_SPAN, 0, 1));
-    const back = (1 - C.RUN_CARRY_BACK_MIX) * lift + C.RUN_CARRY_BACK_MIX * smooth(lift);
+    const back = lift;
     // PASS W.173: the hand RISES faster than it comes back. The carry hand now
     // starts at the hip, so on the old one-curve lift it was still at 1.84 m when
     // it passed the head at plantT 0.70 and the plant's stub end came within

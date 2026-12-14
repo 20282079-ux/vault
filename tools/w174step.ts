@@ -45,10 +45,11 @@ while (sim.stage === 'run' && sim.time < 12) {
   const farChord = Math.hypot(j.handF.x - j.shoulderF.x, j.handF.y - j.shoulderF.y);
   const shOff = { x: j.shoulderF.x - j.shoulderN.x, y: j.shoulderF.y - j.shoulderN.y };
   const farRel = { x: j.handF.x - j.shoulderF.x, y: j.handF.y - j.shoulderF.y };
+  const tgt = f.handFreeFar ? Math.hypot(f.handFreeFar.x - j.shoulderF.x, f.handFreeFar.y - j.shoulderF.y) : 0;
   const t = sim.plantT();
   if (sim.time > 4.4)
     console.log(
-      `  ${f.time.toFixed(3)} ${t.toFixed(3)} | ${hand.x.toFixed(3)},${hand.y.toFixed(3)}  ${chord.toFixed(3)} ${bend.toFixed(0).padStart(4)} | ${Math.hypot(u.x, u.y).toFixed(3)}/${Math.hypot(v.x, v.y).toFixed(3)} | ${step.toFixed(3)} |   ${farChord.toFixed(3)}  ${pair.toFixed(3)}  ${pairStep >= 0 ? '+' : ''}${pairStep.toFixed(4)} | ${(C.RUN_CARRY_SLIDE * (1 - carrySlideKAt(t))).toFixed(3)} | far ${farRel.x.toFixed(3)},${farRel.y.toFixed(3)} sh ${shOff.x.toFixed(2)},${shOff.y.toFixed(2)}`,
+      `  ${f.time.toFixed(3)} ${t.toFixed(3)} | ${hand.x.toFixed(3)},${hand.y.toFixed(3)}  ${chord.toFixed(3)} ${bend.toFixed(0).padStart(4)} | ${Math.hypot(u.x, u.y).toFixed(3)}/${Math.hypot(v.x, v.y).toFixed(3)} | ${step.toFixed(3)} |   ${farChord.toFixed(3)}  ${pair.toFixed(3)}  ${pairStep >= 0 ? '+' : ''}${pairStep.toFixed(4)} | ${(C.RUN_CARRY_SLIDE * (1 - carrySlideKAt(t))).toFixed(3)} | far ${farRel.x.toFixed(3)},${farRel.y.toFixed(3)} sh ${shOff.x.toFixed(2)},${shOff.y.toFixed(2)} tgt ${tgt.toFixed(3)}`,
     );
   prevRel = rel;
   prevPair = pair;

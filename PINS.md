@@ -1953,7 +1953,7 @@ catch is the same point either way, so the plant does not move.
 | the shaft's aim start, plantT | 0.45 | **0.40** |
 | near elbow step, worst frame | 0.041 m | **0.031 m** |
 | near elbow frames over 0.03 m | 12 | **3** (the base had 5) |
-| carry hand height, steady carry | 0.952-0.992 m | **0.952-0.997 m** (still inside 0.75-1.00) |
+| carry hand height, steady carry | 0.952-0.992 m | **0.952-0.997 m** (inside 0.75-1.00, but the top is now 3 mm under the 1.00 ceiling - the widened lift still moves the hand 5 mm before the carry's edge) |
 | stub-head (runcheck) | 0.172 m | **0.179 m** |
 | gripcheck carry jump | 0.0053 m per 1/60 s | **0.0053 m** (target 0.0035, NOT met) |
 
@@ -1965,13 +1965,17 @@ starting at 0.34: the drawn pair's jump rose to 0.017 m (the far hand is held by
 the seat there, so the clock moves the target, not the drawn hand). A 0.035 m
 pair dip through the pass: the jump rose to 0.029 m. All were reverted.
 
-**The pair's jump is NOT fixed.** It is the far hand sitting on the far arm's
-0.608 m reach: from plantT ~0.48 to the catch the seat holds the drawn far hand
-at the reach while the near hand keeps rising, so the along-pole seat follows
-the clamp (0.0053 m per 1/60 s; the printed far chord is exactly 0.608). Moving
-it needs the far hand's own grip geometry (a shorter carry pair, or a longer far
-reach) - both are the brief's own do-not-move list - so W.174 leaves it red and
-names the reason.
+**The pair's jump is NOT fixed, and its owner is the SIM, not the rig's seat.**
+The far hand's *authored* target is on the far arm's 0.608 m reach: `w174step`
+prints the target chord and the drawn chord both exactly 0.608 from plantT ~0.48
+to the catch, and the drawn pair equals the target pair on every frame, so the
+rig's `seat` is not clamping anything - the frame the sim hands the renderer
+already holds the hand at the reach, and while the near hand rises the along-pole
+split follows that held hand (0.0053 m per 1/60 s). Moving it needs the far
+hand's own grip geometry (a shorter carry pair, or a longer far reach) - both
+are the brief's own do-not-move list - so W.174 leaves it red and names the
+reason. The audit's untried avenue: a flatter lift tail (the growth tracks the
+near hand's speed at the catch).
 
 **A tool correction.** `tools/carryshape.ts` builds without the renderer's
 elbow chain, so its arrival rows (the 48.7° at plantT 0.57) are the tool's
@@ -1985,8 +1989,14 @@ both. Also W.173's PINS carried runcheck's stub-head 0.190 while runcheck prints
 seamcheck 1 + 12, seamwalk 1 (the landing knee), turncheck 9, airarmcheck 3,
 catchshape, landelbow 54, landknee 3, gripcheck 4, headcheck 3). runcheck
 **0 problems** (hand fwd 18 cm, y 0.95-0.99, stub-head 0.179, mid carry 2.59 m),
-runpose PASS. runarmcheck 3 gates: the near-elbow step is no longer one of them
-by the number (0.031 < 0.032) but its frame count 3 is inside the base's 5.
+runpose PASS. runarmcheck 3 gates, and the near-elbow gate is STILL RED: the
+tool's own line is 0.03 m and the step is 0.031 m in one frame, 3 frames over it
+(the owner's targets - under 0.032 m on every frame, no more than the base's 5
+frames over 0.03 m - are met; the tool's 0.03 is not, and W.174 does not move
+that line). The other two are the far elbow's bend 69-78 deg and its leg
+correlation -0.03. runcheck's stub-head is the minimum over every run frame
+(verified in the code), so 0.179 is the worst frame, not a sample at plantT
+0.70.
 The catch is unchanged: -0.045 / 2.020 / pair 0.440 / far chord 0.577 / far
 elbow 136.9° / from the butt 1.100/1.540. Crossing unchanged: 5.386 = 4.900 +
 0.486, peak 5.392.

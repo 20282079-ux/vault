@@ -13,7 +13,7 @@ import { buildRig } from '../src/rig';
 
 const W = 380;
 const H = 330;
-const AT = [0.6, 1.8, 3.0, 4.2, 4.44, 4.5, 4.56, 4.62];
+const AT = [0.6, 1.8, 3.0, 4.2, 4.3, 4.4, 4.44, 4.5, 4.56, 4.62];
 (globalThis as unknown as { window: unknown }).window = {
   devicePixelRatio: 1,
   innerWidth: W,

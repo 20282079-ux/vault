@@ -39,7 +39,6 @@ type Res = {
 const run = (a: number, r: number, b: number, ls = 0.34, ln = 0.62, am = 0.45): Res => {
   (C as Record<string, number>).RUN_CARRY_BOW = a;
   (C as Record<string, number>).RUN_CARRY_RISE_MIX = r;
-  (C as Record<string, number>).RUN_CARRY_BACK_MIX = b;
   (C as Record<string, number>).RUN_CARRY_LIFT_START = ls;
   (C as Record<string, number>).RUN_CARRY_LIFT_SPAN = ln;
   (C as Record<string, number>).RUN_AIM_START = am;
@@ -74,8 +73,6 @@ const run = (a: number, r: number, b: number, ls = 0.34, ln = 0.62, am = 0.45): 
     const above = f.poleAbove ?? C.POLE_ABOVE;
     if (above > 0.02) {
       const hand = f.poleHand;
-      const tip = { x: hand.x + (f.poleHand.x - j.head.x) * 0, y: hand.y };
-      void tip;
       const dxs = hand.x - f.tip.x, dys = hand.y - f.tip.y;
       const ns = Math.hypot(dxs, dys) || 1;
       const vx = (dxs / ns) * above, vy = (dys / ns) * above;
