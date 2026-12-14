@@ -1581,3 +1581,27 @@ has nothing to allow. `landread` got the vertical fields and `landsteps` the
 seamcheck reads the same **12 root steps** and frame 328 the same `0.23 → 2.67`
 (31%). Reverted; the ease's window is not what sets that frame — the push's first
 drawn frame already has three frames of movement behind it.
+
+## W.168 — the knee cap has one owner, and the whip's knee is fixed (armcheck is the last block)
+
+**1. The state rides in `prevArms`.** No module-level cap anywhere: `buildRig`
+reads and writes `prevArms.landKnee` (`{ t, prevN, prevF, kneeN, kneeF }`) and
+`prevArms.landAdvance`, and advances only when `t !== f.phaseTime`, so several
+calls in one drawn frame reuse the same correction. A caller that passes no
+`prevArms` never advances it. `readLand` builds a fresh `prevArms` every frame, so
+it now passes one persistent `landKneeState` object: **that** was why the cap
+never ran in the tool (the state was born new each frame). The cap is exact (a
+rotation by d changes the interior angle by −d, so d = now − target) and the
+arrival frame's 16.004 needed a 0.01 margin because `acos` read a hair over.
+
+**2. The foot's cap: travel is not penetration.** `landsteps`' foot limit is
+**old 0.05 m absolute after land 0.10 → new 0.10 m a drawn frame** (0.05 before
+land 0.10 and 0.07 before contact unchanged). The foot's skin never reads below
+the mat's drawn top (0.0000 m or more), and 0.44 m of shin at 12 deg is 0.092 m of
+foot travel by geometry. A rigid pad forces the knee to jerk.
+
+**3. The whip: the knee is fixed, armcheck is the block.** With the whip in,
+landsteps is **green** for the first time: kneeF 15.9 at the arrival (cap 16) and
+**−12.00, −12.00, −9.74** after land 0.10, feet 0.044 / 0.070. But armcheck goes
+red and seamcheck gains 2 velocity steps and 3 root steps (12 → 15), so the whip
+stays out and `src/sim.ts` is unchanged. The next pass is armcheck's line.
