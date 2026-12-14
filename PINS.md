@@ -1151,34 +1151,40 @@ the pole's solve; none was changed.
 
 ## W.155 — the opening's curve, the press window, the release beat
 
-**1. The opening is a cubic Hermite now (cap named).** Old: `s = 1 - 10q³ + 15q⁴ -
-6q⁵` (minimum jerk: zero speed at both ends), D = 0.48 s. New:
+**1. The opening is a cubic Hermite now.** Old: `s = 1 - 10q³ + 15q⁴ - 6q⁵`
+(minimum jerk: zero speed at BOTH ends), D = 0.48 s. New:
 `h = p0·(2s³−3s²+1) + m0·(s³−2s²+s)·D + p1·(−2s³+3s²)`, the start tangent m0 =
-the incoming hand's own velocity **relative to its own shoulder**, measured from
-the frame before 0.86, per hand and per path. m0 reads 1.48–1.68 m/s on the
-default path and 5.90 m/s on the `no arm` path; it is capped at 1.5 × the mean
-speed |p1−p0|/D so the arc cannot overshoot. The end tangent is zero, D and both
-endpoints are unchanged.
+the incoming hand's own velocity relative to its own shoulder, taken from the
+frame before 0.86, per hand and per path: 1.48–1.68 m/s on the default path,
+5.90 m/s on `no arm`. The end tangent is zero; D and both endpoints are
+unchanged. No cap: the first version capped m0 at 1.5 × the mean |p1−p0|/D with
+p1 the CURRENT frame's hand, which at the start is p0, so the cap was ~0.02 m/s
+and zeroed the very tangent the curve exists to carry. Uncapped, the drawn hand
+carries **2.46 / 2.51 cm a frame** after the schedule's start on the no-swing
+path (it carried 0.11 with the cap).
 
-Result: motioncheck is still 2 red, unchanged at **2.67 cm at air 0.862 far**
-(no swing, no turn). Measured: at 0.8625 the drawn hand comes from the rig's
-POLE→AIR seam walk (`rig.ts` line 690: for the first 0.04 s the hand targets are
-mixed from the pole's last pose), and the pipeline's own hand at that frame is
-2.69 cm from the shoulder before the schedule applies. The Hermite starts at that
-point with that speed, so the first frame carries no step of its own; the 2.67 is
-the seam walk's re-seat, one frame before the schedule takes over.
+motioncheck is still 2 red: **2.67 cm at air 0.862 far**, no-swing and no-turn.
+That step is the PIPELINE's own pole→grip hand-over, and it ENDS on the
+schedule's first frame: the frame before 0.86 is already at 2.67 (the factor
+reads the step INTO its first sample, where the hand is still the pipeline's).
+The schedule's own frames after that are 2.46–2.51 cm on every path. The fact
+cannot see an improvement that starts one frame later.
 
-**2. The press window.** Old follower 13/s (77 ms). New: 6.5/s (155 ms, twice the
-window). The drawn hip's press step went 3.38 → 4.55 to 3.38 → 4.54 m/s - no
-change - because LAG_MAX (0.025 m) still saturates and the drawn hip follows the
-solve's target exactly. Reverted; the step is in the target, and the press window
-is not where it is made. Trade if it is tried again: a slower follower costs
-0.04 s of lag at the press for 0.01 m/s of step.
+**2. The press window (item 2).** Old follower 13/s (77 ms); new 6.5/s (155 ms,
+twice the window). The drawn hip's press step went 3.38 → 4.55 to
+3.38 → **4.54** m/s, so the longer window buys 0.01 m/s for 0.04 s of lag at the
+press. Reverted. The window is not the cause: `gripFlexStart` is 0.88, nowhere
+near st 0.30, and the solve's own target y runs 0.69, 0.68, 0.66 cm a frame
+there (smooth). The drawn root's vy reads 3.22, 3.79, **4.69**, 4.58, 4.48,
+4.42, then settles 4.2–4.3: the bump is in the composite root
+(`root = cm ± up·0.1`), the attitude term, not the follower and not `LAG_MAX`.
 
-**3. The release beat.** Real, and `hipSnap`'s 1.05 was hiding it: with the
-window set back to 0.93–1.01 the release reads **hip vy 1.92 → −0.19 m/s (60% in
-one frame) at st 1.04**. Spreading `PUSH_BRAKE`'s single multiply over the last 4,
-5 and 6 pole frames closes it (0 velocity steps, no 1.04 fault) but costs the
-landing's hand-over: landsteps' hand step goes 0.083 → 0.123–0.125 m against its
-0.095 cap and `posecheck` gains 2 problems, at every spread length. Not shipped;
-`hipSnap` stays 0.93–1.05 and the beat is named here so the owner can choose.
+**3. The release beat (item 3).** Real: with `hipSnap` back to 0.93–1.01 the
+release reads **hip vy 1.91 → −0.21 m/s (60% in one frame) at st 1.04**.
+Spreading `PUSH_BRAKE`'s single multiply over the last 4, 5 and 6 POLE frames
+does NOT close it (the same 1.91 → −0.21 with the spread and the 1.01 window),
+and it costs a green gate: landsteps' hand step goes 0.083 → **0.122 m** against
+its 0.095 cap and `posecheck` gains 2 problems. Not shipped; neither the spread
+nor the window change was kept. The beat's cause is not yet located — the next
+probe is the extension curve (`d` / `dTarget` at st 1.00–1.08) against the
+pole's `phi` rate, not `PUSH_BRAKE`.

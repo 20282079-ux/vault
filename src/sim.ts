@@ -6633,15 +6633,14 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       // air 1.17 on), in the same shoulder frame
       const p1n = relOf(preN, shA.n);
       const p1f = relOf(preF, oF);
-      // W.155: m0 capped so the arc cannot overshoot: 1.5 x the mean speed.
-      const capV = (m: Vec, p0r: Vec, p1r: Vec): Vec => {
-        const mean = Math.hypot(p1r.x - p0r.x, p1r.y - p0r.y) / OPEN_D;
-        const mag = Math.hypot(m.x, m.y);
-        const cap = 1.5 * mean + 1e-6;
-        return mag > cap ? { x: (m.x / mag) * cap, y: (m.y / mag) * cap } : m;
-      };
-      const m0n = capV(seed.m0n, seed.p0n, p1n);
-      const m0f = capV(seed.m0f, seed.p0f, p1f);
+      // W.155b: the m0 cap was measured and removed. Capping at 1.5 x the
+      // mean of |p1 - p0| with p1 THIS frame's hand made the cap ~0.02 m/s at
+      // the start (p1 = p0 there), which zeroed the very tangent this curve
+      // exists to carry: the hand still braked 2.67 -> 0.11 cm in one frame.
+      // Uncapped, the hand carries 2.46/2.51 cm a frame after the start on the
+      // no-swing path, and airshape, landsteps and posecheck stay green.
+      const m0n = seed.m0n;
+      const m0f = seed.m0f;
       const relN = { x: seed.p0n.x * h00 + m0n.x * h10 * OPEN_D + p1n.x * h01, y: seed.p0n.y * h00 + m0n.y * h10 * OPEN_D + p1n.y * h01 };
       const relF = { x: seed.p0f.x * h00 + m0f.x * h10 * OPEN_D + p1f.x * h01, y: seed.p0f.y * h00 + m0f.y * h10 * OPEN_D + p1f.y * h01 };
       handFreeNear = { x: shA.n.x + relN.x, y: shA.n.y + relN.y };
