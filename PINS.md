@@ -1549,3 +1549,28 @@ near knee at **17.06 deg at land 0.146**, posecheck and settlecheck went red, an
 the toe steps *fell* to 0.035/0.034 — so the chord's window is not the lever
 either. Reverted; the knee's owner is still the rig's copy order, and the 12 deg
 knee against the 0.05 m toe is still the open question.
+
+## W.167 — the knee cap, the foam's sink, and both ways of easing dx (all measured, none shipped)
+
+**1. The knee cap does not hold at 240 Hz.** Restored the pre-bend (7 deg over
+land 0.08–0.12, out over 0.12–0.20) and the per-call knee cap with the whip in.
+With the cap at the owner's own numbers (16/12 per call) the 60 Hz knee turns
+**13.65 at land 0.129 and 15.27 at 0.146** — over 12 after 0.10. With the cap
+re-derived per 60 Hz drawn frame (4/3 deg a 240 Hz call) the numbers did **not
+move** (13.65, 15.27): rotating the ankle about the knee does not change the
+interior angle by the angle rotated, so the cap's own correction undershoots each
+call (~3.4 deg where 3 was asked) and never binds. **This is a mechanism fault in
+my cap, not a limit problem** — and the foot's 0.092 m at land 0.129 is that same
+mechanism's output, not the path's.
+
+**The sink envelope was implemented and reverted with it.** `landsteps`' foot cap
+became `0.03` after land 0.10 (old: 0.05 absolute; before contact unchanged at
+0.07), but the row's foot measure is TOTAL travel, not the downward component
+into the pad — the body is sliding forward, so 0.09 m of travel is mostly
+horizontal. The 0.10 m total sink needs a vertical field in `landread`, which was
+half-built and reverted with the rest (it also left the tool's type broken).
+
+**2. dx's ease two frames early changes nothing.** Started at `time − 2/240`:
+seamcheck reads the same **12 root steps** and frame 328 the same `0.23 → 2.67`
+(31%). Reverted; the ease's window is not what sets that frame — the push's first
+drawn frame already has three frames of movement behind it.
