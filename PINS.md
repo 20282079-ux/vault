@@ -2045,13 +2045,14 @@ frames, runcheck 0, the catch's six numbers, the crossing. The owner's call:
 pole's line to swing steep through the pass, or (C) keep the 0.22 s fold (a bent
 arm, not a broken one).
 
-## W.176 — route D measured and refused; the fold accepted; the visible red named
+## W.176 — route D refused (C accepted), and the pole's head fixed
 
 **Route D (the shaft's own angle through the pass), built and measured.** The
-carried angle steepened from 32° starting at plantT 0.19 (4.30 s) and reaching
-its top by plantT 0.64, then the aim took it to the box. `tools/w176d.ts` prints
-the pass per frame (the shaft's angle, the near interior, the pair, the far
-chord, the step, the tip's height and speed).
+carried angle steepens from 32° at plantT 0.19 (4.30 s) to `RUN_CARRY_STEEP` by
+plantT 0.64, then the aim takes it to the box. The knob is a runtime constant
+(default 32 = the published angle), so every row below reproduces:
+`tools/w176d.ts` prints the pass per frame (the shaft's angle, the near
+interior, the pair, the far chord, the step, the tip's height and speed).
 
 | steep top | bow | near interior 4.37-4.59 | pair min | tip speed | step |
 |---|---|---|---|---|---|
@@ -2064,20 +2065,21 @@ The interior plateaus at ~68° (the bow 0.30) and ~73-74° (the bow 0.44-0.48):
 steepening alone does not open the near arm (the fold is the hand's own path,
 not the far arm's reach), and every bow that lifts the interior pushes the pair
 under the 0.30 m floor while the tip's speed jumps to 50+ m/s. Route D fails the
-brief's own #2 (>= 90° with the pair >= 0.30), so it was reverted in full: the
-source is byte-identical to the published commit.
+brief's own #2, so the shipped angle is the published 32°.
 
 **C, accepted and named:** a bent arm through the plant's pass, 4.37-4.59,
 lowest 42.9°, kept because the alternatives break the grip or the pole.
 
-**The visible red: `headcheck`'s pole-stage head.** A player sees it at the top
-of the singlet: the drawn head sits between the shoulders with a gripping hand
-in front of the face — the head 0.085 m off the trunk's line (want 0.14), 0.041 m
-from a shoulder joint (want 0.06), a hand 0.218 m from it (want 0.26), at pole
-0.78-0.87. `stills/w176-pole.png` shows it. The one fix tried: the drawn head's
-centre stepped back 0.05 m off the pole's side through the rockback (a rig-only
-change). It moved the hand's clearance to 0.259 m but took the shoulder's to
-0.004 m and added an arm fault - the head sits BETWEEN the hands and the
-shoulders, so a head offset cannot clear it. Reverted. Clearing it needs the
-drawn arms or the grip, both on the brief's do-not-move list, so it is named
-here as the next red a player would see.
+**The visible red fixed: `headcheck`'s pole-stage head — now PASS.** Through the
+rockback the drawn head sat between the shoulders with a gripping hand at the
+face: the head 0.085 m off the trunk's line (want 0.14), 0.041 m from a shoulder
+joint (want 0.06), a hand 0.218 m from it (want 0.26). `tools/w176head.ts`
+sweeps the head's two draw offsets against all four clear facts; the fix is the
+head's centre **0.10 m along the neck** in the pole stage (`RUN_POLE_HEAD_UP`,
+0 = the published rig), eased in over pole 0.25-0.60 s and out over the air's
+first 0.20 s. Measured at pole 0.79: the hand-head **0.271**, the torso **0.187**,
+the shoulder **0.118**; the pole->air seam's drawn head steps 0.037 m, the same
+as the published rig (the offset adds nothing). The head's ANGLE is untouched,
+so the look, sweep, hold, snap and turn facts stay green. `headcheck` goes from
+3 red gates to **PASS**; no other tool's state moved. `stills/w176-pole.png`
+shows the head clear of the shoulders and the hands.

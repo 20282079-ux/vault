@@ -14,6 +14,9 @@ import { buildRig } from '../src/rig';
 const W = 380;
 const H = 330;
 const AT = [0.74, 0.78, 0.82, 0.86];
+let seamHeadStep = 0;
+let prevHead: V | undefined;
+let prevStage = '';
 (globalThis as unknown as { window: unknown }).window = {
   devicePixelRatio: 1,
   innerWidth: W,
@@ -45,13 +48,20 @@ let prev: { n: V; f: V; dn?: V; df?: V } | undefined;
 const shots: { f: Frame; cam: Cam; label: string; t: number }[] = [];
 let want = 0;
 let drawn = 0;
-while (sim.time < 14 && want < AT.length) {
+while (sim.time < 14) {
   if (sim.stage === 'pole') {
     if (!swing && sim.stageTime >= C.SWING_IDEAL) { swing = true; sim.swing(); }
     if (!turn && sim.stageTime >= C.TURN_IDEAL) { turn = true; sim.turn(); }
   }
   sim.step(1 / 240);
   drawn++;
+  if (sim.stage !== prevStage && prevStage === 'pole' && prevHead) {
+    const jj = buildRig(sim.frame()).j;
+    seamHeadStep = Math.hypot(jj.head.x - prevHead.x, jj.head.y - prevHead.y);
+    console.log(`pole->air seam: the drawn head steps ${seamHeadStep.toFixed(3)} m in one frame`);
+    break;
+  }
+  prevStage = sim.stage;
   if (sim.stage !== 'pole' || drawn % 4 !== 0) continue;
   const f = sim.frame();
   const dirOf = (e: V, s: V): V => {
@@ -63,12 +73,13 @@ while (sim.time < 14 && want < AT.length) {
   prev = { n: r.j.elbowN, f: r.j.elbowF, dn: dirOf(r.j.elbowN, r.j.shoulderN), df: dirOf(r.j.elbowF, r.j.shoulderF) };
   const j = r.j;
   const head = j.head;
+  prevHead = head;
   const mid = { x: (j.shoulderN.x + j.shoulderF.x) / 2, y: (j.shoulderN.y + j.shoulderF.y) / 2 };
   const hN = Math.hypot(j.handN.x - head.x, j.handN.y - head.y);
   const hF = Math.hypot(j.handF.x - head.x, j.handF.y - head.y);
   const torso = Math.min(segD(head, j.pelvis, j.chest), segD(head, j.chest, mid));
   const sh = Math.min(Math.hypot(head.x - j.shoulderN.x, head.y - j.shoulderN.y), Math.hypot(head.x - j.shoulderF.x, head.y - j.shoulderF.y));
-  if (sim.stageTime < AT[want]) continue;
+  if (want >= AT.length || sim.stageTime < AT[want]) continue;
   const cam = { x: j.pelvis.x + (j.chest.x - j.pelvis.x) * 0.4, y: j.pelvis.y + (j.chest.y - j.pelvis.y) * 0.4, scale: H / 2.9, shake: 0 };
   shots.push({ f, cam, t: sim.stageTime, label: `pole ${sim.stageTime.toFixed(2)}  hand-head ${Math.min(hN, hF).toFixed(3)}  torso ${torso.toFixed(3)}  shoulder ${sh.toFixed(3)}` });
   console.log(`pole ${sim.stageTime.toFixed(3)}  hand-head ${Math.min(hN, hF).toFixed(3)}  torso ${torso.toFixed(3)}  shoulder ${sh.toFixed(3)}`);

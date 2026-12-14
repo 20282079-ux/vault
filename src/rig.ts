@@ -13,7 +13,7 @@
 //    if the planted hand is out of reach the whole athlete is drawn hanging
 //    from it, shifted toward the hand until the shoulder is at full extension.
 
-import { foamTopAt, type Frame, type Vec } from './sim';
+import { C, foamTopAt, type Frame, type Vec } from './sim';
 import { noteAirLandSeam } from './landpose';
 
 export const L = {
@@ -796,6 +796,22 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // last near hand clears it by 0.20 m (the owner's kept hand-head fact; the
   // reach put the hand at 0.193).
   let head = add(add(arch(L.headUp), fwd, bendBy(f.curl * (1 - 0.68 * chin), L.headUp)), { x: 0, y: 0.077 });
+  // PASS W.176: THE HEAD'S DRAW POINT IN THE POLE STAGE. headcheck's clear facts
+  // read the drawn head 0.085 m off the trunk's line, 0.041 m from a shoulder
+  // joint and 0.218 m from the far hand (wants 0.14 / 0.06 / 0.26): through the
+  // rockback the head sat between the shoulders with a gripping hand at the
+  // face. Two offsets, both 0 in every other stage and eased in over the
+  // rockback: ALONG the neck (RUN_POLE_HEAD_UP) and FORWARD off the spine
+  // (RUN_POLE_HEAD_FWD). The head's own ANGLE is untouched, so the look's
+  // sweep and snap facts do not move.
+  if ((f.stage === 'pole' || f.stage === 'air') && (C.RUN_POLE_HEAD_UP !== 0 || C.RUN_POLE_HEAD_FWD !== 0)) {
+    // in over the rockback, and out over the flight's first 0.20 s so the
+    // pole->air seam has no head step (both stages read the same k there)
+    const k = f.stage === 'pole'
+      ? smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.25) / 0.35)))
+      : 1 - smoothstep(Math.min(1, Math.max(0, f.phaseTime / 0.20)));
+    head = add(add(head, up, C.RUN_POLE_HEAD_UP * k), mul(fwd, C.RUN_POLE_HEAD_FWD * k));
+  }
   // W.112: THE HEAD ROLLS ONTO THE MAT. The shoulders take the foam; the head
   // rolls back and meets the mat last. LINEAR tuck: 76 deg over 0.43 s = 2.95
   // deg per 60 Hz frame (the smoothstep's peak was 3.2). The head reaches the

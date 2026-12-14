@@ -170,6 +170,13 @@ export const C = {
   // hip and 0 (bow) / 1 (rise, back) at the catch.
   RUN_CARRY_BOW: 0.16, // the uppercut's forward bow, m
   RUN_CARRY_RISE_MIX: 0.10, // rise = (1-mix)*lift + mix*smooth(lift)
+  // PASS W.176: the head's draw point in the pole stage (0 = the published
+  // rig); the route-D steepening knob (32 = the published carried angle).
+  RUN_POLE_HEAD_UP: 0.1,
+  RUN_POLE_HEAD_FWD: 0,
+  RUN_CARRY_STEEP: 32,
+  RUN_CARRY_STEEP_START: 0.19,
+  RUN_CARRY_STEEP_SPAN: 0.45,
   RUN_CARRY_LIFT_START: 0.20, // the uppercut's lift begins at this plantT (e)
   RUN_CARRY_LIFT_SPAN: 0.80, // ... and completes this much later
   RUN_AIM_START: 0.40, // the shaft's aim into the box begins at this plantT
@@ -2870,7 +2877,9 @@ export class VaultSim {
     // hand rides at the waist's front, so the stub passes over the hip's back
     // instead of through it. The butt stays 0.25 m and the plant's aim below is
     // unchanged.
-    const carried = (-(this.carryOverride?.tilt ?? C.RUN_CARRY_TILT) + roll) * D2R;
+    const steepK = smooth(clamp((this.plantT() - C.RUN_CARRY_STEEP_START) / C.RUN_CARRY_STEEP_SPAN, 0, 1));
+    const carryTilt = lerp(this.carryOverride?.tilt ?? C.RUN_CARRY_TILT, C.RUN_CARRY_STEEP, steepK);
+    const carried = (-carryTilt + roll) * D2R;
     const bx = C.BOX_X - hand.x;
     // aim the drawn tip at the box's mouth (the front lip at the surface),
     // not its floor: a fixed-length pole aimed at the floor crossed the runway
