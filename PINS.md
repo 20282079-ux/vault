@@ -742,3 +742,23 @@ no-swing/no-turn 8.4 / 6.8 / 2.90.
 Look: settle +0.30 the body lies on the foam, the near shoe flat with a 1-2 cm
 gap under the sole (a small float, new with the toe target); settle +0.60 the
 same, the far knee bent up. No shoe in the air in either.
+
+## W.145: the toe seats at the sole's half-depth; the calves close
+
+The toe's resting target is now padAt(toe.x) + the shoe's own half-depth
+(0.059/2 = 0.0295), the same seat shape the hands use (padAt + radius + skin).
+The drawn toe reads +0.059 above the pad under it and settlecheck's calf facts
+CLOSE (the joints' seat was 1 cm high on the sole's full depth). Left: the near
+knee turns 6.6 deg a 60 Hz frame at land 0.04 (the far's named 6.5 is the
+precedent; the near's chord is the shorter one and its first hand-over still
+reads 0.6 over). The drawn knee is the RIG's own IK to footNear, not this pose's
+knee output, so a pose-side knee blend made it worse (24.5) and was reverted.
+
+The drawn root's x is frozen from land 0.12 (both feet down since 0.10): the
+land kept the ballistic CM's forward x, so the pinned feet absorbed the drift.
+The first-frame knee steps stay (they are the seam's own hand-over, not drift).
+
+Not done this pass: the rig's drawn-joint guard (0.10 m a 60 Hz frame) - the rig
+holds its arm state in prevArms but the hand's 16 cm is its own solve; wiring
+the clamp means changing every buildRig caller's state shape. The no-swing look
+still needs a renderer for a non-ideal input.

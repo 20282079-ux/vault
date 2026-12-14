@@ -1828,6 +1828,8 @@ export class VaultSim {
   private airFromAng = 0;
   /** the drawn attitude's last emitted angle, for the fall's own rate guard */
   private attPrev: number | null = null;
+  /** the drawn root's x once both feet are down (W.145) */
+  private landRootXFrozen: number | null = null;
   private releaseCurl = 0;
   private releaseLegs: { tn: number; tf: number; kn: number; kf: number; an: number; af: number } | null = null;
   /** W.94: the pole pose the release actually DREW (angles and curl), captured at
@@ -2259,6 +2261,7 @@ export class VaultSim {
     this.cm = { x: 0, y: 0 };
     this.cmVel = { x: 0, y: 0 };
     this.airFromAng = 0;
+    this.landRootXFrozen = null;
     this.cmDraw = null;
     this.cmSeam = null;
     this.rollSeam = null;
@@ -5238,6 +5241,13 @@ export class VaultSim {
       // body sinks as a whole, so every local joint of the landing pose - the
       // knees' 33 -> 12 -> 34 bend, the arms, the head - is untouched.
       if (st === 'land' || st === 'done') {
+        // W.145: THE DRAWN BODY STOPS SLIDING ONCE BOTH FEET ARE DOWN. The land
+        // root kept the ballistic CM's forward x, so the pinned feet absorbed
+        // the drift: the drawn knee turned 6.1 deg in a 240 Hz frame at land
+        // 0.029 (landsteps' summary, posecheck's landread line). Frozen from
+        // land 0.12, where both feet have been on the foam since 0.10.
+        if (this.landRootXFrozen === null && this.landT >= 0.12) this.landRootXFrozen = root.x;
+        if (this.landRootXFrozen !== null) root.x = this.landRootXFrozen;
         // W.114: the body settles 12 mm lower through the mat's give. It is a
         // draw offset on the whole body, not a shorter bone; the hips reach the
         // pad by land 0.09 and the catch's shoulder sits 12 mm lower.
