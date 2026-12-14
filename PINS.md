@@ -2044,3 +2044,40 @@ frames, runcheck 0, the catch's six numbers, the crossing. The owner's call:
 (A) allow the bow + the hands closing to ~0.26 through the pass, (B) allow the
 pole's line to swing steep through the pass, or (C) keep the 0.22 s fold (a bent
 arm, not a broken one).
+
+## W.176 — route D measured and refused; the fold accepted; the visible red named
+
+**Route D (the shaft's own angle through the pass), built and measured.** The
+carried angle steepened from 32° starting at plantT 0.19 (4.30 s) and reaching
+its top by plantT 0.64, then the aim took it to the box. `tools/w176d.ts` prints
+the pass per frame (the shaft's angle, the near interior, the pair, the far
+chord, the step, the tip's height and speed).
+
+| steep top | bow | near interior 4.37-4.59 | pair min | tip speed | step |
+|---|---|---|---|---|---|
+| 50-90° | 0.16 (published) | 43.9-45.4° | 0.346-0.372 | 27-46 m/s | 0.031 |
+| 50-90° | 0.30 | 66-68° | 0.315-0.319 | 27-31 m/s | **0.025, 0 frames > 0.03** |
+| 90° | 0.44 | **73.4°** | 0.282 | 54 m/s | 0.025 |
+| 90° | 0.48 | 74.1° | 0.271 | 54 m/s | 0.025 |
+
+The interior plateaus at ~68° (the bow 0.30) and ~73-74° (the bow 0.44-0.48):
+steepening alone does not open the near arm (the fold is the hand's own path,
+not the far arm's reach), and every bow that lifts the interior pushes the pair
+under the 0.30 m floor while the tip's speed jumps to 50+ m/s. Route D fails the
+brief's own #2 (>= 90° with the pair >= 0.30), so it was reverted in full: the
+source is byte-identical to the published commit.
+
+**C, accepted and named:** a bent arm through the plant's pass, 4.37-4.59,
+lowest 42.9°, kept because the alternatives break the grip or the pole.
+
+**The visible red: `headcheck`'s pole-stage head.** A player sees it at the top
+of the singlet: the drawn head sits between the shoulders with a gripping hand
+in front of the face — the head 0.085 m off the trunk's line (want 0.14), 0.041 m
+from a shoulder joint (want 0.06), a hand 0.218 m from it (want 0.26), at pole
+0.78-0.87. `stills/w176-pole.png` shows it. The one fix tried: the drawn head's
+centre stepped back 0.05 m off the pole's side through the rockback (a rig-only
+change). It moved the hand's clearance to 0.259 m but took the shoulder's to
+0.004 m and added an arm fault - the head sits BETWEEN the hands and the
+shoulders, so a head offset cannot clear it. Reverted. Clearing it needs the
+drawn arms or the grip, both on the brief's do-not-move list, so it is named
+here as the next red a player would see.
