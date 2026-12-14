@@ -1486,3 +1486,24 @@ limit is 16 before land 0.10 and **12 after it**, so 16.59 at 0.129 is a real
 failure. Without the whip **15.80 at land 0.029** — inside the seam's 16. The
 failing joint is the knee, not the elbow. The limit was not touched; the whip
 stays out until the drawn knee's arrival is fixed.
+
+## W.165 — the whip's knee is at land 0.117, and `dx`'s cap makes it worse
+
+**1. The knee's table with the whip in (kneeF's own interior angle, drawn frames).**
+60 Hz: 0.029 **173.3** (turn 4.98), 0.046 178.3 (0.01), 0.062 178.3, 0.079 178.3,
+0.096 178.3, 0.112 178.3, **0.129 161.7 (−16.59)**, 0.146 146.4 (−15.27), 0.163
+135.9 (−10.51), 0.179 128.0 (−7.96), 0.196 121.9 (−6.11). 240 Hz shows where it
+starts: the far knee holds **178.3 flat from land 0.033 to 0.112**, then 0.117
+172.0 (−6.30), 0.121 167.6 (−4.37), 0.125 164.9 (−2.77). So the tuck is NOT still
+turning the knee at the arrival: the drawn far leg is straight and still through
+land 0.11, and the landing's own bend begins at **0.117** — the 60 Hz sample at
+0.129 spans 0.112→0.129 and catches four frames of it. The fix is a gentler start
+of the landing's bend (a C1 weight), not the tuck's schedule; the landing pose is
+handed over from the flight's straight-leg pose to the key table between 0.10 and
+0.13, and that hand-over is one drawn frame wide. Not shipped this pass.
+
+**2. The `dx` rate cap was measured and reverted.** One owner, advanced once per
+step at 5 m/s, cleared by `reset()`: seamcheck read frame 329 0.23 → 2.67 (33%,
+was 31%) and frame 330 2.67 → 5.32 (36%, was 41%) — the worst moved by 5 points
+and the whole-run count went **12 → 15**. Reverted; the graze's step is unchanged
+and waits for a shaped (smoothstep) `dx` start rather than a hard cap.
