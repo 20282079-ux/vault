@@ -659,7 +659,7 @@ export function gripShift(
   return { shift: capped, preferred };
 }
 
-export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnPrev?: Vec; hfPrev?: Vec; hnTrue?: Vec; hfTrue?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number };
+export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnRoot?: Vec; hfRoot?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number };
     /** W.168: the landing's drawn-frame knee cap state. It lives with the
      *  caller that draws, so exactly one owner advances it per drawn frame; a
      *  tool or the camera passes nothing and no cap runs. */
@@ -1078,7 +1078,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     }
   } else if (f.armMode !== 'pole' && f.handFreeNear && f.handFreeFar) {
     const sN = seat(shoulderN, f.handFreeNear, wristReach);
-    const sF = seat(shoulderF, f.handFreeFar, wristReach);
+    let sF = seat(shoulderF, f.handFreeFar, wristReach);
+    // W.171: THE CARRY'S SECOND HAND CANNOT HOLD THE AUTHORED SPLIT. The 0.44 m
+    // carry gap puts the second hand 0.65-0.71 m from the FAR shoulder - past
+    // the 0.608 m wrist reach - so the seat pulls the shoulder 0.05 m and clamps
+    // the hand 0.055 m along the shaft. The reachable along-shaft split there is
+    // only 0.22 m, and the authored 0.44 m is the owner's (W.91: "hands too
+    // close" at 0.24), so the seat's small clamp is kept and REPORTED rather
+    // than sliding the pair to 0.21. tools/armlen.ts prints the drawn pair and
+    // each hand's distance from the shaft.
     shoulderN = sN.sh;
     shoulderF = sF.sh;
     handN = sN.ha;
@@ -1113,11 +1121,16 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       elbowF = runElbow(shoulderF, wristF, back, prevArms?.f);
       // PASS W.78: the carry's drawn elbow breathes. Holding the shaft, the arm
       // still micro-moves; a frozen 2 deg elbow is the mannequin tell the owner
-      // measured (a 0.179 s hold). A breathing sway along the upper arm at
-      // 3.3 Hz (46 mm, 2 deg of bend) keeps the carry steady yet moving.
-      const elbowDirN = norm(sub(elbowN, shoulderN));
-      const swayN = 0.046 * Math.sin((2 * Math.PI * f.phaseTime) / 0.30) + 0.012 * Math.sin((4 * Math.PI * f.phaseTime) / 0.30);
-      elbowN = add(elbowN, elbowDirN, swayN);
+      // measured (a 0.179 s hold).
+      // W.171: THE BREATH KEEPS THE BONE, SO IT MOVES THE GRIP, NOT THE ELBOW.
+      // The old sway slid the elbow 46+12 mm along the upper arm, so the drawn
+      // upper arm grew 0.32 -> 0.378 m every stride - the owner's "arms
+      // stretching". With the shoulder and the hand both fixed, a 2-D elbow has
+      // exactly two positions; ANY other elbow position lengthens a bone
+      // (a 5 mm offset across the chord already grew the upper arm 3.5 mm,
+      // measured). The working elbow now comes from the pole riding in the
+      // carry hand (sim.ts runPole's 16 mm ride along the shaft): the chord
+      // changes, the solve bends the elbow, and both bones stay exact.
     } else if (f.stage === 'air') {
       // PASS W.81: THE FLIGHT'S ELBOW SIDE IS THE HANGING SIDE, ONE OWNER.
       // The old rule eased toward the previous elbow, and as the hand swept
@@ -1270,6 +1283,53 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     handF = add(add(shoulderF, up, -0.52), fwd, -0.03);
     elbowN = add(shoulderN, up, -0.28);
     elbowF = add(shoulderF, up, -0.29);
+  }
+
+  // W.171: THE DRAWN ARM KEEPS ITS BONES. The elbow "walk" caps move the elbow
+  // to a point the two-bone solve never produces - capElbowTurn holds its old
+  // direction while the hand swings on, and the grip branch's ARM_STEP walks the
+  // elbow by 0.025 m a frame instead of along its arc. The drawn arm then
+  // STRETCHES to reach the hand: 0.655 m on a 0.30 m forearm at the plant's
+  // hand-over, 0.857 m on the far arm at the catch, 0.382 m on a 0.32 m upper
+  // arm in the press. With the shoulder and the hand both fixed, a 2-D elbow has
+  // two exact positions; a capped elbow is snapped to the nearer one here, so
+  // the joint bends and the segment never grows. Only a bone longer than its
+  // rest length is touched, so every healthy frame - the grip's shorter press
+  // arm, the run's 0.25 m carry forearm, the land's soft contact - is unchanged.
+  {
+    const pin = (sh: Vec, ha: Vec, e: Vec, upBone: number, foreBone: number): Vec => {
+      const dx = ha.x - sh.x;
+      const dy = ha.y - sh.y;
+      const d = Math.hypot(dx, dy) || 1e-9;
+      const ex = dx / d;
+      const ey = dy / d;
+      const a = (upBone * upBone - foreBone * foreBone + d * d) / (2 * d);
+      const hh = Math.sqrt(Math.max(0, upBone * upBone - a * a));
+      const bx = sh.x + ex * a;
+      const by = sh.y + ey * a;
+      const p1 = { x: bx - ey * hh, y: by + ex * hh };
+      const p2 = { x: bx + ey * hh, y: by - ex * hh };
+      return Math.hypot(p1.x - e.x, p1.y - e.y) <= Math.hypot(p2.x - e.x, p2.y - e.y) ? p1 : p2;
+    };
+    // The pin solves with the REST bones: a shorter drawn forearm (the run's
+    // 0.25 m carry bone, the grip's armSlack) is only inflated when a frame's
+    // joint is actually off its solve, and 0.30 m is the true arm. Taking the
+    // smaller drawn bone instead made an unreachable pair (a 0.219 m upper arm
+    // against a 0.55 m chord has no exact elbow) and left the forearm stretched
+    // to 0.347 m - measured.
+    const pinArm = (sh: Vec, ha: Vec, e: Vec): Vec => pin(sh, ha, e, L.upperArm, L.foreArm);
+    if (
+      Math.hypot(elbowN.x - shoulderN.x, elbowN.y - shoulderN.y) > L.upperArm + 0.0005 ||
+      Math.hypot(handN.x - elbowN.x, handN.y - elbowN.y) > L.foreArm + 0.0005
+    ) {
+      elbowN = pinArm(shoulderN, handN, elbowN);
+    }
+    if (
+      Math.hypot(elbowF.x - shoulderF.x, elbowF.y - shoulderF.y) > L.upperArm + 0.0005 ||
+      Math.hypot(handF.x - elbowF.x, handF.y - elbowF.y) > L.foreArm + 0.0005
+    ) {
+      elbowF = pinArm(shoulderF, handF, elbowF);
+    }
   }
 
   // ---- legs
@@ -1863,29 +1923,38 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // #1618 on the no-swing path). The state rides in prevArms (the callers
   // already carry one), so no caller changes.
   {
-    const cap = 0.10 * (1 / 240) / (1 / 60);
-      const d = (a: Vec, b: Vec | undefined): number => (b ? Math.hypot(a.x - b.x, a.y - b.y) : 0);
-    // W.150: A PLAIN RATE LIMIT WITH A RE-ANCHOR. The spike filter let a backlog
-    // release in one frame (a 28.9 cm snap on the no-turn path). Now every
-    // frame's drawn hand moves at most the cap from the previous DRAWN hand,
-    // with no exception; the state re-anchors to the TRUE hand on any frame
-    // whose true step is under the cap, so a slow target cannot leave a lag.
-    const rate = (p: Vec, q: Vec | undefined, qTrue: Vec | undefined): { out: Vec; state: Vec } => {
-      if (!q) return { out: p, state: p };
-      const dp = d(p, q);
-      const out = dp > cap ? { x: q.x + ((p.x - q.x) * cap) / dp, y: q.y + ((p.y - q.y) * cap) / dp } : p;
-      const step = qTrue ? d(p, qTrue) : 0;
-      return { out, state: step <= cap ? p : out };
+    // W.171: THE GUARD RUNS IN THE BODY'S FRAME. The cap was applied to the
+    // hand's WORLD point as 0.025 m per call (the 0.10 m a 60 Hz frame rule
+    // divided like a 240 Hz one). The renderer calls buildRig once per DRAWN
+    // frame, where the run's hand travels ~0.15 m with the body: the drawn hand
+    // fell behind the body every frame, without bound, and the arms were drawn
+    // metres long (the owner's "arms stretching"; measured 33 m). The step is
+    // now measured in the body's frame - the previous drawn hand against the
+    // previous ROOT, the new hand against this frame's root - so the body's own
+    // travel is free and only the hand's motion relative to the body is capped:
+    // the solver throw this guard exists for. The cap is the owner's 0.10 m a
+    // drawn frame: OLD 0.025 m per call (the 1/240 number applied once per 60 Hz
+    // frame) -> NEW 0.10 m per call, now measured in the body's frame. hn/hf stay
+    // WORLD points (the callers' contract); the roots ride beside them.
+    const cap = 0.10;
+    const rate = (p: Vec, q: Vec | undefined, qRoot: Vec | undefined): Vec => {
+      if (!q || !qRoot) return p;
+      const qRel = { x: q.x - qRoot.x, y: q.y - qRoot.y };
+      const pRel = { x: p.x - f.root.x, y: p.y - f.root.y };
+      const dx = pRel.x - qRel.x;
+      const dy = pRel.y - qRel.y;
+      const dp = Math.hypot(dx, dy);
+      if (dp <= cap) return p;
+      const k = cap / dp;
+      return { x: f.root.x + qRel.x + dx * k, y: f.root.y + qRel.y + dy * k };
     };
-    const rN = rate(joints.handN, prevArms?.hn, prevArms?.hnTrue);
-    const rF = rate(joints.handF, prevArms?.hf, prevArms?.hfTrue);
-    joints.handN = rN.out;
-    joints.handF = rF.out;
+    joints.handN = rate(joints.handN, prevArms?.hn, prevArms?.hnRoot);
+    joints.handF = rate(joints.handF, prevArms?.hf, prevArms?.hfRoot);
     if (prevArms) {
-      prevArms.hn = rN.state;
-      prevArms.hf = rF.state;
-      prevArms.hnTrue = { x: joints.handN.x, y: joints.handN.y };
-      prevArms.hfTrue = { x: joints.handF.x, y: joints.handF.y };
+      prevArms.hn = { x: joints.handN.x, y: joints.handN.y };
+      prevArms.hf = { x: joints.handF.x, y: joints.handF.y };
+      prevArms.hnRoot = { x: f.root.x, y: f.root.y };
+      prevArms.hfRoot = { x: f.root.x, y: f.root.y };
     }
   }
   return {

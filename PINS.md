@@ -1706,3 +1706,90 @@ chord: st 1.0292 (bend −0.0016) **0.004 m**, 1.0333 (−0.0080) **0.020 m**, 1
 (−0.0141) **0.035 m**, 1.0417 (−0.0178) **0.044 m**, 1.0458 (−0.0192) **0.048 m**,
 1.0500 (−0.0196) **0.049 m**. The pole now whips 4.9 cm the other way and comes
 back, and all ten tools stay green with the crossing exact.
+
+## W.171 — the arms keep their bones, and the run gets its knee and its heel
+
+**ITEM 1, the stretch: the hand guard was pulling the arms apart.** The
+worst offender was not an arm solver. `buildRig`'s drawn-hand guard (W.146/W.150)
+compared each solved hand with the previous DRAWN hand in the WORLD and capped
+the step at `0.10 * (1/240) / (1/60)` = 0.025 m per call. The renderer calls it
+once per DRAWN frame, where the run's hand travels ~0.15 m with the body, so the
+drawn hand fell behind by ~0.12 m every frame without bound: the drawn arms
+measured **33.1 m**. The guard's state is now the body's frame (the previous hand
+against the ROOT it was drawn over, and the new hand against this frame's root),
+so the body's travel is free and only the solver's own throw is capped, at the
+owner's 0.10 m a drawn frame. `hn`/`hf` stay world points (the callers' contract,
+motioncheck seeds them), the roots ride beside them.
+
+Three more sites lengthened a bone, all fixed at the solver:
+- the run's carry "breath" slid the elbow **46+12 mm along the upper arm**
+  (0.320 → 0.378 m). A 2-D shoulder and a fixed hand pin the elbow to two exact
+  points, so any other elbow position lengthens a bone (measured: a 5 mm offset
+  across the chord grew the upper arm 3.5 mm). The breath now lives in the
+  **grip**: `runPole` rides the drawn hand **±0.016 m along the shaft** at 3.3 Hz
+  (zero by the plant's aim), so the chord opens and closes, the solve bends the
+  elbow, and the shaft's own line, the grip, the stub and the plant hand-over do
+  not move.
+- `capElbowTurn` and the grip branch's `ARM_STEP` walk hold the elbow at a point
+  the two-bone solve never makes; the drawn arm then stretched to the hand
+  (**0.655 m on a 0.30 m forearm** at the plant hand-over, **0.857 m** on the far
+  arm at the catch, **0.382 m** on a 0.32 m upper arm in the press). A final
+  `pin` snaps an elbow to the nearer exact two-bone point, only when a bone is
+  longer than its rest length by >0.5 mm, so every healthy frame (the grip's
+  shorter press arm, the run's 0.25 m carry forearm, the land's soft contact) is
+  untouched.
+
+Drawn 60 Hz, approach start → catch 0.30 s, against rest 0.320 / 0.300 m:
+near upper **0.304..0.320**, near forearm **0.259..0.300**, far upper
+**0.313..0.320**, far forearm **0.292..0.300**; frames longer than rest + 2 mm:
+**0 of 304** (each segment's worst is +0.4 mm, the pin's own tolerance).
+Elbow trace: the near arm is **151.6-152.3° for 5 frames (run 4.667-4.733 s,
+chord 0.594)** at the plant's hand-over; the far arm is **153.4-157.4° through the
+whole run** — the carry's second hand rides **0.68 m ahead of the far shoulder**
+(0.39 m carry hand + 0.44 m split along a 30° pole), past the 0.62 m arm, so the
+seat clamps it at 0.608 and the elbow is straight. That is the carry's geometry,
+not a stretched bone; its levers are the carry hand's own 0.30-0.55 m window
+(runcheck) or a split under 0.20 m, both the carry's, neither moved here.
+
+**What the guard's cap became, named:** **old** 0.025 m per call (the 0.10 m a
+60 Hz frame rule divided by the 240 Hz step, applied to a WORLD point) → **new**
+0.10 m per call, measured in the body's frame. The owner's own 0.10 m a drawn
+frame is the number; it is 6 m/s of hand travel relative to the body.
+
+**The carry's second hand cannot hold the authored 0.44 m split.** Drawn, the
+near hand sits exactly on the shaft (**0.0 cm**), but the far hand is up to
+**5.0 cm off it (frame 272, run 4.55 s)** and the pair closes to **0.258 m**
+(authored 0.44): the 0.44 m gap puts the second hand 0.65-0.71 m from the far
+shoulder, past the 0.608 m wrist reach, so the seat pulls the shoulder 0.05 m and
+clamps the hand along the shaft. The reachable along-shaft split there is only
+**0.22 m** (`rayReach`), and 0.24 m is the pair the owner already called "hands
+too close" (W.91), so the authored split stands and this is reported, not moved.
+Sliding the hand to the reachable point was tried: it puts the pair at 0.205 m
+and keeps the hand on the pole, but it is the close pair he rejected.
+
+**ITEM 2, the run.** 9 strides, 3.74-3.95 m (mean 3.83), cadence 277/min,
+stance 0.10/0.08 s, flight 0.25-0.30 s (share 0.60-0.64), root peak-to-peak
+**4.3 cm**, root vy at contact **-0.45..-0.85 m/s** and at toe-off
+**+0.41..+0.71 m/s** — the timing and the quiet body were already right. The two
+worst faults were the legs' swing:
+- knee lift **0.70 m** with the hip at 0.89 (20 cm below the hip; thigh 66°).
+  `SWING_THIGH`'s peak is now **84° at u 0.52**: the knee reaches **0.83 m**
+  (4 cm below the hip), the ankle on that frame 0.53-0.57 m.
+- heel recovery **0.44-0.47 m below the hip** at its highest. `SWING_KNEE` now
+  folds **140° at u 0.36-0.44**: the heel's highest point is **0.31-0.34 m below
+  the hip**, and the shin still never folds past the knee (runcheck's shin-up
+  fact holds at 3 frames, <0.40 m).
+Contact shin -11..-20°, strike 0.21 m ahead of the hip, no foot below the
+track. runcheck **0 problems**, runpose PASS (knee 0.83, heel 0.29), motioncheck's
+plant-0.45 line identical to HEAD's.
+
+**State:** all ten green (simcheck, posecheck, settlecheck, landsteps,
+landposecheck, footcheck, armcheck, polecheck, anatomy, airshape); the ten reds
+unchanged (motioncheck, seamcheck 12 root steps/1 hip-envelope, seamwalk,
+turncheck, airarmcheck, catchshape, landelbow, landknee, gripcheck, headcheck).
+Crossing exact: CM **5.386 = 4.900 + 0.486**, peak **5.392 = bar + 0.492**.
+runarmcheck passes its step (0.022, allow 0.03) and hold (0.137 s, allow 0.15)
+facts with the grip ride; its free-elbow fact (23° from straight) is the far
+arm's straight carry above and fails exactly as it did at HEAD.
+Bundle `index-Cmo4flNY.js`, **181,161 bytes**, sha256
+`80ef82f36ec6afcde0b055f25a170dd76b3386bccc8672c36104b94660cef74b`.

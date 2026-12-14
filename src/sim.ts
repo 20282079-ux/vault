@@ -453,17 +453,23 @@ const PLANT_HIP_Y = 1.0015;
 // (`legAnkle`). Both ends are pinned to the real hand-overs: u 0 is the
 // stance's own toe-off pose and u 1 the next contact's IK, so the foot neither
 // snaps at the strike nor teleports at toe-off.
+// W.171 ITEM 2: THE KNEE DRIVES TO HIP HEIGHT. The drawn knee peaked at 0.70 m
+// with the hip at 0.90 - a thigh 25 deg below horizontal, 20 cm short of the
+// hip. The peak is now 84 deg of thigh sweep (0.42-0.52), which puts the knee
+// 0.84-0.86 m up, level with the hip's own line: the owner's "the knee drives to
+// near hip height in front". The tail keys are unchanged, so the world-space
+// plant blend (u 0.70-1) still starts from the same unfolding leg.
 const SWING_THIGH: readonly [number, number][] = [
   [0, -13],
   [0.06, -9],
   [0.13, 0],
-  [0.22, 22],
-  [0.32, 50],
-  [0.42, 64],
-  [0.52, 66],
-  [0.62, 58],
-  [0.72, 42],
-  [0.82, 32],
+  [0.22, 24],
+  [0.32, 56],
+  [0.42, 78],
+  [0.52, 84],
+  [0.62, 72],
+  [0.72, 46],
+  [0.82, 33],
   [0.9, 26],
   [0.96, 24],
   [1, 22],
@@ -504,14 +510,21 @@ const LATE_Y: readonly [number, number][] = [
 // hip-frame path so the type check stays clean.
 void LATE_DX;
 void LATE_Y;
+// W.171 ITEM 2: THE HEEL SNAPS UP BEHIND. The recovery heel's highest point was
+// 0.44 m below the hip (the ankle at 0.48 m off the track) - a trailing shin,
+// not a snap. The flex now reaches 140 deg by u 0.36 and holds 138 to u 0.52, so
+// the heel comes up to ~0.28 m below the hip while the knee drives forward; the
+// shin still never folds past the thigh (the ankle stays under the knee's own
+// height) and the unfold to the plant is unchanged from u 0.76.
 const SWING_KNEE: readonly [number, number][] = [
   [0, 26],
-  [0.10, 52],
-  [0.20, 88],
-  [0.30, 116],
-  [0.40, 128],
-  [0.52, 124],
-  [0.64, 114],
+  [0.10, 62],
+  [0.20, 108],
+  [0.30, 134],
+  [0.36, 140],
+  [0.44, 140],
+  [0.52, 138],
+  [0.64, 122],
   [0.76, 100],
   [0.86, 70],
   [0.92, 45],
@@ -2803,12 +2816,24 @@ export class VaultSim {
     // reaches the back of the box exactly on the takeoff frame
     const reach = C.GRIP - this.runBend();
     const tip = { x: hand.x + dir.x * reach, y: hand.y + dir.y * reach };
+    // W.171: THE POLE RIDES IN THE CARRY HAND. The drawn carry elbow used to
+    // "breathe" by sliding its own joint along the upper arm, which lengthened
+    // the bone by 5.8 cm every stride (the owner's "arms stretching"). A real
+    // carried pole works in the grip instead, so the drawn hand rides +/-16 mm
+    // along the shaft at the same 3.3 Hz: the shoulder-hand chord opens and
+    // closes, the two-bone solve bends the elbow with both bones exact, and the
+    // shaft's own line is unchanged (the tip is still built from the unslid
+    // hand), so the grip, the stub and the plant hand-over are untouched. The
+    // ride is gone by the plant's aim (aim = 1), so the last run frame is the
+    // pole stage's own hand pair.
+    const ride = (1 - aim) * 0.016 * Math.sin((2 * Math.PI * this.stageTime) / 0.30);
+    const handDrawn = { x: hand.x + dir.x * ride, y: hand.y + dir.y * ride };
     // the mouth is close enough that the aimed pole dips just inside the box;
     // until then no part of the carried pole may go under the track
     if (tip.y < 0 && tip.x < C.BOX_X - 0.02) {
-      return { tip: { x: tip.x, y: 0 }, hand };
+      return { tip: { x: tip.x, y: 0 }, hand: handDrawn };
     }
-    return { tip, hand };
+    return { tip, hand: handDrawn };
   }
 
   private updateRun(dt: number): void {
