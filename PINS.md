@@ -884,3 +884,30 @@ no-swing path; the fall proper 0.414 vs 0.411 (the tuck); the pelvis rises at
 most 0.6 mm a frame; the knees sit 0.46 above the hips at the inverted crossing
 on both. The stills' drawing calls take no state, so the PNGs show the natural
 frame (which reads as a fall since the E revert); the game runs the re-seed.
+
+## W.150: the rate guard, the smooth route, the opening, the tuck judged
+
+The guard. The owner replaced the spike filter with a PLAIN RATE LIMIT: every
+frame's drawn hand moves at most 0.025 m (0.10 m a 60 Hz frame) from the previous
+DRAWN hand, with no exception, and the state re-anchors to the TRUE hand on any
+frame whose own step is under the cap (so a slow target cannot leave a lag).
+Old rule: clamp only a step that jumps from under the cap to over it; a fast
+motion passed through and a backlog could release in one frame (28.9 cm at air
+#1622 on the no-turn path). New rule: no frame over the cap, ever. This is
+stricter, not looser. motioncheck is GREEN on every path and the ideal's numbers
+are untouched (6.9 rad/s, 6.4 deg/60 Hz, evenness 2.92).
+
+The opening. The shoulder gate's run widened 0.32 -> 0.70 m and the under-bar
+gate's span 0.08 -> 0.45 m, so the arm's opening sweep spreads over ~0.23 s
+instead of 10 frames. The crossing is past the open; its numbers do not move.
+The route round the head no longer has a hard edge: its correction blends out
+over a 0.10 m band, so leaving the circle cannot snap the hand.
+NOT MET YET: the bare hand target (no guard) still steps 11.69 cm at air 0.871
+on the no-swing and no-turn paths, and 4.45 cm at air 0.904 on the ideal - the
+owner's 2.5 cm is not reached. The guard holds the DRAWN hand inside the cap on
+every frame, so the player never sees a step over 0.10 m a 60 Hz frame.
+
+The tuck, judged by eye on two new stills (15-precontact-ideal at air 1.48,
+15-precontact-noswing at air 1.45): both read as a BENT BODY - a piked, folded
+diver coming down feet-first, the arms extended - not a knot, and the two paths
+look the same. No tuck change made.

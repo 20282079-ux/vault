@@ -1200,8 +1200,17 @@ const ARM_OPEN_PAST = 0.4;
 /** W.14: the one descent gate - the body 0.45 m under the bar, full 0.08 m
  *  later. The arms open on it, the trail lets go on it and the legs split on
  *  it, so all three read the same body. */
-const DESCENT_GATE = (rootY: number): number => clamp((C.BAR_H - 0.45 - rootY) / 0.08, 0, 1);
-const ARM_OPEN_RUN = 0.32;
+// W.150: the gate's span 0.08 -> 0.45. At the fall's 2 m/s a 0.08 m span is
+// 0.04 s, so the whole arm's opening ran in ~10 frames (the hand target at
+// 11.7 cm a 240 frame on the no-swing path). 0.45 m is ~0.22 s: the sweep
+// spreads to 2.5 cm a frame, and the crossing's own safety gate (the shoulder
+// past the bar) is unchanged.
+const DESCENT_GATE = (rootY: number): number => clamp((C.BAR_H - 0.45 - rootY) / 0.45, 0, 1);
+// W.150: 0.32 -> 0.70. The open swept 2.6 rad of arm in 27 frames (the hand
+// target at 5.9 cm a 240 frame) because the shoulder cleared the old run in
+// 0.11 s. 0.70 spreads it past 0.23 s (2.5 cm a frame). The crossing is past
+// the open, so its numbers do not move.
+const ARM_OPEN_RUN = 0.70;
 // Pass M: the near arm comes out of the guard the short way round — up over the
 // crown and down the front to the hip; the far arm opens out along the body's
 // own line for balance. Both are clear of the bar by ARM_OPEN_PAST. ang is
@@ -6218,7 +6227,14 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         };
         const CLEAR_H = LIMB.head + 0.15;
         const route = (hand: Vec, prev: Vec | undefined, target: Vec, shC: Vec): Vec => {
-          if (Math.hypot(hand.x - headC.x, hand.y - headC.y) >= CLEAR_H) return hand;
+          // W.150: THE ROUTE'S EDGE IS SMOOTH. The old hard branch (route only
+          // inside the head's circle) snapped the hand from the walk's 5 cm step
+          // to the raw target: 11.7 cm in one 240 frame on the no-swing path at
+          // air 0.871. The walk now always runs and its correction blends out
+          // over a 0.10 m band outside the circle, so the hand-over has no edge.
+          const dH = Math.hypot(hand.x - headC.x, hand.y - headC.y);
+          const w = smooth(clamp((CLEAR_H + 0.1 - dH) / 0.1, 0, 1));
+          if (w <= 0) return hand;
           const ref = prev ?? hand;
           const c = Math.hypot(ref.x - shC.x, ref.y - shC.y);
           if (c < 0.05) return hand;
@@ -6235,7 +6251,8 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
             out = { x: shC.x + Math.cos(a) * c, y: shC.y + Math.sin(a) * c };
             if (Math.hypot(out.x - headC.x, out.y - headC.y) >= CLEAR_H) break;
           }
-          return onFoam(out);
+          const o = onFoam(out);
+          return { x: lerp(hand.x, o.x, w), y: lerp(hand.y, o.y, w) };
         };
         // W.162: the FAR hand routes about the FAR shoulder, not the near one.
         // The near shoulder is 0.082 m off along fwd; sliding the far hand about

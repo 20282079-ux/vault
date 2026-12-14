@@ -659,7 +659,7 @@ export function gripShift(
   return { shift: capped, preferred };
 }
 
-export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnPrev?: Vec; hfPrev?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number } }): Rig {
+export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnPrev?: Vec; hfPrev?: Vec; hnTrue?: Vec; hfTrue?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number } }): Rig {
   // W.94: at a stage seam the BODY comes over as a body. Blending the drawn
   // joints one by one would stretch the arm's bones (the elbow solve belongs to
   // the shoulder it was solved from); blending the frame's own root/up/fwd/curl
@@ -1792,28 +1792,28 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // already carry one), so no caller changes.
   {
     const cap = 0.10 * (1 / 240) / (1 / 60);
-    // W.146b (audit): A SPIKE, NOT A RATE. A plain per-frame clamp accumulated:
-    // a genuinely fast hand (the run's 11.9 m/s) lagged every frame and the
-    // drawn hand fell 11.2 m behind by pole 4.78. The guard now clamps only a
-    // step that jumps from under the cap to over it (one bad frame); a motion
-    // already over the cap is the body's own speed and passes through. The prev
-    // stays the TRUE hand, so nothing accumulates.
-    const d = (a: Vec, b: Vec | undefined): number => (b ? Math.hypot(a.x - b.x, a.y - b.y) : 0);
-    const pull = (p: Vec, q: Vec | undefined, q2: Vec | undefined): Vec => {
-      if (!q) return p;
+      const d = (a: Vec, b: Vec | undefined): number => (b ? Math.hypot(a.x - b.x, a.y - b.y) : 0);
+    // W.150: A PLAIN RATE LIMIT WITH A RE-ANCHOR. The spike filter let a backlog
+    // release in one frame (a 28.9 cm snap on the no-turn path). Now every
+    // frame's drawn hand moves at most the cap from the previous DRAWN hand,
+    // with no exception; the state re-anchors to the TRUE hand on any frame
+    // whose true step is under the cap, so a slow target cannot leave a lag.
+    const rate = (p: Vec, q: Vec | undefined, qTrue: Vec | undefined): { out: Vec; state: Vec } => {
+      if (!q) return { out: p, state: p };
       const dp = d(p, q);
-      if (dp <= cap || d(q, q2) > cap) return p;
-      return { x: q.x + ((p.x - q.x) * cap) / dp, y: q.y + ((p.y - q.y) * cap) / dp };
+      const out = dp > cap ? { x: q.x + ((p.x - q.x) * cap) / dp, y: q.y + ((p.y - q.y) * cap) / dp } : p;
+      const step = qTrue ? d(p, qTrue) : 0;
+      return { out, state: step <= cap ? p : out };
     };
-    const hN0 = joints.handN;
-    const hF0 = joints.handF;
-    joints.handN = pull(hN0, prevArms?.hn, prevArms?.hnPrev);
-    joints.handF = pull(hF0, prevArms?.hf, prevArms?.hfPrev);
+    const rN = rate(joints.handN, prevArms?.hn, prevArms?.hnTrue);
+    const rF = rate(joints.handF, prevArms?.hf, prevArms?.hfTrue);
+    joints.handN = rN.out;
+    joints.handF = rF.out;
     if (prevArms) {
-      prevArms.hnPrev = prevArms.hn;
-      prevArms.hfPrev = prevArms.hf;
-      prevArms.hn = hN0;
-      prevArms.hf = hF0;
+      prevArms.hn = rN.state;
+      prevArms.hf = rF.state;
+      prevArms.hnTrue = { x: joints.handN.x, y: joints.handN.y };
+      prevArms.hfTrue = { x: joints.handF.x, y: joints.handF.y };
     }
   }
   return {

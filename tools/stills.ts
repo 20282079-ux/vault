@@ -350,6 +350,7 @@ const picks: [string, number, string][] = [
   // W.140: the done pose - the body at rest on the foam, the legs down.
   ['12-rest-done', landStart >= 0 ? landStart + Math.round(1.1 * HZ) : -1, 'REST - DONE'],
 ] as [string, number, string][];
+
 // W.146: THE NO-SWING PATH'S FALL, through the same camera. The sim is driven
 // with the swing and the turn never tapped (1e9), so the release and the fall
 // are the ones a player who misses both taps gets. Four frames: the fall's
@@ -361,6 +362,17 @@ if (nsAir >= 0) {
     const j = Math.min(noSwing.length - 1, nsAir + k * (HZ / 60));
     perfect.push(noSwing[j]);
     picks.push([`14-noswing-${k}`, perfect.length - 1, k === 0 ? 'NO SWING - FALL START' : `NO SWING - +${k * 3} FRAMES`]);
+  }
+}
+
+// W.150: the pre-contact stills - the fall's tuck, judged on both paths.
+{
+  const pc = atStageTime(perfect, 'air', 1.48);
+  if (pc >= 0) picks.push(['15-precontact-ideal', pc, 'IDEAL - JUST BEFORE THE CONTACT']);
+  const nsp = atStageTime(noSwing, 'air', 1.45);
+  if (nsp >= 0) {
+    perfect.push(noSwing[nsp]);
+    picks.push(['15-precontact-noswing', perfect.length - 1, 'NO SWING - JUST BEFORE THE CONTACT']);
   }
 }
 for (const [name, i, cap] of picks) {
