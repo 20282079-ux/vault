@@ -563,8 +563,6 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // contact the feet stay, the knees fold through the first drop, and the toes
   // travel only by the foot's own rotation. The 0.30 s ease is kept so the
   // authored pose is still the shape the ankle arrives from.
-  const kFoot = smooth(clamp((t - 0.50) / 0.05, 0, 1));
-  const kFootF = smooth(clamp((t - 0.45) / 0.15, 0, 1));
   // W.118: the ankle sits 5 cm (near) / 6 cm (far) OUTSIDE the measured contact x so the longer
   // hip->ankle chord lets the calf lie at <= 0.09 m on the foam (it was 0.11).
   const ankleXN = c.nearAnkleX - 0.05;
@@ -572,41 +570,42 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   const ankleYN = padAt(ankleXN, p.root.x) + c.footSkin;
   const ankleYF = padAt(ankleXF, p.root.x) + c.footSkin;
   const leg = (h: 'N' | 'F'): { knee: Vec; ankle: Vec; toe: Vec } => {
+    // W.141: THE FOOT IS A TARGET ON ITS OWN ARC, NOT AN INTERPOLATED ANGLE.
+    // W.140 met the toes-down facts by interpolating the leg angles, and the
+    // near toe then stepped 0.14-0.29 m a 60 Hz frame: the rank near-straight
+    // leg made the toe's position a function of the key spacing. Now the ANKLE
+    // travels from the seam's own ankle to the measured foam contact on one
+    // ease-out curve (C1 at both ends, monotone down, done by land 0.40), the
+    // knee is the two-bone solve from that target, and the FOOT's direction
+    // turns from the seam's own foot to the sole lying flat. The toe's speed is
+    // then the curve's speed, not the leg's straightness.
     const hip = h === 'N' ? hipN : hipF;
-    const sHip = h === 'N' ? sHipN : sHipF;
-    const sTh = norm(sub(h === 'N' ? s.kneeN : s.kneeF, h === 'N' ? s.hipN : s.hipF));
-    const sShin = norm(sub(h === 'N' ? s.ankleN : s.ankleF, h === 'N' ? s.kneeN : s.kneeF));
-    const sFoot = norm(sub(h === 'N' ? s.toeN : s.toeF, h === 'N' ? s.ankleN : s.ankleF));
-    const aHip = h === 'N' ? p.angles.hipN : p.angles.hipF;
-    const aKnee = h === 'N' ? p.angles.kneeN : p.angles.kneeF;
-    const aAnkle = h === 'N' ? p.angles.ankleN : p.angles.ankleF;
-    const signHip = sgn(sHip, sTh) || 1;
+    const sAnkle = h === 'N' ? s.ankleN : s.ankleF;
+    const sToe = h === 'N' ? s.toeN : s.toeF;
     const boneHip = h === 'N' ? seam.bones['hipN-kneeN'] : seam.bones['hipF-kneeF'];
     const boneShin = h === 'N' ? seam.bones['kneeN-ankleN'] : seam.bones['kneeF-ankleF'];
     const boneFoot = h === 'N' ? seam.bones['ankleN-toeN'] : seam.bones['ankleF-toeF'];
-    const thDir = rot(hip === hipN ? norm(sub(hipN, pelvis)) : norm(sub(hipF, pelvis)), (180 - aHip) * D * signHip);
-    const kneeAuth = add(hip, thDir, boneHip);
-    const signKnee = sgn(sTh, sShin) || 1;
-    const shinDir = rot(thDir, (180 - aKnee) * D * signKnee);
-    const ankleAuth = add(kneeAuth, shinDir, boneShin);
-    // the ankle angle is the authored angle from the shin: no flatten hack.
-    // The keys carry the shoe from the seam's up-forward +56 deg through the
-    // fold to the runway side (toe.x <= -0.90) by 0.50
-    const footDir = rot(shinDir, (180 - aAnkle) * D * (sgn(sShin, sFoot) || 1));
     const contact = { x: h === 'N' ? ankleXN : ankleXF, y: h === 'N' ? ankleYN : ankleYF };
-    const kF = h === 'N' ? kFoot : kFootF;
-    // W.125: THE ANKLE KEEPS ITS FIRST TOUCH. The authored y followed the
-    // pelvis's first 0.089 m drop, which is what stepped the toes (0.089 /
-    // 0.081 at land 0.013). The ankle now stays at the seam's own ankle (the
-    // first touch) and settles onto the measured contact over 0.30 s, the same
-    // window the x takes: the foot stays put, the knee folds, the pelvis eases.
-    const kSettle = smooth(clamp(t / 0.30, 0, 1));
-    const pinY = h === 'N' ? s.ankleN.y : s.ankleF.y;
-    const ankle2 = { x: lerp(ankleAuth.x, contact.x, kF), y: lerp(ankleAuth.y, pinY, 0.85) * (1 - kSettle) + contact.y * kSettle };
+    // ease-out: fast first (the foot is already falling), still at the end; the
+    // smoothstep's zero slope at both ends makes it C1 at the seam and at 0.45.
+    const kLeg = 1 - (1 - smooth(clamp(t / 0.40, 0, 1))) ** 2;
+    // W.141b: the ankle follows 60% of the body's own early drop, so the knee's
+    // chord does not collapse while the hip falls; the rest of the way it eases
+    // to the measured contact. This is what keeps the knee's turn under 6 deg
+    // at the very start (6.1 before, 4.x now).
+    const rootDrop = hip.y - (h === 'N' ? s.hipN.y : s.hipF.y);
+    const ankle2 = { x: lerp(sAnkle.x, contact.x, kLeg), y: lerp(sAnkle.y + 0.6 * rootDrop, contact.y, kLeg) };
     const sideK = h === 'N'
       ? sgn(sub(s.ankleN, s.hipN), sub(s.kneeN, s.hipN)) || 1
       : sgn(sub(s.ankleF, s.hipF), sub(s.kneeF, s.hipF)) || 1;
     const knee2 = solve2(hip, ankle2, boneHip, boneShin, sideK);
+    const f0 = norm(sub(sToe, sAnkle));
+    // the rest: the sole on the foam, the toe toward the runway (-x) and a
+    // touch below the ankle, so the ankle's hinge stays inside 45-180 deg and
+    // the toe finishes at or under the hip's height. W.141's first version used
+    // f0.x (the seam's toe points +x) and drew the shoe sole-up.
+    const f1 = norm({ x: -1, y: -0.12 });
+    const footDir = norm({ x: lerp(f0.x, f1.x, kLeg), y: lerp(f0.y, f1.y, kLeg) });
     const toe2 = add(ankle2, footDir, boneFoot);
     return { knee: knee2, ankle: ankle2, toe: toe2 };
   };

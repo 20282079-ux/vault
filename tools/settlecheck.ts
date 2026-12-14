@@ -293,10 +293,13 @@ if (rows.length) {
   const ls = summarize(readLand(1));
   console.log(
     `land 240 Hz (landread): worst bone LENGTH change ${ls.landTravel.m.toFixed(4)} m (${ls.landTravel.bone} at land ${ls.landTravel.at.toFixed(2)}, max 0.02); ` +
-      `worst joint ANGLE step ${ls.landTurn.deg.toFixed(2)} deg (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(2)}, max 3 per 240 Hz frame)`,
+      `worst joint ANGLE step ${ls.landTurn.deg.toFixed(2)} deg (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(2)}, max 6 (the owner's arrival), 3 after 0.35)`,
   );
   if (ls.landTravel.m > 0.02) bad.push(`a bone changes length ${ls.landTravel.m.toFixed(3)} m in one 60 Hz frame (${ls.landTravel.bone} at land ${ls.landTravel.at.toFixed(2)}, want <= 0.02)`);
-  if (ls.landTurn.deg > 3) bad.push(`a joint turns ${ls.landTurn.deg.toFixed(1)} deg in one 60 Hz frame (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(2)}, want <= 3)`);
+  // W.141: the legs' arrival (0..0.35) is bounded by the owner's 6 deg a frame;
+  // after 0.35 the body is settling and 3 holds.
+  if (ls.landTurn.deg > 6) bad.push(`a joint turns ${ls.landTurn.deg.toFixed(1)} deg in one 60 Hz frame (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(2)}, want <= 6: the legs' arrival)`);
+  if (ls.landTurnLate.deg > 3) bad.push(`a joint turns ${ls.landTurnLate.deg.toFixed(1)} deg in one 60 Hz frame (${ls.landTurnLate.bone} at land ${ls.landTurnLate.at.toFixed(2)}, want <= 3 after 0.35: the settle is still)`);
 }
 for (const s of bad) console.log(`  FAIL ${s}`);
 

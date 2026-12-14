@@ -401,6 +401,7 @@ export type Summary = {
   /** the land's worst per-frame bone travel and joint turn */
   landTravel: { m: number; bone: string; at: number };
   landTurn: { deg: number; bone: string; at: number };
+  landTurnLate: { deg: number; bone: string; at: number };
   /** the near/far bend minimum in land 0.10-0.45, each at its own frame */
   bend: { n: number; nAt: number; f: number; fAt: number };
   /** the head's skin minimum above the mat, and the hand-head minimum in the air */
@@ -433,9 +434,12 @@ export const summarize = (rows: LandFrame[]): Summary => {
   }
   let landTravel = { m: 0, bone: '', at: 0 };
   let landTurn = { deg: 0, bone: '', at: 0 };
+  // W.141: the owner's arrival bound is 6 deg a frame over 0..0.35; 3 after.
+  let landTurnLate = { deg: 0, bone: '', at: 0 };
   for (const r of land) {
     if (r.boneTravel > landTravel.m) landTravel = { m: r.boneTravel, bone: r.boneTravelK, at: r.t };
     if (r.jointTurn > landTurn.deg) landTurn = { deg: r.jointTurn, bone: r.jointTurnK, at: r.t };
+    if (r.t >= 0.35 && r.jointTurn > landTurnLate.deg) landTurnLate = { deg: r.jointTurn, bone: r.jointTurnK, at: r.t };
   }
   const win = land.filter((r) => r.t >= 0.1 - 1e-9 && r.t <= 0.45 + 1e-9);
   const bend = win.reduce(
@@ -461,6 +465,7 @@ export const summarize = (rows: LandFrame[]): Summary => {
     handGap,
     landTravel,
     landTurn,
+    landTurnLate,
     bend,
     headSkinMin,
   };

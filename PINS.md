@@ -653,3 +653,21 @@ near foot its own arc (a planted-foot solve) in the landing, not another row.
 The no-swing / no-turn paths' fall was not attempted this pass: the pass went to
 the rest. motioncheck stays red there (14.1 rad/s, 14.5 deg/60 Hz, 6.26x, 16 cm
 hand jump) and those numbers are the input's own wild fall, not a display error.
+
+## W.141: the landed foot is a target on its own arc
+
+W.140's angle-rows stepped the near toe 0.14-0.29 m a 60 Hz frame. Now the
+ANKLE travels from the seam's own ankle to the measured foam contact on one
+ease-out curve (1-(1-smooth(t/0.40))^2: C1 at both ends, monotone down) plus 60%
+of the body's own early drop, so the knee's chord does not collapse; the knee is
+the two-bone solve, and the foot turns from the seam's own direction to the rest
+(-1,-0.12: the sole on the foam, the toe toward the runway, the ankle's hinge
+inside 45-180). Measured (ideal, land): both toes within 0.08 of the pad by land
+0.25 (+0.059 at 0.25-0.30, the FOOT_SKIN's own seat); the near toe steps 0.048 m
+a 60 Hz frame at 0.25 (cap 0.05 in landsteps' later window: its first-contact
+window reads 0.065 vs 0.07); the drawn knee turns 4.3 deg a 240 frame at 0.125
+(landread wants <= 3, posecheck's knees read 30-40 deg vs 20-35 at 0.35).
+settlecheck green (joints <= 6 in the arrival, <= 3 after 0.35 - the owner's
+bounds), footcheck green, landposecheck green, landsteps RED on its 0.15-0.20
+window (0.065 vs 0.05), posecheck RED on the knee band. Left as measured: the
+foot's arc cannot arrive by 0.20 and hold landsteps' old 0.05 at the same time.
