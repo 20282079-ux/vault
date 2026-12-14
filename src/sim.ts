@@ -6589,8 +6589,18 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       const seedF = { x: oF.x + Math.cos(seed.f.a) * seed.f.r, y: oF.y + Math.sin(seed.f.a) * seed.f.r };
       const preN = handFreeNear;
       const preF = handFreeFar;
-      handFreeNear = { x: lerp(seedN.x, preN.x, s), y: lerp(seedN.y, preN.y, s) };
-      handFreeFar = { x: lerp(seedF.x, preF.x, s), y: lerp(seedF.y, preF.y, s) };
+      // W.154: A VELOCITY-MATCHED START. A position schedule that begins at
+      // s = 0 freezes the hand in the shoulder frame on its first frame (the
+      // measured 2.69 -> 0.13 cm step at air 0.8625, no-swing far): the incoming
+      // hand was moving at the pipeline's speed and the schedule cannot carry it.
+      // The first 3 frames hand the motion over linearly - the hand follows the
+      // pipeline's own hand, then the schedule - so the speed decays instead of
+      // stopping dead. D and both endpoints are unchanged.
+      const kIn = Math.max(0, Math.min(1, (this.stageTime - seed.t0) / (3 / 240)));
+      const sN = { x: lerp(seedN.x, preN.x, s), y: lerp(seedN.y, preN.y, s) };
+      const sF = { x: lerp(seedF.x, preF.x, s), y: lerp(seedF.y, preF.y, s) };
+      handFreeNear = { x: lerp(preN.x, sN.x, kIn), y: lerp(preN.y, sN.y, kIn) };
+      handFreeFar = { x: lerp(preF.x, sF.x, kIn), y: lerp(preF.y, sF.y, kIn) };
       // W.153: THE SCHEDULE COMPOSES WITH THE HEAD CLEARANCE, IT DOES NOT REPLACE
       // IT. W.166/W.170's push runs BEFORE this block, so writing the hand here
       // discarded it: the drawn hand came 0.249 m from the head (airshape wants
