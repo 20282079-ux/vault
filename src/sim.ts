@@ -2035,6 +2035,7 @@ export class VaultSim {
   private stepSeq = 0;
   private dxS = 0;
   private dxStart = -1;
+  private dxStep = -1;
   private needS = 0;
   private needStep = -1;
   /** the drawn pelvis of the last built frame and its per-step velocity, for
@@ -2085,6 +2086,7 @@ export class VaultSim {
     this.needStep = -1;
     this.dxS = 0;
     this.dxStart = -1;
+    this.dxStep = -1;
     this.stepSeq = 0;
     this.stepAcc = 0;
     this.plantHang = null;
@@ -5059,8 +5061,15 @@ export class VaultSim {
         // that into a ramp: old (no shape) -> new (eased arrival).
         const dxRaw = Math.sqrt(Math.max(0, reachTarget * reachTarget - py * py) + 4e-4) - 2e-2;
         if (this.dxStart < 0 && dxRaw > 0) this.dxStart = this.time;
-        const easeK = this.dxStart < 0 ? 0 : smooth(clamp((this.time - this.dxStart) / (4 / 240), 0, 1));
-        this.dxS += (dxRaw - this.dxS) * 0.5 * easeK;
+        // W.166b: once per sim step (buildFrame runs twice per pole step), and
+        // the gain returns to 1 after the four-frame window: old = a permanent
+        // 0.5 low-pass (2 frames of lag all through the press); new = the gain
+        // ramps 0 -> 1 over 4/240 s and then tracks dxRaw exactly.
+        if (this.dxStep !== this.stepSeq) {
+          this.dxStep = this.stepSeq;
+          const w = this.dxStart < 0 ? 0 : smooth(clamp((this.time - this.dxStart) / (4 / 240), 0, 1));
+          this.dxS += (dxRaw - this.dxS) * (0.5 + 0.5 * w) * w;
+        }
         const dx = this.dxS;
         // W.163: C1 CLAMP. max(0, dx - px) has a corner where the push starts;
         // a smooth max (q + sqrt(q^2 + e^2)) / 2 has zero slope at q = 0 and

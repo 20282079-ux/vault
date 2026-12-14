@@ -1535,3 +1535,17 @@ press's own start (`dxStart`), and `reset()` clears it. seamcheck keeps its
 graze's remaining step is **0.23 -> 2.67 (31%)** at frame 329. The crossing is
 unchanged: CM **5.386 = bar 4.900 + 0.486** at the plane, peak **5.392 = bar +
 0.492**.
+
+**W.166b — the shaped start now ends (shipped).** The first version held a 0.5
+gain for the whole vault (a 2-frame lag all through the press) and advanced twice
+per pole step (buildFrame runs twice). Now it advances once per sim step
+(`dxStep`/`stepSeq`) and its gain ramps 0 → 1 over 4/240 s and then tracks `dxRaw`
+exactly (old: no cap, full rate from the first frame). seamcheck: the graze's
+41% frame (330) stays gone, 12 root steps kept.
+
+**W.166c — the far leg's chord window was widened and reverted.** 0.34 → 0.48 s
+(near 0.30 → 0.40), with the whip in: the far knee's 16.59 at 0.129 moved to the
+near knee at **17.06 deg at land 0.146**, posecheck and settlecheck went red, and
+the toe steps *fell* to 0.035/0.034 — so the chord's window is not the lever
+either. Reverted; the knee's owner is still the rig's copy order, and the 12 deg
+knee against the 0.05 m toe is still the open question.
