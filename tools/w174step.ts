@@ -26,6 +26,11 @@ const dir = (e: V, s: V): V => {
   return { x: d.x / l, y: d.y / l };
 };
 const deg = (c: number): number => (Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI;
+const interior = (S: { x: number; y: number }, E: { x: number; y: number }, H: { x: number; y: number }): number => {
+  const a = { x: S.x - E.x, y: S.y - E.y };
+  const b = { x: H.x - E.x, y: H.y - E.y };
+  return deg((a.x * b.x + a.y * b.y) / (Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y) || 1));
+};
 console.log('   t    plantT | hand rel (x,y)     chord  bend | bones U/F      | step  | far chord  pair  pairstep | slide');
 while (sim.stage === 'run' && sim.time < 12) {
   sim.step(DT);
@@ -49,7 +54,7 @@ while (sim.stage === 'run' && sim.time < 12) {
   const t = sim.plantT();
   if (sim.time > 4.4)
     console.log(
-      `  ${f.time.toFixed(3)} ${t.toFixed(3)} | ${hand.x.toFixed(3)},${hand.y.toFixed(3)}  ${chord.toFixed(3)} ${bend.toFixed(0).padStart(4)} | ${Math.hypot(u.x, u.y).toFixed(3)}/${Math.hypot(v.x, v.y).toFixed(3)} | ${step.toFixed(3)} |   ${farChord.toFixed(3)}  ${pair.toFixed(3)}  ${pairStep >= 0 ? '+' : ''}${pairStep.toFixed(4)} | ${(C.RUN_CARRY_SLIDE * (1 - carrySlideKAt(t))).toFixed(3)} | far ${farRel.x.toFixed(3)},${farRel.y.toFixed(3)} sh ${shOff.x.toFixed(2)},${shOff.y.toFixed(2)} tgt ${tgt.toFixed(3)}`,
+      `  ${f.time.toFixed(3)} ${t.toFixed(3)} | ${hand.x.toFixed(3)},${hand.y.toFixed(3)}  ${chord.toFixed(3)} ${bend.toFixed(0).padStart(4)} | ${Math.hypot(u.x, u.y).toFixed(3)}/${Math.hypot(v.x, v.y).toFixed(3)} ${interior(j.shoulderN, j.elbowN, j.handN).toFixed(0)} | ${step.toFixed(3)} |   ${farChord.toFixed(3)}  ${pair.toFixed(3)}  ${pairStep >= 0 ? '+' : ''}${pairStep.toFixed(4)} | ${(C.RUN_CARRY_SLIDE * (1 - carrySlideKAt(t))).toFixed(3)} | far ${farRel.x.toFixed(3)},${farRel.y.toFixed(3)} sh ${shOff.x.toFixed(2)},${shOff.y.toFixed(2)} tgt ${tgt.toFixed(3)}`,
     );
   prevRel = rel;
   prevPair = pair;

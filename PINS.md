@@ -2000,3 +2000,43 @@ correlation -0.03. runcheck's stub-head is the minimum over every run frame
 The catch is unchanged: -0.045 / 2.020 / pair 0.440 / far chord 0.577 / far
 elbow 136.9° / from the butt 1.100/1.540. Crossing unchanged: 5.386 = 4.900 +
 0.486, peak 5.392.
+
+## W.175 — which arm the renderer draws through the rise (no animation change)
+
+**The answer to the question.** The renderer draws the FOLDED near arm. Its chain
+is the same one `runarmcheck`/`w174step` use (`src/render.ts`: `prevElbowN/F` +
+their directions; `hn/hf` are cleared unless the seam), so the drawn chain's
+numbers are the tool's. Measured, the near elbow's INTERIOR at the shoulder's
+pass: 64° at 4.42, 61° at 4.43, 58° at 4.43, 55° at 4.43, 52° at 4.44, 50° at
+4.44, **46° at 4.45, 43° at 4.47-4.49** — the owner's strip (47° at 4.45, 46° at
+4.50) is the same arm.
+
+**W.174's note was wrong and is withdrawn.** That note said "the drawn chain
+reads the near elbow's interior 127-134". `w174step.ts`'s bend column is the
+angle between the two bone DIRECTIONS, which is 180° minus the interior; the
+interior there is 43-58°. `carryshape.ts` was right all along (48.7° at plantT
+0.57); it is not a fallback-side artefact.
+
+**Why the fold cannot be removed inside the brief's numbers.** The interior is
+the law of cosines on the two bones (0.320 / 0.300 m) and the shoulder-hand
+chord: it is 90° only at a chord of 0.4386 m. The hand's fixed path passes
+0.228 m from the shoulder at the crossing, so the arm must read 43°. Measured
+alternatives:
+
+| route | near interior through the rise | cost |
+|---|---|---|
+| the bow 0.16 (published) | 43-64° | none - the fold |
+| the bow 0.30 | 69-72° | the drawn pair 0.380 -> **0.326**, a -0.0084 m frame step: the far hand leaves the pole's seat (its 0.608 m reach) |
+| the bow 0.40 | 94-99° | the drawn pair 0.380 -> **0.255** - the hands close on the pole, the W.38/W.172 clap |
+| the pole steeper at the crossing | 90°+ | needs >= 64° up at the crossing (a ~100° pole swing in 0.3 s), and below ~-40° the tip goes under the track (the sim clamps it to the ground) |
+
+The pair's collapse is geometric, not a bug: the far hand rides 0.38 m up the
+shaft, and with the shaft near level the far hand sits 0.38 m AHEAD of the near
+hand; the far arm's 0.608 m reach then caps the near hand at ~0.23 m ahead -
+the fold. The current hand path is shaped for that reach.
+
+**So W.175 changes no animation.** The numbers stand as published: near elbow
+step 0.031 m / 3 frames, runcheck 0, the catch's six numbers, the crossing. The
+owner's call: (A) allow the bow + the hands closing to ~0.26 through the pass,
+(B) allow the pole's line to swing steep through the pass, or (C) keep the 0.1 s
+fold (bent arm, not a broken one).
