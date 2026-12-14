@@ -103,6 +103,9 @@ export class Renderer {
   private seamRef?: { stage: string; pose: Record<string, { x: number; y: number }>; root?: { x: number; y: number }; up?: { x: number; y: number }; fwd?: { x: number; y: number }; curl?: number };
   private prevFrame?: Frame;
   private prevJoints?: Record<string, { x: number; y: number }>;
+  /** W.147: the game's one persistent rig state (the arm hand-over and the
+   *  drawn-hand guard's own memory live here, across frames). */
+  private rigState: { n: { x: number; y: number }; f: { x: number; y: number }; hn?: { x: number; y: number }; hf?: { x: number; y: number }; hnPrev?: { x: number; y: number }; hfPrev?: { x: number; y: number }; dn?: { x: number; y: number }; df?: { x: number; y: number }; seam?: { stage: string; pose: Record<string, { x: number; y: number }>; root?: { x: number; y: number }; up?: { x: number; y: number }; fwd?: { x: number; y: number }; curl?: number } } = { n: { x: 0, y: 0 }, f: { x: 0, y: 0 } };
   private prevElbowN?: { x: number; y: number };
   private prevElbowF?: { x: number; y: number };
   /** PASS W.78: the drawn run elbows' previous directions from their shoulders,
@@ -840,6 +843,10 @@ export class Renderer {
     if (f.stage === 'run' && this.prevStage !== 'run') {
       this.prevElbowN = undefined;
       this.prevElbowF = undefined;
+      this.rigState.hn = undefined;
+      this.rigState.hf = undefined;
+      this.rigState.hnPrev = undefined;
+      this.rigState.hfPrev = undefined;
       this.prevElbowDirN = undefined;
       this.prevElbowDirF = undefined;
     }
@@ -848,20 +855,21 @@ export class Renderer {
     }
     this.prevFrame = f;
     this.prevStage = f.stage;
-    const rig = buildRig(
-      f,
-      this.prevElbowN && this.prevElbowF
-        ? {
-            n: this.prevElbowN,
-            f: this.prevElbowF,
-            dn: this.prevElbowDirN,
-            df: this.prevElbowDirF,
-            seam: this.seamRef,
-          }
-        : this.seamRef
-          ? { n: f.root, f: f.root, dn: undefined, df: undefined, seam: this.seamRef }
-          : undefined,
-    );
+    // W.147: ONE PERSISTENT RIG STATE. The audit found this call built a fresh
+    // object every frame, so buildRig's drawn-hand guard (its hn/hf state) could
+    // never run in play. The game now owns one state object, updated in place.
+    const havePrev = !!(this.prevElbowN && this.prevElbowF);
+    if (havePrev) {
+      this.rigState.n = this.prevElbowN!;
+      this.rigState.f = this.prevElbowF!;
+      this.rigState.dn = this.prevElbowDirN;
+      this.rigState.df = this.prevElbowDirF;
+    } else if (this.seamRef) {
+      this.rigState.n = f.root;
+      this.rigState.f = f.root;
+    }
+    this.rigState.seam = this.seamRef;
+    const rig = buildRig(f, havePrev || this.seamRef ? this.rigState : undefined);
     this.prevJoints = rig.j as unknown as Record<string, { x: number; y: number }>;
     this.prevElbowN = rig.j.elbowN;
     this.prevElbowF = rig.j.elbowF;

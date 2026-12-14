@@ -3716,8 +3716,13 @@ export class VaultSim {
       const off = Math.atan2(Math.sin(this.rollSeam.att0 - this.crossAng), Math.cos(this.rollSeam.att0 - this.crossAng));
       // W.142b: EXACTLY 0.18 INSIDE 3 deg, so the ideal vault's own entry is
       // bit-identical (its |off| is ~1 deg); the window only grows past that.
-      const aOff = Math.abs(off);
-      const E = aOff <= 0.10 ? 0.18 : 0.18 + 0.42 * Math.min(1, (aOff - 0.10) / 0.80);
+      // W.147: THE WINDOW IS FIXED AGAIN. W.142 grew it to 0.60 s for a large
+      // hand-over, and the blend's own cubic swung a 60 deg offset round a 0.6 s
+      // window: the no-swing fall was drawn crumpled (the user's "folds at
+      // 3.5 m"). The rate guard (6.8 deg a 60 Hz frame) now owns the speed, so
+      // the window can stay short (0.18) on every path and the blend's shape is
+      // a short hand-over, not a long excursion.
+      const E = 0.18;
       const u = clamp(this.airTime / E, 0, 1);
       if (!this.rollSeam.set) {
         const own0 = (attAt(1e-4) - attAt(0)) / (1e-4 * Math.max(1e-6, this.airTurnT));
@@ -3733,7 +3738,7 @@ export class VaultSim {
     // the drawn attitude's rate, not a pose change: whatever the input, the fall
     // turns no faster than the ideal's approved peak.
     if (this.attPrev !== null) {
-      const maxStep = (6.8 * D2R) * (this.stepDt / (1 / 60));
+      const maxStep = (6.78 * D2R) * (this.stepDt / (1 / 60)); // a hair under the 6.8 fact, so the boundary never fails on a float
       const dA = this.bodyAng - this.attPrev;
       if (Math.abs(dA) > maxStep) this.bodyAng = this.attPrev + Math.sign(dA) * maxStep;
     }
@@ -3833,12 +3838,22 @@ export class VaultSim {
             y: frame.root.y + frame.fwd.y * amt * L.hipHalf * sg + frame.up.y * -0.02,
           };
         };
-        const knee = (k: 'n' | 'f', ang: number): Vec => {
+        // W.147: THE KNEE IS THE CHORD SOLUTION, NOT THE THIGH'S FK. The land's
+        // first frame was seeded from the air's THIGH angle, while every later
+        // frame and the rig draw the IK's chord solution: the difference was
+        // absorbed in one frame (landread 6.56 deg at land 0.029). The seed is
+        // now the same solve the rig uses, at the air's own drawn ankle, so the
+        // seam has nothing to absorb.
+        const chestN = { x: frame.fwd.x * frame.front, y: frame.fwd.y * frame.front };
+        const seeded = (k: 'n' | 'f'): { knee: Vec; ankle: Vec } => {
           const h = hip(k);
-          const d = thighDir(ang);
-          return { x: h.x + d.x * L.thigh, y: h.y + d.y * L.thigh };
+          const a = legAnkle(h, k === 'n' ? frame.thighNear : frame.thighFar, k === 'n' ? frame.kneeNear : frame.kneeFar, frame.fwd, frame.up);
+          const ik = ik2(h, a, L.thigh, L.shin, chordBend(h, a, chestN), 0.24);
+          return { knee: ik.mid, ankle: a };
         };
-        this.legKnee = { n: knee('n', frame.thighNear), f: knee('f', frame.thighFar) };
+        const sdN = seeded('n');
+        const sdF = seeded('f');
+        this.legKnee = { n: sdN.knee, f: sdF.knee };
         // the flexion the flight last DREW: the landing's knee floor starts
         // here, so the contact has no step in the drawn joint
         this.landFlex = { n: frame.kneeNear, f: frame.kneeFar };
@@ -3847,10 +3862,7 @@ export class VaultSim {
         // onto the foot target stays rigid while the mat sinks the body (an
         // absolute capture would hold the feet up and stretch the legs).
         const relFoot = (p: Vec): Vec => ({ x: p.x - frame.root.x, y: p.y - frame.root.y });
-        this.drawnFeet = {
-          n: relFoot(legAnkle(hip('n'), frame.thighNear, frame.kneeNear, frame.fwd, frame.up)),
-          f: relFoot(legAnkle(hip('f'), frame.thighFar, frame.kneeFar, frame.fwd, frame.up)),
-        };
+        this.drawnFeet = { n: relFoot(sdN.ankle), f: relFoot(sdF.ankle) };
         this.legAnkle = { n: { x: this.drawnFeet.n.x + frame.root.x, y: this.drawnFeet.n.y + frame.root.y }, f: { x: this.drawnFeet.f.x + frame.root.x, y: this.drawnFeet.f.y + frame.root.y } };
       }
       // also root-relative (W.90): the mat's sink must move the feet with the

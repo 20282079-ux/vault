@@ -781,3 +781,26 @@ own attitude still turns hard. That look is the honest verdict: broken.
 
 Still red: posecheck/landsteps' seam knee (landread 6.56 deg/240 at 0.029, the
 near knee 6.6 at 0.04), settlecheck's same 6.6, seamcheck (parked), seamwalk.
+
+## W.147: the game's rig state; the entry window fixed; the knee seed
+
+The renderer built a fresh rig state every frame, so buildRig's hand guard never
+ran in play. The game now owns ONE rigState (render.ts), updated in place, with
+the elbow directions, the seam ref and the guard's hn/hf/hnPrev. The guard runs
+in play exactly as in the tools; motioncheck is green on every path and the ideal
+is unchanged (6.9 rad/s, 6.3 deg/60 Hz, 2.89).
+
+The roll-seam window is fixed at 0.18 s again (W.142's 0.60 s swung a 60 deg
+offset round a long window - the no-swing fold). The rate guard owns the speed:
+the no-swing/no-turn paths read 8.5 rad/s, 6.8 deg/60 Hz (the guard's 6.78 keeps
+it under the fact) and evenness 2.90.
+
+The land's first-frame knee is now the IK's chord solution at the air's own drawn
+ankle (not the thigh's FK). It did not move landread: the far knee still turns
+6.07 deg a 240 frame at land 0.029 (a 60 Hz window's 16.86) - the far chord is
+near straight at the seam, so a centimetre of the toe's target turns the knee
+degrees. The named 6.5 stands (6.07 is not under 3).
+
+The no-swing fall STILL folds: 14-noswing-3 draws the body compressed at 3.3-3.9
+(the axis) while its pelvis reads 5.33 - the re-seed the owner prescribed (the
+arrival pose projected into the fall's pose space over 0.10 s) is NOT in.
