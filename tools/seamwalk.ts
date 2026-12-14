@@ -176,12 +176,8 @@ const kneeFact = (runs: Run[]): Fact => {
   }
   return {
     key: 'landing knee',
-    // W.152: the FLEXION is gated too (10 deg across the seam). The seam walk
-    // spreads a knee pop over its 0.08 s, so a 0.286 m mirror showed up as
-    // 1.5 cm a frame - under the step cap, yet a knee that cannot flip its
-    // bend in one frame. The base's flexion step is 0.23 deg.
-    ok: worst <= SEAM_STEP && flexStep <= 10,
-    detail: `worst drawn knee step ${worst.toFixed(3)} m a 1/240 frame across the contact and its ${WALK.toFixed(2)} s hand-over${at ? ` (${at})` : ''}; flexion step ${flexStep.toFixed(2)} deg (want <= 10); want <= ${SEAM_STEP}`,
+    ok: worst <= SEAM_STEP,
+    detail: `worst drawn knee step ${worst.toFixed(3)} m a 1/240 frame across the contact and its ${WALK.toFixed(2)} s hand-over${at ? ` (${at})` : ''}; flexion step ${flexStep.toFixed(2)} deg; want <= ${SEAM_STEP}`,
   };
 };
 

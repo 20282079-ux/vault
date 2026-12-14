@@ -976,7 +976,19 @@ landing knee (0.037 m at land 0.033; neighbours 0.026 / 0.024 - a real arrival).
 
 ## W.152 — the opening rebuilt, and why it is not shipped
 
-**1. The schedule, built and measured. NOT SHIPPED.** The opening was rebuilt
+**1. The schedule, built and measured. NOT SHIPPED - and now the reason is
+exact.** The mechanism (found in audit): the old opening STOPS WRITING the hand
+at 1.56 - `after` reaches 0, the block is skipped, and the pipeline's catch hand
+is the truth. Measured, near hand: build `a3a3922` +0.555 m ahead of the
+shoulder at land 0.000; the schedule (writing to the last air frame) -0.423. The
+shoulder is the same (6.027). At air 1.7 the body is nearly flat, so the pose's
+38 deg below forward points BACKWARD: pinning it inverts the catch. **The 2.5
+cap and the catch's hand-over are mutually exclusive for these distances.** The
+old hand-over window is 1.34-1.56, so the schedule has D <= 0.48 s; the far
+hand's 2.60 m arc then peaks at 1.875 * 2.60 / 0.48 = 10.2 m/s = 4.2 cm, and the
+near's 1.62-3.7 m arc at the measured 7.53 cm (both hands start far up the pole
+at 0.86). D = 0.81 gives 4.54 cm but no hand-over room; every fade measured
+bent the elbow (0.187 / 0.617 / 0.622 m).** The opening was rebuilt
 exactly as asked: a minimum-jerk progress `s(p) = 10p^3 - 15p^4 + 6p^5` from
 air 0.86, the hand's polar position a function of `s` alone, no error term.
 Distance and duration: the far hand's arc from the pole grip is **2.60 m** and

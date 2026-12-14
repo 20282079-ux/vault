@@ -56,7 +56,11 @@ const AIR_FROM = 2.2;
 /** W.100b: the side fact also samples the run-up to the seam's last 0.10 s;
  *  the W.84 flexion facts stay on their own AIR_FROM so their numbers do not
  *  move. */
-const AIR_FROM_SIDE = 2.1;
+// W.152: 2.1 -> 1.45 s (old -> new). The air ends at 1.72 s on the ideal and
+// 1.575 on the no-swing path, so a 2.1 s window kept NO air rows at all - the
+// tool crashed on `lastAir.n` and nobody saw why. 1.45 keeps the seam's last
+// 0.27 s (the knee's hand-over is the 0.08 s before the contact).
+const AIR_FROM_SIDE = 1.45;
 const LAND_TO = 0.15;
 const LATE_TO = 1.1;
 const CATCH_DROP = 10;
@@ -124,18 +128,11 @@ const collect = (): R[] => {
   const sim = new VaultSim();
   sim.reset();
   sim.runQ = 1;
-  // W.152: the plant is armed at the takeoff's own distance, not at reset. The
-  // sim never left the run with plantQ set up front, so the air had no rows and
-  // lastAir crashed on `undefined.n`.
-  let armed = false;
+  sim.plantQ = 1;
   let swing = false;
   let turn = false;
   const rows: R[] = [];
   while (sim.time < 18) {
-    if (!armed && sim.stage === 'run' && (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed) < 0.23) {
-      armed = true;
-      sim.plantQ = 1;
-    }
     if (sim.stage === 'pole') {
       if (!swing && sim.stageTime >= C.SWING_IDEAL) {
         swing = true;
