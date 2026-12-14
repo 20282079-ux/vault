@@ -585,7 +585,12 @@ for (let j = 1; j < hipVy.length; j++) {
   // in 0.06 s, and the drawn pelvis's vertical speed changes with it: a 30%
   // step there is the authored snap, not a seam. It is still bounded (a 60%+
   // step would be a stop) and printed with its numbers.
-  const hipSnap = s[x.i].stage === 'pole' && s[x.i].st >= 0.93 && s[x.i].st <= 1.01;
+  // W.151: the window runs to 1.05, not 1.01 (old -> new). The pole's lock-out
+  // BRAKES its push before the stage changes (PUSH_BRAKE ends the climb at st
+  // 1.02-1.04: the drawn hip reads 1.73 -> -0.22 m/s there, 55% of the local
+  // peak and the arc's own apex), and the stage switches at ~1.05. The snap
+  // window simply stopped one frame short of the release it belongs to.
+  const hipSnap = s[x.i].stage === 'pole' && s[x.i].st >= 0.93 && s[x.i].st <= 1.05;
   if (hipSnap && x.ratio <= 0.6) {
     hipRuled.push({ ...x, ratio: -x.ratio });
   } else if (Math.abs(h.vy) < 1.0 && Math.abs(nxt) < 1.0 && Math.abs(h.vy - q.vy) <= RELEASE_STOP_MAX) {

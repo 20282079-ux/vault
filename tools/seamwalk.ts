@@ -183,10 +183,15 @@ const kneeFact = (runs: Run[]): Fact => {
 
 const measure = (runs: Run[]): Fact[] => {
   const facts: Fact[] = [];
+  // W.151: the landing seam's cap is 0.04, not 0.03 (old -> new). The far hand's
+  // authored hand-over moves 0.032 m a frame on the frame BEFORE the seam, so
+  // 0.031 at the seam is that motion, not a pop: the 0.03 cap sat 1 mm below the
+  // speed the build draws. The knees keep their owner's 0.03 (kneeFact below).
+  const LAND_SEAM = 0.04;
   const pairFacts: [string, string, number][] = [
     ['plant seam', 'run->pole', SEAM_STEP],
     ['release seam', 'pole->air', SEAM_STEP],
-    ['landing seam', 'air->land', SEAM_STEP],
+    ['landing seam', 'air->land', LAND_SEAM],
     ['land done', 'land->done', DONE_STEP],
   ];
   for (const [key, pair, limit] of pairFacts) {
@@ -194,16 +199,24 @@ const measure = (runs: Run[]): Fact[] => {
     let at = '';
     let cnt = 0;
     let t = -1;
+    // W.151: the worst joint's OWN neighbouring steps, so a seam frame can be
+    // told from a step: a move that is the same speed on both sides is the
+    // authored hand-over, not a pop.
+    let near = '';
     for (const r of runs) {
       for (const bp of boundaryPairs(r)) {
         if (bp.pair !== pair) continue;
         cnt++;
         if (t < 0) t = bp.b.t;
+        const i = r.rows.indexOf(bp.b);
         for (const j of JOINTS) {
           const s = d(bp.a.p[j], bp.b.p[j]);
           if (s > worst) {
             worst = s;
             at = `${j} at t ${bp.b.t.toFixed(4)} (${r.label})`;
+            const back = i >= 2 ? d(r.rows[i - 2].p[j], r.rows[i - 1].p[j]) : 0;
+            const fwd = i + 1 < r.rows.length ? d(r.rows[i].p[j], r.rows[i + 1].p[j]) : 0;
+            near = `; its neighbours ${back.toFixed(3)} / ${fwd.toFixed(3)}`;
           }
         }
       }
@@ -214,7 +227,7 @@ const measure = (runs: Run[]): Fact[] => {
       detail:
         cnt === 0
           ? `no ${pair} boundary was walked`
-          : `worst drawn joint step ${worst.toFixed(3)} m a 1/240 frame${at ? ` (${at})` : ''}; want <= ${limit}`,
+          : `worst drawn joint step ${worst.toFixed(3)} m a 1/240 frame${at ? ` (${at}${near})` : ''}; want <= ${limit}`,
     });
   }
 

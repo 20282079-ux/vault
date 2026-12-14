@@ -1,5 +1,8 @@
 import { bendBy, buildRig, chordBend, girdleAt, GRIP_IK_CLAMP, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, PRESS_ANGLE_FROM, PRESS_ANGLE_STOP, shinDir, thighDir } from './rig';
 import { landPose } from './landpose';
+
+/** W.151 probe only: name a pipeline stage to skip it (env W151_SKIP). */
+
 import { polePoint } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
@@ -1973,6 +1976,11 @@ export class VaultSim {
    *  call, and the tools call frame() again after step(); the hand walk then
    *  read its own output as the previous hand and advanced 3x a step. */
   private stepPrevPose: PoseSnapshot | null = null;
+  /** W.151: the previous AIR frame's own drawn hand target, for the owner's
+   *  2.5 cm a 240 Hz frame rate. The step's drawn pose (stepPrevPose) is the
+   *  RIG's hand after its guard, so it cannot bound the target's own step. */
+
+
   /** W.111: the pose the current step's frame() drew. lastPose advances once
    *  per fixed step (in stepFixed), not once per frame() call, so a tool's
    *  second frame() for the same step draws the same hand. */
@@ -6578,9 +6586,23 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
           let da = aTo - a0;
           while (da > Math.PI) da -= Math.PI * 2;
           while (da < -Math.PI) da += Math.PI * 2;
-          const r = Math.max(0.26, r0 + (rTo - r0) * after);
-          const a = a0 + da * after * frac;
-          return { x: o.x + Math.cos(a) * r, y: o.y + Math.sin(a) * r };
+          // W.151: THE OPEN IS A RATE, NOT A JUMP. `after` is a fraction of the
+          // REMAINING error, so the exponential's own speed grew to 12.4 cm a
+          // 240 Hz frame on the no-swing path (the owner's cap is 2.5 cm), and
+          // 4.5 cm even on the ideal. Each frame now advances at most ARC_STEP
+          // along the arc and RAD_STEP in radius. The pose, its clock and both
+          // hands' destinations are unchanged; only the speed is bounded.
+          const ARC_STEP = 0.018;
+          const RAD_STEP = 0.010;
+          const capA = ARC_STEP / Math.max(0.26, r0);
+          const stepA2 = Math.max(-capA, Math.min(capA, da * after * frac));
+          const stepR = Math.max(-RAD_STEP, Math.min(RAD_STEP, (rTo - r0) * after));
+          // W.151: the 0.26 m floor is approached at the same rate, never snapped
+          // to: a hand inside it would otherwise jump out in one frame.
+          const r = Math.max(Math.min(0.26, r0 + RAD_STEP), r0 + stepR);
+          const a = a0 + stepA2;
+          const outH = { x: o.x + Math.cos(a) * r, y: o.y + Math.sin(a) * r };
+          return outH;
         };
         // W.121: BOTH ARMS OPEN, NEITHER ONE AT THE FACE. The near hand used to
         // tuck under the shoulder (r 0.27) and the elbow folded to 48 deg; with
@@ -6628,6 +6650,12 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         ankleFar = lerp(ankleFar, hang, after);
       }
     }
+    // W.151: THE FLIGHT'S HAND TARGET IS NOT CLAMPED IN WORLD SPACE. Measured:
+    // the drawn root itself moves 3.5-5.0 cm a 240 Hz frame through the fall, so
+    // no hand can step 2.5 cm in world space while it rides the body - a world
+    // clamp only makes the target lag the pose (it left the far elbow 59 cm off
+    // and the catch 1 m late). The arm's OWN term is the one the rig controls,
+    // and the open's sweep is now rate-capped at the arc (see ARC_STEP).
     const f: Frame = {
       stage: st,
       onMat: st === 'land' || st === 'done',

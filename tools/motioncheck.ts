@@ -169,6 +169,16 @@ for (const [name, p] of PATHS) {
   let prevArms: { n: { x: number; y: number }; f: { x: number; y: number }; hn?: { x: number; y: number }; hf?: { x: number; y: number } } | undefined;
   const samples: Sample[] = [];
   let releaseAt = -1;
+  // W.151: THE FLIGHT'S OWN HAND TARGET, before the rig's guard. The owner's
+  // cap is 2.5 cm a 240 Hz frame; the drawn hand was already held inside it.
+  let prevTgt: { n: { x: number; y: number }; f: { x: number; y: number }; air: boolean } | undefined;
+  let maxTgt = 0;
+  let maxTgtAt = '';
+  // W.151: the drawn ROOT's own step on the same frames. It is the floor under
+  // the hand target's world step: the hand rides the body.
+  let maxRoot = 0;
+  let maxRootAt = '';
+  let prevRoot: { x: number; y: number; air: boolean } | undefined;
 
   while (sim.stage !== 'done') {
     if (!plantDone && sim.stage === 'run' && (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed) < 0.23) {
@@ -189,6 +199,28 @@ for (const [name, p] of PATHS) {
       }
     }
     const f = sim.frame();
+    if (f.stage === 'air' && f.handFreeNear && f.handFreeFar) {
+      if (prevTgt?.air) {
+        const dn = Math.hypot(f.handFreeNear.x - prevTgt.n.x, f.handFreeNear.y - prevTgt.n.y);
+        const df = Math.hypot(f.handFreeFar.x - prevTgt.f.x, f.handFreeFar.y - prevTgt.f.y);
+        const d = Math.max(dn, df);
+        if (d > maxTgt) {
+          maxTgt = d;
+          maxTgtAt = `air ${f.phaseTime.toFixed(3)} ${dn > df ? 'near' : 'far'}`;
+        }
+      }
+      prevTgt = { n: f.handFreeNear, f: f.handFreeFar, air: true };
+    } else prevTgt = undefined;
+    if (f.stage === 'air') {
+      if (prevRoot?.air) {
+        const d = Math.hypot(f.root.x - prevRoot.x, f.root.y - prevRoot.y);
+        if (d > maxRoot) {
+          maxRoot = d;
+          maxRootAt = `air ${f.phaseTime.toFixed(3)}`;
+        }
+      }
+      prevRoot = { x: f.root.x, y: f.root.y, air: true };
+    } else prevRoot = undefined;
     const [kNear, kFar] = kneeAngles(f);
     const pts = jointPts(f, prevArms);
     // W.149a (audit): the state is MUTATED, never replaced - buildRig keeps the
@@ -486,8 +518,10 @@ for (const [name, p] of PATHS) {
       `roll ${tQuarter > 0 && crossPelvis > 0 ? '+' + (tQuarter - crossPelvis).toFixed(2) + 's' : '—'} ` +
       `60Hz ${rollN > 20 ? roll60.toFixed(1) : '—'}deg even ${rollN > 20 ? rollEven.toFixed(2) : '—'}  ` +
       `cross ${(orderOk ? 'ok' : 'BAD').padEnd(3)}  land ${(landBad || 'ok').padEnd(5)}  rest ${(restBad || 'ok').padEnd(5)}  headbal ${headBalanced.toFixed(2)}s  ` +
-      `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  settle ${(settleBack / D2R).toFixed(0)} deg  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
+      `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  settle ${(settleBack / D2R).toFixed(0)} deg  target ${(maxTgt * 100).toFixed(2)} cm@${maxTgtAt} root ${(maxRoot * 100).toFixed(2)} cm@${maxRootAt}  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
   );
+  // W.151: the owner's own cap on the bare hand target, every path.
+  if (maxTgt > 0.025 + 1e-9) problems.push(`${name}: the drawn hand target steps ${(maxTgt * 100).toFixed(2)} cm in one 240 Hz frame at ${maxTgtAt} (want <= 2.5)`);
 
   if (maxStep / D2R > 6) problems.push(`${name}: drawn body jumps ${(maxStep / D2R).toFixed(1)} deg in one frame at ${maxStepAt}`);
   if (maxRate > 12) problems.push(`${name}: drawn body turns at ${maxRate.toFixed(1)} rad/s`);

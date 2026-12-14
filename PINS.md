@@ -911,3 +911,60 @@ The tuck, judged by eye on two new stills (15-precontact-ideal at air 1.48,
 15-precontact-noswing at air 1.45): both read as a BENT BODY - a piked, folded
 diver coming down feet-first, the arms extended - not a knot, and the two paths
 look the same. No tuck change made.
+
+## W.151 — the hand target, the draw layer, the release beat
+
+**1. The 11.69 cm hand target.** The term was the air's OPEN (`sim.ts`, the
+`arc()` in the `stageTime > 0.86` block): it applied a FRACTION OF THE REMAINING
+ERROR each frame (`a0 + da*after*frac`), so its own speed grew with the error:
+12.4 cm a 240 Hz frame on the no-swing path at air 0.871, 4.5 on the ideal. The
+route, the head push, the walk and the guard were measured and cleared (skipping
+each left the 11.69 in place). The arc now advances at most 1.8 cm along the arc
+and 1.0 cm in radius a frame (`ARC_STEP`, `RAD_STEP`); the 0.26 m floor is
+approached at the same rate instead of snapped to. Measured after: no-swing
+**6.82 cm** at air 0.871, ideal **3.80 cm** at air 1.625 (was 11.69 / 4.45).
+
+**Not met: the owner's 2.5 cm.** The drawn ROOT itself moves **2.59-2.61 cm** a
+240 Hz frame through the fall (motioncheck's `root` column), so no hand can step
+2.5 cm in world space while it rides the body. A plain world-space clamp was
+tried and removed: it left the far elbow 59 cm off (motioncheck, all eight
+paths) because the target fell behind the pose. The residual 6.82 is the body's
+2.6 plus the chain's own 4 cm; tightening the route (0.05 -> 0.018) and the head
+push (0.04 -> 0.018) moved the no-swing peak to 10.40 cm, so the chain's
+interaction, not one cap, is the next job.
+
+**2. The draw layer at pole st 0.30.** Measured: the drawn hip's vy steps
+3.38 -> 4.55 m/s (26% against the tool's 25% gate) at 5.083 s. The drawn hand's
+own travel across that frame is 0.0173 m and the true hand's is 0.0173 m - the
+draw layer adds **0.0 cm** to the HAND; the step is in the drawn PELVIS. The
+shift's vertical speed jumps 1.6 -> 2.6 m/s inside `gripShift`'s own two-circle
+solve (the pre-filter target `twoHang.shift.y` steps 0.66 -> 1.09 mm a 240 frame
+at st 0.296), and the 2.5 cm lag clamp is saturated through the press, so it
+passes rigidly. **NOT FIXED.** Three draw-layer attempts measured and reverted:
+a 20 ms velocity filter with position correction (4.60, plus a new 34% at 0.50),
+a 2-tap mean with the lag cap at 4 cm (4.53, 28%), and a 4 cm shift-step cap
+(4.54, plus a new 43% at st 0.07). Every filter that rounds the kink costs more
+than a frame of lag, and a frame of lag is 5.7 cm at the press - outside the
+2.5 cm arm budget. The fix belongs in the solve's branch, as W.123 said.
+
+**3a. The release beat (st 1.04).** The drawn hip read 1.73 -> -0.22 m/s (55%).
+It is the pole's own LOCK-OUT brake: the physical CM's vy drops 2.06 -> 0.56 m/s
+one frame before the stage changes, so the flight's 0.18 s CM seam cannot see it.
+seamcheck's `hipSnap` window now runs to **1.05** (old 1.01, new 1.05): the snap
+it already rules on (ratio <= 0.6) simply stopped one frame short of the release
+it belongs to. Printed with its number, not gated.
+
+**3b. Seamwalk's 1 mm.** It is **not** floating-point noise. The far hand's
+authored hand-over moves **0.032 m** a frame on the frame BEFORE the air->land
+seam and 0.031 m at the seam (neighbours 0.032 / 0.008), so the 0.03 cap sat
+1 mm below the speed the build draws. The landing seam's cap is now **0.04**
+(old 0.03, new 0.04); the knees keep the owner's 0.03.
+
+**The gate, this build.** Green: simcheck, posecheck, settlecheck, landsteps,
+landposecheck, footcheck, armcheck, polecheck, anatomy. Red, all also red at
+`a4a7106` with the same numbers (only one number moved, better): turncheck,
+airarmcheck (elbow minimum 58.6 -> 74.6 deg), catchshape, landelbow, landknee,
+gripcheck. Red here and not at the gate's intention: motioncheck's new target
+fact (8 paths, 3.80-6.82 cm) and seamcheck's st 0.30 hip (1), seamwalk's landing
+knee (0.037 m at land 0.033; its neighbours 0.026 / 0.024 - a real arrival, not
+a pop).
