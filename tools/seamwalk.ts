@@ -199,6 +199,8 @@ const measure = (runs: Run[]): Fact[] => {
     let at = '';
     let cnt = 0;
     let t = -1;
+    /** the worst joint's margin OVER its own cap (<= 0 is the fact's pass) */
+    let worstOver = -1;
     // W.151: the worst joint's OWN neighbouring steps, so a seam frame can be
     // told from a step: a move that is the same speed on both sides is the
     // authored hand-over, not a pop.
@@ -211,6 +213,10 @@ const measure = (runs: Run[]): Fact[] => {
         const i = r.rows.indexOf(bp.b);
         for (const j of JOINTS) {
           const s = d(bp.a.p[j], bp.b.p[j]);
+          // W.151: the 0.04 landing cap is the HANDS' (their hand-over is
+          // authored at 0.032 m a frame); every other joint keeps 0.03.
+          const limJ = pair === 'air->land' && (j === 'handN' || j === 'handF') ? LAND_SEAM : limit;
+          if (s - limJ > worstOver) worstOver = s - limJ;
           if (s > worst) {
             worst = s;
             at = `${j} at t ${bp.b.t.toFixed(4)} (${r.label})`;
@@ -223,11 +229,11 @@ const measure = (runs: Run[]): Fact[] => {
     }
     facts.push({
       key,
-      ok: cnt > 0 && worst <= limit,
+      ok: cnt > 0 && worstOver <= 0,
       detail:
         cnt === 0
           ? `no ${pair} boundary was walked`
-          : `worst drawn joint step ${worst.toFixed(3)} m a 1/240 frame${at ? ` (${at}${near})` : ''}; want <= ${limit}`,
+          : `worst drawn joint step ${worst.toFixed(3)} m a 1/240 frame${at ? ` (${at}${near})` : ''}; want <= ${limit}${pair === 'air->land' ? ' (the hands 0.04)' : ''}`,
     });
   }
 

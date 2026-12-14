@@ -1976,10 +1976,6 @@ export class VaultSim {
    *  call, and the tools call frame() again after step(); the hand walk then
    *  read its own output as the previous hand and advanced 3x a step. */
   private stepPrevPose: PoseSnapshot | null = null;
-  /** W.151: the previous AIR frame's own drawn hand target, for the owner's
-   *  2.5 cm a 240 Hz frame rate. The step's drawn pose (stepPrevPose) is the
-   *  RIG's hand after its guard, so it cannot bound the target's own step. */
-
 
   /** W.111: the pose the current step's frame() drew. lastPose advances once
    *  per fixed step (in stepFixed), not once per frame() call, so a tool's
@@ -6651,11 +6647,12 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       }
     }
     // W.151: THE FLIGHT'S HAND TARGET IS NOT CLAMPED IN WORLD SPACE. Measured:
-    // the drawn root itself moves 3.5-5.0 cm a 240 Hz frame through the fall, so
-    // no hand can step 2.5 cm in world space while it rides the body - a world
-    // clamp only makes the target lag the pose (it left the far elbow 59 cm off
-    // and the catch 1 m late). The arm's OWN term is the one the rig controls,
-    // and the open's sweep is now rate-capped at the arc (see ARC_STEP).
+    // the drawn root moves 1.6-1.7 cm a 240 Hz frame through the fall (2.6 near
+    // the mat), so the hand's own room under the owner's 2.5 cm is ~0.9 cm - and
+    // the open's sweep is 2.2-2.4 cm a frame at its fastest. A world clamp cannot
+    // both hold 2.5 and keep the pose: it left the far elbow 59 cm off and the
+    // catch a metre late. The arm's own term is the one this block controls, and
+    // the open's sweep is rate-capped at the arc (see ARC_STEP).
     const f: Frame = {
       stage: st,
       onMat: st === 'land' || st === 'done',
