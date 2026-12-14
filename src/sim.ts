@@ -150,8 +150,24 @@ export const C = {
   // top hand (see the W.172 note in the run's frame builder), so the slide shows
   // only as the hands sitting 0.385/0.690 m from the butt instead of
   // 0.550/0.837 m.
-  RUN_CARRY_GAP: 0.305, // the carry's two-hand split along the shaft
-  RUN_CARRY_SLIDE: 0.165, // the whole pair slid down the shaft toward the butt
+  // PASS W.173: THE CARRY'S SHAPE. W.172's slide fixed the far arm but pulled
+  // the near carrying hand onto the sternum (elbow 47-56 deg, its arm across
+  // the jersey). A carry is the lower hand at the hip with the elbow bent
+  // 85-110, the shaft clear of the body. The grip point moves to the hip's
+  // front, the shaft stands a little steeper and the pair opens, so the slide
+  // that brings the far hand inside its reach no longer drags the near hand
+  // into the torso. Measured on the drawn rig (tools/carryshape.ts): near elbow
+  // 90.7-99.4, hand 0.952-0.992 m high and 0.056-0.084 m in front of the drawn
+  // torso's edge, shaft 0.046 m clear at its nearest point, far elbow
+  // 101.7-111.1, far hand 0.511 m from its shoulder, pair 0.380 m.
+  RUN_CARRY_GAP: 0.38, // the carry's two-hand split along the shaft
+  RUN_CARRY_SLIDE: 0.20, // the whole pair slid down the shaft toward the butt
+  RUN_CARRY_X0: 0.34, // the carry hand's grip point ahead of the hip (was 0.45)
+  RUN_CARRY_Y0: 0.12, // ... and above it (was 0.45: the hip's front now)
+  RUN_CARRY_TILT: 32, // the carry's shaft angle, up-forward (was 30)
+  RUN_CARRY_ROLL: 0.12, // the per-stride roll, rad (was 0.5): 0.5 swung the
+  // shaft 30 +/- 28 deg, which would break the far arm's own 100-130 band
+
   /** Measured peak chord shortening as a fraction of GRIP. A real vaulter's
    *  pole loses 26-29% of its tip-to-hand chord at peak load; that is the
    *  depth this pole is authored and measured to. The flight is tuned with it;
@@ -1746,6 +1762,14 @@ const lerpAng = (a: number, b: number, k: number): number => {
  *  tools/carrypair.ts measures the same clock the sim draws on. */
 export const carryPairKAt = (plantT: number): number => smooth(clamp((plantT - 0.55) / 0.45, 0, 1));
 
+/** W.173: the grip slide's own clock - it is gone by plantT 0.60, before the
+ *  hand rises past the shoulder. On the arrival clock the drawn lower hand was
+ *  still 0.19 m down the shaft while it passed shoulder height, which pulled it
+ *  back onto the shoulder (chord 0.149 m, elbow 28 deg) and the two-bone elbow
+ *  flipped sides: seamwalk's 0.188 m step at t 4.521. The pair's own width still
+ *  eases on carryPairKAt, so the catch is untouched (both are 0 at the catch). */
+export const carrySlideKAt = (plantT: number): number => smooth(clamp((plantT - 0.3) / 0.3, 0, 1));
+
 export class VaultSim {
   stage: Stage = 'run';
   time = 0;
@@ -2698,7 +2722,12 @@ export class VaultSim {
     // far shoulder (a 9 cm over-long drawn arm).
     const lift = smooth(clamp((e - 0.34) / 0.62, 0, 1));
     const back = lift;
-    const rise = lift;
+    // PASS W.173: the hand RISES faster than it comes back. The carry hand now
+    // starts at the hip, so on the old one-curve lift it was still at 1.84 m when
+    // it passed the head at plantT 0.70 and the plant's stub end came within
+    // 0.157 m of the head's centre (runcheck wants 0.16). smooth(lift) is 0 at
+    // the hip and 1 at the catch, so the carry and the hand-over do not move.
+    const rise = 0.5 * (lift + smooth(lift));
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
     const bob = Math.cos(4 * Math.PI * (phase - 0.12)) * 0.012 * (1 - e);
     return {
@@ -2743,8 +2772,13 @@ export class VaultSim {
       // 9 mm past its own reach in the last stride (legcheck 0.919 vs 0.91) and
       // the hip was the missing 3 cm. At 1.00 the drawn hip-ankle is 0.907 m.
       // target is unchanged, so the hand-over is exact.
-      x: this.hipX + lerp(this.carryOverride?.x0 ?? 0.45, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.16 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
-      y: lerp(this.hipY + (this.carryOverride?.y0 ?? 0.45), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
+      // PASS W.173: the bow stays 0.16 m. The value that fixed the arrival's
+      // elbow flip was the slide's own clock (see carrySlideKAt) and the faster
+      // rise below, not a wider bow: 0.22 was tried and left the chord at
+      // 0.149 m when the hand passed the shoulder. The bow is 0 at the plant
+      // (sin(pi*1) = 0), so the catch and the hand-over do not move.
+      x: this.hipX + lerp(this.carryOverride?.x0 ?? C.RUN_CARRY_X0, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.16 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
+      y: lerp(this.hipY + (this.carryOverride?.y0 ?? C.RUN_CARRY_Y0), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
 
@@ -2795,7 +2829,7 @@ export class VaultSim {
     // drop are one move.
     const aim = smooth(clamp((this.plantT() - 0.45) / 0.55, 0, 1));
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
-    const roll = Math.sin(4 * Math.PI * (phase - 0.12)) * 0.5 * (1 - aim);
+          const roll = Math.sin(4 * Math.PI * (phase - 0.12)) * C.RUN_CARRY_ROLL * (1 - aim);
     // PASS R: carried at 36 -> 20 deg. At Pass P's 52 the shaft's butt end
     // (0.48 m past the top hand) came down through the trailing thigh on every
     // stride; at 20-36 deg the butt rides above the knee, the shaft clears the
@@ -2827,7 +2861,7 @@ export class VaultSim {
     // hand rides at the waist's front, so the stub passes over the hip's back
     // instead of through it. The butt stays 0.25 m and the plant's aim below is
     // unchanged.
-    const carried = (-(this.carryOverride?.tilt ?? 30) + roll) * D2R;
+    const carried = (-(this.carryOverride?.tilt ?? C.RUN_CARRY_TILT) + roll) * D2R;
     const bx = C.BOX_X - hand.x;
     // aim the drawn tip at the box's mouth (the front lip at the surface),
     // not its floor: a fixed-length pole aimed at the floor crossed the runway
@@ -2857,7 +2891,7 @@ export class VaultSim {
     // carry's slide, so the far hand comes inside the far arm's reach while the
     // shaft's line and the tip stay exactly where they were (the tip is built
     // from `hand`, not from the drawn one). The slide is gone by the catch.
-    const slide = C.RUN_CARRY_SLIDE * (1 - this.carryPairK());
+    const slide = C.RUN_CARRY_SLIDE * (1 - carrySlideKAt(this.plantT()));
     const handDrawn = { x: hand.x + dir.x * (ride - slide), y: hand.y + dir.y * (ride - slide) };
     // the mouth is close enough that the aimed pole dips just inside the box;
     // until then no part of the carried pole may go under the track

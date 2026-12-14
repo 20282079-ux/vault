@@ -1866,3 +1866,65 @@ pole is carried up-forward with both hands on it and both elbows bent; the near
 carrying elbow rides at chin height with the hand at the sternum (43-56°), and
 the far hand is the higher one, 0.30 m up the shaft. That tighter carrying arm
 is the price of the far hand coming inside its reach.
+
+## W.173 — the carry's shape (the near arm out of the chest)
+
+**Fault.** W.172's grip slide fixed the far arm by pulling the near carrying hand
+0.165 m back along the shaft, which put it on the sternum: near elbow
+**46.8-56.2°**, hand **1.306-1.344 m** high, the shaft's line across the jersey.
+A carry holds the lower hand at the hip, elbow 85-110°, the shaft clear.
+
+**Search** (`tools/carryshape.ts search`: the real sim per pair, 4 pairs x 7
+slides x 7 shaft angles; the carry = plantT <= 0.34, where the hand starts its
+rise to the plant). Limits: near elbow 85-110, near hand 0.02-0.12 m in front of
+the drawn torso's front edge at 0.75-1.00 m high, the shaft off the drawn torso,
+far elbow 100-130 with its hand under 0.55 m from its shoulder, pair >= 0.30.
+Eight pairs fit; chosen for the widest margins:
+
+**pair 0.380 m, the whole pair slid 0.200 m down the shaft, the shaft at 32°,
+the grip point at the hip (0.34 m ahead, 0.12 m above), the stride roll 0.12 rad.**
+
+| steady carry, every 10th frame | W.172 (published) | W.173 |
+|---|---|---|
+| near elbow | 46.8-56.2° | **90.7-99.4°** |
+| near hand height | 1.306-1.344 m | **0.952-0.992 m** |
+| near hand in front of the torso | +0.145..+0.183 m | **+0.056..+0.084 m** |
+| shaft clearance from the torso | 0.153 m | **0.046 m** (clear at every frame) |
+| far elbow | 106.9-122.9° | **101.7-111.1°** |
+| far hand from its shoulder | 0.545 m | **0.511 m** |
+| pair | 0.305 m | **0.380 m** |
+
+**Limits touched, old -> new:** `RUN_CARRY_GAP` 0.305 -> **0.38 m**;
+`RUN_CARRY_SLIDE` 0.165 -> **0.20 m**; the carry hand's grip point
+`RUN_CARRY_X0/Y0` 0.45/0.45 -> **0.34/0.12** (new names for the hardcoded pair);
+`RUN_CARRY_TILT` 30 -> **32°** (new constant for the hardcoded 30);
+`RUN_CARRY_ROLL` 0.5 -> **0.12 rad** (new; 0.5 swung the shaft 30+/-28°, which
+alone would have broken the far arm's band); the uppercut's rise curve `lift` ->
+**0.5*(lift + smooth(lift))**; the grip slide's clock 0.55-1.0 ->
+**0.30-0.60** (its own clock, so the hand is off the shaft before it passes the
+shoulder); runcheck's carry window 0.30-0.55 m / 1.25-1.60 m -> **0.10-0.35 m /
+0.85-1.10 m** (the window encoded the shoulder-height carry this pass replaces).
+The plant's grip `C.GRIP_GAP` stays 0.44; no other gate or threshold moved.
+
+**The plant does not move.** The catch prints identically before and after
+(`tools/carrypair.ts 0.44 0` and the shipped pair): top hand **-0.045 m** ahead
+of the hip, **2.020 m** high, pair **0.440**, far chord **0.577**, far elbow
+**136.9°**, from the butt **1.100/1.540**. seamcheck: 0 position steps, 0
+teleports. Crossing exact: CM **5.386 = 4.900 + 0.486**, peak **5.392**.
+
+**Two things the arrival does, honestly:** the near elbow drops to 48.7° at
+plantT 0.57 as the hand rises past the shoulder (a folded arm at the pass, then
+146.7° at the grip), and the far elbow leaves 100-130 at t 4.454 s (plantT 0.49,
+135.9°) into the press. The steady carry holds both bands on every frame.
+
+**State:** all ten green (simcheck, posecheck, settlecheck, landsteps,
+landposecheck, footcheck, armcheck, polecheck, anatomy, airshape); ten red with
+the same counts as the published commit (motioncheck 5, seamcheck 1 hip-envelope
++ 12 root steps, seamwalk 1 (the landing knee), turncheck 9, airarmcheck 3,
+catchshape, landelbow 54, landknee 3, gripcheck 4, headcheck 3). runcheck
+**0 problems** (hand fwd 18 cm, y 0.95-0.99, stub-head 0.190, mid carry 2.59 m),
+runpose PASS, runstep red as at HEAD. runarmcheck 3 gates (was 4): the near
+elbow's step 0.050 m in one frame at the plant's pass (13 frames > 0.03), the
+far elbow's bend 69-78° and its leg correlation -0.03 (both the far arm
+carrying, by W.91/W.172). gripcheck's carry-jump fact 0.0031 -> 0.0067 m per
+1/60 s (its red set unchanged).

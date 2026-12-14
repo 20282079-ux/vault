@@ -598,8 +598,14 @@ for (const [i, r] of runs.entries()) {
   // it points back and down INTO the near thigh, so it was hidden until the
   // plant. A vaulter carries the top hand at shoulder height and ahead, with the
   // pole drawn full length. The window is where that carry actually is.
-  if (r.carryFwd < 0.30 || r.carryFwd > 0.55) problems.push(`plantQ ${q}: carry hand rides ${(r.carryFwd * 100).toFixed(0)} cm from the hip (PASS T: ahead of the hip, +0.30..+0.55 m - a shoulder-height carry)`);
-  if (r.carryYMin < 1.25 || r.carryYMax > 1.6) problems.push(`plantQ ${q}: carry hand height ${r.carryYMin.toFixed(2)}-${r.carryYMax.toFixed(2)} m (PASS T: 1.25-1.60 m - at the shoulder, the pole drawn full length)`);
+  // PASS W.173: THE CARRY IS AT THE HIP. PASS T/W.147's window (+0.30..+0.55 m
+  // ahead, 1.25-1.60 m high) was the shoulder-height carry, and it is what
+  // jammed the near elbow: at that height the carrying hand sat at the sternum
+  // with the shaft across the bib. The owner's W.173 carry is the lower hand at
+  // the hip (0.75-1.00 m) with its elbow 85-110 deg and the shaft clear of the
+  // body, so the window moves with it: 0.10-0.35 m ahead, 0.85-1.10 m high.
+  if (r.carryFwd < 0.1 || r.carryFwd > 0.35) problems.push(`plantQ ${q}: carry hand rides ${(r.carryFwd * 100).toFixed(0)} cm from the hip (W.173: ahead of the hip, +0.10..+0.35 m - the lower hand at the hip's front)`);
+  if (r.carryYMin < 0.85 || r.carryYMax > 1.1) problems.push(`plantQ ${q}: carry hand height ${r.carryYMin.toFixed(2)}-${r.carryYMax.toFixed(2)} m (W.173: 0.85-1.10 m - the lower hand at hip to waist height)`);
   // W.150: the carried pole's back end vs the head. Head radius LIMB.head
   // (0.11 m) plus 0.05 m of margin: the stub must never touch the face.
   if (r.stubHead < LIMB.head + 0.05) problems.push(`plantQ ${q}: the carried pole's back end passes ${r.stubHead.toFixed(3)} m from the head's centre (${r.stubHeadAt}; want >= ${(LIMB.head + 0.05).toFixed(2)} m: head 0.11 + 0.05 clear)`);

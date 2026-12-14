@@ -17,7 +17,7 @@
 //
 // The search runs the REAL sim for each pair (the seat, the pins and the hand
 // routing all run), so it measures what is drawn, not a prediction.
-import { VaultSim, C, carryPairKAt, type Frame, type Vec } from '../src/sim';
+import { VaultSim, C, carrySlideKAt, type Frame, type Vec } from '../src/sim';
 import { buildRig } from '../src/rig';
 
 const DT = 1 / 240;
@@ -94,7 +94,7 @@ const measure = (gap: number, d: number): Stats => {
     const above = f.poleAbove ?? 0;
     // the pole's butt end is the plant's grip point + POLE_ABOVE; the carry's
     // slide puts the whole pair that much nearer the butt
-    const slide = C.RUN_CARRY_SLIDE * (1 - carryPairKAt(sim.plantT()));
+    const slide = C.RUN_CARRY_SLIDE * (1 - carrySlideKAt(sim.plantT()));
     rows.push({
       frame,
       t: f.time,
