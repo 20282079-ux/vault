@@ -1793,3 +1793,64 @@ facts with the grip ride; its free-elbow fact (23° from straight) is the far
 arm's straight carry above and fails exactly as it did at HEAD.
 Bundle `index-Cmo4flNY.js`, **181,161 bytes**, sha256
 `80ef82f36ec6afcde0b055f25a170dd76b3386bccc8672c36104b94660cef74b`.
+
+## W.172 — the carry's grip pair (the last stretched-arm read)
+
+**Fault.** The far arm was 153.4-157.4° for the whole run because the plant's
+0.44 m carry split put its hand 0.78 m from the far shoulder (the reach is
+0.608 m), so the seat clamped the hand and the arm was drawn straight. W.91's
+"hands too close" had set the split at 0.44; the plant needs 0.44, the carry
+does not.
+
+**Search** (`tools/carrypair.ts search`: 110 pairs, each run through the real
+sim - the rig's seat, pins and hand routing all run, so it measures what is
+drawn, not a prediction). Limits: far elbow 100-130°, far hand <0.55 m from its
+shoulder, pair >=0.30 m, the top hand inside runcheck's own carry window
+(0.30-0.55 m ahead, 1.25-1.60 m high). No pair at the authored grip point fits;
+the pair has to move down the shaft.
+
+**Chosen pair: split 0.305 m, the whole pair slid 0.165 m down the shaft toward
+the butt.** Both return to the plant's (0.44, 0) over the arrival (plantT
+0.55-1.0), so the hand-over and the crossing do not move. The pole is rigid, so
+the slide shows where the hands hold it: the top hand 0.55 -> 0.385 m from the
+butt, the far hand 0.837 -> 0.690 m.
+
+| | before | after |
+|---|---|---|
+| far elbow | 157.4 flat | **106.9-122.9** (worst #247) |
+| far hand from its shoulder | 0.608 (clamped) | **0.500-0.545** |
+| pair | 0.262-0.322 | **0.305** |
+| top hand ahead of hip | 0.429-0.475 | 0.282-0.333 (runcheck: 0.33 on its own metric) |
+| top hand height | 1.389-1.589 | 1.306-1.515 |
+| near elbow | 79.8-87.0 | 43.2-56.2 |
+| from the butt (top / far) | 0.550 / 0.837 | **0.385 / 0.690** |
+| drawn pole, tip -> butt | 5.27 (0.55 of it undrawn) | **5.435** (0.385 undrawn) |
+
+**Limits touched, old -> new:** `RUN_CARRY_GAP` (new constant) 0.44 -> 0.305 m;
+`RUN_CARRY_SLIDE` (new constant) 0 -> 0.165 m. `C.GRIP_GAP` (the plant's grip)
+stays **0.44**. No gate, tool threshold or reach was loosened.
+
+**The far hand is the upper hand in the carry** because the box end is carried
+up-forward at the authored 30°: the far hand is 0.30 m up the shaft from the top
+hand, so it sits ~0.15 m above and 0.26 m in front of it. The owner's numbers
+hold (the elbow 100-130°, the hand under 0.55 m); the "bottom hand at the hip"
+picture needs the tip carried down-forward, which the authored carry does not do.
+
+**Consequences, named:** the carrying (near) elbow folds to 43-56° because the
+top hand comes 0.165 m back along the shaft (a longer top-arm chord would push
+the far hand past the reach again). runarmcheck now reads 4 facts instead of
+HEAD's 1: the far elbow's bend (57-73 vs the swinging arm's 70-100 - W.172's own
+100-130° interior), the far arm's leg correlation (-0.07 vs <=-0.10 - the far
+hand carries, it does not swing, by W.91/W.172), the near elbow's step (0.032 vs
+0.03 m at 4.529 s) and its hold (0.200 s inside 2° at 4.03 s). gripcheck 5 -> 4
+(the world split now passes 0.305 >= 0.30); its grip-width fact still wants the
+plant's 0.44 and reads the carry's 0.305.
+
+**State:** all ten green (simcheck, posecheck, settlecheck, landsteps,
+landposecheck, footcheck, armcheck, polecheck, anatomy, airshape). Ten red
+unchanged (motioncheck, seamcheck 12 root steps/1 hip-envelope, seamwalk,
+turncheck, airarmcheck, catchshape, landelbow, landknee, gripcheck, headcheck).
+runcheck **0 problems** (stub-head 0.212, hand fwd 33 cm, y 1.31-1.35, mid carry
+2.45 m), runpose PASS, runstep red as at HEAD. Crossing exact: CM **5.386 =
+4.900 + 0.486**, peak **5.392 = bar + 0.492**. The plant's top hand is unchanged
+(seamcheck: 0 position steps, 0 teleports).

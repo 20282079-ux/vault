@@ -138,6 +138,18 @@ export const C = {
   // (Neuff pole guide; brianmac: top hand ~12 in down). Pass S's 0.06 m made the
   // hand the very top of the pole, which is not how a pole is held.
   POLE_ABOVE: 0.25, // pole sticking past the upper hand
+  // PASS W.172: THE CARRY'S OWN GRIP PAIR. At the plant's 0.44 m split the
+  // carried lower hand sits 0.78 m from the far shoulder (the reach is
+  // 0.608 m), so the seat clamped it and the far arm was drawn 153-157 deg for
+  // the whole run. tools/carrypair.ts sweeps the two numbers the carry owns:
+  // the split (>= 0.30 so W.91's "hands too close" does not return) and how
+  // far the WHOLE pair is slid down the shaft toward the butt. 0.32 and 0.13
+  // hold the far chord at 0.542 m and its elbow at 106-122 deg on every carry
+  // frame; both return to the plant's (0.44, 0) by the catch, so the hand-over
+  // and the crossing do not move. The pole is rigid: the slide shows as the
+  // 0.13 m of stub that is already past the top hand in the carry.
+  RUN_CARRY_GAP: 0.305, // the carry's two-hand split along the shaft
+  RUN_CARRY_SLIDE: 0.165, // the whole pair slid down the shaft toward the butt
   /** Measured peak chord shortening as a fraction of GRIP. A real vaulter's
    *  pole loses 26-29% of its tip-to-hand chord at peak load; that is the
    *  depth this pole is authored and measured to. The flight is tuned with it;
@@ -2733,6 +2745,12 @@ export class VaultSim {
    *  0.38 m pole grip is only reachable once the shaft tips down into the
    *  plant (the far arm's 0.60 m cannot cover 0.38 m along a level pole held
    *  out in front of the chest), so the carry opens to it over the plant. */
+  /** 0 in the carry, 1 at the catch: the carry's pair returns to the plant's
+   *  own grip over the arrival, on the same clock the drawn body slides on. */
+  private carryPairK(): number {
+    return smooth(clamp((this.plantT() - 0.55) / 0.45, 0, 1));
+  }
+
   private runGripGap(): number {
     // PASS T: the competition grip width for the WHOLE approach - no shrinking,
     // no opening at the plant. Pass S carried a 0.24 m pair (a shoulder-width
@@ -2741,7 +2759,10 @@ export class VaultSim {
     // Held at C.GRIP_GAP the carry and the pole stage are the same grip and the
     // hand-over has nothing to move. The pole stage takes the lower hand from
     // exactly this fraction (gripFrac), so the plant seam is a no-op.
-    return C.GRIP_GAP;
+    // PASS W.172: held at 0.44 the carried far arm was clamped straight for the
+    // whole run (see RUN_CARRY_GAP). The carry now holds its own pair and eases
+    // back to the plant's over the arrival; at the catch they are identical.
+    return lerp(C.RUN_CARRY_GAP, C.GRIP_GAP, this.carryPairK());
   }
 
   /** Bend the carried pole is allowed: straight until the plant, ~0.02 mid-run. */
@@ -2827,7 +2848,12 @@ export class VaultSim {
     // ride is gone by the plant's aim (aim = 1), so the last run frame is the
     // pole stage's own hand pair.
     const ride = (1 - aim) * 0.016 * Math.sin((2 * Math.PI * this.stageTime) / 0.30);
-    const handDrawn = { x: hand.x + dir.x * ride, y: hand.y + dir.y * ride };
+    // PASS W.172: the whole pair rides DOWN the shaft toward the butt by the
+    // carry's slide, so the far hand comes inside the far arm's reach while the
+    // shaft's line and the tip stay exactly where they were (the tip is built
+    // from `hand`, not from the drawn one). The slide is gone by the catch.
+    const slide = C.RUN_CARRY_SLIDE * (1 - this.carryPairK());
+    const handDrawn = { x: hand.x + dir.x * (ride - slide), y: hand.y + dir.y * (ride - slide) };
     // the mouth is close enough that the aimed pole dips just inside the box;
     // until then no part of the carried pole may go under the track
     if (tip.y < 0 && tip.x < C.BOX_X - 0.02) {
@@ -4666,6 +4692,12 @@ export class VaultSim {
       // 5.20 with 0.33 m of head clearance). Swept: 0.62/0.10 cleared by 0.139 m
       // from the head's centre, 0.68/0.12 by 0.213, 0.74/0.10 by 0.301; 0.68/0.12
       // ships - 0.10 m outside the head's 0.11 m radius.
+      // PASS W.172: the carry draws no stub past the top hand (W.72: a stub off
+      // a hand in front of the hip ran into the thigh, and once the hand is high
+      // the aimed shaft's stub runs into the head - runcheck's 0.009 m). The
+      // slide already leaves the pole 0.15 m longer in the carry, which is the
+      // stub's own 0.25 m short of the plant's drawn length, so the pole reads
+      // full length on the runway without any stub to hit the body.
       poleAbove = C.POLE_ABOVE * smooth(clamp((this.plantT() - 0.68) / 0.12, 0, 1));
       // both hands carry the pole. The lower grip is solved below against the
       // far arm's reach: a full 0.5 m split dragged the torso to it on a low
