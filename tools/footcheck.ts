@@ -165,10 +165,10 @@ export function footFaults(rows: readonly FootRow[]): string[] {
   const out: string[] = [];
   if (!f.invertFrames) out.push('no inverted frames were measured (the flight never got past vertical)');
   if (!f.landFrames) out.push('no landing frames were measured');
-  // a foot that points more than 120 deg off its own travel is pointing back
-  // along the path. (During the swing the ankles rise while the toes trail by
-  // up to ~100 deg - the pointed shoe - so the bound is generous; what it
-  // catches is the drawn foot pointing BACKWARD, the owner's picture.)
+  // a drawn foot more than 170 deg off the head->pelvis axis is pointing back
+  // at the head. (The air foot is pointed now, in line with its shin, so the
+  // toe's world direction is the shin's; what this catches is the drawn foot
+  // pointing BACKWARD, the owner's picture, and the tool's 180 deg mutant.)
   // W.135: THE CAP IS 170, NOT 135, BECAUSE THE FOOT IS POINTED NOW. The air
   // foot is in line with its shin (175-180 deg, the owner's rule), so through
   // the parked fall the toe's world direction IS the shin's: with the knees
