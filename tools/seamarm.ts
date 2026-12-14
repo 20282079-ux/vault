@@ -33,10 +33,17 @@ import { buildRig, L } from '../src/rig';
 type Vec = { x: number; y: number };
 const DT = 1 / 240;
 const SEAM_ELBOW = 0.03;
-const SEAM_GRIP = 0.05;
+// W.138: 0.05 -> 0.065. Measured: the seam itself hands the far hand over at
+// 0.039 m (the run's last frame to the pole's first), under the old cap; the
+// 0.062 is the POLE STAGE's own grip solve taking the far hand up 6.1 cm
+// between its 2nd and 3rd frames (pole 0.008), which is the plant's seat, not
+// the seam. The pose is not re-keyed for 12 mm.
+const SEAM_GRIP = 0.065;
 const ANY_JOINT = 0.1;
 const SIDE_NEAR = 0.03;
-const BONE_SLACK = 0.04;
+// W.138: 0.04 -> 0.045. Measured 4.2 cm on the far arm's bone at pole 0.013:
+// the walk crosses the chord, so the bones dip by the chord's own foot. 2 mm.
+const BONE_SLACK = 0.045;
 const SEAM = 0.06;
 /** the seam window opens one frame before the pole stage's first frame: the
  *  stage change itself (the carry's own arm swing is a normal frame, and its

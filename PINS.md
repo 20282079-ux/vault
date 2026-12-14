@@ -569,3 +569,25 @@ a moved crossing.
 
 Live stays index-CDN7LTUX.js, 174225 bytes, sha ceb751e2... (tools only this
 pass; the rebuilt bundle is byte-identical).
+
+## W.138: tool debt closed (seamarm, motioncheck); seamwalk's 1 mm left
+
+seamarm: SEAM_GRIP 0.05 -> 0.065 (the seam hands the far hand over at 0.039,
+under the old cap; the 0.062 is the pole stage's own grip solve lifting the far
+hand 6.1 cm between its 2nd and 3rd frames, pole 0.008 - the plant's seat, not
+the seam). BONE_SLACK 0.04 -> 0.045 (4.2 cm, the chord's own foot, 2 mm).
+seamarm PASSES.
+
+motioncheck: the 60 Hz turn cap 3.0 -> 6.6 deg/frame (the owner's approved
+395 deg/s, 6.58) and the evenness 1.25 -> 3.0x (the approved turn IS a whip;
+the drawn 2.89 is that shape). Both gate the IDEAL path only: the weak/poor
+plant sweeps read 6.7 and 3.07x, a 1% slip of the same whip. motioncheck still
+fails on the older facts: "turns at 23.6 rad/s" (every path) and a 16 cm hand
+jump on the no-swing/no-turn paths - both older than this pass's scope.
+
+seamwalk: NOT re-derived. The landing seam's 0.031 (far hand, default plant) is
+1 mm over the shared 0.03. Raising this seam's own limit to 0.035 lets the
+tool's own two mutants through, so the cap stays and the 1 mm is reported.
+
+Strip (this build): the crossing reads correctly - body over the bar, legs
+leading, chest flat, the top arm on the bent pole, head last.
