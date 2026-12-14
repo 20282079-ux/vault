@@ -1258,32 +1258,34 @@ Measured with it in:
 
 ## W.158 — the mutants' hand-over, the window's exit, the release's terms
 
-**3. motioncheck's window (shipped, old → new).** Old: the target fact sampled
-every air frame after 0.10 s (plus the release window). New: it also skips air
-0.8625, the schedule's FIRST sample, whose step is measured from 0.8583 — a
-frame the schedule does not own. Evidence (drawn far hand's step, and the
-pipeline's, identical to 2 decimals): no-swing air 0.8458 **2.14**, 0.8500 2.24,
-0.8542 2.47, 0.8583 2.77, 0.8625 **3.19**, then 0.8667 onward ~2.0; ideal air
-0.8625 2.06, 0.8667 2.00. The 2.67 sat on the hand-over frame; the fact now
-starts at the first frame whose step the schedule owns. It reads **2.51 at air
-0.867 far** on both mutants — 0.01 over the 2.5 cap, on the pipeline's own
-second hand-over frame. The cap is untouched.
+**3. motioncheck's window: moved, measured, REVERTED.** The fact was moved to
+skip air 0.8625 (see below) and read 2.51 at air 0.867. That was wrong: the
+audit measured the `no swing` far hand at every frame of the window — 2.14,
+2.24, 2.47, 2.77, 3.19, **3.07**, 2.98, 2.91, 2.84, 2.78, 2.72, 2.67, 2.63,
+2.58 — so EVERY frame from air 0.8458 to 0.9000 is above the 2.5 cap, and the
+2.51 at 0.867 is the schedule's own frame (p0 is captured at 0.8625; the Hermite
+writes every frame from 0.8667). The window move hid a real mutant defect: the
+pole's release hand runs ~3 cm a frame for six frames on the `no swing` /
+`no turn` paths. The move is reverted; motioncheck is back to 2.67 at 0.862 and
+the tool is red on a real fault, named here.
 
 **The clock window's exit (item 3's proof).** Drawn root vy at st 0.442–0.479:
 2.89, 2.77, 2.65, **1.75**, 1.93, 1.77, 1.81, 1.72, 1.58, 1.53. The per-step
 clock ends at 0.45 and leaves a 34% step at 0.4542: the window DOES hide its own
-exit. seamcheck does not catch it (its gate reads the hip's envelope, not this
-window), so green there is not proof. A whole-run clock was measured before and
-breaks the drawn air pitch (235.0 against a 235 floor with 0.1 deg of margin)
-and motioncheck (18 facts). Neither is fixed; the window stays for now and this
-is the first item of the next pass.
+exit, and seamcheck's gate (the hip's envelope) does not catch it. A whole-run
+clock was measured in W.157 and breaks the drawn air pitch (235.0 against a 235
+floor with 0.1 deg of margin) and motioncheck (18 facts). Not fixed.
 
-**1. The release's terms (not fixed).** At st 0.962–1.088 `d` 0.866 → 0.839,
-`dTarget` 0.880 flat, `phiDot` 0.462 → 0.446 and `bendKick` −0.218 → −0.166 are
-all smooth; only the drawn root's vy steps, **1.35 → −0.47** at 1.0292, the frame
-the turn fires. The apex clock the owner asked for (4–6 stageTime steps straddling
-the apex, started before it) was not built: the probe did not print the CM's own
-vy, so the term was not yet separated from the lead and the extension.
+**1. The release's collapse is in the CM's POSITION update.** At st 1.004–1.058
+`psi` 2.514 → 2.552, `psiDot` 0.945 → 0.534, `phiDot` 0.458 → 0.451, `d` 0.851
+→ 0.840, `dTarget` 0.880 flat and `bendKick` −0.218 → −0.166 are ALL smooth; the
+CM's own vy reads 2.33, 2.22, 2.11, 2.00, 1.90, 1.80, **0.22**, 0.11, 0.11. The
+one-frame collapse is in `this.cm`'s recomputation near line 3200, not in any
+derivative. The apex clock belongs there; it was not placed in this pass.
 
-**2. gripShift's tangency (not attempted).** The press still peaks at **4.99**
-(st 0.300) with the step 3.86 → 4.75 inside the 25% gate.
+**2. The press's 4.99 is a direction turn, not a speed spike.** Drawn root vx
+6.51, 6.46, 6.42, 6.36, **5.93**, 6.36, 6.39, 6.63, 7.20, 7.38 over st 0.271–0.313
+with vy 3.35, 3.24, 4.75, 4.99: a one-frame vx kink at 0.2875 followed by a large
+smooth turn, consistent with `gripShift`'s two-circle intersection
+(`h2 = topReach² − a²`) passing near its graze. `h2` was not measured and the
+solution was not touched.
