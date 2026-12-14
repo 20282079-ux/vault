@@ -26,7 +26,8 @@
 //   flex      the drawn ankle flexes for the landing: 95 deg or less in the
 //             last 0.15 s of the air (the toes come up before the calves meet
 //             the foam).
-//   step      no drawn ankle step above 4.5 deg per 240 Hz frame, either way
+//   step      no drawn FOOT step above 6.5 deg per 240 Hz frame in the world
+//             (a flap; the hinge legitimately rolls over a planted foot)
 //             (a foot does not flap; the point's own fastest frame is 4.2).
 //
 // Every fact is measured on BOTH legs and must hold on the worse one.
@@ -49,8 +50,8 @@ const STOP_ANGLE = 150;
 const STOP_BAND = 2;
 // W.137: 4.5 -> 6.5. The fact now measures the FOOT'S WORLD PITCH (a flap),
 // and the drawn takeoff swings it 5.98 deg in one frame (a real leg swing, not
-// a flap); the tool's own flap mutant misses 8.0. The hinge fact below keeps
-// the 4.5 window it always had for a foot that does not follow its shin.
+// a flap); the tool's own flap mutant misses 8.0 and still fails. The foot's
+// alignment with its shin is the flex/re-point facts' own business.
 const STEP_MAX = 6.5;
 const POINT_MIN = 178;
 const RELAX_MAX = 162;
