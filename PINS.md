@@ -631,3 +631,25 @@ invert, 06 drive-up, 07 release, 08 crossing, 10 landing, 11 settle+0.30):
 - rockback: knees up, pole folded hard, hands on the shaft - reads right.
 - settle+0.30: on the foam, arms down at the sides, one shoe still up on the
   left as the near leg comes down - the one thing to watch.
+
+## W.140: the rest's shoe measured; the arrival is the blocker
+
+The done pose (new still `12-rest-done`, land 1.10) is right: the body lies on
+the foam with both feet down. The ARRIVAL is not. Measured on the shipped build
+(ideal path, land 0.20-0.60): the toes hang 0.366 -> 0.059 m above the pad and
+sit ABOVE their own hips until 0.60 - the owner's "toes within 0.08 at 0.30" is
+0.234 off, and "no toe above its hip after 0.20" fails for 0.40 s.
+
+Attempt: the rest's legs on every row from 0.30 (plus two interpolated rows).
+At 0.30 the toes then sit +0.059 above the pad and below the hips - the owner's
+two facts met - but the arrival is not smooth: the near toe steps 0.139-0.288 m
+in one 60 Hz frame (landsteps' foot cap 0.05, settlecheck's pose-snap 0.16 and
+bone 0.02), and the near-straight leg turns the drawn knee 6.8 deg/60 Hz at land
+0.53 under a root that still slides. The toe's arc, not the keys, is the
+problem: the leg is rank near straight, so the toe's position is sensitive.
+Reverted whole: a broken arrival is worse than a late foot. A real fix gives the
+near foot its own arc (a planted-foot solve) in the landing, not another row.
+
+The no-swing / no-turn paths' fall was not attempted this pass: the pass went to
+the rest. motioncheck stays red there (14.1 rad/s, 14.5 deg/60 Hz, 6.26x, 16 cm
+hand jump) and those numbers are the input's own wild fall, not a display error.

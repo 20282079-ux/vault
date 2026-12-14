@@ -342,6 +342,8 @@ const picks: [string, number, string][] = [
         `SETTLE +${k.toFixed(2)} S`,
       ] as [string, number, string])
     : []),
+  // W.140: the done pose - the body at rest on the foam, the legs down.
+  ['12-rest-done', landStart >= 0 ? landStart + Math.round(1.1 * HZ) : -1, 'REST - DONE'],
 ] as [string, number, string][];
 for (const [name, i, cap] of picks) {
   const k = perfect[i];
