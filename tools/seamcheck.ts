@@ -909,6 +909,12 @@ if (steps + stalls + teleports + posSteps + hipFail + rootFail === 0) {
   );
 } else {
   console.log(
+    // W.169: a count with no line cannot be acted on. Every velocity step is
+    // printed with its own numbers before the verdict.
+    (faults.length
+      ? '\n=== THE VELOCITY STEPS, LINE BY LINE ===\n' +
+        faults.map((x) => `  frame ${x.i} ${x.contact ? 'contact ' : ''}${x.what}: ${x.before.toFixed(2)} -> ${x.after.toFixed(2)} (${(x.ratio * 100).toFixed(0)}%)`).join('\n')
+      : '') +
     `=== SEAMCHECK FAIL: ${steps} velocity step(s), ${stalls} dead stop(s), ${teleports} teleport(s), ${posSteps} position step(s), ${hipFail} hip-envelope fault(s), ${rootFail} root-path step(s); ${seamBad} seam(s) bad ===`,
   );
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
