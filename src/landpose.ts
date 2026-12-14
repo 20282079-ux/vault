@@ -570,43 +570,37 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   const ankleYN = padAt(ankleXN, p.root.x) + c.footSkin;
   const ankleYF = padAt(ankleXF, p.root.x) + c.footSkin;
   const leg = (h: 'N' | 'F'): { knee: Vec; ankle: Vec; toe: Vec } => {
-    // W.141: THE FOOT IS A TARGET ON ITS OWN ARC, NOT AN INTERPOLATED ANGLE.
-    // W.140 met the toes-down facts by interpolating the leg angles, and the
-    // near toe then stepped 0.14-0.29 m a 60 Hz frame: the rank near-straight
-    // leg made the toe's position a function of the key spacing. Now the ANKLE
-    // travels from the seam's own ankle to the measured foam contact on one
-    // ease-out curve (C1 at both ends, monotone down, done by land 0.40), the
-    // knee is the two-bone solve from that target, and the FOOT's direction
-    // turns from the seam's own foot to the sole lying flat. The toe's speed is
-    // then the curve's speed, not the leg's straightness.
+    // W.143: THE TOE IS THE TARGET, IN WORLD SPACE. W.141/W.142 moved the ANKLE
+    // on a curve and let the toe fall out of it, so the toe's speed was the
+    // ankle's arc plus the body's drop and could not be steered: landsteps read
+    // 0.086 m a frame against 0.05. The TOE now travels from the seam's own toe
+    // to its rest on the pad on one smooth curve, done by land 0.30; the foot's
+    // direction turns with it, the ANKLE comes out as toe - foot*bone, and the
+    // knee is the two-bone solve from the hip. The per-frame toe step is then
+    // the curve's own step (0.026 at the peak here), not a sum.
     const hip = h === 'N' ? hipN : hipF;
     const sAnkle = h === 'N' ? s.ankleN : s.ankleF;
     const sToe = h === 'N' ? s.toeN : s.toeF;
     const boneHip = h === 'N' ? seam.bones['hipN-kneeN'] : seam.bones['hipF-kneeF'];
     const boneShin = h === 'N' ? seam.bones['kneeN-ankleN'] : seam.bones['kneeF-ankleF'];
     const boneFoot = h === 'N' ? seam.bones['ankleN-toeN'] : seam.bones['ankleF-toeF'];
+    // the rest: the sole on the foam, the toe toward the runway, the shoe
+    // pointed 16 deg down so the ankle sits inside the knee's band.
+    const fRest = norm({ x: -1, y: 0.15 });
     const contact = { x: h === 'N' ? ankleXN : ankleXF, y: h === 'N' ? ankleYN : ankleYF };
-    // ease-out: fast first (the foot is already falling), still at the end; the
-    // smoothstep's zero slope at both ends makes it C1 at the seam and at 0.45.
-    const kLeg = 1 - (1 - smooth(clamp(t / 0.40, 0, 1))) ** 2;
-    // W.141b: the ankle follows 60% of the body's own early drop, so the knee's
-    // chord does not collapse while the hip falls; the rest of the way it eases
-    // to the measured contact. This is what keeps the knee's turn under 6 deg
-    // at the very start (6.1 before, 4.x now).
-    const rootDrop = hip.y - (h === 'N' ? s.hipN.y : s.hipF.y);
-    const ankle2 = { x: lerp(sAnkle.x, contact.x, kLeg), y: lerp(sAnkle.y + 0.6 * rootDrop, contact.y, kLeg) };
+    const toeRest = { x: contact.x + fRest.x * boneFoot, y: padAt(contact.x + fRest.x * boneFoot, p.root.x) + c.footSkin };
+    // mostly linear: a smoothstep's 1.5x mid-peak was the step, and the toe's
+    // own distance (x and y) is fixed; 0.85*u + 0.15*smooth has a 1.08 peak.
+    const uL = clamp(t / 0.30, 0, 1);
+    const kLeg = 0.85 * uL + 0.15 * smooth(uL);
+    const toe2 = { x: lerp(sToe.x, toeRest.x, kLeg), y: lerp(sToe.y, toeRest.y, kLeg) };
+    const f0 = norm(sub(sToe, sAnkle));
+    const footDir = norm({ x: lerp(f0.x, fRest.x, kLeg), y: lerp(f0.y, fRest.y, kLeg) });
+    const ankle2 = sub(toe2, mul(footDir, boneFoot));
     const sideK = h === 'N'
       ? sgn(sub(s.ankleN, s.hipN), sub(s.kneeN, s.hipN)) || 1
       : sgn(sub(s.ankleF, s.hipF), sub(s.kneeF, s.hipF)) || 1;
     const knee2 = solve2(hip, ankle2, boneHip, boneShin, sideK);
-    const f0 = norm(sub(sToe, sAnkle));
-    // the rest: the sole on the foam, the toe toward the runway (-x) and a
-    // touch below the ankle, so the ankle's hinge stays inside 45-180 deg and
-    // the toe finishes at or under the hip's height. W.141's first version used
-    // f0.x (the seam's toe points +x) and drew the shoe sole-up.
-    const f1 = norm({ x: -1, y: -0.12 });
-    const footDir = norm({ x: lerp(f0.x, f1.x, kLeg), y: lerp(f0.y, f1.y, kLeg) });
-    const toe2 = add(ankle2, footDir, boneFoot);
     return { knee: knee2, ankle: ankle2, toe: toe2 };
   };
   const legN = leg('N');

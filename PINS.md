@@ -695,3 +695,23 @@ the foot.
 
 Look: settle +0.30 the body lies on the foam, the near shoe flat ON the pad, no
 shoe in the air. Settle +0.60 the same, the far knee bent up at the right.
+
+## W.143: the toe is the target; the fall has a guardrail
+
+Foot: the TOE now travels from the seam's own toe to its rest on the pad on one
+mostly-linear curve (0.85u + 0.15 smooth, done by land 0.30); the foot's
+direction turns with it, the ankle is toe - foot*bone, the knee is the two-bone
+solve. landsteps' later window: 0.086 -> 0.043/0.045 (its cap 0.05, PASS), the
+first-contact 0.043/0.045 too. The toe is within 0.08 of the pad by 0.30 and
+below the hips from 0.30. Still red: posecheck's settle knees 31..51 vs 20..35
+(the rest's knee is the IK's chord at the measured contact: moving the contact
+-0.07/-0.09 pushed the range to 10..45 / 2..38, no offset fits), landsteps still
+fails on its drawn-land summary (its own joint line), settlecheck's kneeF 7.0
+vs 6 in the arrival window.
+
+Fall: a drawn-attitude guardrail on every path: the rate is capped at 6.8 deg a
+60 Hz frame (= the owner's own ceiling), applied AFTER the entry blend. The
+ideal never binds (its peak 6.4) and reads unchanged to the digit: 6.9 rad/s,
+6.4 deg/60 Hz, even 2.92. no-swing / no-turn: 12.4 -> 8.4 rad/s, 12.9 -> 6.8
+deg/60 Hz, even 5.51 -> 2.90, the poor plant 0.45 back to 3.10 (cap 3.1). The
+one remaining motioncheck fail is the hand's 16 cm air->air jump (#1618).

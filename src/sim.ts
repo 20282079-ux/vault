@@ -1826,6 +1826,8 @@ export class VaultSim {
 
 
   private airFromAng = 0;
+  /** the drawn attitude's last emitted angle, for the fall's own rate guard */
+  private attPrev: number | null = null;
   private releaseCurl = 0;
   private releaseLegs: { tn: number; tf: number; kn: number; kf: number; an: number; af: number } | null = null;
   /** W.94: the pole pose the release actually DREW (angles and curl), captured at
@@ -3712,7 +3714,7 @@ export class VaultSim {
       // W.142b: EXACTLY 0.18 INSIDE 3 deg, so the ideal vault's own entry is
       // bit-identical (its |off| is ~1 deg); the window only grows past that.
       const aOff = Math.abs(off);
-      const E = aOff <= 0.05 ? 0.18 : 0.18 + 0.42 * Math.min(1, (aOff - 0.05) / 0.85);
+      const E = aOff <= 0.10 ? 0.18 : 0.18 + 0.42 * Math.min(1, (aOff - 0.10) / 0.80);
       const u = clamp(this.airTime / E, 0, 1);
       if (!this.rollSeam.set) {
         const own0 = (attAt(1e-4) - attAt(0)) / (1e-4 * Math.max(1e-6, this.airTurnT));
@@ -3722,6 +3724,17 @@ export class VaultSim {
       this.bodyAng = att + off * (1 - u) * (1 - u) + this.rollSeam.sv * E * (u - 2 * u * u + u * u * u);
       if (u >= 1) this.rollSeam = null;
     }
+    // W.143: THE FALL'S OWN GUARDRAIL. The ideal's drawn roll peaks at 6.4 deg a
+    // 60 Hz frame, so a 6.8 deg ceiling never binds it; a vault that never swung
+    // drew 12.9 and a 14.1 rad/s window. The clamp is the owner's own ceiling on
+    // the drawn attitude's rate, not a pose change: whatever the input, the fall
+    // turns no faster than the ideal's approved peak.
+    if (this.attPrev !== null) {
+      const maxStep = (6.8 * D2R) * (this.stepDt / (1 / 60));
+      const dA = this.bodyAng - this.attPrev;
+      if (Math.abs(dA) > maxStep) this.bodyAng = this.attPrev + Math.sign(dA) * maxStep;
+    }
+    this.attPrev = this.bodyAng;
 
     this.peak = Math.max(this.peak, this.cm.y);
 
