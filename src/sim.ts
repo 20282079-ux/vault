@@ -1783,6 +1783,8 @@ export class VaultSim {
   private drawBendFoll = 0;
   /** PASS W.1: the drawn grip-solve shift, filtered (see buildFrame). */
   private hangFoll = { x: 0, y: 0 };
+  /** W.157: the stageTime the press's follower and cap last advanced at. */
+  private hangAdvT = -1;
   /** PASS W.2: the filter snaps to the solve on the plant's first drawn frame
    *  (starting it at zero dropped the drawn body 8.6 cm in one frame: vy
    *  -7.56 m/s at pole st 0.004). */
@@ -4896,8 +4898,21 @@ export class VaultSim {
       // LAG_MAX still pins the follower and the longer window buys nothing but
       // lag. The step at st 0.30 is in the solve's TARGET, not this follower.
       const hk = Math.min(1, Math.max(1e-4, this.stepDt) * 13);
-      this.hangFoll.x += (hang.x - this.hangFoll.x) * hk;
-      this.hangFoll.y += (hang.y - this.hangFoll.y) * hk;
+      // W.157: THROUGH THE PRESS the follower and its error cap advance once per
+      // sim step. buildFrame runs several times in a step (the pole's bend, the
+      // bar check, the draw), and each call spent another hk and another cap
+      // pull on a target that had not moved between those calls: the pelvis
+      // saved that distance and spent it on the step's first frame (the press
+      // read 3.22 -> 4.69 m/s against a CM of 1.15). The window is the press
+      // only, 0.25-0.45 s: it must end inside the press, where the cap does not
+      // engage, or the exit leaves a catch-up step of its own.
+      const clockK = this.stage === 'pole' && this.stageTime >= 0.25 && this.stageTime <= 0.45;
+      const advance = !clockK || this.hangAdvT !== this.stageTime;
+      this.hangAdvT = clockK ? this.stageTime : -1;
+      if (advance) {
+        this.hangFoll.x += (hang.x - this.hangFoll.x) * hk;
+        this.hangFoll.y += (hang.y - this.hangFoll.y) * hk;
+      }
       // PASS W.3: the lag the arm can carry. The filter above is what keeps the
       // drawn pelvis off the solve's six-frame hump, but a first-order lag has
       // no bound: through the swing the solve moves at 5 m/s, so the drawn
@@ -4909,7 +4924,7 @@ export class VaultSim {
       const dx = hang.x - this.hangFoll.x;
       const dy = hang.y - this.hangFoll.y;
       const d = Math.hypot(dx, dy);
-      if (d > LAG_MAX) {
+      if (advance && d > LAG_MAX) {
         const pull = (d - LAG_MAX) / d;
         this.hangFoll.x += dx * pull;
         this.hangFoll.y += dy * pull;
