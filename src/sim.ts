@@ -2075,6 +2075,13 @@ export class VaultSim {
   private hairPrev: Vec[] = [];
 
   reset(): void {
+    // W.163c: the press push's own state is per-vault. Without this a second
+    // vault in the same VaultSim starts with the first one's push: drawn root.x
+    // read -0.6888 at st 0.66 against -0.7877 on a fresh sim (10 cm through the
+    // whole press). src/game.ts keeps one sim for the session.
+    this.needS = 0;
+    this.needStep = -1;
+    this.stepSeq = 0;
     this.stepAcc = 0;
     this.plantHang = null;
     // PASS V: the bar decides the plan before anything is built from it. The

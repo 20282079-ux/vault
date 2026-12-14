@@ -1437,8 +1437,15 @@ rise is still missing, exactly as the owner said.
 step instead of removing it because the press is a feedback loop: the shoulder is
 read from a root that already holds last frame's push, so nothing caps its speed.
 `need` now has one owner, advanced once per sim step (a step counter), at most
-**2.5 m/s** (old: no cap). seamcheck's worst root-x step at the graze:
-**81% → 31%** (frame 329: 0.23 → 2.67 m/s) and the drawn root's x at st 0.70–0.72
-has no step over 31%. The gate keeps its ten greens. soscheck's whole-run count
-goes 13 → 15 (two small ones appear where the ramped push starts and stops), so
-the total is not down; the worst is down by 50 points.
+**2.5 m/s** (old: no cap). seamcheck's worst root-x step at the graze goes
+**81% → 41%** (frame 329 0.23 → 2.67, frame 330 2.67 → 5.95), and the whole-run
+count goes 13 → 15 (two appear where the ramped push starts and stops). The gate
+keeps its ten greens. The cap costs a 4 cm draw lag through st 0.72–0.75 that
+converges by st 0.80.
+
+**W.163c — the push's state is per-vault (shipped).** `needS`/`needStep` were not
+cleared by `reset()`, so a second vault in one `VaultSim` started with the first
+one's push: drawn root.x at st 0.66 read −0.6888 against −0.7877 on a fresh sim,
+a 10 cm offset through the whole press — and `src/game.ts` keeps one sim for the
+session. `reset()` now clears them with the step counter. Measured: first vault
+−0.7877, second −0.7877.
