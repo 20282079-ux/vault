@@ -76,6 +76,7 @@ function attempt(bar: number, swingAtIn?: number, turnAtIn?: number, runQ = 1, p
   sim.plantQ = plantQ;
   let swingDone = false;
   let turnDone = false;
+  let rigP: { n: { x: number; y: number }; f: { x: number; y: number } } | undefined;
   const out: Snap[] = [];
   const view: Viewport = { W, H };
   const gcam = new GameCamera();
