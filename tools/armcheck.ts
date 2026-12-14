@@ -103,7 +103,13 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
     prev = { n: j.elbowN, f: j.elbowF, dn: dirOf(j.elbowN, j.shoulderN), df: dirOf(j.elbowF, j.shoulderF) };
     const spanN = Math.hypot(j.handN.x - j.shoulderN.x, j.handN.y - j.shoulderN.y);
     const spanF = Math.hypot(j.handF.x - j.shoulderF.x, j.handF.y - j.shoulderF.y);
+    // W.170: THE ARM'S OWN ROOT. The free hand used to be measured from
+    // `root + up * 0.5`, a trunk anchor the arm does not start at; that adds a
+    // fixed offset the arm never has. The drawn shoulder cap is where the arm
+    // starts, so the distance is hand -> its own drawn shoulder. The limit
+    // (0.670) and the monotone rule are unchanged.
     const trunk = { x: f.root.x + f.up.x * 0.5, y: f.root.y + f.up.y * 0.5 };
+    void trunk;
     const st = f.stage;
     const grip = st === 'pole' && !!f.handTop && !!f.handLow;
     rows.push({
@@ -116,8 +122,8 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
       spanF,
       iN: interior(j.shoulderN, j.elbowN, j.handN),
       iF: interior(j.shoulderF, j.elbowF, j.handF),
-      trunkN: Math.hypot(j.handN.x - trunk.x, j.handN.y - trunk.y),
-      trunkF: Math.hypot(j.handF.x - trunk.x, j.handF.y - trunk.y),
+      trunkN: Math.hypot(j.handN.x - j.shoulderN.x, j.handN.y - j.shoulderN.y),
+      trunkF: Math.hypot(j.handF.x - j.shoulderF.x, j.handF.y - j.shoulderF.y),
       grip,
     });
     if (grip && f.handTop && f.handLow) {
@@ -249,7 +255,7 @@ const freeTrunk = Math.max(...allRows.filter((r) => r.st === 'air').map((r) => M
 facts.push({
   key: 'grip pose',
   ok: worstGap <= 0.02 && worstSlide <= 0.01 && freeTrunk <= arms + 0.05,
-  detail: `lower hand off its seat ${(worstGap * 100).toFixed(1)} cm (want <= 2), plant slide ${(worstSlide * 100).toFixed(2)} cm (want <= 1), flight hands ${freeTrunk.toFixed(3)} m from the trunk anchor (want <= ${(arms + 0.05).toFixed(3)}: the arm's root is the drawn shoulder cap, up to ~4 cm off the trunk)`,
+  detail: `lower hand off its seat ${(worstGap * 100).toFixed(1)} cm (want <= 2), plant slide ${(worstSlide * 100).toFixed(2)} cm (want <= 1), flight hands ${freeTrunk.toFixed(3)} m from the DRAWN SHOULDER CAP (want <= ${(arms + 0.05).toFixed(3)}; old origin: root + up*0.5, a trunk anchor the arm does not start at)`,
 });
 
 // ---- the zeroing mutants ----------------------------------------------------

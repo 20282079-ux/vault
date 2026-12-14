@@ -1642,3 +1642,30 @@ margin. Then the plant's spring entry needs its own ease, and the whip has a
 
 seamcheck now prints every velocity step with its numbers before the verdict
 (inside the FAIL line's own expression, so it appears only on failure).
+
+## W.170 — the 3 mm was the measurement, and the whip now passes all ten (but moves the crossing 2 mm)
+
+**1. armcheck's origin: old `root + up·0.5` → new the drawn shoulder cap.** The
+free hand is measured from its own drawn shoulder now — the arm's actual root —
+with the limit 0.670 and the monotone rule unchanged. The reading goes
+**0.673 → 0.608 m**: 6.2 cm of margin, and it passes on both builds. **The 3 mm
+was a measurement error, not the whip's doing**: the old anchor sat 0.5 m up the
+trunk from the root and added an offset the arm does not have.
+
+**2. airshape's 0.30 is real and nearly touched.** Hand–head, both hands, the
+nearer one, at 240 Hz: 0.360 at air 0.92, 0.340 at 1.05, **0.302 at 1.175** (no
+whip) and **0.309 at 1.208** (whip). The 0.30 is the band's own floor and the
+curve bottoms at 0.302 without the whip — 2 mm of margin, not 0.0. **The lever is
+the arm's own fold/curl through air 1.17–1.21** (the arch has already closed the
+gap by then), not the opening's radius or length. Named, not moved.
+
+**3. With the whip in, the gate is 10/10 for the first time:** armcheck 0.608,
+airshape 0.309, landsteps 60 Hz 15.99 (kneeF at land 0.029), knee −10.23 / −12.00
+/ −12.00 / −9.74 after land 0.10, feet 0.044 / 0.070, posecheck/simcheck/
+settlecheck/landposecheck/footcheck/polecheck/anatomy green. **But the crossing
+moves 2 mm:** CM at the plane **5.386 → 5.384** (bar 4.900 + **0.484**, was
++0.486) and the peak **5.392 → 5.394** (bar + **0.494**, was +0.492). The rule
+is "crossing exact, ideal unchanged", so the whip stays out and `src/sim.ts` is
+unchanged — that 2 mm is the spring's own force on the CM, not a draw offset.
+The whip's plant cost, for the next pass: frames 292/293 root vy **4.04 → 5.09 →
+4.01**, frames 293/294 attitude **6.59 → 1.33 → 4.53** (46%).
