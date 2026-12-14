@@ -162,7 +162,7 @@ const KEYS: Key[] = [
   // the near leg onto the foam (hip 128 -> 168, knee 147 -> 152) and the far
   // follows it down; the toes finish below the hips and on the pad.
   K(1.050, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
-    hipN: 150, kneeN: 149, ankleN: 156, hipF: 173, kneeF: 145, ankleF: 164,
+    hipN: 128, kneeN: 147, ankleN: 152, hipF: 173, kneeF: 145, ankleF: 164,
     neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
   K(1.200, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 168, kneeN: 152, ankleN: 178, hipF: 173, kneeF: 145, ankleF: 174,
@@ -521,12 +521,31 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
     while (i < keys.length - 2 && t > keys[i + 1].t) i++;
     const ka = keys[i], kb = keys[i + 1];
     const k = clamp((t - ka.t) / Math.max(1e-9, kb.t - ka.t), 0, 1);
-    const aU = lerp(ka.u, kb.u, k);
-    const aF = lerp(ka.f, kb.f, k);
-    const u = { x: Math.cos(aU), y: Math.sin(aU) };
-    const e = add(sh, u, upBone);
-    const f = { x: Math.cos(aF), y: Math.sin(aF) };
-    return { el: e, hand: add(e, f, loBone) };
+    // W.136: THE HAND'S POSITION IS WHAT INTERPOLATES. The keys store absolute
+    // directions, so lerping them swung the hand on a chord between the keys
+    // and lifted it off the mat (0.06 m above the pad at 0.46, 0.31 at 0.61,
+    // 0.33 at 0.90 - each key's hand is on the pad only at its own time). The
+    // two keys' hands are FK'd from the CURRENT shoulder and the hand takes the
+    // straight line between them; the elbow is then the IK solve nearest the
+    // FK elbow, so its side and the shoulder's radius are the keys' own.
+    const uA = { x: Math.cos(ka.u), y: Math.sin(ka.u) };
+    const fA = { x: Math.cos(ka.f), y: Math.sin(ka.f) };
+    const uB = { x: Math.cos(kb.u), y: Math.sin(kb.u) };
+    const fB = { x: Math.cos(kb.f), y: Math.sin(kb.f) };
+    const eA = add(sh, uA, upBone);
+    const hA = add(eA, fA, loBone);
+    const hB = add(add(sh, uB, upBone), fB, loBone);
+    // W.136b: the KEY targets were solved on the SEAM's pad, and the land's own
+    // pad sinks 0.2 m under the body, so the keys' hands hang 0.33 m above the
+    // foam at the rest. The hand's x keeps the keys' line; its y is the pad the
+    // body is actually lying on at this frame, plus the hand's own radius and
+    // skin. The elbow is IK'd to it, so the arm rests on the foam.
+    const hx = lerp(hA.x, hB.x, k);
+    const hand = { x: hx, y: padHandY(hx) };
+    const e1 = solve2(sh, hand, upBone, loBone, 1);
+    const e2 = solve2(sh, hand, upBone, loBone, -1);
+    const el = Math.hypot(e1.x - eA.x, e1.y - eA.y) <= Math.hypot(e2.x - eA.x, e2.y - eA.y) ? e1 : e2;
+    return { el, hand };
   };
   const armN = armMode(shN, handIKN, seam.bones['shoulderN-elbowN'], seam.bones['elbowN-handN'], triRaw?.absN ?? null, t <= FREE);
   const armF = armMode(shF, handIKF, seam.bones['shoulderF-elbowF'], seam.bones['elbowF-handF'], triRaw?.absF ?? null, t <= FREE);

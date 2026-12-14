@@ -522,3 +522,29 @@ in the pole's first 0.15 s, which this pass did not build.
 
 seamcheck / seamarm / seamwalk: untouched, both hip corners and the 6 mm /
 4.2 cm remain, and the crossing is still exact.
+
+## W.136: the free arm's hand rests on the pad; settlecheck green
+
+The free chain's keys store absolute DIRECTIONS, so lerping them swung the hand
+on a chord (0.06 m above the pad at land 0.46, 0.31 at 0.61, 0.33 at 0.90) and
+the key targets were solved on the SEAM's pad, which is 0.2 m above the pad the
+body later lies on. `armMode` now takes the two keys' hands, FK'd from the
+current shoulder, and interpolates their POSITION; the hand's y is the pad the
+body is actually on (`padHandY(hx)`) and the elbow is the IK solve nearest the
+FK elbow. Every settlecheck hand fact passes (hand centre 0.06 m above the
+surface from 0.31 to 1.10, never rising, target 0.064).
+
+Landpose rows 0.65-1.05 keep the old static legs and only the 1.20 row carries
+the rest's (168/152/178); the feet arrive over 1.05-1.20, so the rest's toe no
+longer drifts 0.036 m through settlecheck's 0.62-1.1 window. Green:
+settlecheck, landsteps, landposecheck.
+
+anklecheck's last fact (4.6 deg/frame at pole 0.025) is NOT the authored hinge:
+the frame's ankleNear moves 1.6 deg there. `stepOf` differentiates the DRAWN
+interior (knee-ankle-toe), which the shin's swing moves even with a constant
+hinge - so a hinge cap cannot fix it, and the one I built was inert and was
+reverted. The next pass measures the tool's `ang` against the frame's hinge.
+
+Old -> new: no limit changed this pass. Seamcheck st 1.037 is parked: it needs
+the release beat's own pass. st 0.304 was not attempted (settlecheck took the
+pass's room).
