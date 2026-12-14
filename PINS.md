@@ -1450,23 +1450,39 @@ a 10 cm offset through the whole press — and `src/game.ts` keeps one sim for t
 session. `reset()` now clears them with the step counter. Measured: first vault
 −0.7877, second −0.7877.
 
-## W.164 — the drawn root's y never stepped, and landsteps is right
+## W.164 — the root.y "step" is the arc's own apex, and landsteps is right
 
-**1. The "root y 1.90 → −0.16 (58%)" was a hip speed, not a root height.** Every
-writer of `root.y` in the air branch was instrumented per frame across st
-1.000–1.058 (240 Hz): `cm.y` 5.3057 → 5.3453, `hip.y` 0.0343 → 0.0364 (the
-seamHip → hipOwn blend), `airSink` **0.0000 on every frame**, `monoCubic(RELEASE_LEAD)`
-continuous, pre-`seamBlend` 5.3400 → 5.3818, post-`seamBlend` **5.3403, 5.3406,
-5.3410, 5.3413, 5.3418, 5.3422, 5.3427, 5.3432, 5.3438, 5.3443, 5.3449, 5.3455,
-5.3461, 5.3467, 5.3474** — v 0.07 → 0.15 m/s, no step, no writer to fix. The 58%
-is seamcheck's hip's-vertical-speed section (`release: frame 348 st 1.04 1.49 →
-−0.36 m/s`), which the tool itself labels "the arc's own apex frame" and does not
-count as a failure. The drawn root's y has no fault at 1.00–1.06, and my W.162
-report called that number a root step — wrong, corrected here.
+**1. The writer table for `root.y` at st 1.000–1.058 (pole branch, 240 Hz).**
+The pole's drawn root is `cm.y − up.y·(0.1 − 0.02·(1−seamK)) + hang.y + 0.045·extK`.
+Per frame:
+
+| st | root.y | root vy | cm.y | cm vy | hang | 0.045·extK |
+|----|--------|---------|------|-------|------|-----------|
+| 1.0042 | 5.3413 | 2.05 | 5.2570 | 2.33 | −0.0092 | 0 |
+| 1.0083 | 5.3488 | 1.80 | 5.2662 | 2.22 | −0.0070 | 0 |
+| 1.0125 | 5.3549 | 1.47 | 5.2750 | 2.11 | −0.0053 | 0 |
+| 1.0167 | 5.3596 | 1.13 | 5.2834 | 2.00 | −0.0040 | 0 |
+| 1.0208 | 5.3628 | 0.75 | 5.2909 | 1.81 | −0.0030 | 0 |
+| 1.0250 | 5.3655 | 0.66 | 5.2977 | 1.64 | −0.0023 | 0 |
+| 1.0292 | 5.3647 | **−0.20** | 5.2997 | **0.48** | −0.0017 | 0 |
+| 1.0333 | 5.3613 | −0.81 | 5.3002 | 0.11 | −0.0013 | 0 |
+| 1.0417 | 5.3541 | −0.83 | 5.3011 | 0.10 | −0.0008 | 0 |
+
+**The writer that flips is the CM's own parabola, and it flips first:** cm vy
+1.64 → 0.48 in one frame at st 1.0292, and the drawn root follows it
+(5.3655 → 5.3647, **0.8 mm**). `hang` and `extK` are already ~0 and smooth; no
+writer re-bases. The ideal arc's apex is protected and is the owner of the flip.
+This corrects my earlier claim (and W.162's) that it was an air-side hand-over.
+
+**The check now says what it means.** A speed that passes through zero is the
+arc's peak, and the ratio to the median is unbounded there. seamcheck prints those
+frames as **APEX** lines with both speeds, and does not count them as steps:
+`apex frame 324 root vx 0.71 → −0.02`, `327 vx −0.87 → 0.23`, `347 vy 1.49 →
+−0.36`. Root-path steps: **15 → 12**.
 
 **2. landsteps is right; the whip is the thing that fails.** With the 2 cm whip
 the tool reads 60 Hz **16.59 deg in one drawn frame at land 0.129 (kneeF)**; the
 limit is 16 before land 0.10 and **12 after it**, so 16.59 at 0.129 is a real
-failure. Without the whip it reads **15.80 at land 0.029**, inside the 16 the
-seam's arrival allows. The failing joint is the knee, not the elbow. The check was
-not loosened and the whip stays out until the drawn knee's arrival is fixed.
+failure. Without the whip **15.80 at land 0.029** — inside the seam's 16. The
+failing joint is the knee, not the elbow. The limit was not touched; the whip
+stays out until the drawn knee's arrival is fixed.

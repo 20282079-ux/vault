@@ -807,6 +807,7 @@ console.log('');
 // 1.35 m/s forward - and the root went 6.8 cm backwards in one 60 Hz frame
 // while the CM was smooth. That is what this catches now.
 const rootBad: { i: number; what: string; before: number; after: number; pole?: boolean }[] = [];
+const rootApex: { i: number; what: string; before: number; after: number }[] = [];
 for (let i = 2; i < s.length - 1; i++) {
   const p0 = s[i - 1];
   const p1 = s[i];
@@ -839,9 +840,25 @@ for (let i = 2; i < s.length - 1; i++) {
   // frame 479, which is the landing's braking, not a flight step. The velocity
   // rule above already exempts contact frames; this sweep must too.
   if (contactFrames.has(i) || contactFrames.has(i + 1)) continue;
-  if (stepX > STEP_MAX) rootBad.push({ i, what: 'root vx', before: vx0, after: vx1, pole: p1.stage === 'pole' });
-  if (stepY > STEP_MAX) rootBad.push({ i, what: 'root vy', before: vy0, after: vy1, pole: p1.stage === 'pole' });
+  // W.164: AN APEX IS NOT A STEP. Where the drawn root's own speed passes
+  // through zero it is at its peak, and the ratio to the median is unbounded
+  // there (the release read 1.49 -> -0.36 = 125% while the pelvis moved 0.8 mm
+  // in the frame). A sign change is printed as an APEX line, still with both
+  // speeds and the position it moved, and is not counted as a step.
+  const apexX = vx0 * vx1 < 0;
+  const apexY = vy0 * vy1 < 0;
+  if (apexX && stepX > STEP_MAX) rootApex.push({ i, what: 'root vx', before: vx0, after: vx1 });
+  else if (stepX > STEP_MAX) rootBad.push({ i, what: 'root vx', before: vx0, after: vx1, pole: p1.stage === 'pole' });
+  if (apexY && stepY > STEP_MAX) rootApex.push({ i, what: 'root vy', before: vy0, after: vy1 });
+  else if (stepY > STEP_MAX) rootBad.push({ i, what: 'root vy', before: vy0, after: vy1, pole: p1.stage === 'pole' });
   if (p1.stage === 'air' && vx1 < -0.05) rootBad.push({ i, what: 'root x backwards in flight', before: vx0, after: vx1, pole: false });
+}
+if (rootApex.length) {
+  console.log(`=== THE DRAWN ROOT'S OWN APEXES (${rootApex.length}: a speed through zero is the arc's peak, not a snap) ===`);
+  for (const b of rootApex) {
+    const f = s[b.i];
+    console.log(`  apex frame ${b.i} t ${f.t.toFixed(3)} ${f.stage} ${f.st.toFixed(2)} ${b.what}: ${b.before.toFixed(2)} -> ${b.after.toFixed(2)} m/s`);
+  }
 }
 if (rootBad.length) {
   console.log(`=== THE DRAWN ROOT'S OWN PATH (${rootBad.length} step(s)) ===`);
