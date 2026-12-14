@@ -1610,3 +1610,19 @@ red and seamcheck gains 2 velocity steps and 3 root steps (12 → 15), so the wh
 stays out and `src/sim.ts` is unchanged. armcheck's exact line: **flight hands
 0.673 m from the trunk anchor, want <= 0.670** — 3 mm is all that keeps the whip
 (and four passes of knee work) out. The next pass is that 3 mm.
+
+## W.169 — the 3 mm is at the open pose, and the open pose is airshape's
+
+armcheck's whip line is `flight hands 0.673 m from the trunk anchor (want <=
+0.670)`; the want is `armLength 0.620 + 0.05`. The opening's own levers, measured
+with the whip in: `ARM_OPEN_RUN` **0.70 → 0.75** reads 0.672, **→ 0.85** reads
+0.671, **→ 0.95** with the open radii 0.54/0.50 → 0.531/0.491 reads **0.670** —
+still fail (the raw is 0.6704) and **airshape goes red**. So the open pose is not
+the lever: airshape owns it. The 3 mm has to come from the trunk-side term the
+opening is measured against (the drawn trunk under the whip), not from the arm's
+radius or the opening's length. All of it reverted; no limit moved and the whip
+stays out.
+
+seamcheck already prints its root-step count and list (`=== THE DRAWN ROOT'S OWN
+PATH (N step(s)) ===` plus every line). What prints no line is the VELOCITY-step
+count in the summary; that is the one to instrument next.
