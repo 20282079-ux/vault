@@ -1353,6 +1353,18 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     ) {
       elbowF = pinArm(shoulderF, handF, elbowF);
     }
+    // W.177: THE PIN IS NOT THE LAST OWNER OF THE AIR'S ELBOW. The pin re-solves
+    // the elbow from the shoulder and the hand whenever a drawn bone is longer
+    // than its rest length - which is every near-straight arm - and that solve
+    // is the raw chord's direction, so it overrode airElbow's 3 deg cap: the
+    // drawn upper arm stepped 5.1-7.4 deg in the air's first 0.5 s and 4.0-6.0
+    // at 1.296-1.329, 1.462 and 1.612-1.629 (airarmcheck's 3 gates). The cap is
+    // re-applied here, after the pin, so the drawn direction is the capped one;
+    // the upper arm keeps its exact length and the forearm takes the few mm.
+    if (f.stage === 'air' && prevArms?.dn) {
+      elbowN = capElbowTurn(shoulderN, elbowN, prevArms.dn, (3 * Math.PI) / 180);
+      elbowF = capElbowTurn(shoulderF, elbowF, prevArms.df, (3 * Math.PI) / 180);
+    }
   }
 
   // ---- legs

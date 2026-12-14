@@ -2116,18 +2116,31 @@ the face, turning the chin up turns it into the hand.
 hold, snap and turn facts stay green. The hand-head gate (0.26) is not reachable
 by a turn (the turn moves the face, not the centre) and is left red and named.
 
-**The next visible red: `landelbow` (54), picked and rendered, NOT fixed.** The
-still `stills/w177-land.png` (land 0.10/0.15/0.20/0.30, the game's renderer on
-landread's chain) shows the arms bent UP at the elbows - the elbows 0.099/0.124 m
-ABOVE the shoulders at land 0.10-0.15, the arms a tent over the mat. The cause is
-the owner's own landing pose: W.119f puts the resting elbow away from the chest
-(the sky when supine) and W.120 walks the air's last 0.26 s to that side, so the
+**The next visible red: `airarmcheck` (3), FIXED - the drawn arm's 13.6 deg pop.**
+The still `stills/w177-air.png` (air 0.046/0.096/0.146/0.246, the game's renderer
+on landread's chain) shows the upside-down vaulter's arms reaching back to the
+pole; the near arm's elbow flicks across the arm at 0.246. The cause was not the
+cap: `airElbow` capped the elbow at 3 deg a frame, then the post-branch `pinArm`
+re-solved the elbow from the shoulder and the hand whenever a drawn bone was
+longer than its rest length - which is every near-straight arm - and that solve
+is the raw chord's direction, so it OVERRODE the cap. Measured: the drawn upper
+arm stepped 5.1-7.4 deg in the air's first 0.5 s and 4.0-6.0 at 1.296-1.329,
+1.462 and 1.612-1.629. The cap is now re-applied AFTER the pin for the air
+(`rig.ts`, the W.177 block in the pin's scope): the upper arm keeps its exact
+length and the forearm takes the few mm. `airarmcheck`'s step gate: **13.65 ->
+3.00 deg** (the gate's 3 is unchanged); the tool went 3 gates -> **2**, 0 mutants.
+The two left are named, not loosened: the 4 chord crossings (all at near-straight
+arms, bend 164-179, the elbow 1-2 cm off the line; the near arm's one real side
+change is 0.025 m at 0.246) and the 5-150 range gate (the drawn 179.7 at the
+release, which W.173 already ruled real).
+
+**`landelbow` (54), rendered and NOT fixed.** The still `stills/w177-land.png`
+(land 0.10/0.15/0.20/0.30) shows the arms bent UP at the elbows - 0.099/0.124 m
+ABOVE the shoulders at land 0.10-0.15, a tent over the mat. The cause is the
+owner's own landing pose: W.119f puts the resting elbow away from the chest (the
+sky when supine) and W.120 walks the air's last 0.26 s to that side, so the
 land's first 1.2 s inherits it through the seam's 3 deg/frame arm cap. The gate
 ("both elbows at or below their own shoulder, land 0.10-0.45") contradicts that
 pose; the other 42 problems are the near bend falling 150 -> 85 as the body's
-settle carries the shoulders over the planted hands (real motion, the gate's
-"never decreasing" is the stale part). I did not change the owner's pose or the
-gate. `airarmcheck`'s 3 gates were checked too: its 4 chord crossings are all at
-near-straight arms (bend 169-179, the elbow 1-2 cm off the line), its 13.6 deg
-step is the pole's own 0.025 m grip step in the air's first 0.15 s, and its
-5-150 range gate contradicts W.173's "a straight arm at the release is real".
+settle carries the shoulders over the planted hands. I did not change the
+owner's pose or the gate.
