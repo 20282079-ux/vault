@@ -2003,40 +2003,44 @@ elbow 136.9° / from the butt 1.100/1.540. Crossing unchanged: 5.386 = 4.900 +
 
 ## W.175 — which arm the renderer draws through the rise (no animation change)
 
-**The answer to the question.** The renderer draws the FOLDED near arm. Its chain
-is the same one `runarmcheck`/`w174step` use (`src/render.ts`: `prevElbowN/F` +
-their directions; `hn/hf` are cleared unless the seam), so the drawn chain's
-numbers are the tool's. Measured, the near elbow's INTERIOR at the shoulder's
-pass: 64° at 4.42, 61° at 4.43, 58° at 4.43, 55° at 4.43, 52° at 4.44, 50° at
-4.44, **46° at 4.45, 43° at 4.47-4.49** — the owner's strip (47° at 4.45, 46° at
-4.50) is the same arm.
+**The answer.** The renderer draws the FOLDED near arm. Its chain is the tools'
+one (`src/render.ts` 840-880 hands `buildRig` `prevElbowN/F` + their directions;
+`hn/hf` are cleared at the run's entry), so the drawn interior is the tool's:
+64° at 4.42, 58° at 4.43, 52° at 4.44, **46° at 4.45, 43° at 4.47-4.49** (min
+42.9°). The fold runs 54 drawn frames — **0.22 s** (4.371-4.592), not 0.1 s. The
+owner's strip (47° at 4.45, 46° at 4.50) is the same arm.
 
-**W.174's note was wrong and is withdrawn.** That note said "the drawn chain
-reads the near elbow's interior 127-134". `w174step.ts`'s bend column is the
-angle between the two bone DIRECTIONS, which is 180° minus the interior; the
-interior there is 43-58°. `carryshape.ts` was right all along (48.7° at plantT
-0.57); it is not a fallback-side artefact.
+**W.174's note was wrong and is withdrawn.** It said "the drawn chain reads the
+near elbow's interior 127-134". `w174step.ts`'s bend column is the angle between
+the two bone DIRECTIONS = 180° minus the interior; the interior is 43-58°.
+`carryshape.ts` was right (48.7° at plantT 0.57); it is not a fallback-side
+artefact.
 
-**Why the fold cannot be removed inside the brief's numbers.** The interior is
-the law of cosines on the two bones (0.320 / 0.300 m) and the shoulder-hand
-chord: it is 90° only at a chord of 0.4386 m. The hand's fixed path passes
-0.228 m from the shoulder at the crossing, so the arm must read 43°. Measured
-alternatives:
+**Why no legal path reaches 90°.** The interior is the law of cosines on the
+bones (0.320/0.300 m): 90° only at a 0.4386 m chord. The crossing bound: at the
+crossing the near chord is the hand's own x, and the far hand sits at least
+x + 0.38·cos a from the same shoulder (the shoulders are 0.12 m apart). The far
+hand is capped at the far arm's reach `wristReach = L.upperArm + L.foreArm -
+0.012 = 0.608 m` (rig.ts:926, applied by `seat()` at 1080-1081 and `along()` at
+1101-1102), so x <= 0.248 for any shaft angle |a| <= 64° — an interior of 47.5°
+at best. Measured, end to end:
 
-| route | near interior through the rise | cost |
+| route | drawn near interior | drawn pair / cost |
 |---|---|---|
-| the bow 0.16 (published) | 43-64° | none - the fold |
-| the bow 0.30 | 69-72° | the drawn pair 0.380 -> **0.326**, a -0.0084 m frame step: the far hand leaves the pole's seat (its 0.608 m reach) |
-| the bow 0.40 | 94-99° | the drawn pair 0.380 -> **0.255** - the hands close on the pole, the W.38/W.172 clap |
-| the pole steeper at the crossing | 90°+ | needs >= 64° up at the crossing (a ~100° pole swing in 0.3 s), and below ~-40° the tip goes under the track (the sim clamps it to the ground) |
+| the bow 0.16 (published) | 43-64° through the rise | 0.380, steady |
+| the bow 0.30 | 69-72° | 0.380 -> **0.326**, -0.0084 m a frame (the far hand leaves the pole's seat) |
+| the bow 0.40 | 73° at 4.42, **81-86°** after | 0.380 -> **0.255**, -0.011 m a frame — the hands close (the W.38/W.172 clap) |
+| the shaft >= 64° up at the crossing | ~90° at the crossing only | a ~100° pole swing in 0.3 s; pointing the shaft down works geometrically but drags the tip (the sim clamps it to the ground) |
 
-The pair's collapse is geometric, not a bug: the far hand rides 0.38 m up the
-shaft, and with the shaft near level the far hand sits 0.38 m AHEAD of the near
-hand; the far arm's 0.608 m reach then caps the near hand at ~0.23 m ahead -
-the fold. The current hand path is shaped for that reach.
+The pair's collapse is geometric: the far hand rides 0.38 m up the shaft, with
+the shaft near level the far hand sits 0.38 m AHEAD of the near hand, and the
+far arm's 0.608 m reach caps the near hand at ~0.23 m ahead — the fold. The
+hand's path is shaped for that reach; straightening the arm means moving the
+pair or the pole's line, both on the brief's do-not-move list.
 
-**So W.175 changes no animation.** The numbers stand as published: near elbow
-step 0.031 m / 3 frames, runcheck 0, the catch's six numbers, the crossing. The
-owner's call: (A) allow the bow + the hands closing to ~0.26 through the pass,
-(B) allow the pole's line to swing steep through the pass, or (C) keep the 0.1 s
-fold (bent arm, not a broken one).
+**So W.175 changes no animation; the bundle is byte-identical** (index-Dl0FbWRM.js
+181,730 B, sha 576656d6…). The numbers stand: the near elbow's step 0.031 m on 3
+frames, runcheck 0, the catch's six numbers, the crossing. The owner's call:
+(A) allow the bow + the hands closing to ~0.26 through the pass, (B) allow the
+pole's line to swing steep through the pass, or (C) keep the 0.22 s fold (a bent
+arm, not a broken one).

@@ -31,7 +31,7 @@ const interior = (S: { x: number; y: number }, E: { x: number; y: number }, H: {
   const b = { x: H.x - E.x, y: H.y - E.y };
   return deg((a.x * b.x + a.y * b.y) / (Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y) || 1));
 };
-console.log('   t    plantT | hand rel (x,y)     chord  bend | bones U/F      | step  | far chord  pair  pairstep | slide');
+console.log('   t    plantT | hand rel (x,y)   chord bend | bones U/F int | step  | far chord  pair  pairstep | slide | far rel  shoulders');
 while (sim.stage === 'run' && sim.time < 12) {
   sim.step(DT);
   if (sim.stage !== 'run') break;
