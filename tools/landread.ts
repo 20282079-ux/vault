@@ -142,6 +142,8 @@ export type LandFrame = {
   /** every joint's interior angle, degrees */
   jointAngles: Record<string, number>;
   /** the upper arm's world direction change, shoulder->elbow, degrees */
+  /** the sim's frame this row was drawn from (for the stills) */
+  frameData: import('../src/sim').Frame;
   upperArmStepN: number;
   upperArmStepF: number;
   /** world travel over the last 0.10 s (6 drawn frames) */
@@ -303,6 +305,7 @@ export function readLand(every: number = DRAW_EVERY): LandFrame[] {
       );
     }
     const row: LandFrame = {
+      frameData: f,
       frame,
       stage,
       t,

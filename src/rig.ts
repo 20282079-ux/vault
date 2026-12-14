@@ -804,6 +804,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // rockback: ALONG the neck (RUN_POLE_HEAD_UP) and FORWARD off the spine
   // (RUN_POLE_HEAD_FWD). The head's own ANGLE is untouched, so the look's
   // sweep and snap facts do not move.
+  // W.177: the head's own turn and lift in the pole stage, eased in over the
+  // rockback and out before the release (so the pole->air seam keeps the W.76
+  // angle). The turn is applied to headAng below; the lift moves the centre.
+  const headK = f.stage === 'pole'
+    ? smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.55) / 0.22))) * (1 - Math.min(1, Math.max(0, (f.phaseTime - 0.77) / 0.28)))
+    : 0;
+  if (headK > 0 && C.RUN_POLE_HEAD_LIFT !== 0) head = add(head, up, -C.RUN_POLE_HEAD_LIFT * headK);
   if ((f.stage === 'pole' || f.stage === 'air') && (C.RUN_POLE_HEAD_UP !== 0 || C.RUN_POLE_HEAD_FWD !== 0)) {
     // in over the rockback, and out over the flight's first 0.20 s so the
     // pole->air seam has no head step (both stages read the same k there)
@@ -1496,7 +1503,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // the W.76 angle at the release, so the pole->air seam does not move. The
   // run, the flight's chin and the landing's look-back are untouched.
   const useTurn = f.stage === 'pole';
-  const headTurn = useTurn ? (f.headPitch ?? 0) : 0;
+  const headTurn = useTurn ? (f.headPitch ?? 0) + C.RUN_POLE_HEAD_TURN * headK : 0;
   const shoulderLine = Math.atan2(shoulderN.x - pelvis.x, shoulderN.y - pelvis.y);
   const headAng = useTurn ? shoulderLine + headTurn : (f.stage === 'run' ? -0.02 : bodyAng) + look;
 

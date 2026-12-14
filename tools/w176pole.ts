@@ -8,6 +8,10 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { VaultSim, C, type Frame } from '../src/sim';
+// argv: [turnDeg] [liftM]  (defaults = the published 0 / 0)
+if (process.argv[2]) (C as Record<string, number>).RUN_POLE_HEAD_TURN = (Number(process.argv[2]) * Math.PI) / 180;
+if (process.argv[3]) (C as Record<string, number>).RUN_POLE_HEAD_LIFT = Number(process.argv[3]);
+const ZOOM = Number(process.argv[4] ?? 2.9);
 import { Renderer, type Cam, type SceneExtras } from '../src/render';
 import { buildRig } from '../src/rig';
 
@@ -80,7 +84,7 @@ while (sim.time < 14) {
   const torso = Math.min(segD(head, j.pelvis, j.chest), segD(head, j.chest, mid));
   const sh = Math.min(Math.hypot(head.x - j.shoulderN.x, head.y - j.shoulderN.y), Math.hypot(head.x - j.shoulderF.x, head.y - j.shoulderF.y));
   const neck = Math.hypot(head.x - j.chest.x, head.y - j.chest.y);
-  const cam = { x: j.pelvis.x + (j.chest.x - j.pelvis.x) * 0.4, y: j.pelvis.y + (j.chest.y - j.pelvis.y) * 0.4, scale: H / 2.9, shake: 0 };
+  const cam = { x: j.pelvis.x + (j.chest.x - j.pelvis.x) * 0.4, y: j.pelvis.y + (j.chest.y - j.pelvis.y) * 0.4, scale: H / ZOOM, shake: 0 };
   if (sim.stage === 'pole') {
     if (want >= AT.length || sim.stageTime < AT[want]) continue;
     shots.push({ f, cam, t: sim.stageTime, label: `pole ${sim.stageTime.toFixed(2)}  hand-head ${Math.min(hN, hF).toFixed(3)}  torso ${torso.toFixed(3)}  shoulder ${sh.toFixed(3)}` });

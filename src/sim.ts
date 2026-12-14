@@ -172,8 +172,12 @@ export const C = {
   RUN_CARRY_RISE_MIX: 0.10, // rise = (1-mix)*lift + mix*smooth(lift)
   // PASS W.176: the head's draw point in the pole stage (0 = the published
   // rig); the route-D steepening knob (32 = the published carried angle).
-  RUN_POLE_HEAD_UP: 0.1,
+  RUN_POLE_HEAD_UP: 0,
   RUN_POLE_HEAD_FWD: 0,
+  // W.177: the pole-stage head's own turn (deg, + = the face turns away from
+  // the far hand) and its lift along the neck (m, <= 0.03). Both 0 = published.
+  RUN_POLE_HEAD_TURN: (20 * Math.PI) / 180,
+  RUN_POLE_HEAD_LIFT: 0,
   RUN_CARRY_STEEP: 32,
   RUN_CARRY_STEEP_START: 0.19,
   RUN_CARRY_STEEP_SPAN: 0.45,
