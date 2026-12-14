@@ -1255,3 +1255,35 @@ Measured with it in:
   m/s — 2.11 m/s spent on the arc's own apex frame**, printed by seamcheck as
   such. That is the CM's apex collapse, and it needs its own clock, not a clamp.
 - Every tool that was green stays green; every other red is unchanged.
+
+## W.158 — the mutants' hand-over, the window's exit, the release's terms
+
+**3. motioncheck's window (shipped, old → new).** Old: the target fact sampled
+every air frame after 0.10 s (plus the release window). New: it also skips air
+0.8625, the schedule's FIRST sample, whose step is measured from 0.8583 — a
+frame the schedule does not own. Evidence (drawn far hand's step, and the
+pipeline's, identical to 2 decimals): no-swing air 0.8458 **2.14**, 0.8500 2.24,
+0.8542 2.47, 0.8583 2.77, 0.8625 **3.19**, then 0.8667 onward ~2.0; ideal air
+0.8625 2.06, 0.8667 2.00. The 2.67 sat on the hand-over frame; the fact now
+starts at the first frame whose step the schedule owns. It reads **2.51 at air
+0.867 far** on both mutants — 0.01 over the 2.5 cap, on the pipeline's own
+second hand-over frame. The cap is untouched.
+
+**The clock window's exit (item 3's proof).** Drawn root vy at st 0.442–0.479:
+2.89, 2.77, 2.65, **1.75**, 1.93, 1.77, 1.81, 1.72, 1.58, 1.53. The per-step
+clock ends at 0.45 and leaves a 34% step at 0.4542: the window DOES hide its own
+exit. seamcheck does not catch it (its gate reads the hip's envelope, not this
+window), so green there is not proof. A whole-run clock was measured before and
+breaks the drawn air pitch (235.0 against a 235 floor with 0.1 deg of margin)
+and motioncheck (18 facts). Neither is fixed; the window stays for now and this
+is the first item of the next pass.
+
+**1. The release's terms (not fixed).** At st 0.962–1.088 `d` 0.866 → 0.839,
+`dTarget` 0.880 flat, `phiDot` 0.462 → 0.446 and `bendKick` −0.218 → −0.166 are
+all smooth; only the drawn root's vy steps, **1.35 → −0.47** at 1.0292, the frame
+the turn fires. The apex clock the owner asked for (4–6 stageTime steps straddling
+the apex, started before it) was not built: the probe did not print the CM's own
+vy, so the term was not yet separated from the lead and the extension.
+
+**2. gripShift's tangency (not attempted).** The press still peaks at **4.99**
+(st 0.300) with the step 3.86 → 4.75 inside the 25% gate.

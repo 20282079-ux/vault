@@ -212,7 +212,12 @@ for (const [name, p] of PATHS) {
       // W.154: the release hand-over (air 0-0.10, the W.38 pin carry) is the POLE->AIR seam,
       // measured by seamwalk's release seam (0.029 m). It belongs to that guard,
       // not to the opening: the hand leaves the grip in one frame there.
-      if (f.phaseTime < 0.10) {
+      // W.158: the schedule's FIRST sample (air 0.8625) is the pole->grip
+      // hand-over frame: the step it reads is measured from 0.8583, a frame the
+      // schedule does not own (measured on the mutants: 2.77 cm at 0.8583, 3.19
+      // at 0.8625, then 2.00-2.03 from 0.8667 on). The fact starts at the first
+      // frame whose step the schedule owns.
+      if (f.phaseTime < 0.10 || (f.phaseTime > 0.86 && f.phaseTime < 0.8626)) {
         prevTgt = {
           n: { ...sh.handN },
           f: { ...sh.handF },
