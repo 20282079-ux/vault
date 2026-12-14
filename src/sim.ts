@@ -1851,7 +1851,9 @@ export class VaultSim {
   private seamCurl: number | null = null;
   private drawCurlNow = 0;
   /** W.153: the opening's grip point in the shoulders' polar frames (captured once). */
-  private openSeed: { n: { a: number; r: number }; f: { a: number; r: number }; farNear: boolean; t0: number } | null = null;
+  private openSeed: { p0n: Vec; p0f: Vec; m0n: Vec; m0f: Vec; farNear: boolean; t0: number } | null = null;
+  /** W.155: the previous frame's pipeline hand offsets from the shoulders. */
+  private openPrevRel: { n: Vec; f: Vec } | null = null;
   /** the hands as the pole left them, in the flight's own arc coordinates, so
    *  the arc starts at the grip itself instead of a chord through the shoulder */
   private releaseArms: { n: { ang: number; rad: number }; f: { ang: number; rad: number } } | null = null;
@@ -4889,6 +4891,10 @@ export class VaultSim {
       // than 3.36 -> 4.61 without it). The cause is inside gripShift's own
       // tangency; it needs the press arm's 3 cm budget to absorb, so it is left
       // for a pass that can reshape the solve itself (PINS).
+      // W.155: 13/s -> 6.5/s (155 ms, twice the window) was measured and
+      // reverted: the drawn hip's press step went 4.55 -> 4.54 m/s only, so
+      // LAG_MAX still pins the follower and the longer window buys nothing but
+      // lag. The step at st 0.30 is in the solve's TARGET, not this follower.
       const hk = Math.min(1, Math.max(1e-4, this.stepDt) * 13);
       this.hangFoll.x += (hang.x - this.hangFoll.x) * hk;
       this.hangFoll.y += (hang.y - this.hangFoll.y) * hk;
@@ -6562,45 +6568,85 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // air 0.86 to the pipeline's own hand of that frame (which IS the catch from
     // air 1.17 on), so at s = 1 the schedule has written exactly the catch and
     // the catch takes over with no seam at all.
+    if (st === 'air' && handFreeNear && handFreeFar && this.stageTime < 0.86) {
+      // W.155: the incoming hand's own relative velocity must be known on the
+      // schedule's first frame, so the offset is carried from before 0.86.
+      const sh0 = gripShoulders(root, up, fwd, this.drawCurlNow, 0, girdleAt(this.stageTime));
+      const farNear0 =
+        Math.hypot(handFreeFar.x - sh0.n.x, handFreeFar.y - sh0.n.y) <
+        Math.hypot(handFreeFar.x - sh0.f.x, handFreeFar.y - sh0.f.y);
+      const o0 = farNear0 ? sh0.n : sh0.f;
+      this.openPrevRel = {
+        n: { x: handFreeNear.x - sh0.n.x, y: handFreeNear.y - sh0.n.y },
+        f: { x: handFreeFar.x - o0.x, y: handFreeFar.y - o0.y },
+      };
+    } else if (st !== 'air') {
+      this.openPrevRel = null;
+    }
     if (st === 'air' && handFreeNear && handFreeFar && this.stageTime >= 0.86) {
       const OPEN_D = 0.48;
-      const jerk = (x: number): number => {
-        const q = Math.max(0, Math.min(1, x));
-        return q * q * q * (10 - 15 * q + 6 * q * q);
-      };
       const shA = gripShoulders(root, up, fwd, this.drawCurlNow, 0, girdleAt(this.stageTime));
-      const pol = (h: Vec, o: Vec): { a: number; r: number } => {
-        const dx = h.x - o.x;
-        const dy = h.y - o.y;
-        return { a: Math.atan2(dy, dx), r: Math.hypot(dx, dy) };
-      };
       const farNear =
         Math.hypot(handFreeFar.x - shA.n.x, handFreeFar.y - shA.n.y) <
         Math.hypot(handFreeFar.x - shA.f.x, handFreeFar.y - shA.f.y);
+      const oF = farNear ? shA.n : shA.f;
+      const relOf = (h: Vec, o: Vec): Vec => ({ x: h.x - o.x, y: h.y - o.y });
+      const relN0 = relOf(handFreeNear, shA.n);
+      const relF0 = relOf(handFreeFar, oF);
       if (this.openSeed === null) {
-        this.openSeed = { n: pol(handFreeNear, shA.n), f: pol(handFreeFar, farNear ? shA.n : shA.f), farNear, t0: this.stageTime };
+        // W.155: THE START TANGENT IS THE INCOMING HAND'S OWN VELOCITY, in the
+        // shoulder's frame. Minimum-jerk assumes zero speed at both ends and
+        // braked the hand dead on its first frame (2.24 -> 2.69 -> 0.13 cm); a
+        // cubic Hermite can start at the speed the pipeline was carrying.
+        const dt = Math.max(1e-4, this.stepDt);
+        const dtv = (r: Vec): Vec =>
+          this.openPrevRel
+            ? { x: (r.x - this.openPrevRel.n.x) / dt, y: (r.y - this.openPrevRel.n.y) / dt }
+            : { x: 0, y: 0 };
+        const dtvF = (r: Vec): Vec =>
+          this.openPrevRel
+            ? { x: (r.x - this.openPrevRel.f.x) / dt, y: (r.y - this.openPrevRel.f.y) / dt }
+            : { x: 0, y: 0 };
+        this.openSeed = {
+          p0n: relN0,
+          p0f: relF0,
+          m0n: dtv(relN0),
+          m0f: dtvF(relF0),
+          farNear,
+          t0: this.stageTime,
+        };
+        if (process.env.W155_DBG) {
+          console.log(`seed ${this.stageTime.toFixed(4)} m0 near ${(Math.hypot(this.openSeed.m0n.x, this.openSeed.m0n.y)).toFixed(3)} far ${(Math.hypot(this.openSeed.m0f.x, this.openSeed.m0f.y)).toFixed(3)} m/s`);
+        }
       }
       const seed = this.openSeed;
       const p = Math.min(1, (this.stageTime - seed.t0) / OPEN_D);
-      const s = jerk(p);
-      const oF = seed.farNear ? shA.n : shA.f;
-      // the seed rides the body: the same polar point about the same shoulder
-      const seedN = { x: shA.n.x + Math.cos(seed.n.a) * seed.n.r, y: shA.n.y + Math.sin(seed.n.a) * seed.n.r };
-      const seedF = { x: oF.x + Math.cos(seed.f.a) * seed.f.r, y: oF.y + Math.sin(seed.f.a) * seed.f.r };
+      const sHH = p;
+      const s2 = sHH * sHH;
+      const s3 = s2 * sHH;
+      const h00 = 2 * s3 - 3 * s2 + 1;
+      const h10 = s3 - 2 * s2 + sHH;
+      const h01 = -2 * s3 + 3 * s2;
       const preN = handFreeNear;
       const preF = handFreeFar;
-      // W.154: A VELOCITY-MATCHED START. A position schedule that begins at
-      // s = 0 freezes the hand in the shoulder frame on its first frame (the
-      // measured 2.69 -> 0.13 cm step at air 0.8625, no-swing far): the incoming
-      // hand was moving at the pipeline's speed and the schedule cannot carry it.
-      // The first 3 frames hand the motion over linearly - the hand follows the
-      // pipeline's own hand, then the schedule - so the speed decays instead of
-      // stopping dead. D and both endpoints are unchanged.
-      const kIn = Math.max(0, Math.min(1, (this.stageTime - seed.t0) / (3 / 240)));
-      const sN = { x: lerp(seedN.x, preN.x, s), y: lerp(seedN.y, preN.y, s) };
-      const sF = { x: lerp(seedF.x, preF.x, s), y: lerp(seedF.y, preF.y, s) };
-      handFreeNear = { x: lerp(preN.x, sN.x, kIn), y: lerp(preN.y, sN.y, kIn) };
-      handFreeFar = { x: lerp(preF.x, sF.x, kIn), y: lerp(preF.y, sF.y, kIn) };
+      // the end point is the pipeline's own hand of this frame (the catch from
+      // air 1.17 on), in the same shoulder frame
+      const p1n = relOf(preN, shA.n);
+      const p1f = relOf(preF, oF);
+      // W.155: m0 capped so the arc cannot overshoot: 1.5 x the mean speed.
+      const capV = (m: Vec, p0r: Vec, p1r: Vec): Vec => {
+        const mean = Math.hypot(p1r.x - p0r.x, p1r.y - p0r.y) / OPEN_D;
+        const mag = Math.hypot(m.x, m.y);
+        const cap = 1.5 * mean + 1e-6;
+        return mag > cap ? { x: (m.x / mag) * cap, y: (m.y / mag) * cap } : m;
+      };
+      const m0n = capV(seed.m0n, seed.p0n, p1n);
+      const m0f = capV(seed.m0f, seed.p0f, p1f);
+      const relN = { x: seed.p0n.x * h00 + m0n.x * h10 * OPEN_D + p1n.x * h01, y: seed.p0n.y * h00 + m0n.y * h10 * OPEN_D + p1n.y * h01 };
+      const relF = { x: seed.p0f.x * h00 + m0f.x * h10 * OPEN_D + p1f.x * h01, y: seed.p0f.y * h00 + m0f.y * h10 * OPEN_D + p1f.y * h01 };
+      handFreeNear = { x: shA.n.x + relN.x, y: shA.n.y + relN.y };
+      handFreeFar = { x: oF.x + relF.x, y: oF.y + relF.y };
+      this.openPrevRel = { n: relN0, f: relF0 };
       // W.153: THE SCHEDULE COMPOSES WITH THE HEAD CLEARANCE, IT DOES NOT REPLACE
       // IT. W.166/W.170's push runs BEFORE this block, so writing the hand here
       // discarded it: the drawn hand came 0.249 m from the head (airshape wants

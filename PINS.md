@@ -1148,3 +1148,37 @@ crossings), `catchshape` (0.398 against 0.40), `landelbow` (0.092 / 0.118),
 `landknee` (17.8 deg), `gripcheck` (0.257 seat, the 0.0515 carry jump) and
 `headcheck` (3 gates) are open. Each needs the landing pose, the swing timing or
 the pole's solve; none was changed.
+
+## W.155 — the opening's curve, the press window, the release beat
+
+**1. The opening is a cubic Hermite now (cap named).** Old: `s = 1 - 10q³ + 15q⁴ -
+6q⁵` (minimum jerk: zero speed at both ends), D = 0.48 s. New:
+`h = p0·(2s³−3s²+1) + m0·(s³−2s²+s)·D + p1·(−2s³+3s²)`, the start tangent m0 =
+the incoming hand's own velocity **relative to its own shoulder**, measured from
+the frame before 0.86, per hand and per path. m0 reads 1.48–1.68 m/s on the
+default path and 5.90 m/s on the `no arm` path; it is capped at 1.5 × the mean
+speed |p1−p0|/D so the arc cannot overshoot. The end tangent is zero, D and both
+endpoints are unchanged.
+
+Result: motioncheck is still 2 red, unchanged at **2.67 cm at air 0.862 far**
+(no swing, no turn). Measured: at 0.8625 the drawn hand comes from the rig's
+POLE→AIR seam walk (`rig.ts` line 690: for the first 0.04 s the hand targets are
+mixed from the pole's last pose), and the pipeline's own hand at that frame is
+2.69 cm from the shoulder before the schedule applies. The Hermite starts at that
+point with that speed, so the first frame carries no step of its own; the 2.67 is
+the seam walk's re-seat, one frame before the schedule takes over.
+
+**2. The press window.** Old follower 13/s (77 ms). New: 6.5/s (155 ms, twice the
+window). The drawn hip's press step went 3.38 → 4.55 to 3.38 → 4.54 m/s - no
+change - because LAG_MAX (0.025 m) still saturates and the drawn hip follows the
+solve's target exactly. Reverted; the step is in the target, and the press window
+is not where it is made. Trade if it is tried again: a slower follower costs
+0.04 s of lag at the press for 0.01 m/s of step.
+
+**3. The release beat.** Real, and `hipSnap`'s 1.05 was hiding it: with the
+window set back to 0.93–1.01 the release reads **hip vy 1.92 → −0.19 m/s (60% in
+one frame) at st 1.04**. Spreading `PUSH_BRAKE`'s single multiply over the last 4,
+5 and 6 pole frames closes it (0 velocity steps, no 1.04 fault) but costs the
+landing's hand-over: landsteps' hand step goes 0.083 → 0.123–0.125 m against its
+0.095 cap and `posecheck` gains 2 problems, at every spread length. Not shipped;
+`hipSnap` stays 0.93–1.05 and the beat is named here so the owner can choose.
