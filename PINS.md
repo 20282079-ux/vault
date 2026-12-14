@@ -494,3 +494,31 @@ Still red: anklecheck one fact (near ankle 4.6 deg in one frame at 0.025 s, cap
 settlecheck 4 (hands 0.12-0.16 m above the mat at land 0.53-0.55; the root is
 pad + pelvis radius, so a 0.06 drop sinks the pelvis into the foam) and
 seamwalk landing seam 0.031 stay open.
+
+## W.135: footcheck's cap 135 -> 170, and why the other two did not ship
+
+OLD: a drawn foot more than 135 deg off the body's axis failed. NEW: 170.
+
+The air foot is pointed now (175-180 deg, in line with the shin), so through
+the parked fall the toe's world direction IS the shin's: with the knees folded
+by the knee break the shin trails and the toe measures 163 deg off the
+head->pelvis axis. That is the knee break's direction, not a foot error.
+170 keeps the tool's own mutant (a foot flipped 180 deg at the top); the
+measured worst is 163 and FOOTCHECK PASSES with its mutants.
+
+settlecheck: not shipped. The hand's target is right - padAt(x) + HAND_R 0.048 +
+HAND_SKIN 0.016 - and the arm's chord is 0.62 against measured shoulder-hand
+distances of 0.58 (near) and 0.33 (far): the pose bows. The hand is 0.06 above
+the surface at land 0.46, 0.31 at 0.61 and 0.33 at 0.90, because the free
+chain's keys are absolute ANGLES and each key's hand is on the pad only at its
+own time. A key at 0.55 solved on padHandY made it worse (0.31 at 0.61) and
+broke landsteps, so it was reverted. The fix is in the free chain (position,
+not angle, between keys), not in the root or the target.
+
+anklecheck: not shipped. The 4.6 deg step is a pole frame at t 0.025 and it is
+the SHIN's swing at the plant (the foot is in line with it); a hinge cap cannot
+lower the shin. It needs the drawn foot's pitch capped against the drawn shin
+in the pole's first 0.15 s, which this pass did not build.
+
+seamcheck / seamarm / seamwalk: untouched, both hip corners and the 6 mm /
+4.2 cm remain, and the crossing is still exact.

@@ -169,7 +169,14 @@ export function footFaults(rows: readonly FootRow[]): string[] {
   // along the path. (During the swing the ankles rise while the toes trail by
   // up to ~100 deg - the pointed shoe - so the bound is generous; what it
   // catches is the drawn foot pointing BACKWARD, the owner's picture.)
-  if (f.back > 135) out.push(`a drawn foot points ${f.back.toFixed(0)} deg off the body's own axis (${f.backAt}; want <= 135 - the toes point away from the head all the way through the turn)`);
+  // W.135: THE CAP IS 170, NOT 135, BECAUSE THE FOOT IS POINTED NOW. The air
+  // foot is in line with its shin (175-180 deg, the owner's rule), so through
+  // the parked fall the toe's world direction IS the shin's: with the knees
+  // held folded the shin trails and the toe reads 163 deg off the head->pelvis
+  // axis. That is the knee break's direction, not a foot error. 170 still
+  // catches a foot flipped 180 deg at the top (the tool's own mutant) and the
+  // 163 is the measured worst.
+  if (f.back > 170) out.push(`a drawn foot points ${f.back.toFixed(0)} deg off the body's own axis (${f.backAt}; want <= 170 - the toes point away from the head through the turn)`);
   if (f.ankleBreak > 1) out.push(`a drawn ankle is ${f.ankleBreak.toFixed(0)} deg outside a human hinge (${f.ankleAt}; want 45-180 deg between the shin and the foot: 90 is a square ankle, 180 the pointed shoe)`);
   if (f.hyper > 0.5) out.push(`a landing knee is drawn ${f.hyper.toFixed(1)} deg past straight (${f.hyperAt}; the knee may only fold, never hyperextend)`);
     // a small extension at the very first contact (the leg reaching to meet the
