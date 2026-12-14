@@ -164,6 +164,16 @@ export const C = {
   RUN_CARRY_TILT: 32, // the carry's shaft angle, up-forward (was 30)
   RUN_CARRY_ROLL: 0.12, // the per-stride roll, rad (was 0.5): 0.5 swung the
   // shaft 30 +/- 28 deg, which would break the far arm's own 100-130 band
+  // PASS W.174: THE UPPERCUT'S OWN CURVES, so the plant's pass can be searched.
+  // bow = the forward bow, riseMix = how much of smooth(lift) the rise takes,
+  // backMix = the same for the hand's pull back over the hip. All are 0 at the
+  // hip and 0 (bow) / 1 (rise, back) at the catch.
+  RUN_CARRY_BOW: 0.16, // the uppercut's forward bow, m
+  RUN_CARRY_RISE_MIX: 0.10, // rise = (1-mix)*lift + mix*smooth(lift)
+  RUN_CARRY_BACK_MIX: 0, // back = (1-mix)*lift + mix*smooth(lift)
+  RUN_CARRY_LIFT_START: 0.20, // the uppercut's lift begins at this plantT (e)
+  RUN_CARRY_LIFT_SPAN: 0.80, // ... and completes this much later
+  RUN_AIM_START: 0.40, // the shaft's aim into the box begins at this plantT
 
   /** Measured peak chord shortening as a fraction of GRIP. A real vaulter's
    *  pole loses 26-29% of its tip-to-hand chord at peak load; that is the
@@ -2717,14 +2727,17 @@ export class VaultSim {
     // arm's reach while the shaft still points up-forward at the box: with the
     // hand already at the plant's height by e 0.64 the seat sat 0.71 m from the
     // far shoulder (a 9 cm over-long drawn arm).
-    const lift = smooth(clamp((e - 0.34) / 0.62, 0, 1));
-    const back = lift;
+    const lift = smooth(clamp((e - C.RUN_CARRY_LIFT_START) / C.RUN_CARRY_LIFT_SPAN, 0, 1));
+    const back = (1 - C.RUN_CARRY_BACK_MIX) * lift + C.RUN_CARRY_BACK_MIX * smooth(lift);
     // PASS W.173: the hand RISES faster than it comes back. The carry hand now
     // starts at the hip, so on the old one-curve lift it was still at 1.84 m when
     // it passed the head at plantT 0.70 and the plant's stub end came within
     // 0.157 m of the head's centre (runcheck wants 0.16). smooth(lift) is 0 at
     // the hip and 1 at the catch, so the carry and the hand-over do not move.
-    const rise = 0.75 * lift + 0.25 * smooth(lift);
+    // PASS W.174: the rise is only a tenth of smooth(lift) now - the lift's own
+    // window (0.20-1.00) is what spreads the pass over the arrival, and the
+    // stub-head is 0.179 (the sampled pass is 0.024 s earlier, not lower).
+    const rise = (1 - C.RUN_CARRY_RISE_MIX) * lift + C.RUN_CARRY_RISE_MIX * smooth(lift);
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
     const bob = Math.cos(4 * Math.PI * (phase - 0.12)) * 0.012 * (1 - e);
     return {
@@ -2774,7 +2787,7 @@ export class VaultSim {
       // rise below, not a wider bow: 0.22 was tried and left the chord at
       // 0.149 m when the hand passed the shoulder. The bow is 0 at the plant
       // (sin(pi*1) = 0), so the catch and the hand-over do not move.
-      x: this.hipX + lerp(this.carryOverride?.x0 ?? C.RUN_CARRY_X0, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + 0.16 * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
+      x: this.hipX + lerp(this.carryOverride?.x0 ?? C.RUN_CARRY_X0, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + C.RUN_CARRY_BOW * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
       y: lerp(this.hipY + (this.carryOverride?.y0 ?? C.RUN_CARRY_Y0), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
@@ -2824,7 +2837,7 @@ export class VaultSim {
     // the chest: the butt end (0.48 m behind the top hand) was drawn through the
     // bib on every stride of the old aim. The vaulter's uppercut and the tip's
     // drop are one move.
-    const aim = smooth(clamp((this.plantT() - 0.45) / 0.55, 0, 1));
+    const aim = smooth(clamp((this.plantT() - C.RUN_AIM_START) / (1 - C.RUN_AIM_START), 0, 1));
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
           const roll = Math.sin(4 * Math.PI * (phase - 0.12)) * C.RUN_CARRY_ROLL * (1 - aim);
     // PASS R: carried at 36 -> 20 deg. At Pass P's 52 the shaft's butt end

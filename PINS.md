@@ -1933,3 +1933,60 @@ base was 0.032 m and 5 frames - the lower hand's shorter chord makes the same
 pass twice as sensitive), the far elbow's bend 69-78° and its leg correlation
 -0.03 (both the far arm carrying, by W.91/W.172). gripcheck's carry-jump fact
 0.0031 -> 0.0053 m per 1/60 s (its red set is unchanged: 4 facts).
+
+## W.174 — the plant's pass, continuous (one item: the carry's two arm numbers)
+
+**What moved and why.** The near elbow's 0.041 m single-frame step was the
+hand's own travel, not a gate: with the carry hand at the hip the shoulder-hand
+chord turns ~70° as the hand crosses the shoulder (w174step.ts prints the chord
+0.439 -> 0.245 -> 0.465 over 0.1 s), and the drawn elbow is 0.32 m out on that
+turning chord. The old uppercut packed that crossing into 0.06 s (the lift
+window 0.34-0.96 of `e`, the rise mix 0.25 and the bow's peak all landing on the
+same frames). The fix spreads the same 1 m rise over the whole arrival; the
+catch is the same point either way, so the plant does not move.
+
+| limit | published (W.173) | now |
+|---|---|---|
+| the lift's start, `e` | 0.34 | **0.20** |
+| the lift's span, `e` | 0.62 | **0.80** |
+| the rise's mix of smooth(lift) | 0.25 | **0.10** |
+| the shaft's aim start, plantT | 0.45 | **0.40** |
+| near elbow step, worst frame | 0.041 m | **0.031 m** |
+| near elbow frames over 0.03 m | 12 | **3** (the base had 5) |
+| carry hand height, steady carry | 0.952-0.992 m | **0.952-0.997 m** (still inside 0.75-1.00) |
+| stub-head (runcheck) | 0.172 m | **0.179 m** |
+| gripcheck carry jump | 0.0053 m per 1/60 s | **0.0053 m** (target 0.0035, NOT met) |
+
+**What was tried and refused.** Removing the W.78 elbow-turn cap (the exact
+solve): the step went to 0.049 m / 12 frames - the cap is doing work. A bow
+sweep 0.06-0.28 (with the slide and the clock fixed): the best was 0.038 m, and
+every wider bow pushed the far hand past its arm's reach. The pair's own clock
+starting at 0.34: the drawn pair's jump rose to 0.017 m (the far hand is held by
+the seat there, so the clock moves the target, not the drawn hand). A 0.035 m
+pair dip through the pass: the jump rose to 0.029 m. All were reverted.
+
+**The pair's jump is NOT fixed.** It is the far hand sitting on the far arm's
+0.608 m reach: from plantT ~0.48 to the catch the seat holds the drawn far hand
+at the reach while the near hand keeps rising, so the along-pole seat follows
+the clamp (0.0053 m per 1/60 s; the printed far chord is exactly 0.608). Moving
+it needs the far hand's own grip geometry (a shorter carry pair, or a longer far
+reach) - both are the brief's own do-not-move list - so W.174 leaves it red and
+names the reason.
+
+**A tool correction.** `tools/carryshape.ts` builds without the renderer's
+elbow chain, so its arrival rows (the 48.7° at plantT 0.57) are the tool's
+fallback side. The drawn chain reads the near elbow's interior 127-134 through
+those same frames (the arm nearly straight as the hand passes the shoulder).
+W.174's search uses the chained build; the steady-carry rows are the same in
+both. Also W.173's PINS carried runcheck's stub-head 0.190 while runcheck prints
+0.179; 0.179 is the number.
+
+**State:** all ten green; ten red with the published counts (motioncheck 5,
+seamcheck 1 + 12, seamwalk 1 (the landing knee), turncheck 9, airarmcheck 3,
+catchshape, landelbow 54, landknee 3, gripcheck 4, headcheck 3). runcheck
+**0 problems** (hand fwd 18 cm, y 0.95-0.99, stub-head 0.179, mid carry 2.59 m),
+runpose PASS. runarmcheck 3 gates: the near-elbow step is no longer one of them
+by the number (0.031 < 0.032) but its frame count 3 is inside the base's 5.
+The catch is unchanged: -0.045 / 2.020 / pair 0.440 / far chord 0.577 / far
+elbow 136.9° / from the butt 1.100/1.540. Crossing unchanged: 5.386 = 4.900 +
+0.486, peak 5.392.

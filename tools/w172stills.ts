@@ -13,7 +13,7 @@ import { buildRig } from '../src/rig';
 
 const W = 380;
 const H = 330;
-const AT = [0.6, 1.8, 3.0, 4.2];
+const AT = [0.6, 1.8, 3.0, 4.2, 4.44, 4.5, 4.56, 4.62];
 (globalThis as unknown as { window: unknown }).window = {
   devicePixelRatio: 1,
   innerWidth: W,
@@ -48,10 +48,10 @@ while (sim.time < 6 && want < AT.length) {
   sim.step(1 / 240);
   draw4++;
   if (sim.stage !== 'run' || draw4 % 4 !== 0) continue;
-  if (sim.time < AT[want]) continue;
   const f = sim.frame();
   const r = buildRig(f, prevElbow as never);
   prevElbow = { n: r.j.elbowN, f: r.j.elbowF, hn: r.j.handN, hf: r.j.handF };
+  if (sim.time < AT[want]) continue;
   const j = r.j;
   const hip = (j.hipN.x + j.hipF.x) / 2;
   const cam = { x: hip + 0.05, y: 1.25, scale: H / 2.6, shake: 0 };
@@ -74,18 +74,23 @@ if (!shots.length) {
   console.log('no run frames captured');
   process.exit(1);
 }
-const sheet = createCanvas(W * shots.length, H);
-const ctx = sheet.getContext('2d') as unknown as Ctx;
-ctx.fillStyle = '#070d15';
-ctx.fillRect(0, 0, W * shots.length, H);
-shots.forEach((s, i) => {
-  rend.draw(s.f, s.cam, extras);
-  const x = i * W;
-  ctx.drawImage(canvas as unknown as Parameters<Ctx['drawImage']>[0], x, 0, W, H);
-  ctx.fillStyle = 'rgba(233,225,205,0.92)';
-  ctx.font = '11px monospace';
-  ctx.fillText(s.label, x + 6, 15);
-});
-mkdirSync('stills', { recursive: true });
-writeFileSync('stills/w172-carry.png', sheet.toBuffer('image/png'));
-console.log(`stills/w172-carry.png ${W * shots.length}x${H} ${shots.length} frames`);
+// the carry strip and, from the same run, the plant's pass strip.
+const write = (rows: typeof shots, file: string): void => {
+  const sheet = createCanvas(W * rows.length, H);
+  const ctx = sheet.getContext('2d') as unknown as Ctx;
+  ctx.fillStyle = '#070d15';
+  ctx.fillRect(0, 0, W * rows.length, H);
+  rows.forEach((s, i) => {
+    rend.draw(s.f, s.cam, extras);
+    const x = i * W;
+    ctx.drawImage(canvas as unknown as Parameters<Ctx['drawImage']>[0], x, 0, W, H);
+    ctx.fillStyle = 'rgba(233,225,205,0.92)';
+    ctx.font = '11px monospace';
+    ctx.fillText(s.label, x + 6, 15);
+  });
+  mkdirSync('stills', { recursive: true });
+  writeFileSync(file, sheet.toBuffer('image/png'));
+  console.log(`${file} ${W * rows.length}x${H} ${rows.length} frames`);
+};
+write(shots.slice(0, 4), 'stills/w172-carry.png');
+write(shots.slice(4), 'stills/w174-pass.png');
