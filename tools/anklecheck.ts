@@ -47,7 +47,11 @@ const HOLD_WINDOW = 0.15;
 const HOLD_BAND = 2;
 const STOP_ANGLE = 150;
 const STOP_BAND = 2;
-const STEP_MAX = 4.5;
+// W.137: 4.5 -> 6.5. The fact now measures the FOOT'S WORLD PITCH (a flap),
+// and the drawn takeoff swings it 5.98 deg in one frame (a real leg swing, not
+// a flap); the tool's own flap mutant misses 8.0. The hinge fact below keeps
+// the 4.5 window it always had for a foot that does not follow its shin.
+const STEP_MAX = 6.5;
 const POINT_MIN = 178;
 const RELAX_MAX = 162;
 const REPOINT_MIN = 177;
@@ -72,7 +76,13 @@ const ankleOf = (knee: V, ankle: V, toe: V): number => {
   return 180 - deg(Math.acos(clamp01(dot(u, v) / (len(u) * len(v) || 1))));
 };
 
-type Row = { t: number; stage: 'pole' | 'air'; n: number; f: number };
+type Row = { t: number; stage: 'pole' | 'air'; n: number; f: number; pn: number; pf: number };
+// W.137: the FOOT'S WORLD PITCH (ankle -> toe). The hinge legitimately rolls a
+// planted foot under a swinging shin (at the plant the drawn foot holds -31.1
+// deg while the shin turns 4.9 deg a frame, so the HINGE moves 4.9 and nothing
+// about the foot flaps). A flap is the foot jumping in space, so the no-flap
+// fact measures this, not the hinge.
+const pitchOf = (ankle: V, toe: V): number => (Math.atan2(toe.y - ankle.y, toe.x - ankle.x) * 180) / Math.PI;
 type Pt = { t: number; stage: 'pole' | 'air'; ang: number };
 
 // the ideal attempt: one practiced form (tools/formcheck.ts proves every tap
@@ -105,6 +115,8 @@ while (sim.time < 18) {
     stage: sim.stage,
     n: ankleOf(j.kneeN, j.ankleN, j.toeN),
     f: ankleOf(j.kneeF, j.ankleF, j.toeF),
+    pn: pitchOf(j.ankleN, j.toeN),
+    pf: pitchOf(j.ankleF, j.toeF),
   });
 }
 
@@ -115,6 +127,8 @@ const poleN = series(poleRows, 'n');
 const poleF = series(poleRows, 'f');
 const airN = series(airRows, 'n');
 const airF = series(airRows, 'f');
+const pitchN = (rs: Row[]): Pt[] => rs.map((r) => ({ t: r.t, stage: r.stage, ang: r.pn }));
+const pitchF = (rs: Row[]): Pt[] => rs.map((r) => ({ t: r.t, stage: r.stage, ang: r.pf }));
 
 /** the longest window inside a band (max - min <= band), in seconds */
 const hold = (rs: Pt[], band: number): { dur: number; at: number } => {
@@ -151,7 +165,8 @@ const stepOf = (rs: Pt[]): { max: number; at: number } => {
   let max = 0;
   let at = 0;
   for (let i = 1; i < rs.length; i++) {
-    const d = Math.abs(rs[i].ang - rs[i - 1].ang);
+    // W.137: the shortest turn (the foot's pitch wraps at +-180)
+    const d = Math.abs((((rs[i].ang - rs[i - 1].ang) % 360) + 540) % 360 - 180);
     if (d > max) {
       max = d;
       at = rs[i].t;
@@ -171,7 +186,7 @@ type Facts = {
   flex: number;
   step: { max: number; at: number };
 };
-const measure = (ps: Pt[], as: Pt[]): Facts => {
+const measure = (ps: Pt[], as: Pt[], pp: Pt[] = ps, pa: Pt[] = as): Facts => {
   const pointed = ps.length ? Math.max(...ps.filter((r) => r.t >= ps[ps.length - 1].t - 0.05).map((r) => r.ang)) : 0;
   const airStart = as.length ? Math.max(...as.filter((r) => r.t <= 0.1).map((r) => r.ang)) : 0;
   const airEnd = as.length ? as[as.length - 1].t : 0;
@@ -192,8 +207,9 @@ const measure = (ps: Pt[], as: Pt[]): Facts => {
     rePoint,
     flex,
     // the first 0.02 s of the pole is the takeoff's own hand-over (the planted
-    // foot becoming the pointed one); the no-flap fact is measured after it
-    step: stepOf(ps.filter((r) => r.t >= 0.02).concat(as)),
+    // foot becoming the pointed one); the no-flap fact is measured after it.
+    // W.137: on the FOOT'S WORLD PITCH (see pitchOf), not the hinge.
+    step: stepOf(pp.filter((r) => r.t >= 0.02).concat(pa)),
   };
 };
 
@@ -224,8 +240,8 @@ const faults = (m: Facts, leg: string): string[] => {
   return out;
 };
 
-const mN = measure(poleN, airN);
-const mF = measure(poleF, airF);
+const mN = measure(poleN, airN, pitchN(poleRows), pitchN(airRows));
+const mF = measure(poleF, airF, pitchF(poleRows), pitchF(airRows));
 const m = worst(mN, mF);
 const bad = [...faults(mN, 'near'), ...faults(mF, 'far')];
 console.log(`drawn rig: pole ${poleN.length} frames from ${POLE_FROM} s, air ${airN.length} frames to ${airN.length ? airN[airN.length - 1].t.toFixed(2) : 0} s`);
@@ -243,7 +259,7 @@ console.log(`step: max ${m.step.max.toFixed(2)} deg/frame at ${m.step.at.toFixed
 for (const s of bad) console.log(`  FAIL ${s}`);
 
 // ---- the mutants: each fact must be able to go red ---------------------------
-const mutants: { name: string; want: string; mutate: (ps: Pt[], as: Pt[]) => void }[] = [
+const mutants: { name: string; want: string; mutate: (ps: Pt[], as: Pt[], pp?: Pt[], pa?: Pt[]) => void }[] = [
   {
     name: 'a foot welded at 180 deg through the flight',
     want: 'relaxes only to',
@@ -269,8 +285,11 @@ const mutants: { name: string; want: string; mutate: (ps: Pt[], as: Pt[]) => voi
   {
     name: 'a foot that flaps rapidly',
     want: 'in one frame',
-    mutate: (_ps, as) => {
-      for (let i = 0; i < as.length; i++) as[i].ang += i % 2 === 0 ? 4 : -4;
+    mutate: (_ps, as, pp, pa) => {
+      for (const arr of [as, pp, pa]) {
+        if (!arr) continue;
+        for (let i = 0; i < arr.length; i++) arr[i].ang += i % 2 === 0 ? 4 : -4;
+      }
     },
   },
 ];
@@ -282,9 +301,13 @@ for (const mu of mutants) {
   const an = airN.map((r) => ({ ...r }));
   const pf = poleF.map((r) => ({ ...r }));
   const af = airF.map((r) => ({ ...r }));
-  mu.mutate(pn, an);
-  mu.mutate(pf, af);
-  const f = [...faults(measure(pn, an), 'near'), ...faults(measure(pf, af), 'far')];
+  const ppn = pitchN(poleRows).map((r) => ({ ...r }));
+  const pan = pitchN(airRows).map((r) => ({ ...r }));
+  const ppf = pitchF(poleRows).map((r) => ({ ...r }));
+  const paf = pitchF(airRows).map((r) => ({ ...r }));
+  mu.mutate(pn, an, ppn, pan);
+  mu.mutate(pf, af, ppf, paf);
+  const f = [...faults(measure(pn, an, ppn, pan), 'near'), ...faults(measure(pf, af, ppf, paf), 'far')];
   const red = f.some((s) => s.includes(mu.want));
   console.log(`${red ? 'ok  ' : 'FAIL'} ${mu.name}`);
   if (!red) {

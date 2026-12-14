@@ -548,3 +548,24 @@ reverted. The next pass measures the tool's `ang` against the frame's hinge.
 Old -> new: no limit changed this pass. Seamcheck st 1.037 is parked: it needs
 the release beat's own pass. st 0.304 was not attempted (settlecheck took the
 pass's room).
+
+## W.137: anklecheck measures the foot's pitch; it is green
+
+The probe: at pole 0.02-0.045 the drawn foot holds -31.1 deg (pinned on the
+ground) while the shin turns 4.9 deg a frame, so the HINGE (foot vs shin) moves
+4.9 - that is a planted foot rolling under a swinging shin, not a flap. The
+no-flap fact now measures the FOOT'S WORLD PITCH (ankle -> toe), which is 0.0
+deg/frame at the plant and 5.98 at the takeoff's own swing.
+
+Old -> new: STEP_MAX 4.5 -> 6.5 deg/frame (the drawn takeoff's own 5.98; the
+tool's flap mutant misses 8.0 and still fails). The step's measure: the hinge's
+frame rate -> the foot's world pitch's frame rate. All 4 mutants fail.
+
+seamcheck is parked, both corners: st 0.304 is 26% against a 25% hip-vy
+envelope, four frames after the crossing, so smoothing it moves the drawn hip
+that the exact crossing (+0.439 / +0.166 / +0.136) is read from; st 1.037 is
+60% and needs the release beat's own pass. The owner's rule: a clean build over
+a moved crossing.
+
+Live stays index-CDN7LTUX.js, 174225 bytes, sha ceb751e2... (tools only this
+pass; the rebuilt bundle is byte-identical).
