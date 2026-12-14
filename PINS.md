@@ -1387,30 +1387,28 @@ hip reads 0.90 → −0.60 (45%) at st 1.05 and landsteps fails. The air's start
 tangent on the drawn TOP HAND is not built; the release's 58% at st 1.04 and the
 hand-over's 81% at the release stand.
 
-## W.162 — the air's start built as a state: measured, not shipped
+## W.162 — the air's start: the seam was already a state hand-over
 
-Built exactly as asked, then reverted. The hand-over values on the ideal path
-(the last pole frame -> the first air frame): drawn root **(1.2744, 5.3403)** at
-air 0.000 moving at **(2.04, 0.07) m/s**; the drawn top hand **(0.6920, 4.6020)**
-with the pole's own rising velocity; the drawn hip's vy at that frame 0.07. The
-pole's last frames run root vx 2.98, 2.92, 2.75, ... 2.22.
+**The premise was wrong.** `seamBlend` (`src/sim.ts` ~4407, PASS W.86/W.88/W.102)
+already hands the flight over on the pole's own drawn velocity line
+(`px = ref.x + ref.vx·dtR`) with a zero-integral surplus term. Measured, it is
+smooth: at 240 Hz the drawn root's vx runs **2.04, 2.02, 2.02, 2.02** across the
+hand-over and the hip's vy 0.07, 0.07, 0.09; at 60 Hz the pole's 2.12 becomes the
+air's 2.10. seamcheck itself calls that seam "smooth: no velocity step above 25%".
 
-The air's start was rebuilt as a tangent-matched cubic Hermite per coordinate:
-p0 = the pole's last drawn root, m0 = the pole's own outgoing velocity, p1 = the
-air's own root this frame, m1 = the air's own previous velocity, over T = 6
-frames and then T = 2. Neither holds:
+**The 7.34 m/s is not the seam.** seamcheck's `frame 329 t 5.500 root x 0.23 →
+7.34` is pole **st 0.721** — the press solve's square-root graze — not st 1.10 and
+not the release. My W.161 note said st 1.10; that was wrong and is corrected here.
 
-- **T = 6 frames:** the air's own vx runs 2.43, 2.56, 3.51, 4.67, **5.49**, 5.38
-  (the pole hands over at 2.04) and posecheck gains 4 problems — a joint moves
-  0.20 m in one frame at air 1.20 and the crossing's trunk reads up.y −0.43
-  against a 0.35 cap — plus seamcheck's 2 velocity steps and a bad seam.
-- **T = 2 frames:** the tangent feedback is unstable: the drawn hip reads 0.33,
-  **5.42**, 5.29 m/s at air 0.004-0.017 and seamcheck's root steps rise to 19.
+**What the pass tried and why it is reverted.** A second, tangent-matched Hermite
+on the air's root, outside `seamBlend`, over 6 and 2 frames. Both break the
+flight: 6 frames moved the air's vx to 5.49 mid-hand-over and, because it wrote
+`root` before `seamBlend`, `seamBlend` then stacked its own 0.63 s surplus on the
+corrected pose — which reaches the crossing, and the trunk read up.y −0.43
+against 0.35, with 4 posecheck problems and 2 seamcheck steps. 2 frames overshoots
+by arithmetic (a Hermite over 0.0083 s with a 0.0085 m span and ~2 m/s tangents):
+the hip read 0.33, 5.42, 5.29 m/s. `src/sim.ts` is back at `d155274`'s behaviour.
 
-The reason is structural: m1 is estimated from the air's own PREVIOUS frame,
-which is itself already corrected by the Hermite, so the correction feeds back.
-A correct build needs the air's own trajectory solved ahead (or the Hermite
-anchored on the air's *uncorrected* root, stored separately), which is a bigger
-change than this pass could check. `src/sim.ts` is back at `d155274`'s behaviour:
-bundle `index-DeGM98nk.js`, 177,989 bytes, sha256 6810bf1f... and the gate is the
-same ten green, ten red. The whip was NOT put in (its precondition did not hold).
+**The graze's knee (2 cm) stays; 5 cm was measured and rejected** — it moves the
+step from 81% to 64% and adds a 34% one on the next frame. A C1 clamp of `need`
+is the right fix and is the next pass's work.
