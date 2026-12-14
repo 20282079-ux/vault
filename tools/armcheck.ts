@@ -108,8 +108,6 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
     // fixed offset the arm never has. The drawn shoulder cap is where the arm
     // starts, so the distance is hand -> its own drawn shoulder. The limit
     // (0.670) and the monotone rule are unchanged.
-    const trunk = { x: f.root.x + f.up.x * 0.5, y: f.root.y + f.up.y * 0.5 };
-    void trunk;
     const st = f.stage;
     const grip = st === 'pole' && !!f.handTop && !!f.handLow;
     rows.push({

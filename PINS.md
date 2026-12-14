@@ -1693,3 +1693,16 @@ velocity steps, 1 hip-envelope fault**: the plant's steps the old whip created a
 gone with the physics untouched. landsteps 60 Hz **15.80 at land 0.029** (cap 16),
 feet **0.044 / 0.070**, hands **0.083 / 0.068**; armcheck **0.608** from the drawn
 shoulder cap; airshape's hand–head min **0.30 at 1.21**.
+
+**W.170c — the whip is VISIBLE now, and the audit was right.** The split alone
+changed no pixel: `render.ts` drew `Math.max(0, f.bend)` and `polePath` returned a
+straight line for `bend < 1e-4`, so the drawn shaft's mid-point measured
+**0.0000 m** off the chord at st 1.0417. Three changes: `polePath` now builds the
+**reversed bow** for `bend < 0` (the same sagitta mirrored across the chord,
+amplitude `|bend| * 2.5`, capped at 0.12 m), `render.ts` no longer clamps, and
+`bendDrawn`/`bendDotDrawn` are seeded with the physics values at the plant so the
+two springs start together. Measured, drawn shaft's mid-point against the straight
+chord: st 1.0292 (bend −0.0016) **0.004 m**, 1.0333 (−0.0080) **0.020 m**, 1.0375
+(−0.0141) **0.035 m**, 1.0417 (−0.0178) **0.044 m**, 1.0458 (−0.0192) **0.048 m**,
+1.0500 (−0.0196) **0.049 m**. The pole now whips 4.9 cm the other way and comes
+back, and all ten tools stay green with the crossing exact.

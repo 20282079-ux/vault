@@ -70,6 +70,22 @@ export function polePath(tip: Vec, hand: Vec, bend: number, n = 24): PolePath {
   const dy = hand.y - tip.y;
   const chord = Math.hypot(dx, dy);
   const pts: Vec[] = [];
+  // W.170c: A POLE THAT HAS WHIPPED PAST STRAIGHT BOWS THE OTHER WAY. The arc
+  // below only exists for a shortened chord (bend > 0); a pole that has passed
+  // straight (bend < 0, up to 2 cm) used to be drawn as a dead straight line,
+  // so the whip the sim had just made was invisible. The reversed bow is the
+  // same sagitta mirrored across the chord, at the bend's own scale.
+  if (bend < -1e-4 && chord > 1e-6) {
+    const nx = -dy / chord;
+    const ny = dx / chord;
+    const amp = Math.min(0.12, Math.abs(bend) * 2.5);
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const w = Math.sin(Math.PI * t) * amp;
+      pts.push({ x: tip.x + dx * t + nx * w, y: tip.y + dy * t + ny * w });
+    }
+    return { pts, len: chord };
+  }
   const arc = bend >= 1e-4 ? poleArc(tip, hand) : null;
   if (!arc) {
     for (let i = 0; i <= n; i++) pts.push({ x: tip.x + dx * (i / n), y: tip.y + dy * (i / n) });

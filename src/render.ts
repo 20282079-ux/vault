@@ -740,7 +740,9 @@ export class Renderer {
   private drawPole(f: Frame, ex: SceneExtras): void {
     const ctx = this.ctx;
     const N = 26;
-    const bend = Math.max(0, f.bend);
+    // W.170c: no clamp: the drawn bend may be up to 2 cm past straight and
+    // polePath draws that as the reversed bow (a real pole whips past straight).
+    const bend = f.bend;
     const tip = f.tip;
     const hand = f.poleHand;
     // both the released pole's topple and its unbending are simulated now, so

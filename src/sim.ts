@@ -2875,6 +2875,9 @@ export class VaultSim {
     this.phi = Math.atan2(pole.hand.x - C.BOX_X, pole.hand.y - C.BOX_Y);
     const chord = vlen(vsub(pole.hand, { x: C.BOX_X, y: C.BOX_Y }));
     this.bend = Math.max(0, C.GRIP - chord);
+    // W.170c: the drawn spring starts where the physics spring starts.
+    this.bendDrawn = this.bend;
+    this.bendDotDrawn = this.bendDot;
     this.handLow = polePoint(this.tip, this.handTop, this.bendDrawn, 1 - C.GRIP_GAP / C.GRIP);
     this.bendDot = -1.6;
     this.d = C.D0;
