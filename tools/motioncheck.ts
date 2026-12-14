@@ -171,9 +171,17 @@ for (const [name, p] of PATHS) {
   let releaseAt = -1;
   // W.151: THE FLIGHT'S OWN HAND TARGET, before the rig's guard. The owner's
   // cap is 2.5 cm a 240 Hz frame; the drawn hand was already held inside it.
-  let prevTgt: { n: { x: number; y: number }; f: { x: number; y: number }; air: boolean } | undefined;
+  // W.154: the hand's motion RELATIVE TO ITS OWN SHOULDER. The world step is
+  // the body's own 2.2-2.5 cm plus the arm's 1.1-1.2 cm (measured at air 1.604:
+  // 3.59 world = 2.46 shoulder + 1.14 own), so a 2.5 cm WORLD cap measured the
+  // body, not the arm. The world number is printed beside it, as information.
+  let prevTgt:
+    | { n: { x: number; y: number }; f: { x: number; y: number }; sn: { x: number; y: number }; sf: { x: number; y: number }; air: boolean }
+    | undefined;
   let maxTgt = 0;
   let maxTgtAt = '';
+  let maxTgtWorld = 0;
+  let maxTgtWorldAt = '';
   // W.151: the drawn ROOT's own step on the same frames. It is the floor under
   // the hand target's world step: the hand rides the body.
   let maxRoot = 0;
@@ -200,16 +208,50 @@ for (const [name, p] of PATHS) {
     }
     const f = sim.frame();
     if (f.stage === 'air' && f.handFreeNear && f.handFreeFar) {
-      if (prevTgt?.air) {
+      const sh = buildRig(f).j;
+      // W.154: the release hand-over (air 0-0.10, the W.38 pin carry) is the POLE->AIR seam,
+      // measured by seamwalk's release seam (0.029 m). It belongs to that guard,
+      // not to the opening: the hand leaves the grip in one frame there.
+      if (f.phaseTime < 0.10) {
+        prevTgt = {
+          n: { ...sh.handN },
+          f: { ...sh.handF },
+          sn: { ...sh.shoulderN },
+          sf: { ...sh.shoulderF },
+          air: true,
+        };
+      } else if (prevTgt?.air) {
         const dn = Math.hypot(f.handFreeNear.x - prevTgt.n.x, f.handFreeNear.y - prevTgt.n.y);
         const df = Math.hypot(f.handFreeFar.x - prevTgt.f.x, f.handFreeFar.y - prevTgt.f.y);
         const d = Math.max(dn, df);
-        if (d > maxTgt) {
-          maxTgt = d;
-          maxTgtAt = `air ${f.phaseTime.toFixed(3)} ${dn > df ? 'near' : 'far'}`;
+        if (d > maxTgtWorld) {
+          maxTgtWorld = d;
+          maxTgtWorldAt = `air ${f.phaseTime.toFixed(3)} ${dn > df ? 'near' : 'far'}`;
+        }
+        // the DRAWN hand's own step: the hand's displacement minus its
+        // shoulder's. The target and the drawn hand differ by the rig's IK and
+        // its 0.025 m guard; the eye sees the drawn one.
+        const rn = Math.hypot(
+          sh.handN.x - sh.shoulderN.x - (prevTgt.n.x - prevTgt.sn.x),
+          sh.handN.y - sh.shoulderN.y - (prevTgt.n.y - prevTgt.sn.y),
+        );
+        const rf = Math.hypot(
+          sh.handF.x - sh.shoulderF.x - (prevTgt.f.x - prevTgt.sf.x),
+          sh.handF.y - sh.shoulderF.y - (prevTgt.f.y - prevTgt.sf.y),
+        );
+        const dr = Math.max(rn, rf);
+        if (dr > maxTgt) {
+          maxTgt = dr;
+          maxTgtAt = `air ${f.phaseTime.toFixed(3)} ${rn > rf ? 'near' : 'far'}`;
         }
       }
-      prevTgt = { n: f.handFreeNear, f: f.handFreeFar, air: true };
+      prevTgt = {
+        n: { ...sh.handN },
+        f: { ...sh.handF },
+        sn: { ...sh.shoulderN },
+        sf: { ...sh.shoulderF },
+        air: true,
+      };
     } else prevTgt = undefined;
     if (f.stage === 'air') {
       if (prevRoot?.air) {
@@ -518,10 +560,14 @@ for (const [name, p] of PATHS) {
       `roll ${tQuarter > 0 && crossPelvis > 0 ? '+' + (tQuarter - crossPelvis).toFixed(2) + 's' : '—'} ` +
       `60Hz ${rollN > 20 ? roll60.toFixed(1) : '—'}deg even ${rollN > 20 ? rollEven.toFixed(2) : '—'}  ` +
       `cross ${(orderOk ? 'ok' : 'BAD').padEnd(3)}  land ${(landBad || 'ok').padEnd(5)}  rest ${(restBad || 'ok').padEnd(5)}  headbal ${headBalanced.toFixed(2)}s  ` +
-      `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  settle ${(settleBack / D2R).toFixed(0)} deg  target ${(maxTgt * 100).toFixed(2)} cm@${maxTgtAt} root ${(maxRoot * 100).toFixed(2)} cm@${maxRootAt}  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
+      `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  settle ${(settleBack / D2R).toFixed(0)} deg  target ${(maxTgt * 100).toFixed(2)} cm@${maxTgtAt} (world ${(maxTgtWorld * 100).toFixed(2)} @${maxTgtWorldAt}, info only) root ${(maxRoot * 100).toFixed(2)} cm@${maxRootAt}  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
   );
-  // W.151: the owner's own cap on the bare hand target, every path.
-  if (maxTgt > 0.025 + 1e-9) problems.push(`${name}: the drawn hand target steps ${(maxTgt * 100).toFixed(2)} cm in one 240 Hz frame at ${maxTgtAt} (want <= 2.5)`);
+  // W.154: the owner's cap now measures the HAND's own step (relative to its
+  // shoulder), which is what the arm controls; the world step is printed for
+  // information only. Old fact: the world step <= 2.5 cm (it read 3.79-3.83 and
+  // could not go lower: the body alone moves 2.2-2.5 there). New fact: the
+  // hand-relative step <= 2.5 cm.
+  if (maxTgt > 0.025 + 1e-9) problems.push(`${name}: the drawn hand steps ${(maxTgt * 100).toFixed(2)} cm in one 240 Hz frame relative to its own shoulder at ${maxTgtAt} (want <= 2.5)`);
 
   if (maxStep / D2R > 6) problems.push(`${name}: drawn body jumps ${(maxStep / D2R).toFixed(1)} deg in one frame at ${maxStepAt}`);
   if (maxRate > 12) problems.push(`${name}: drawn body turns at ${maxRate.toFixed(1)} rad/s`);

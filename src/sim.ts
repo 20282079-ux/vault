@@ -6609,6 +6609,10 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         const dxn2 = handFreeNear.x - headH.x;
         const dyn2 = handFreeNear.y - headH.y;
         const dn2 = Math.hypot(dxn2, dyn2);
+        // W.154: easing this push (0.02 m a frame) was measured and reverted: it
+        // left the drawn hand at 0.27 m from the head at air 1.2 (airshape's cap
+        // 0.30) and motioncheck's 2.67 at air 0.862 did not move, so that step is
+        // the PIPELINE's own far hand at the schedule's first frame, not the push.
         if (dn2 > 1e-6 && dn2 < clearR) handFreeNear = { x: headH.x + (dxn2 / dn2) * clearR, y: headH.y + (dyn2 / dn2) * clearR };
         const dxf2 = handFreeFar.x - headH.x;
         const dyf2 = handFreeFar.y - headH.y;

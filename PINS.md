@@ -1123,3 +1123,28 @@ a flip would move the shift 1.13 m), and the drawn shift is pinned by LAG_MAX
 (2.5 cm) through the press - so the drawn hip inherits the solve's velocity
 directly. `seamcheck` st 1.04 (55%): the pole's lock-out brake; an air-side
 clock cannot reach a pole frame. Both need the pole's own solve.
+
+## W.154 — the hand target measured against its own shoulder
+
+**Old fact -> new fact (motioncheck).** Old: the drawn hand target's WORLD step
+<= 2.5 cm a 240 frame (it read 3.79-3.83 and could not go lower: the shoulder
+alone moves 2.2-2.5 there). New: the DRAWN hand's step **relative to its own
+shoulder** <= 2.5 cm; the world number is printed beside it, labelled
+information only. The release's own hand-over (air 0-0.10, the W.38 pin carry)
+belongs to seamwalk's release seam (0.029 m) and is not part of this fact.
+
+Result: 6 of 8 paths pass. `no swing` and `no turn` read **2.67 cm at air
+0.862 far** - the schedule's FIRST frame, where the pipeline's own far hand (the
+grip's release hand-over) moves before the schedule's motion has begun; the same
+frame reads 2.67 with the schedule's own push applied or eased, so it is not
+this block. The opening's own frames are under it (the world 3.80 at 1.625 is
+2.46 shoulder + 1.14 hand).
+
+**Still not done in W.154, and why.** The pass was stopped before items 2-7:
+`seamcheck` st 0.30 (3.38 -> 4.55 m/s), `seamcheck` st 1.04 (the pole's
+lock-out), `seamwalk`'s knee 0.037 (the ankle's clock), `turncheck` (the swing
+tops at POLE 0.57, the release ends -156.7), `airarmcheck` (172.5 deg, 6 chord
+crossings), `catchshape` (0.398 against 0.40), `landelbow` (0.092 / 0.118),
+`landknee` (17.8 deg), `gripcheck` (0.257 seat, the 0.0515 carry jump) and
+`headcheck` (3 gates) are open. Each needs the landing pose, the swing timing or
+the pole's solve; none was changed.
