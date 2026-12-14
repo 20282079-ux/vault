@@ -2092,3 +2092,42 @@ owner's call whether a head hanging clear of the shoulders is worth it. The head
 so the look, sweep, hold, snap and turn facts stay green. `headcheck` goes from
 3 red gates to **PASS**; no other tool's state moved. `stills/w176-pole.png`
 shows the head clear of the shoulders and the hands.
+
+## W.177 — the head turns instead of hanging, and the landing's elbows
+
+**The head fix, reworked (the W.176 lift withdrawn).** `RUN_POLE_HEAD_UP` is back
+to 0 (the published look, no stalk). The head now TURNS on its neck in the pole
+stage: `RUN_POLE_HEAD_TURN` = 20 deg (the face away from the far hand), eased in
+over pole 0.55-0.77 s and out linearly 0.77-1.05 s (the out is linear because the
+head's own W.77 turn falls -2.3..-2.8 deg a frame there and the 4 deg snap gate
+leaves only 1.2). `RUN_POLE_HEAD_LIFT` = 0: any lift along the neck either
+lengthens it (the rejected 0.416 m) or puts the head into the shoulders (the
+torso 0.085 -> 0.057, the shoulder 0.041 -> 0.031).
+
+Measured at pole 0.78-0.87 (the far hand is the gripping one): the hand's centre
+0.218 m (the published), the NOSE 0.142 -> **0.184**, the CHIN 0.162 -> **0.197**;
+the head's drop below the shoulders 0.073 (the published), the drawn chest->head
+0.316 (the published, under the 0.345 ceiling). The chin's height falls 0.036 m
+(the face turns 20 deg down): "away" is met, "up" is not - with the hand above
+the face, turning the chin up turns it into the hand.
+
+`headcheck`: **3 gates, 0 mutants** - the same three as the published (the hand
+0.218, the torso 0.085, the shoulder 0.041) and no new ones; the look, sweep,
+hold, snap and turn facts stay green. The hand-head gate (0.26) is not reachable
+by a turn (the turn moves the face, not the centre) and is left red and named.
+
+**The next visible red: `landelbow` (54), picked and rendered, NOT fixed.** The
+still `stills/w177-land.png` (land 0.10/0.15/0.20/0.30, the game's renderer on
+landread's chain) shows the arms bent UP at the elbows - the elbows 0.099/0.124 m
+ABOVE the shoulders at land 0.10-0.15, the arms a tent over the mat. The cause is
+the owner's own landing pose: W.119f puts the resting elbow away from the chest
+(the sky when supine) and W.120 walks the air's last 0.26 s to that side, so the
+land's first 1.2 s inherits it through the seam's 3 deg/frame arm cap. The gate
+("both elbows at or below their own shoulder, land 0.10-0.45") contradicts that
+pose; the other 42 problems are the near bend falling 150 -> 85 as the body's
+settle carries the shoulders over the planted hands (real motion, the gate's
+"never decreasing" is the stale part). I did not change the owner's pose or the
+gate. `airarmcheck`'s 3 gates were checked too: its 4 chord crossings are all at
+near-straight arms (bend 169-179, the elbow 1-2 cm off the line), its 13.6 deg
+step is the pole's own 0.025 m grip step in the air's first 0.15 s, and its
+5-150 range gate contradicts W.173's "a straight arm at the release is real".
