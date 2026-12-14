@@ -1362,11 +1362,12 @@ With a 0.4 m/s floor on the absolute change it reports **13 root-path steps**
 
 ## W.161 — the release's x jump and the press's vx dip, measured at 240 Hz
 
-**2. The drawn root's x does NOT jump at the release.** At 240 Hz the air's own
-frames from air 0.000 read root.x 1.2934, 1.3018, 1.3102, 1.3186 with vx **2.04,
-2.02, 2.02, 2.02** — smooth — and the pole's last frames run vx 2.98, 2.92, 2.75,
-2.88, ... 2.22. The 8.49 m/s step seamcheck prints at st 1.10 exists only in its
-own 60 Hz drawn chain, not in the 240 Hz path.
+**2. The drawn root's x DOES jump at the release (my first claim was wrong).**
+I first read the air's own frames only (1.2934, 1.3018, 1.3102 with vx 2.04, 2.02,
+2.02) and said the 8.49 step was seamcheck's 60 Hz chain. It is real at both
+rates: the jump is at the pole→air hand-over itself (60 Hz frame 329, t 5.500,
+root x 0.23 → 7.34 m/s), which my window started after. The press's square-root
+graze (below) was a second, smaller one.
 
 **3. The press's vx dip is the solve's, not the weight's.** At 240 Hz the drawn
 root's vx runs 3.63, 3.44, 3.23, 3.06, 2.72, 2.49, 2.25, 2.00, 1.62, 1.11, 0.87,
@@ -1374,6 +1375,14 @@ root's vx runs 3.63, 3.44, 3.23, 3.06, 2.72, 2.49, 2.25, 2.00, 1.62, 1.11, 0.87,
 before the weight's 0.45 edge, and the recovery at 0.483 is a 2.3 m/s jump: it is
 `gripShift`'s own placement (the same term named in W.159), not the clock.
 
+**The press solve's graze is guarded (shipped).** `dx = sqrt(max(0, R² − py²))`
+leaves zero with an infinite slope; at the graze (st 0.70) the drawn root's x
+jumped 0.14 m in one frame. Old → new: `sqrt(max(0, R² − py²))` →
+`sqrt(max(0, R² − py²) + 4e-4) − 2e-2` (a 2 cm smooth knee, exactly zero and
+flat at the graze). seamcheck's worst root-x step goes **93% → 81%** and the
+gate keeps its ten greens.
+
 **1. Not shipped.** The 2 cm whip still breaks the hand-over: with it the drawn
 hip reads 0.90 → −0.60 (45%) at st 1.05 and landsteps fails. The air's start
-tangent on the drawn TOP HAND is not built; the release's 58% at st 1.04 stands.
+tangent on the drawn TOP HAND is not built; the release's 58% at st 1.04 and the
+hand-over's 81% at the release stand.

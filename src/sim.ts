@@ -5030,7 +5030,13 @@ export class VaultSim {
         // puts the shoulder on the arm's own circle (px + dx, py) leaves every
         // vertical number exactly where it was: the glb span lands on the target,
         // the arm is straight, and the drawn body only ever moves forward.
-        const dx = Math.sqrt(Math.max(0, reachTarget * reachTarget - py * py));
+        // W.161: the square root leaves its zero clamp with an INFINITE slope,
+        // so where the reach circle grazes the shoulder's height (|py| close to
+        // reachTarget, st 0.70) the drawn root's x jumped 0.14 m in one frame -
+        // 8.49 m/s in seamcheck, 10-11 m/s at 240 Hz. A 2 cm smooth knee
+        // (sqrt(u + 0.02^2) - 0.02) is exactly zero and flat at the graze and
+        // the shipped numbers away from it.
+        const dx = Math.sqrt(Math.max(0, reachTarget * reachTarget - py * py) + 4e-4) - 2e-2;
         const need = Math.max(0, dx - px);
         // PASS W.35: the body offset, kept as a documented knob so the pass's
         // clearance ledger is reproducible. The press solve puts the top shoulder
