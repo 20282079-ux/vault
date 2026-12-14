@@ -815,8 +815,23 @@ for (let i = 2; i < s.length - 1; i++) {
   const vx1 = (s[i + 1].rx - p1.rx) * 60;
   const vy0 = (p1.ry - p0.ry) * 60;
   const vy1 = (s[i + 1].ry - p1.ry) * 60;
-  const stepX = Math.abs(vx0) > 0.4 ? Math.abs(vx1 - vx0) / Math.abs(vx0) : 0;
-  const stepY = Math.abs(vy0) > 0.4 ? Math.abs(vy1 - vy0) / Math.abs(vy0) : 0;
+  // W.160: the denominator is the LOCAL MEDIAN of the drawn root's rate over
+  // +-5 frames, not the previous frame's own rate: one bad frame set its own
+  // scale and a step could hide behind it (the 34% at st 0.4542 did).
+  const medOf = (k: 'rx' | 'ry'): number => {
+    const v: number[] = [];
+    for (let j = Math.max(2, i - 5); j <= Math.min(s.length - 2, i + 5); j++) {
+      if (j === i) continue;
+      v.push(Math.abs((s[j + 1][k] - s[j][k]) * 60));
+    }
+    if (!v.length) return 0;
+    v.sort((a, b) => a - b);
+    return v[Math.floor(v.length / 2)];
+  };
+  const denX = Math.max(0.4, medOf('rx'));
+  const denY = Math.max(0.4, medOf('ry'));
+  const stepX = Math.abs(vx1 - vx0) / denX;
+  const stepY = Math.abs(vy1 - vy0) / denY;
   // PASS W.5: the last air frame before the mat is the CONTACT: the foam's own
   // give takes the drawn root from -5.66 to -3.99 m/s and 1.01 to 0.41 m/s at
   // frame 479, which is the landing's braking, not a flight step. The velocity
@@ -861,7 +876,7 @@ const hipFail = hipFaults.length + (hipPeak > HIP_CLIMB_MAX ? 1 : 0);
 // the flight's are counted: they are the ones the vaulter can see.
 const rootPole = rootBad.filter((r) => r.pole);
 const rootBloom = rootBad.filter((r) => !r.pole);
-const rootFail = rootBloom.length;
+const rootFail = rootBloom.length + rootPole.length;
 if (rootPole.length) {
   console.log(`\n--- INFO: ${rootPole.length} pole-stage root step(s) - the grip solve's placement, counted separately (see the note in this file) ---`);
   for (const r of rootPole) console.log(`  frame ${r.i} ${r.what}: ${r.before.toFixed(2)} -> ${r.after.toFixed(2)}`);

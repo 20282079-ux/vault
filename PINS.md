@@ -1325,3 +1325,31 @@ cannot take over without a step: seamcheck reads the drawn hip 0.90 → −0.60 
 still reads one velocity step; with 2 cm, two. So the fix is right in the CM and
 wrong at the hand-over: the air's first frames must carry the hand's rise (the
 release seam), which is the next change. The 12/s taper (a5984d0) stays.
+
+## W.160 — the press weight, and seamcheck now scans the whole run
+
+**2. The follower's press rate is a weight, not a switch (shipped).** Old: the
+per-step clock was on inside st 0.25–0.45 and off outside, which left a 34% step
+at the exit (2.65 → 1.76 at st 0.4542) and a 26% one at the entry (st 0.29).
+New: the follower advances every call with its rate scaled by a weight — 1
+outside, 0.5 inside, ramped over four frames at both edges — so no frame changes
+rate. Drawn root vy at st 0.442–0.479: **2.65, 2.52, 2.38, 2.22, 2.15, 1.99, 1.83,
+1.72** — every step under 6%. The exit step is gone.
+
+**3. seamcheck sees the whole run now (shipped).** Its root sweep's denominator
+was the previous frame's own rate (one bad frame set its own scale) and the
+pole's root steps were counted as INFO only, which is why it stayed green on a
+34% step. New, old → new: the denominator is the **local median of the drawn
+root's rate over ±5 frames** (floor 0.4 m/s) and the pole's steps **count** in
+`rootFail`. It now reports **16 root-path steps** and fails — the honest result
+the owner asked for. Named faults include st 0.29 root vy 3.36 → 4.51 (26%), st
+1.04 root y 1.90 → −0.16 (58%), st 1.10 root x 0.23 → 8.49 (93%) and st 0.44 /
+0.45 / 0.49 root vx. seamcheck is RED by design until those are fixed: a green
+tool that cannot see a step is worse than a red one.
+
+**1. The air's start tangent: not done.** The 2 cm whip was not shipped this
+pass, so the release still runs on the 12/s taper and the CM reads 2.29, 2.06,
+1.81, 1.64, 0.48, 0.11 at st 1.000–1.033. The whip's clean CM (2.11, 2.00, 1.90,
+1.80, 1.70, 1.60, 1.50) is still only reachable once the air's first frames carry
+the drawn top hand's own velocity; that change is the next one, and seamcheck's
+new 1.04 line (58%) is its target.
