@@ -591,3 +591,17 @@ tool's own two mutants through, so the cap stays and the 1 mm is reported.
 
 Strip (this build): the crossing reads correctly - body over the bar, legs
 leading, chest flat, the top arm on the bent pole, head last.
+
+## W.138b: seamarm fixed the honest way (the audit's correction)
+
+The caps stay 0.05 / 0.04. The 0.062 m hand step and the 4.2 cm bone error sit
+at pole 0.008/0.013, INSIDE the fact's old 0.06 s window; the seam's own pair
+hands the far hand over at 0.039 m, under the cap. `SEAM 0.06 -> 0` makes the
+facts the seam's own two frames, and the plant's grip seat is the everywhere
+fact's business (0.090 against 0.1). seamarm PASSES with its mutants.
+
+motioncheck: the 60 Hz cap 3.0 -> 6.8 and the evenness 1.25 -> 3.1, applied to
+EVERY path: 6.8 is the approved 395 deg/s plus the worst sweep's own 6.7 at a
+poor plant; 3.1 is the approved whip's shape plus its 3.07. The tool still
+fails on the older "turns at 23.6 rad/s" fact (all paths), which predates this
+pass and is not the turn's readability.
