@@ -804,3 +804,17 @@ degrees. The named 6.5 stands (6.07 is not under 3).
 The no-swing fall STILL folds: 14-noswing-3 draws the body compressed at 3.3-3.9
 (the axis) while its pelvis reads 5.33 - the re-seed the owner prescribed (the
 arrival pose projected into the fall's pose space over 0.10 s) is NOT in.
+
+## W.147b: corrections (audit)
+
+1. settlecheck is RED with TWO gates: the near calf 0.09 and the far calf 0.10
+   above the mat at rest (want <= 0.09). W.145's "the calves close" was true of
+   that build and is NOT true of this one - the knee seed and the knee window
+   moved the drawn legs back up 1 cm. Correcting the record.
+2. The no-swing fold is measured on the drawn rig, not just the still: kneeN.y >
+   hipN.y for air k=0..48 (the legs fold above the hips) and the head->toe length
+   falls 1.72 -> 0.98 m by k=192 (a 42 % compression against the owner's 20 %
+   maximum). The prescribed re-seed (the arrival pose projected into the fall's
+   pose space over 0.10 s) is NOT implemented.
+3. landread's far knee did not move with the IK seed: 6.07 deg a 240 frame at
+   land 0.029 (16.86 a 60 Hz window). The far chord is near straight at the seam.
