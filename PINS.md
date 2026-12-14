@@ -1432,3 +1432,13 @@ frame the hip reverses. So the stopper is the top hand's own apex at 1.0417 (was
 st 1.04 line falls to 34%; landsteps reports a failing rate it did not have at
 HEAD, so the whip is NOT shipped this pass — the air's carry of the top hand's
 rise is still missing, exactly as the owner said.
+
+**W.163b — the push gets a rate (shipped).** Each knee (2, 5, 10 cm) moved the
+step instead of removing it because the press is a feedback loop: the shoulder is
+read from a root that already holds last frame's push, so nothing caps its speed.
+`need` now has one owner, advanced once per sim step (a step counter), at most
+**2.5 m/s** (old: no cap). seamcheck's worst root-x step at the graze:
+**81% → 31%** (frame 329: 0.23 → 2.67 m/s) and the drawn root's x at st 0.70–0.72
+has no step over 31%. The gate keeps its ten greens. soscheck's whole-run count
+goes 13 → 15 (two small ones appear where the ramped push starts and stops), so
+the total is not down; the worst is down by 50 points.

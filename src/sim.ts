@@ -2031,6 +2031,10 @@ export class VaultSim {
    *  plant's first drawn frame can continue it exactly. */
   private runEndRoot = { x: 0, y: 0 };
   private drawnRoot = { x: 0, y: 0 };
+  /** W.163b: the physics step counter and the press push's own state. */
+  private stepSeq = 0;
+  private needS = 0;
+  private needStep = -1;
   /** the drawn pelvis of the last built frame and its per-step velocity, for
    *  the release's own hand-over */
   private drawRoot: Vec | null = null;
@@ -5041,7 +5045,19 @@ export class VaultSim {
         // a smooth max (q + sqrt(q^2 + e^2)) / 2 has zero slope at q = 0 and
         // equals max(0, q) to 1 mm for |q| > 1 cm. e = 2 mm.
         const qN = dx - px;
-        const need = 0.5 * (qN + Math.sqrt(qN * qN + 4e-6));
+        const want = 0.5 * (qN + Math.sqrt(qN * qN + 4e-6));
+        // W.163b: THE PUSH HAS A RATE. The press is a feedback loop: the
+        // shoulder is read from a root that already holds last frame's push, so
+        // the push's speed is decided by geometry each frame and nothing caps it
+        // (every knee moved the step instead of removing it: dx reads 0 for ten
+        // frames, then 0.029, 0.103, 0.152 - the drawn root's x stepped 81%).
+        // One owner, advanced once per sim step, at most 2.5 m/s.
+        if (this.needStep !== this.stepSeq) {
+          this.needStep = this.stepSeq;
+          const dMax = 2.5 * Math.max(1e-4, this.stepDt);
+          this.needS += Math.max(-dMax, Math.min(dMax, want - this.needS));
+        }
+        const need = this.needS;
         // PASS W.35: the body offset, kept as a documented knob so the pass's
         // clearance ledger is reproducible. The press solve puts the top shoulder
         // on the arm's reach circle; PRESS_OFF carries the whole drawn body that
@@ -7212,6 +7228,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
    * vault - and a slow frame can never change the arc.
    */
   step(dt: number): void {
+    this.stepSeq++;
     if (this.frameCache && this.frameCache.time !== this.lastCacheT) {
       this.lastCacheT = this.frameCache.time;
       const cf = this.frameCache;
