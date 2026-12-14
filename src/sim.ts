@@ -3054,9 +3054,16 @@ export class VaultSim {
     this.bendDot += ba * dt;
     this.bendKick *= Math.exp(-dt * 2.2);
     this.bend += this.bendDot * dt;
-    if (this.bend < 0) {
-      this.bend = 0;
-      this.bendDot = Math.max(0, this.bendDot * 0.2);
+    // W.159: the straight pole's stop is tapered, not switched. The hard
+    // clamp cut the bend's rate to 20% in one frame and the drawn top hand's
+    // rise stopped dead with it (handTop.y 4.6009, 4.6076, 4.6078, 4.6075: a
+    // 1.6 m/s -> 0 kink at st 1.0292), taking the CM's own vy from 1.80 to 0.22
+    // in one frame. The rate now decays over the last 2 cm (about four frames
+    // at the release's own speed), so the arc's apex is smooth.
+    if (this.bend < 0.02) {
+      if (this.bend < 0) this.bend = 0;
+      this.bendDot *= 1 - Math.min(1, dt * 12);
+      if (this.bend === 0) this.bendDot = Math.max(0, this.bendDot);
     }
     if (this.bend > C.MAX_BEND) {
       this.bend = C.MAX_BEND;

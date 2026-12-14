@@ -1289,3 +1289,28 @@ with vy 3.35, 3.24, 4.75, 4.99: a one-frame vx kink at 0.2875 followed by a larg
 smooth turn, consistent with `gripShift`'s two-circle intersection
 (`h2 = topReach² − a²`) passing near its graze. `h2` was not measured and the
 solution was not touched.
+
+## W.159 — the straight pole's stop tapered (shipped)
+
+**Item 1's cause.** The CM is rebuilt as `hand + d·b` (line 3115) and its collapse
+at st 1.0292 is the drawn TOP HAND's, not a derivative: `handTop.y` read 4.6009,
+4.6076, **4.6078**, 4.6075 — a 1.6 m/s rise to zero in one frame — because the
+bend's spring crossed zero and the clamp cut `bendDot` to 20% in that frame.
+
+**Old → new.** Old: `if (bend < 0) { bend = 0; bendDot = max(0, bendDot * 0.2) }`.
+New: `if (bend < 0.02) { if (bend < 0) bend = 0; bendDot *= 1 - min(1, dt * 12); if
+(bend === 0) bendDot = max(0, bendDot) }` — the rate decays over the last 2 cm
+(about four frames) instead of switching. A 30/s taper was tried first and was
+worse (CM 1.41 → 0.85 → 0.11); 12/s is the picked one.
+
+Measured: the CM's own vy at st 1.000–1.088 reads 2.29, 2.06, 1.81, 1.64, **0.48**,
+0.11, 0.11 — was 2.29, 2.06, 1.90, 1.80, **0.22**, 0.11. The one-frame drop went
+from 1.58 to 1.16 m/s and is spread over two frames, but it is still 71% of the
+step at the apex and does not meet the 25% asked for. seamcheck passes (the
+release's 2.06 m/s arc stop is printed); posecheck, landsteps, polecheck and
+simcheck stay green.
+
+**Not done.** The clock window's exit still steps the drawn root 2.65 → 1.76 m/s
+(34%) at st 0.4542, and seamcheck's hip gate does not see it (its denominator is a
+±5-frame peak of the hip, not the root). The whole-run clock, the air pitch's
+0.1 deg margin and `h2`'s graze were not touched in this pass.

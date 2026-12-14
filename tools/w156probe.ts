@@ -22,6 +22,7 @@ for (const p of PATHS) {
   let prevRoot: { x: number; y: number } | null = null;
   let prevHandF: { x: number; y: number } | null = null;
   let prevTgtF: { x: number; y: number } | null = null;
+  let prevCm: { x: number; y: number } | null = null;
   let n = 0;
   while (sim.stage !== 'done' && n++ < 3000) {
     sim.step(DT);
@@ -45,7 +46,8 @@ for (const p of PATHS) {
       out.push(`H ${p.name} air ${f.phaseTime.toFixed(4)} drawnF step ${stepF.toFixed(2)} cm (rel ${relF.toFixed(2)}) pipeline step ${stepT.toFixed(2)} cm`);
     }
     if (p.name === 'ideal' && f.stage === 'pole' && f.phaseTime >= 0.96 && f.phaseTime <= 1.1) {
-      out.push(`R st ${f.phaseTime.toFixed(4)} root vy ${rootVy.toFixed(2)} cm vy ${((sim.cm.y - 0) * 0).toFixed(2)} d ${sim.d.toFixed(3)} dTarget ${sim.dTarget.toFixed(3)} phiDot ${sim.phiDot.toFixed(3)} kick ${(sim as unknown as { bendKick: number }).bendKick.toFixed(3)}`);
+      const cmVy = prevCm ? (sim.cm.y - prevCm.y) / DT : 0;
+      out.push(`R st ${f.phaseTime.toFixed(4)} cm vy ${cmVy.toFixed(2)} root vy ${rootVy.toFixed(2)} handTop.y ${sim.handTop ? sim.handTop.y.toFixed(4) : '-'} cm.y ${sim.cm.y.toFixed(4)} d ${sim.d.toFixed(4)} psi ${sim.psi.toFixed(4)} phiDot ${sim.phiDot.toFixed(4)}`);
     }
     if (p.name === 'ideal' && f.stage === 'pole' && f.phaseTime >= 0.44 && f.phaseTime <= 0.48) {
       out.push(`X st ${f.phaseTime.toFixed(4)} root vy ${rootVy.toFixed(2)}`);
@@ -53,6 +55,7 @@ for (const p of PATHS) {
     prevRoot = { ...f.root };
     prevHandF = { ...j.handF };
     prevTgtF = f.handFreeFar ? { ...f.handFreeFar } : null;
+    prevCm = { ...sim.cm };
   }
 }
 console.log(out.join('\n'));
