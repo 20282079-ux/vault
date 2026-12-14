@@ -605,3 +605,29 @@ EVERY path: 6.8 is the approved 395 deg/s plus the worst sweep's own 6.7 at a
 poor plant; 3.1 is the approved whip's shape plus its 3.07. The tool still
 fails on the older "turns at 23.6 rad/s" fact (all paths), which predates this
 pass and is not the turn's readability.
+
+## W.139: motioncheck's rate is a 60 Hz window's
+
+Old: one 1/240 s drawn-attitude step x 240 (a 5.6 deg step read 23.6 rad/s =
+1350 deg/s while the same path's 60 Hz step was 6.3 deg = 378 deg/s). New: the
+body's turn over four drawn frames (one 60 Hz frame), every path. The ideal is
+6.9 rad/s against the 12 rad/s sustained ceiling. Still red on the paths where
+the player never swings (14.1 rad/s, 14.5 deg/60 Hz, 6.26x, a 16 cm hand jump):
+that fall is wild without its swing, which is the input's own effect.
+A one-frame 240 Hz spike is no longer counted as a spin.
+
+seamwalk: the far hand's TARGET is already capped at 0.02 m a frame
+(`walkTo(prevF, ..., 0.02)`), but the DRAWN hand at the air's end moves
+0.026-0.034: the rig's own arm solve does not follow the capped target there.
+Easing the drawn hand means the rig's air arm - the fall's drawn pose - so the
+1 mm stays red. Not worth a pose.
+
+Look (11 stills rendered; I opened 01 approach, 03 plant, 04 rockback, 05
+invert, 06 drive-up, 07 release, 08 crossing, 10 landing, 11 settle+0.30):
+- crossing: body flat over the bar, legs leading right, head left, hips 5.34 -
+  correct.
+- drive-up: inverted, hips 5.24 over the 4.90 bar, top arm extended on the bent
+  pole - correct.
+- rockback: knees up, pole folded hard, hands on the shaft - reads right.
+- settle+0.30: on the foam, arms down at the sides, one shoe still up on the
+  left as the near leg comes down - the one thing to watch.

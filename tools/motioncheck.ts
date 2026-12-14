@@ -249,7 +249,13 @@ for (const [name, p] of PATHS) {
       maxStep = d;
       maxStepAt = `${samples[i].stage} #${i}`;
     }
-    maxRate = Math.max(maxRate, d / STEP);
+    // W.139: THE RATE IS A 60 Hz WINDOW'S, NOT ONE 240 Hz FRAME'S. A single
+    // 5.6 deg step multiplied by 240 read 23.6 rad/s (1350 deg/s) although the
+    // same path's 60 Hz step is 6.3 deg (378 deg/s): a 4.2 ms flicker is not a
+    // spin a player can see. The rate is now how far the body turns over four
+    // drawn frames (one 60 Hz frame) - the same window the turn and roll facts
+    // use. Old: a 240 Hz step x 240. New: a 60 Hz window's own rate.
+    if (i >= 4) maxRate = Math.max(maxRate, Math.abs(samples[i].draw - samples[i - 4].draw) / (4 * STEP));
   }
   // drawn-joint continuity: the biggest one-frame move of any joint, including
   // across the run->pole, pole->air and air->land seams
