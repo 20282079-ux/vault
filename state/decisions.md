@@ -278,3 +278,7 @@ is not lowered. motioncheck pops stay at 2.
 - Old: `BACK_AT = 8.04` (want +-0.03). New: **7.60**.
 - Reason: 8.04 came from W.4's raised plan (`PLAN_CLEAR 0.78`, back 8.037 s). W.121 lowered `PLAN_CLEAR 0.75 -> 0.42` and `PLAN_CLEAR_TOP 0.84 -> 0.45`, so the drawn air is 1.725 s and back contact is 7.596 s. Reaching 8.04 needs a 2.169 s air and moves the protected crossing CM/peak/release.
 - `hips pass late` gained `HIPS_TIME_FRAC = 0.55`: the hips must pass the top hand at >= 55% of the pole stage (measured 0.650 s of 1.09 s = 60%; the escaped mutant is 46%). The attitude fact alone could not see it because the trunk is already -157.6 deg at pole 0.50.
+
+## 2026-12-15 W.224: no guard limit moved
+- `landknee`, `settlecheck` and `posecheck`'s landing facts now pass with no limit changed and no fact removed. `landelbow` dropped 52 -> 42 by real geometry, not by a looser limit; its remaining 42 are the chest-normal branch, named as a blocker outside the landing files.
+- `src/rig.ts`: the `kneeside` mutant moved AFTER the land pose copy. It was dead (the pose overwrote it), so `landknee`'s fifth mutant could never go red; it is now live and passes.

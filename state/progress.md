@@ -694,3 +694,12 @@ printed/rendered.
 - `legsplit`: diff wrapped to -180..180 (hips 4.3..8.0 deg apart, knees 0.115..0.190 m).
 - glitchcheck 448 (cap 449), motioncheck 1 (pre-existing turn rate 3.11x), protected numbers unchanged (crossing CM 5.386, peak 5.392, release f352, air 1.600).
 - Bundle: `dist/assets/index-BMmRL1p_.js`, 189,237 B.
+
+## W.224 — landing: legs, rest pose, settle (2026-12-15)
+- `landknee`: FAIL 4 -> PASS (min knee 30.3 deg, worst 60 Hz knee step 0.8 deg, chest-normal 25/25 air + 265/265 mat, seam knee step 0.021 m, legs +0.020 m above the foam, 5/5 mutants).
+- `settlecheck`: FAIL 3 -> PASS (calves 0.08/0.08 m above the foam, rest knees 47/34, worst 240 Hz turn 2.72 deg, 8/8 mutants).
+- `posecheck`: landing facts pass (settle knees 47/34, landread 15.17 -> 2.72 deg/240 Hz). 1 problem left, the pole's toeN 0.22 m at pole@0.63.
+- `w178glitch`: 448 -> 421 (cap 449). `motioncheck` 1 (the pre-existing ideal turn rate 3.11x). `matcheck` PASS, `legcheck` PASS, `simcheck` CM 5.387 / peak 5.391 unchanged, seam pelvis step 0.0774 m unchanged.
+- The change: the land legs are chord-driven (`src/landpose.ts` flex walks from the seam's flexion to the rest's on the rest chord's ray), `REST_HIP = 0.085`, rest ankle on the foam at +0.056, far hand planted until 0.46, root x clamped 0.724-0.780. `src/rig.ts`: the fifth `landknee` mutant now runs after the land pose copy.
+- `landelbow` FAIL 52 -> 42: every one is "elbow above its shoulder" by geometry on the chest-normal branch; it needs the air's drawn arm side, which is outside the landing files.
+- Bundle: `dist/assets/index-4iC0PVpc.js`, 189,924 B. gh-pages `6e46665`.

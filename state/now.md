@@ -1,4 +1,4 @@
-# now — VAULTR W.223 (crossing shoe and swing knees fixed; invert pose, landing and pole timing open)
+# now — VAULTR W.224 (crossing shoe, swing knees and landing fixed; invert pose and pole timing open)
 
 ## Goal
 
