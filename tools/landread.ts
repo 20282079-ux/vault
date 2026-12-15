@@ -83,7 +83,7 @@ const turnDeg = (a: number, b: number): number => {
 export type LandFrame = {
   /** the drawn frame's index (60 Hz) */
   frame: number;
-  stage: 'air' | 'land';
+  stage: 'air' | 'land' | 'pole';
   /** the stage's own clock: air phaseTime, land landT */
   t: number;
   /** absolute sim time */
@@ -168,7 +168,7 @@ const sideOf = (s: Vec, e: Vec, h: Vec): number =>
 /** Build the canonical vault and draw it at the game's 60 Hz through the
  *  renderer's exact chain. The returned rows are the aired and landed frames
  *  from air 1.50 s to land 1.20 s. */
-export function readLand(every: number = DRAW_EVERY): LandFrame[] {
+export function readLand(every: number = DRAW_EVERY, includePole: boolean = false): LandFrame[] {
   const sim = new VaultSim();
   sim.reset();
   sim.runQ = 1;
@@ -238,9 +238,9 @@ export function readLand(every: number = DRAW_EVERY): LandFrame[] {
       dn: dirOf(rig.j.elbowN, rig.j.shoulderN),
       df: dirOf(rig.j.elbowF, rig.j.shoulderF),
     };
-    const stage = f.stage === 'air' || f.stage === 'land' ? f.stage : undefined;
+    const stage = f.stage === 'air' || f.stage === 'land' || (includePole && f.stage === 'pole') ? f.stage : undefined;
     if (!stage) continue;
-    const t = stage === 'air' ? f.phaseTime : sim.landT;
+    const t = stage === 'air' || stage === 'pole' ? f.phaseTime : sim.landT;
     if (stage === 'air' && t < AIR_FROM - 1e-9) continue;
     if (stage === 'land' && t > LAND_TO + 1e-9) continue;
     const j = rig.j;

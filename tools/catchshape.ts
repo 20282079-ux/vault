@@ -58,7 +58,6 @@ const NECK_STEP = 3;
 const HEAD_FROM = 1.6;
 const HEAD_MIN = 0.2;
 const HOLD_MAX = 0.15;
-const HOLD_TO = 99;
 const VIS_FROM = 0.1;
 const VIS_TO = 0.45;
 
@@ -174,6 +173,7 @@ const facts = (rows: R[]): Facts => {
     if (Math.abs(d) * 180 / Math.PI > NECK_STEP + 1e-9) out.neckStep.push(`the neck turns ${(Math.abs(d) * 180 / Math.PI).toFixed(1)} deg in one 60 Hz frame at land ${land60[i].t.toFixed(3)} (want <= ${NECK_STEP})`);
   }
   for (const r of rows) {
+    if (r.stage !== 'air' && r.stage !== 'land') continue;
     // W.119: the hand-head fact is the owner's REST at 0.95 (the fold owns
     // 0.55-0.95 and the rest holds to 1.200); air: from 1.60. The cut below is
     // still the catch's 0.10-0.45 window, so it must not inherit this window.
@@ -207,35 +207,41 @@ const facts = (rows: R[]): Facts => {
   for (const side of ['n', 'f'] as const) {
     const h = holdOf(rows, side);
     if (h.hold > HOLD_MAX + 1e-9) {
-      out.hold.push(`the ${side === 'n' ? 'near' : 'far'} elbow holds inside a 5 mm world ball for ${h.hold.toFixed(2)} s at air ${h.t.toFixed(2)} (want <= ${HOLD_MAX})`);
+      out.hold.push(`the ${side === 'n' ? 'near' : 'far'} elbow holds inside a ${BAND} deg band for ${h.hold.toFixed(2)} s at pole ${h.t.toFixed(2)} (want <= ${HOLD_MAX})`);
     }
   }
   return out;
 };
 
-// W.112 #2: THE AIR HOLD IS WORLD SPACE. The hands ride the pole, so their
-// body-frame angle can hold while the pole carries them; a world point that
-// moves is not frozen. A hand or elbow that stays inside a 5 mm ball for more
-// than 0.15 s is the real freeze the owner means.
+// W.232: THE CATCH HOLD IS THE POLE CATCH. The catch is where the top hand is
+// fixed on the shaft and the body starts to pivot under it (pole 0 to release).
+// The elbows must keep moving there: bottom elbow driving forward, top elbow
+// extending, no elbow held inside the brief's 2 deg band for 0.15 s.
+const BAND = 2;
 const holdOf = (rows: R[], side: 'n' | 'f'): { hold: number; t: number } => {
-  const hw = rows.filter((r) => r.stage === 'air' && r.t >= HEAD_FROM - 1e-9 && r.t <= HOLD_TO);
-  const pt = (r: R, k: number): V => (side === 'n' ? [r.j.handN, r.j.elbowN] : [r.j.handF, r.j.elbowF])[k];
+  const hw = rows.filter((r) => r.stage === 'pole');
+  const ang = (r: R): number =>
+    side === 'n'
+      ? interior(r.j.shoulderN, r.j.elbowN, r.j.handN)
+      : interior(r.j.shoulderF, r.j.elbowF, r.j.handF);
   let best = { hold: 0, t: 0 };
-  for (let k = 0; k < 2; k++) {
-    for (let i = 0; i < hw.length; i++) {
-      let far = 0;
-      for (let q = i + 1; q < hw.length; q++) {
-        far = Math.max(far, dist(pt(hw[i], k), pt(hw[q], k)));
-        if (far > 0.005) break;
-        if (hw[q].t - hw[i].t > best.hold) best = { hold: hw[q].t - hw[i].t, t: hw[i].t };
-      }
+  for (let i = 0; i < hw.length; i++) {
+    let lo = ang(hw[i]);
+    let hi = lo;
+    for (let q = i + 1; q < hw.length; q++) {
+      const a = ang(hw[q]);
+      lo = Math.min(lo, a);
+      hi = Math.max(hi, a);
+      if (hi - lo > BAND + 1e-9) break;
+      const dt = hw[q].t - hw[i].t;
+      if (dt > best.hold) best = { hold: dt, t: hw[i].t };
     }
   }
   return best;
 };
 
 // W.113: ONE INSTRUMENT. The walk is tools/landread.ts's drawn 60 Hz chain.
-const rows = readLand();
+const rows = readLand(4, true);
 const base = facts(rows);
 const mat = rows.filter((r) => r.stage === 'land');
 const air = rows.filter((r) => r.stage === 'air' && r.t >= HEAD_FROM - 1e-9);
@@ -293,7 +299,25 @@ const cases: [string, string, R[]][] = [
   // and the scoped 0.10-0.45 fact no longer had teeth).
   ['cut', 'a forearm drawn across the chest', (() => { const c = copy(); for (const r of c) if (r.stage === 'land') { r.j.elbowN = { x: r.j.chest.x + 0.20, y: r.j.chest.y - 0.20 }; r.j.handN = { x: r.j.chest.x + 0.30, y: r.j.chest.y + 0.20 }; } return c; })()],
   ['visible', 'the far hand drawn inside the torso', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= VIS_FROM && r.t <= VIS_TO) { r.j.handF = { ...r.j.chest }; } return c; })()],
-  ['hold', 'a frozen near elbow', (() => { const c = copy(); const a = c.find((r) => r.stage === 'air' && r.t >= HEAD_FROM)!; const frozen = { ...a.j.elbowN }; for (const r of c) if (r.stage === 'air' && r.t >= a.t) r.j.elbowN = { ...frozen }; return c; })()],
+  ['hold', 'a frozen near elbow', (() => {
+    const c = copy();
+    const a = c.find((r) => r.stage === 'pole')!;
+    const frozen = interior(a.j.shoulderN, a.j.elbowN, a.j.handN);
+    for (const r of c) {
+      if (r.stage !== 'pole') continue;
+      const s = r.j.shoulderN;
+      const h = r.j.handN;
+      const u = { x: h.x - s.x, y: h.y - s.y };
+      const L = Math.hypot(u.x, u.y) || 1;
+      const mid = { x: (s.x + h.x) / 2, y: (s.y + h.y) / 2 };
+      const side = Math.sign((h.x - s.x) * (r.j.elbowN.y - s.y) - (h.y - s.y) * (r.j.elbowN.x - s.x)) || 1;
+      const px = (-u.y / L) * side;
+      const py = (u.x / L) * side;
+      const hgt = (L / 2) / Math.tan((Math.PI * frozen) / 360);
+      r.j.elbowN = { x: mid.x + px * hgt, y: mid.y + py * hgt };
+    }
+    return c;
+  })()],
 ];
 
 let green = true;

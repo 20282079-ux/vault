@@ -159,8 +159,8 @@ export const C = {
   // 101.7-111.1, far hand 0.511 m from its shoulder, pair 0.380 m.
   RUN_CARRY_GAP: 0.38, // the carry's two-hand split along the shaft
   RUN_CARRY_SLIDE: 0.20, // the whole pair slid down the shaft toward the butt
-  RUN_CARRY_X0: 0.30, // the carry hand's grip point ahead of the hip (was 0.45)
-  RUN_CARRY_Y0: 0.28, // ... and above it (was 0.45: the hip's front now)
+  RUN_CARRY_X0: 0.38, // W.232: carry hand point ahead of the hip (W.231: 0.30; was 0.45)
+  RUN_CARRY_Y0: 0.36, // ... and above it (W.231: 0.28; was 0.45: the hip's front now)
   RUN_CARRY_TILT: 32, // the carry's shaft angle, up-forward (was 30)
   /** W.185: the carried pole is DRAWN this far out from the body, a draw offset
    *  only (order 1); 7 mm is the owner's own ceiling. */
@@ -452,6 +452,20 @@ function curlAt(psi: number, t = 0): number {
   // that read as the trunk bending). The pole's C earlier in the swing is
   // untouched: it is the real vaulter's back over the bar, not the flight's
   // turn.
+  // W.232: full extension at the release (old 0.5 left 16 deg of arch and a
+  // 0.684 m crown at the release); the spine opens to the straight long body
+  // through the last 0.2 s, so the release carries the same crown as the long
+  // swing. Draw-only spine arch; the physics and the release time never see it.
+  const open = 1 - smooth(clamp((t - (C.TURN_IDEAL + C.RELEASE_DELAY - 0.4)) / 0.4, 0, 1));
+  return arch * open + ball;
+}
+
+/** W.232: the grip/press solve's spine arch, kept at the pre-W.232 shape so
+ *  the W.227 release hand-over and the drawn root stay exactly where they were
+ *  fixed; the drawn spine itself (curlAt) opens straight for the long release. */
+function curlSolveAt(psi: number, t = 0): number {
+  const arch = 0.32 * smooth(clamp((psi - 1.1) / 0.8, 0, 1));
+  const ball = 0.16 * smooth(clamp((t - 0.6) / 0.14, 0, 1)) * (1 - smooth(clamp((t - 0.8) / 0.22, 0, 1)));
   const open = lerp(1, 0.5, smooth(clamp((t - (C.TURN_IDEAL + C.RELEASE_DELAY - 0.2)) / 0.2, 0, 1)));
   return arch * open + ball;
 }
@@ -846,6 +860,14 @@ const POLE_YAW: readonly [number, number][] = [
   [0.96, 1],
   [1.2, 1],
 ];
+/** W.232: the release's draw-only trunk extension. POLE_PITCH's tail ends at
+ *  the 162.25 crossing the rebuilt table was authored to; the owner's release
+ *  crossing is -166.0 (turncheck's seat band 1.11). The trim eases the drawn
+ *  trunk, table and air seam together, to -165.5 at the release (margin 0.50
+ *  inside the seat band); the table itself is untouched. */
+const POLE_RELEASE_TRIM_DEG = 3.25;
+const POLE_RELEASE_TRIM_FROM = 0.94;
+const POLE_RELEASE_TRIM_TO = 1.12;
 
 /** Where the drawn swing finishes on the pole before the turn-over: past
  *  horizontal with the head down and the legs up in line with the body — the
@@ -3474,7 +3496,11 @@ export class VaultSim {
     // PASS W: the drawn tables are authored in REFERENCE pole time (a 5.08 m
     // grip); a shorter pole runs the same beats faster, so they are read on
     // the scaled clock. One owner for that scale (clockK).
-    this.drawnPitch = linP(this.pitchKeys, t / this.clockK) * D2R;
+    {
+      const u = t / this.clockK;
+      const trim = POLE_RELEASE_TRIM_DEG * smooth(clamp((u - POLE_RELEASE_TRIM_FROM) / (POLE_RELEASE_TRIM_TO - POLE_RELEASE_TRIM_FROM), 0, 1));
+      this.drawnPitch = (linP(this.pitchKeys, u) + trim) * D2R;
+    }
 
     // don't let the athlete rotate through the pole's plane
     if (this.psi > 3.32) {
@@ -3981,7 +4007,7 @@ export class VaultSim {
     // rate at u=0 exactly instead of guessing a slope from two frames
     const attAt = (uu: number): number => {
       const u = clamp(uu, 0, 1);
-      let a = u <= LAY_START ? this.crossAng : lerp(this.crossAng, planeAtt, clamp((u - LAY_START) / Math.max(1e-3, FLAT_AT - LAY_START), 0, 1));
+      let a = u <= LAY_START ? this.airFromAng : lerp(this.airFromAng, planeAtt, clamp((u - LAY_START) / Math.max(1e-3, FLAT_AT - LAY_START), 0, 1));
       // PASS W.120: the lay-out after the plane is a WINDOW of its own, not a
       // fixed 0.47 of the air. The W.119 flight reached the plane at p 0.26 and
       // had 0.47-0.26 of the fall to lay out; the real 4.95 m grip hands the
@@ -4025,7 +4051,7 @@ export class VaultSim {
       // the no-swing and no-turn paths at the air's second frame. The window now
       // grows with the offset, so a large hand-over is the same readable speed
       // as the ideal's and a small one is untouched.
-      const off = Math.atan2(Math.sin(this.rollSeam.att0 - this.crossAng), Math.cos(this.rollSeam.att0 - this.crossAng));
+      const off = Math.atan2(Math.sin(this.rollSeam.att0 - this.airFromAng), Math.cos(this.rollSeam.att0 - this.airFromAng));
       // W.142b: EXACTLY 0.18 INSIDE 3 deg, so the ideal vault's own entry is
       // bit-identical (its |off| is ~1 deg); the window only grows past that.
       // W.148: the W.145 formula is restored - the fixed 0.18 read the calves
@@ -4833,6 +4859,7 @@ export class VaultSim {
     let poleAbove = C.POLE_ABOVE;
     let bend = this.bendDrawn;
     let hang: Vec = { x: 0, y: 0 };
+    let poleTrim = 0;
     // Pass M: the flight's arch, resolved in the air branch from the drawn
     // shoulder's own position (see AIR_CURL_BASE)
     let curlAir = 0;
@@ -5007,7 +5034,9 @@ export class VaultSim {
       // grip, and the cap only stops it just short of the physics' roll past
       // vertical. The bar is judged on this drawn frame, so the cap is gameplay,
       // not decoration.
-      const drawPsi = this.drawnPitch;
+      const uTrim = this.stageTime / this.clockK;
+      poleTrim = POLE_RELEASE_TRIM_DEG * D2R * smooth(clamp((uTrim - POLE_RELEASE_TRIM_FROM) / (POLE_RELEASE_TRIM_TO - POLE_RELEASE_TRIM_FROM), 0, 1));
+      const drawPsi = this.drawnPitch - poleTrim;
       const u = { x: -Math.sin(drawPsi), y: Math.cos(drawPsi) };
       up = u;
       // Hand over the body's tilt from the plant stride: on the runway the
@@ -5131,10 +5160,11 @@ export class VaultSim {
       // hands on the pole (armcheck's pressArms, and the 1 cm grip gap).
       const archK = smooth(clamp((this.stageTime - 0.58) / 0.05, 0, 1));
       const drawCurl = lerp(curlAt(this.psi, this.stageTime / this.clockK), curlAt(this.psi, this.stageTime), archK);
+      const solveCurl = lerp(curlSolveAt(this.psi, this.stageTime / this.clockK), curlSolveAt(this.psi, this.stageTime), archK);
       this.drawCurlNow = drawCurl;
       // Both hands stay on the pole through the swing; the turn-over brings
       // them together and the air seam takes them off.
-      const twoHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, drawCurl, twist, this.gripBranch ?? undefined);
+      const twoHang = gripShift(root, up, fwd, this.handTop!, drawLow, this.stageTime, solveCurl, twist, this.gripBranch ?? undefined);
       // carry the unblended runway-side branch to the next frame: the press
       // hangs under the hands, and the branch itself must stay continuous
       this.gripBranch = twoHang.preferred;
@@ -5164,7 +5194,7 @@ export class VaultSim {
       // root + up*0.4 anchor was 0.18 m short once the trunk went vertical under
       // the half-turn, which left the press arm stretched off the pole
       // (armcheck measured a 0.80 m span on a 0.62 m arm).
-      const sh = gripShoulders(root, up, fwd, drawCurl, twist, girdleAt(this.stageTime)).n;
+      const sh = gripShoulders(root, up, fwd, solveCurl, twist, girdleAt(this.stageTime)).n;
       const ddx = this.handTop!.x - sh.x;
       const ddy = this.handTop!.y - sh.y;
       const dd = Math.hypot(ddx, ddy) || 1;
@@ -5352,7 +5382,7 @@ export class VaultSim {
       // wall's release lead, and this press. Each owns one seam; the press is
       // the only one that moves the body away from the grip.
       if (pressK > 0) {
-        const shp = gripShoulders(root, up, fwd, drawCurl, twist, girdleAt(this.stageTime)).n;
+        const shp = gripShoulders(root, up, fwd, solveCurl, twist, girdleAt(this.stageTime)).n;
         const px = shp.x - this.handTop!.x;
         const py = shp.y - this.handTop!.y;
         // The press's clock is the DRAWN ELBOW ANGLE, not the reach: 108 deg at
@@ -5640,7 +5670,7 @@ export class VaultSim {
         // clear on every collcheck variant.
         const letGo = smooth(clamp((this.stageTime - (C.GRIP_CLOSE_START + 0.01)) / 0.12, 0, 1));
         if (letGo > 0) {
-          const g = gripShoulders(root, up, fwd, drawCurl, twist, girdleAt(this.stageTime));
+          const g = gripShoulders(root, up, fwd, solveCurl, twist, girdleAt(this.stageTime));
           const R = 0.50;
           const dropK = smooth(clamp((this.stageTime - 0.72) / 0.12, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.95) / 0.13, 0, 1)));
           const drop = 0.10 * dropK;
@@ -5660,7 +5690,7 @@ export class VaultSim {
       // snapping through the last millimetres of chord (angle vs chord is ~5
       // deg/mm at full extension: a chord-following arm jumps 35 deg in one
       // drawn frame there). The hand never draws past the arm.
-      const lowSh = gripShoulders(root, up, fwd, drawCurl, twist, girdleAt(this.stageTime)).f;
+      const lowSh = gripShoulders(root, up, fwd, solveCurl, twist, girdleAt(this.stageTime)).f;
       const ldx = drawLow.x - lowSh.x;
       const ldy = drawLow.y - lowSh.y;
       const ld = Math.hypot(ldx, ldy) || 1;
@@ -7394,6 +7424,11 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       if (f.legAnkleFar) f.legAnkleFar = step(this.footDraw?.f, f.legAnkleFar);
       this.footDraw = { n: f.legAnkleNear, f: f.legAnkleFar };
     }
+    if (!raw && st === 'pole' && poleTrim !== 0) {
+      const c = Math.cos(poleTrim), sn = Math.sin(poleTrim);
+      f.up = { x: f.up.x * c - f.up.y * sn, y: f.up.x * sn + f.up.y * c };
+      f.fwd = { x: f.fwd.x * c - f.fwd.y * sn, y: f.fwd.x * sn + f.fwd.y * c };
+    }
     return f;
   }
 
@@ -7444,7 +7479,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // drawn trunk with it - the trail leg's toe moved 0.7 mm a frame for no
     // reason but the read.
     const seat = this.rowLow ?? f.handLow;
-    const curlNow = curlAt(this.psi, this.stageTime);
+    const curlNow = curlSolveAt(this.psi, this.stageTime);
     let bestTh = this.pinThPrev;
     let bestOver = Infinity;
     let pinNear: number | null = null;

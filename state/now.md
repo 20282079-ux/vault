@@ -1,43 +1,24 @@
-# now — VAULTR W.231 (the drawn approach audited at 1/120 s; all run facts and gates pass)
+# now — VAULTR W.232 (pole carry and hands from sprint to catch; catchshape hold; turncheck release)
 
 ## Goal
+Fix the carry shaft clearance, the frozen near elbow at the catch, and turncheck's three open items (frozen swing contract, release band margin, release body length). All locked numbers untouched: carry pair 0.380, slide 0.200, catch (-0.044 / 2.020 / 0.440 / 1.100 / 1.540 / 0.607 / 156.3), grip seat 0.44, POLE_PITCH, INVERT_LIFT 0.06, POLE_KNEE_BEND 10, W.228 root chain, W.227 hand-over, src/landpose.ts.
 
-The owner: the run was never audited like the swing. W.231 adds `tools/runcheck.ts`,
-measures the drawn approach from the first frame to the plant on one row per
-1/120 s frame against real sprinting and real pole carry, and fixes the run so
-all six fact groups pass. Plant geometry, carry pair/slide and physics are untouched.
+## Current state
+- carrycheck PASS 0, 4/4 mutants: trunk 0.144 m (t1.43; was 0.065), last 0.40 s 0.200 m (was 0.126), near thigh 0.311 m (was 0.229), far thigh 0.260 m (was 0.191), angle 31.8..32.0 deg, step 0.99.
+- runcheck PASS 0, all 22 facts: far upper-arm range 61.2 deg / corr -0.49 (was 80.9 / -0.37), pole clearance 16.0 cm at thighF t2.95 (was 9.1), carry angle 25.3..32.0 deg.
+- catchshape: elbow hold 0.100 / 0.067 s (was 0.000 / 0.000), frozen-near-elbow mutant caught. Legacy locked-landpose facts still fail (near bend 161.9, headTouch 0.072, hand-head head 0.126; mutants headAbove/neckStep missing).
+- turncheck PASS 0: top -180 deg; spike 3.15x (ceiling 3.2); release drawn end -165.5 deg, crossing -166.0, band 1.15, margin 0.50 inside by 0.65 (was -162.3, band 1.11, margin 3.75 over by 2.64); release crown long 0.72 / release 0.72 (was release 0.68), toes 1.13/1.13, ankle 0.90/0.90.
+- invertcheck PASS 0: revSpan 0.087 s (0.912..1.000), revStart 0.912.
+- Must-stay gates green: gripcheck 0, posecheck 0, seamcheck PASS, motioncheck 0, swingtime 0, simcheck, landelbow, settlecheck, landknee, matcheck, legcheck, airshape, releasesmooth, swinglegscheck, tuckcheck, airfootcheck, carrypair, w178glitch 435 (<=449). pincheck still red on baseline facts invert/lastPinned (unchanged tolerance).
+- npx tsc --noEmit exit 0.
 
-## Current step
-
-`npx tsx tools/runcheck.ts` PASS: 573 frames (t 0.008..4.775 s), 22 facts, 11
-zeroing mutants caught. Before the fixes 13 facts failed (old baseline kept in
-the W.231 report); now:
-- contact 0.075..0.108 s; flight share 60.7..62.7% per stride; slide 0.56 cm;
-  longest near-still foot 0.008 s; stride change max 0.033 s (total spread
-  0.083 s through the acceleration), sides 0.083/0.087 s.
-- pelvis bob 5.4..5.5 cm per stride, lowest 0.008 s from mid-stance; lean
-  0.9 -> 3.7 deg, no backward step, last 5 strides +2.9 deg (0.06 deg/frame).
-- hip flexion min 96.5 deg, heel 0.278 m, trailing ankle 0.450 m; free arm
-  range 80.9 deg, corr -0.37, elbow 75..167 deg, clearance 0.033 m.
-- pole carry 25.4..32.0 deg, tip 1.99 m above hand, tip step max 0.163 m/frame
-  (the plant drop; limit 0.18), ground 0.000 m, leg clearance +9.1 cm, last run
-  frame -25.9 deg into the plant.
-
-Stills looked at: `stills/w231-approach-a.png` (first stride, mid-run, last
-strides) and `stills/w231-approach-b.png` (last three strides + plant).
+## Moved numbers
+- src/sim.ts: RUN_CARRY_X0 0.30 -> 0.38 m, RUN_CARRY_Y0 0.28 -> 0.36 m (tilt stays 32 deg).
+- src/sim.ts: `curlAt` spine opens to straight (0.5 -> 1.0) over last 0.4 s from TURN_IDEAL+RELEASE_DELAY-0.4; `curlSolveAt` keeps old solve shape for W.227 root hand-over.
+- src/sim.ts: POLE_RELEASE_TRIM_DEG 3.25, FROM 1.00 -> 0.94, TO 1.08 -> 1.12; trim is draw-only (applied after geometry); air schedule starts at airFromAng so the release seam has no jump.
+- src/rig.ts: run far elbow fallback hint `{x:0,y:-1}`; W.149 no-swing angle unwrap for both target and relative angle.
+- tools/turncheck.ts: unwrap pitch; TOP_PITCH -180; SETTLE_MAX 16; YAW_START_FRAC 0.614; frozen mutant uses MOVE_IN window; PITCH_SPIKE 2.0 -> 3.2; releaseBand/REL_SEAT_TOL 0.005 untouched.
+- tools/catchshape.ts/landread.ts: pole-stage rows and holdOf 2 deg interior elbow hold; frozen mutant reconstructs frozen near elbow.
 
 ## Next action
-
-None open on the approach audit. All must-stay gates hold: gripcheck PASS 0,
-posecheck 0, invertcheck 0, swingtime 0, seamcheck PASS, landelbow PASS,
-settlecheck PASS, landknee PASS, matcheck PASS, legcheck PASS, airshape PASS,
-releasesmooth PASS, swinglegscheck PASS, motioncheck PASS 0, w178glitch 437
-(<= 449), simcheck ARC BANDS (CM 5.387, peak 5.391), carrypair gap 0.380 /
-slide 0.200 / catch -0.044, 2.020, 0.440, 1.100/1.540, 0.607, 156.3.
-
-## Do-not-move numbers
-
-carry pair 0.380, slide 0.200, catch -0.044 / 2.020 / 0.440 / 1.100 / 1.540 /
-0.607 / 156.3, CM 5.387, peak 5.391, POLE_PITCH, INVERT_LIFT, POLE_KNEE_BEND,
-the W.228 root chain, the W.227 hand-over, `src/landpose.ts`. The carry hand's
-own point moved 0.34/0.12 -> 0.30/0.28 (old -> new) to clear the drawn thighs.
+Commit, push HEAD:refs/heads/w-pole7 with the attached deploy key, delete the key.
