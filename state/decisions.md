@@ -202,3 +202,11 @@
 - Capping the drawn knee's step relative to the body fixes the joint figure
   (19 -> 11 cm) but breaks 1d and 2a and raises glitchcheck to 476. Reverted.
   The fault is the IK's knee near full extension at the toe-off, not the result.
+
+## W.195 — the run's drawn knee is the IK's knee, not legKneeNear
+
+- Clamping the chord at 0.995 and taking the bend side from the previous knee
+  changes nothing in the run: the drawn knee at 4.6667 is the IK's (-4.834,
+  0.542), not the handed-over legKneeNear (-4.876, 0.550). The next pass must
+  find what replaces kneeN after `kneeN = f.legKneeNear ?? ikN.mid`.
+- The rig clamp did remove one angle pop (220 -> 219).

@@ -1505,8 +1505,18 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // a straight-leg frame, where an IK side hint has no sign). The rig only
     // falls back to solving here for a frame that arrives without them.
     const chestN = { x: fwd.x * f.front, y: fwd.y * f.front };
-    const ikN = ik2(hipN, f.footNear, L.thigh, L.shin, chordBend(hipN, f.footNear, chestN), 0.24);
-    const ikF = ik2(hipF, f.footFar, L.thigh, L.shin, chordBend(hipF, f.footFar, chestN), 0.24);
+    // W.195: CONDITION THE CHORD BEFORE THE IK (the user's item 1). Within a
+    // millimetre of full extension a two-bone solve's knee is singular. Solve the
+    // knee for a chord no longer than 0.995 of the leg; the ankle keeps the real
+    // distance. (The run's own knee is handed over in legKneeNear, so this guards
+    // the fall-back solve and every other stage that arrives without one.)
+    const solveFoot = (hip: Vec, foot: Vec): Vec => {
+      const d = Math.hypot(foot.x - hip.x, foot.y - hip.y) || 1e-6;
+      const max = 0.995 * (L.thigh + L.shin);
+      return d > max ? { x: hip.x + ((foot.x - hip.x) / d) * max, y: hip.y + ((foot.y - hip.y) / d) * max } : foot;
+    };
+    const ikN = ik2(hipN, solveFoot(hipN, f.footNear), L.thigh, L.shin, chordBend(hipN, solveFoot(hipN, f.footNear), chestN), 0.24);
+    const ikF = ik2(hipF, solveFoot(hipF, f.footFar), L.thigh, L.shin, chordBend(hipF, solveFoot(hipF, f.footFar), chestN), 0.24);
     kneeN = f.legKneeNear ?? ikN.mid;
     kneeF = f.legKneeFar ?? ikF.mid;
     ankleN = f.legAnkleNear ?? ikN.end;

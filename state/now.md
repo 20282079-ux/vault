@@ -1,4 +1,4 @@
-# now — VAULTR W.194 (the run leg limiter is dead; the toe-off is the IK)
+# now — VAULTR W.195 (the chord clamp is in; the drawn knee is the IK, not legKneeNear)
 
 ## Goal
 

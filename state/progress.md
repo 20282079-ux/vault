@@ -508,3 +508,22 @@ Reverted. The cap lags the knee, and the lag accumulates through the swing, so
 the thigh ends 23 deg past its toe-off angle. The next way is to fix the IK's
 knee at the toe-off (the bend hint or the foot target's step), not to cap the
 result.
+
+## W.195 — the chord is clamped before the IK; the run's drawn knee is unchanged
+
+**Done.** The hip->ankle chord is clamped to 0.995 of the leg before the two-bone
+solve, in the sim's `place()` (the run's stance knee) and in the rig's fall-back
+solve at `src/rig.ts:1510`. The bend side in `place()` now comes from the
+previous knee instead of a fixed forward hint.
+
+**Result: the run's drawn knee did not move.** `motioncheck`'s worst joint is
+still 19 cm at kneeN #1122; the thigh still turns +7.9, -11.1, +19.5 deg in the
+toe-off window. So the run's drawn knee is NOT the `place()` IK. The rig print at
+t 4.6667 shows it: `legKneeNear` = (-4.876, 0.550), the IK = (-4.834, 0.542),
+and the DRAWN knee is (-4.836, 0.544) - the IK's value, not the knee the sim
+hands over. `kneeN = f.legKneeNear ?? ikN.mid` takes legKneeNear, so something
+after the knee assignment (or a second build) replaces it. That is the next
+thing to find.
+
+`glitchcheck` 435 (angle pop 219, one fewer from the rig clamp), joints 46,
+bones 5, the four strides unchanged, the seam 0.0024, the seat 0.0255.

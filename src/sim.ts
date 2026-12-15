@@ -2679,7 +2679,22 @@ export class VaultSim {
       // three frames; the ankle and the target are unchanged, so this is the
       // continuation the mat's legs already use, not a new pose.
       if (!wasKnee) return { foot, knee: null, ankle: null };
-      const ik = ik2(hip, { x: foot.x, y: foot.y }, L.thigh, L.shin, chordBend(hip, { x: foot.x, y: foot.y }, { x: Math.cos(this.lean), y: -Math.sin(this.lean) }), 0.24);
+      // W.195: CONDITION THE CHORD BEFORE THE IK. At the toe-off the hip->foot
+      // chord is within a millimetre of the leg's length, where a two-bone
+      // solve's knee is singular: the drawn thigh turned -122.8, -114.9, -125.0,
+      // -136.1, -137.0, -117.4 in eight frames (three reversals). The knee is
+      // solved for a chord no longer than 0.995 of the leg, so the knee's
+      // lateral offset varies smoothly; the ankle is still the real foot.
+      const tgt = { x: foot.x, y: foot.y };
+      const chordD = Math.hypot(tgt.x - hip.x, tgt.y - hip.y) || 1e-6;
+      const maxChord = 0.995 * (L.thigh + L.shin);
+      const solveTgt = chordD > maxChord
+        ? { x: hip.x + ((tgt.x - hip.x) / chordD) * maxChord, y: hip.y + ((tgt.y - hip.y) / chordD) * maxChord }
+        : tgt;
+      // the bend side comes from the PREVIOUS knee, not a fixed forward hint, so
+      // the knee cannot flip sides across the singular frame
+      const hint = { x: wasKnee.x - hip.x, y: wasKnee.y - hip.y };
+      const ik = ik2(hip, solveTgt, L.thigh, L.shin, chordBend(hip, solveTgt, hint), 0.24);
       const k = lerp(wasKnee.x, ik.mid.x, 0.9);
       const ky = lerp(wasKnee.y, ik.mid.y, 0.9);
       return { foot, knee: { x: k, y: ky }, ankle: null };
