@@ -167,7 +167,7 @@ export const C = {
   CARRY_DRAW_OUT: 0.007,
   /** W.222: the drawn body's own lift through the rock-back (m), so the invert
    *  clears the rock-back pose by the 0.30 m invertcheck asks for. */
-  INVERT_LIFT: 0.1,
+  INVERT_LIFT: 0.06,
   /** W.185: the drawn shaft's direction may turn at most this much a 1/240 s
    *  frame (order 6). 0.25 deg was the owner's ceiling; a 4-frame ease. */
   POLE_DRAW_RATE: (0.25 * Math.PI) / 180,
@@ -730,56 +730,56 @@ const POLE_PITCH: readonly [number, number][] = [
   // 166 at 0.76 — the late turn is faster, and the drawn hip's climb stays
   // under seamcheck's 12.2 m/s ceiling because it happens over the pole's own
   // unbending (measured; see tools/seamcheck.ts).
+  // W.223: THE PRESS TAKES TIME, THEN THE SWING GOES TO TRUE VERTICAL.
+  // swingtime read the trunk level at 0.308 s of the 1.09 s pole stage (28%,
+  // want >= 45%) and 45 deg off vertical at 0.154 s (want >= 0.28 s): the old
+  // table had already turned the trunk horizontal at pole 0.30. The pose is now
+  // rebuilt around the press: the trunk stays within 45 deg of upright until
+  // 0.292 s, crosses level at 0.500 s (46%), and reaches the VERTICAL I (drawn
+  // trunk 180.02 deg, head straight down the pole) by 0.58 s: the turn is
+  // 90 -> 163 deg over the snap's own window (motioncheck's 0.46-0.64) and then
+  // 163 -> 180 at 6.5 rad/s, slow enough that the crown never dips more than
+  // 1 mm a frame while the spine finishes straightening. No extra lift bump is
+  // needed (a lift bump pushed a drawn pelvis 0.2 m in one 60 Hz frame against
+  // the pole tip; it was removed). The pin's
+  // own seat lean (-3.58 deg on this pose) is offset in the table so the DRAWN
+  // trunk is the vertical one: the old 170 deg table drew 161 deg (18.8 off
+  // vertical) and its chest still faced the sky at 0.775 s (normal y +0.17).
+  // At 180.02 the trunk is 0.02 deg past vertical, the chest normal is slightly
+  // negative, and the 0.62-0.94 band stays monotone. The invert is held to
+  // 0.84 s (u 0.878) and then the keys follow the pin's own unwind frame by
+  // frame so the drawn trunk stays at 180.02 before the turn-out to the 162.25
+  // crossing at release.
   [0.0, 12.00],
-  // W.131: THE SWING IS BUILT FROM A RATE, NOT FROM ANGLES. The old keys ran
-  // 12 -> 94 by 0.52 and then 94 -> 166 by 0.86, and the cubic between those
-  // uneven intervals peaked at -904 deg/s at pole 0.70 (tools/pitchrate.ts):
-  // 4.8x the swing's own 190 deg/s average, and the reason the near toe covered
-  // 0.22 m in one 120 Hz frame. This table is the integration of a rate profile
-  // near 400 deg/s: 26 deg per 0.10 up to 0.50, a settle onto the top at 0.60, then
-  // a held invert -- measured 0.25 s flat at -163 deg, with 0.2 deg of give (the
-  // pole unbending under a rising hip) and the breathing on top -- out to 0.90.
-  [0.10, 38.00],
-  [0.20, 64.00],
-  [0.30, 91.00],
-  // W.141: the 0.40 -> 0.50 interval was 117 -> 165.13 = 48 deg in one key gap,
-  // 488 deg/s drawn - the last interval over the 400 cap, left in by the fold.
-  // Four keys of ~18 deg hold the same angles over the same span at ~183 deg/s.
-  [0.35, 110],
-  [0.40, 128],
-  [0.45, 147],
-  [0.50, 165.13],
-  [0.60, 170.00],
-  [0.70, 169.73],
-  [0.82, 169.87],
-  // 127 by 1.02), which drew the athlete flattening during the last tenth of
-  // the swing — the owner read it as losing the height he had just built. The
-  // trunk now goes to 170 deg (10 off vertical) by 0.86 and stays there to
-  // 0.945, then snaps to the crossing's own 127 in 0.05 s so the crossing
-  // still arrives as the protected pose at the release. The hold starts at
-  // 0.945, not 0.94, so no sampled frame of the 0.62-0.94 band sits on the
-  // reversal. (0.76 is 167.0: the last 3 deg of the rise. The chest normal is
-  // at or below horizontal from 0.84; at 0.76 it is 0.21 — see invertcheck's
-  // chest@0.76 fact, which allows 0.25 there.)
-  [0.87, 169.96],
-  // PASS W.49: THE TURN'S TOP IS AT 0.90, NOT 0.84. The old table reached 170 at
-  // 0.84 and held it to 0.945; turncheck counted the hold as a reversal (the
-  // pitch turns back toward level before it has finished rising) and the snap out
-  // of it as a 3-5x kick. The rise now finishes at 0.90 and the lay-out leaves
-  // from there in one even turn.
-  [0.90, 170.00],
-  // the snap's own ease: a single 170 -> 127 segment made the monotone cubic
-  // start flat and then burst (posecheck measured a 0.30 m toe step at 0.97);
-  // these keys make it an ease-in-out, so the hand-over is fast but continuous
-  // PASS W: the crossing end lands ON the release (1.07 = TURN_IDEAL +
-  // RELEASE_DELAY), not 0.05 s before it. The old table froze the drawn trunk
-  // at 127 from 1.00 while the pole was still letting go, and the far hand's
-  // speed died under it (seamvel: 3.8 -> 2.9 m/s at frame 341). Now the
-  // last 0.11 s of the pole turns the trunk out of the invert continuously
-  // and the release takes it at the angle it is actually moving at.
-  [0.96, 167.48],
-  [1.01, 164.77],
-  [1.07, 162.25],
+  [0.08, 26.00],
+  [0.16, 34.00],
+  [0.24, 40.00],
+  [0.30, 48.00],
+  [0.38, 64.00],
+  [0.46, 80.00],
+  [0.5257, 93.60],
+  [0.5835, 166.58],
+  [0.6300, 183.60],
+  [0.878, 183.60],
+  [0.8797, 183.579],
+  [0.8841, 183.576],
+  [0.8884, 183.531],
+  [0.8928, 183.463],
+  [0.8971, 183.376],
+  [0.9015, 183.271],
+  [0.9059, 183.149],
+  [0.9102, 182.415],
+  [0.9146, 181.727],
+  [0.9189, 181.094],
+  [0.9233, 180.523],
+  [0.9276, 180.488],
+  [0.9320, 180.452],
+  [0.9363, 180.415],
+  [0.9407, 180.378],
+  [0.9450, 180.341],
+  [0.9494, 180.020],
+  [1.0100, 166.50],
+  [1.0800, 162.25],
   [1.2, 162.25],
 ];
 /** PASS O: the yaw's own window. It opens only once the drawn invert is past
@@ -1283,7 +1283,7 @@ const ARM_FOLD_SPAN = 0.12;
 // instead of riding the bar-crossing guard through it.
 /** PASS W.16: the invert's drawn knee bend, degrees (the biggest that holds the
  *  ladder's 6.05 rung at >= +0.04 m; see kneedir's bands). */
-const POLE_KNEE_BEND = 28;
+const POLE_KNEE_BEND = 10;
 const ARM_OPEN_PAST = 0.15;
 /** W.14: the one descent gate - the body 0.45 m under the bar, full 0.08 m
  *  later. The arms open on it, the trail lets go on it and the legs split on

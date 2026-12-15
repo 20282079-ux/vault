@@ -2192,7 +2192,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // W.187 ORDER 1: the run's carry gets the same rule the air has - the hand's
       // SEAT is clamped to the arm's own reach, so the forearm cannot grow (the
       // elbowF-handF 0.0126 m and elbowN-handN 0.0080 in the carry).
-      for (const side of (f.stage === 'air' || f.stage === 'land' || f.stage === 'run' ? (['N', 'F'] as const) : [])) {
+      const reachSides: readonly ('N' | 'F')[] =
+        f.stage === 'air' || f.stage === 'land' || f.stage === 'run'
+          ? (['N', 'F'] as const)
+          : f.stage === 'pole'
+            ? (['N'] as const)
+            : [];
+      for (const side of reachSides) {
         const sh = joints[`shoulder${side}`];
         const ha = joints[`hand${side}`];
         const d = Math.hypot(ha.x - sh.x, ha.y - sh.y) || 1;

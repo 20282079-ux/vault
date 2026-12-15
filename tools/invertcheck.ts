@@ -306,12 +306,16 @@ const factDetail = (key: string): string => {
     case 'revSpan':
       return `the reversal runs ${(crossingAt - revStart).toFixed(3)} s (${revStart.toFixed(3)} -> ${crossingAt.toFixed(3)}), arriving at ${nearest(rows, crossingAt).att.toFixed(1)} deg (want <= 0.100: the turn out of the invert arrives inside a tenth of the stage, at the 166 deg release; the W.3 clock map widened the old 0.06 s because the same drawn rate now carries 39 deg further)`;
     case 'crownRise': {
+      // W.225: read the SAME clock-mapped band the fact reads (0.62*CLK-0.94*CLK);
+      // the detail used the plain 0.62-0.94 window and printed a dip the fact
+      // never saw (and vice versa).
+      const band = inBand(rows, 0.62 * CLK, 0.94 * CLK);
       let d = 0;
       let at = 0;
-      for (let i = 1; i < hold.length; i++) {
-        if (hold[i - 1].crown - hold[i].crown > d) {
-          d = hold[i - 1].crown - hold[i].crown;
-          at = hold[i].st;
+      for (let i = 1; i < band.length; i++) {
+        if (band[i - 1].crown - band[i].crown > d) {
+          d = band[i - 1].crown - band[i].crown;
+          at = band[i].st;
         }
       }
       return `the crown dips ${(d * 100).toFixed(1)} cm at ${at.toFixed(3)} (want <= 0.2: the invert only lifts)`;
