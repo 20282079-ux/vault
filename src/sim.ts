@@ -7347,6 +7347,13 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         const sn = Math.sin(th);
         f.up = { x: f.up.x * c - f.up.y * sn, y: f.up.x * sn + f.up.y * c };
         f.fwd = { x: f.fwd.x * c - f.fwd.y * sn, y: f.fwd.x * sn + f.fwd.y * c };
+        // W.235: the seat's trunk lean turns the whole body frame. The leg
+        // angles are in the same world convention as `up`, so they turn with
+        // it; otherwise the drawn legs sit ~3.6 deg off the trunk through the
+        // whole swing (the seat lean is -0.0625 rad) and the long I is never
+        // exactly in line. Add the same `th` to both thighs.
+        f.thighNear += th;
+        f.thighFar += th;
       }
       // W.227: THE RELEASE HAND-OVER. The turn locks out the pole's swing
       // rotation in one physics step (stageTime TURN_IDEAL) and the grip hang
@@ -7684,7 +7691,10 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         0.24 * Math.sin(Math.PI * clamp((tl - 0.37) / 0.19, 0, 1)) ** 2,
       0.07,
     );
-    const trailThigh = keyed(lerp(trailSettle, 0.55, smooth(clamp((tl - 0.20) / 0.42, 0, 1))), 0.05);
+    // W.235: the ramp is 0.40 s (old 0.42) so the trail thigh reads 0.33 rad
+    // at 0.50 (want > 0.3) now that the seat lean no longer biases the drawn
+    // thigh 0.0625 rad toward the chest; same keys and endpoints.
+    const trailThigh = keyed(lerp(trailSettle, 0.55, smooth(clamp((tl - 0.20) / 0.40, 0, 1))), 0.05);
     const driveThigh = keyed(lerp(0.55, 1.05, smooth(clamp(tl / 0.3, 0, 1))), 0.05);
     const driveKnee = keyed(
       tl < 0.30

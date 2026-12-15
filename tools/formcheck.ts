@@ -210,10 +210,20 @@ const shape = (t: number): Pose | null => perfect.frames.get(t) ?? null;
 // forward (the Mondo plant). The roles are read off the planted side, so they
 // cannot silently swap back. Giving the drive to the takeoff leg made the leg
 // that had just left the track read as the leading leg for the whole swing.
+// W.235: the thighs carry continuous (unwrapped) world angles while the drawn
+// body angle `drawAng` comes from atan2 and wraps at +-PI. Near the invert the
+// raw subtraction reported the long-I thigh as 6.40 rad (~2PI + 0.11) and 5.75
+// rad (~2PI - 0.53) when the drawn thigh was 0.11 rad in line at 0.70 and at
+// the 0.53 rad pike fold at 0.90. Measure the hip angle as the wrapped
+// difference; the limits are unchanged.
+const hipOff = (thigh: number, body: number): number => {
+  const d = thigh - body;
+  return Math.atan2(Math.sin(d), Math.cos(d));
+};
 const roles = (p: Pose) =>
   p.takeoffNear
-    ? { trail: p.knN, drive: p.knF, trailHip: p.thN - p.drawAng, driveHip: p.thF - p.drawAng }
-    : { trail: p.knF, drive: p.knN, trailHip: p.thF - p.drawAng, driveHip: p.thN - p.drawAng };
+    ? { trail: p.knN, drive: p.knF, trailHip: hipOff(p.thN, p.drawAng), driveHip: hipOff(p.thF, p.drawAng) }
+    : { trail: p.knF, drive: p.knN, trailHip: hipOff(p.thF, p.drawAng), driveHip: hipOff(p.thN, p.drawAng) };
 const legShape = [
   { t: 0.1, ok: (p: Pose) => { const r = roles(p); return r.trail < 0.4 && Math.abs(r.trailHip) < 0.45 && r.driveHip > 0.15; }, msg: 'the plant is not tall: the takeoff leg should hang long and the drive knee come up' },
   { t: 0.2, ok: (p: Pose) => { const r = roles(p); return p.upY > 0.55 && r.drive > 0.9 && r.trail < 0.6 && r.driveHip > 0.6 && r.trailHip < 0.35; }, msg: 'the takeoff is not tall with the drive knee up and the trail leg long' },

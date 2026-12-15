@@ -56,7 +56,15 @@ const a: Attempt = { name: 'ideal', runQ: 1, plantQ: 1 };
 
 /** The drawn pole (loaded arc plus the stub above the grip), as points. */
 function polePoints(f: Frame): { x: number; y: number }[] {
-  return [...polePath(f.tip, f.poleHand, f.bend, 48).pts, ...poleTop(f.tip, f.poleHand, f.bend, C.POLE_ABOVE, 8)];
+  // W.235: the section ABOVE the upper hand. Once the loaded arc turns past
+  // horizontal its end tangent points down-back, so the short stub droops
+  // below the hand's height; those points are behind the grip, not the branch
+  // the torso is held against, and they gave `nearX` a false crossing there
+  // (at 0.37 the head jumped -0.48 -> +0.66 when the drooping stub reached
+  // its height). Keep only the stub at or above the hand; the loaded arc still
+  // supplies the held branch at every height.
+  const top = poleTop(f.tip, f.poleHand, f.bend, C.POLE_ABOVE, 8).filter((p) => p.y >= f.poleHand.y - 1e-9);
+  return [...polePath(f.tip, f.poleHand, f.bend, 48).pts, ...(top.length ? top.slice(1) : [])];
 }
 
 /** Every x where the drawn pole crosses a given height. */
