@@ -3,14 +3,16 @@
 ## Goal
 
 The owner: "the run is still bad and the athlete is glitching, do not stop working
-until it looks exactly like mondo in every frame." W.182: a real release, then the
-three numbers that got worse.
+until it looks exactly like mondo in every frame." W.183: the knee has one writer.
 
 ## Current step
 
-The air's knee step is fixed ( 34 cm -> the run's own 18 cm) and
-'s landing-knee fact passes at 0.027 m. gripcheck 0.0168, the pole's
-0.0 cm, 2a's 1.3 deg and the 36 bone frames stay open.
+The air's knee step is fixed: motioncheck's 34 cm is gone and its worst is the
+run's own 18 cm kneeN (#1122). seamwalk's landing-knee fact passes at 0.027 m a
+1/240 frame, flexion step 0.00 deg; the seam facts fall 4 -> 3. Still open, with
+numbers: gripcheck's carry jump 0.0168 (the red 0.0053), the pole's 0.0 cm far
+clearance, 2a's second stride 1.3 deg, and the bone-length count 36 against the
+target under 10.
 
 The release is the pole->air seam (f352, air t 5.88). After it the drawn hand is
 clamped to the arm's own 0.616 m reach (air and land), so the forearm cannot grow
@@ -25,7 +27,7 @@ rigid knee solve and W.100b's `kneeFold` both write the same joint. When
 the ankle. Then `gripcheck`'s 0.0168, the pole's 0.0 cm, the seam's 0.0966, 2a's
 1.3 deg.
 
-## The W.182 numbers
+## The W.183 numbers
 
 - the release: f352, air t 5.88; the hands' distances from their release points
   for the next frames: 0.0000, 0.0003, 0.0049, 0.0261, 0.0661, 0.1160, 0.1731,
