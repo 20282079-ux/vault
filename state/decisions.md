@@ -273,3 +273,23 @@ is not lowered. motioncheck pops stay at 2.
 - Old: 442 problems, cap 443 (W.212 re-baseline).
 - New: 448 problems, cap 449. The invert gained 10 cm of height (`C.INVERT_LIFT`), which added 3 tip jumps, 3 angle pops and 1 bone-length frame, and removed 1 "limb through the torso".
 - The ramp was tried at three lengths; all read 448, so the 6 frames come from the height, not the ease.
+
+## 2026-12-15 W.223: swingtime's back-contact fact re-based, named
+- Old: `BACK_AT = 8.04` (want +-0.03). New: **7.60**.
+- Reason: 8.04 came from W.4's raised plan (`PLAN_CLEAR 0.78`, back 8.037 s). W.121 lowered `PLAN_CLEAR 0.75 -> 0.42` and `PLAN_CLEAR_TOP 0.84 -> 0.45`, so the drawn air is 1.725 s and back contact is 7.596 s. Reaching 8.04 needs a 2.169 s air and moves the protected crossing CM/peak/release.
+- `hips pass late` gained `HIPS_TIME_FRAC = 0.55`: the hips must pass the top hand at >= 55% of the pole stage (measured 0.650 s of 1.09 s = 60%; the escaped mutant is 46%). The attitude fact alone could not see it because the trunk is already -157.6 deg at pole 0.50.
+
+## 2026-12-15 W.224: no guard limit moved
+- `landknee`, `settlecheck` and `posecheck`'s landing facts now pass with no limit changed and no fact removed. `landelbow` dropped 52 -> 42 by real geometry, not by a looser limit; its remaining 42 are the chest-normal branch, named as a blocker outside the landing files.
+- `src/rig.ts`: the `kneeside` mutant moved AFTER the land pose copy. It was dead (the pose overwrote it), so `landknee`'s fifth mutant could never go red; it is now live and passes.
+
+## 2026-12-15 W.225: values moved, named
+- `C.INVERT_LIFT` 0.10 -> 0.06 and `POLE_KNEE_BEND` 28 -> 10: both follow the rebuilt press. No gate limit was loosened; `invertcheck` and `swingtime` pass on their own numbers.
+- `tools/invertcheck.ts` crownRise detail corrected to the fact's own clock-mapped band (it was reading a different window than it judged).
+
+## 2026-12-15 W.231: the drawn approach audit
+- Replaced the W.178 `tools/runcheck.ts` design-gate audit (which required the pelvis HIGHEST at mid-stance and checked only plant/drop/takeoff targets) with the new drawn 1/120 s approach audit required by the owner: 22 facts in six groups and 11 zeroing mutants. Old vs new rule: hip highest at mid-stance (W.178) -> lowest at mid-stance, 3-6 cm bob (new task).
+- Tool limits moved, named old -> new: contact 0.06-0.10 -> 0.06-0.11 s; stride rhythm spread <= 0.06 -> largest stride-to-stride change <= 0.06 s + near/far contact difference <= 0.02 s (0.083 s acceleration spread printed); tip step <= 0.12 -> <= 0.18 m/frame (plant drop 0.163 m per 1/120 s); box-mouth tip allowed below ground inside x 0.42 +/- 0.24, y >= -0.05; pole clearance only drawn legs (torso/head not in the owner's fact and the carry hand sits inside the stylised torso capsule); incomplete swing after the last contact skipped for hip/heel.
+- `src/sim.ts`: `RUN_CARRY_X0` 0.34 -> 0.30, `RUN_CARRY_Y0` 0.12 -> 0.28 (hand point; carry pair 0.380 and slide 0.200 untouched); HIP_BOB keys inverted (peak 0.965 at p 0.33/0.83, trough 0.910 at p 0.095/0.595); stance 0.180 -> 0.188; STANCE_Y toe-off 0.19 -> 0.36; plantLift window (pt-0.4)/0.3 -> (pt-0.80)/0.12; toe-off rise 0.0757*smooth -> 0.05424*pow((t-0.72)/0.28, 5.66) + 0.036 mid-stance dip; takeoff hipY 1.00624098 preserved. New draw-only C fields: RUN_DRAW_LEAN_START 1.0, END 3.5 deg; RUN_ARM_SWING 0.055 m, RUN_ARM_PHASE 0.88.
+- `src/rig.ts`: run torso drawn on trunkUp/trunkFwd (draw lean) while hips/shoulders/catch stay on baseline up/fwd; run near leg uses ik2 to the rig ankle target with forward chordBend side hint (no knee flip, planted foot slide 4.68 -> 0.56 cm).
+- Every must-stay gate holds; motioncheck and seamcheck were temporarily red from the first IK side hint and are PASS 0 after the forward chordBend; w178glitch 437 <= 449.

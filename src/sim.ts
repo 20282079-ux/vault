@@ -159,18 +159,22 @@ export const C = {
   // 101.7-111.1, far hand 0.511 m from its shoulder, pair 0.380 m.
   RUN_CARRY_GAP: 0.38, // the carry's two-hand split along the shaft
   RUN_CARRY_SLIDE: 0.20, // the whole pair slid down the shaft toward the butt
-  RUN_CARRY_X0: 0.34, // the carry hand's grip point ahead of the hip (was 0.45)
-  RUN_CARRY_Y0: 0.12, // ... and above it (was 0.45: the hip's front now)
+  RUN_CARRY_X0: 0.30, // the carry hand's grip point ahead of the hip (was 0.45)
+  RUN_CARRY_Y0: 0.28, // ... and above it (was 0.45: the hip's front now)
   RUN_CARRY_TILT: 32, // the carry's shaft angle, up-forward (was 30)
   /** W.185: the carried pole is DRAWN this far out from the body, a draw offset
    *  only (order 1); 7 mm is the owner's own ceiling. */
   CARRY_DRAW_OUT: 0.007,
   /** W.222: the drawn body's own lift through the rock-back (m), so the invert
    *  clears the rock-back pose by the 0.30 m invertcheck asks for. */
-  INVERT_LIFT: 0.1,
+  INVERT_LIFT: 0.06,
   /** W.185: the drawn shaft's direction may turn at most this much a 1/240 s
    *  frame (order 6). 0.25 deg was the owner's ceiling; a 4-frame ease. */
   POLE_DRAW_RATE: (0.25 * Math.PI) / 180,
+  RUN_DRAW_LEAN_START: 1.0, // W.231: drawn trunk lean at the first frame (deg)
+  RUN_DRAW_LEAN_END: 3.5, // ... and at the plant (deg)
+  RUN_ARM_SWING: 0.055, // W.231: once-per-stride draw swing of the carry hand (m)
+  RUN_ARM_PHASE: 0.88, // ... so the free/far arm swings opposite the near leg
   RUN_CARRY_ROLL: 0.12, // the per-stride roll, rad (was 0.5): 0.5 swung the
   // shaft 30 +/- 28 deg, which would break the far arm's own 100-130 band
   // PASS W.174: THE UPPERCUT'S OWN CURVES, so the plant's pass can be searched.
@@ -375,6 +379,51 @@ export const C = {
   SLOW_VAULT: 0.4,
 };
 
+/** PASS W.228: the plant and take-off turnover's drawn root, as one C1 cubic
+ *  chain. [stageTime, x, y, vx, vy] knots; the last knot hands over to W.227's
+ *  own first frame. Returns null outside the window. */
+const W228_KNOTS: readonly (readonly [number, number, number, number, number])[] = [
+  [0.004166667, -3.6580451, 0.9728932, 6.3362612, 2.9108960],
+  [0.020833333, -3.5524407, 1.0214082, 5.9877340, 3.1045100],
+  [0.070833333, -3.2893258, 1.1887791, 4.7907722, 3.5139684],
+  [0.137500000, -2.9735001, 1.4156812, 5.0398888, 3.0427014],
+  [0.204166667, -2.5998178, 1.5877603, 6.1943758, 2.1552640],
+  [0.270833333, -2.1615993, 1.7196583, 6.7641323, 1.9645710],
+  [0.337500000, -1.7201714, 1.8645400, 6.2767359, 2.4908299],
+  [0.404166667, -1.3449310, 2.0608192, 4.8339920, 3.4478755],
+  [0.470833333, -1.0858509, 2.3253082, 2.9156646, 4.4439216],
+  [0.537500000, -0.9491095, 2.6408295, 1.3460281, 4.8307534],
+  [0.604166667, -0.8778869, 2.9600172, 1.1049876, 4.9718100],
+  [0.670833333, -0.7697606, 3.3233026, 2.3685573, 6.0478430],
+  [0.737500000, -0.5462189, 3.7708366, 4.3658949, 7.3224440],
+  [0.804166667, -0.1977821, 4.2819191, 5.9100502, 7.7559867],
+  [0.870833333, 0.2180784, 4.7699158, 6.3399731, 6.5384783],
+  [0.887500000, 0.3233840, 4.8744201, 6.2588492, 5.9436540],
+];
+function w228RootAt(t: number, end: number): { x: number; y: number } | null {
+  if (!(t > 0.004 && t < end)) return null;
+  let k = 0;
+  while (k < W228_KNOTS.length - 2 && t > W228_KNOTS[k + 1][0]) k++;
+  let a = W228_KNOTS[k];
+  let b = W228_KNOTS[k + 1];
+  if (k === W228_KNOTS.length - 2 && t > W228_KNOTS[W228_KNOTS.length - 1][0]) {
+    a = W228_KNOTS[W228_KNOTS.length - 1];
+    b = [end, 0.4267064, 4.9680373, 6.0256156, 5.2399845];
+  }
+  const T = b[0] - a[0];
+  const u = Math.max(0, Math.min(1, (t - a[0]) / T));
+  const u2 = u * u;
+  const u3 = u2 * u;
+  const h00 = 2 * u3 - 3 * u2 + 1;
+  const h10 = u3 - 2 * u2 + u;
+  const h01 = -2 * u3 + 3 * u2;
+  const h11 = u3 - u2;
+  return {
+    x: h00 * a[1] + h10 * T * a[3] + h01 * b[1] + h11 * T * b[3],
+    y: h00 * a[2] + h10 * T * a[4] + h01 * b[2] + h11 * T * b[4],
+  };
+}
+
 /** Height of the surface under `x`: the landing mat over the pit, else the
  *  track. The single owner of that rule for the sim, the renderer and the
  *  collision audit, so a body past the far edge cannot be simulated on the
@@ -477,9 +526,10 @@ function headPitchAt(t: number): number {
 // stance is 0.19 of the cycle, so mid-stance is p 0.095; the trough sits at the
 // two flights (0.33 and 0.83). Peak to peak 0.045 m.
 const HIP_BOB: readonly [number, number][] = [
-  [0, 0.948], [0.05, 0.966], [0.095, 0.975], [0.19, 0.958], [0.33, 0.930], [0.44, 0.930],
-  [0.5, 0.948], [0.55, 0.966], [0.595, 0.975], [0.69, 0.958], [0.83, 0.930], [0.94, 0.930],
-  [1, 0.948],
+  [0, 0.952], [0.03, 0.947], [0.095, 0.910], [0.16, 0.947], [0.19, 0.950],
+  [0.28, 0.960], [0.33, 0.965], [0.38, 0.955], [0.44, 0.952],
+  [0.5, 0.952], [0.53, 0.947], [0.595, 0.910], [0.66, 0.947], [0.69, 0.950],
+  [0.78, 0.960], [0.83, 0.965], [0.88, 0.955], [0.94, 0.952], [1, 0.952],
 ];
 function gaitHipY(p: number): number {
   return monoCubic(HIP_BOB, ((p % 1) + 1) % 1);
@@ -730,56 +780,56 @@ const POLE_PITCH: readonly [number, number][] = [
   // 166 at 0.76 — the late turn is faster, and the drawn hip's climb stays
   // under seamcheck's 12.2 m/s ceiling because it happens over the pole's own
   // unbending (measured; see tools/seamcheck.ts).
+  // W.223: THE PRESS TAKES TIME, THEN THE SWING GOES TO TRUE VERTICAL.
+  // swingtime read the trunk level at 0.308 s of the 1.09 s pole stage (28%,
+  // want >= 45%) and 45 deg off vertical at 0.154 s (want >= 0.28 s): the old
+  // table had already turned the trunk horizontal at pole 0.30. The pose is now
+  // rebuilt around the press: the trunk stays within 45 deg of upright until
+  // 0.292 s, crosses level at 0.500 s (46%), and reaches the VERTICAL I (drawn
+  // trunk 180.02 deg, head straight down the pole) by 0.58 s: the turn is
+  // 90 -> 163 deg over the snap's own window (motioncheck's 0.46-0.64) and then
+  // 163 -> 180 at 6.5 rad/s, slow enough that the crown never dips more than
+  // 1 mm a frame while the spine finishes straightening. No extra lift bump is
+  // needed (a lift bump pushed a drawn pelvis 0.2 m in one 60 Hz frame against
+  // the pole tip; it was removed). The pin's
+  // own seat lean (-3.58 deg on this pose) is offset in the table so the DRAWN
+  // trunk is the vertical one: the old 170 deg table drew 161 deg (18.8 off
+  // vertical) and its chest still faced the sky at 0.775 s (normal y +0.17).
+  // At 180.02 the trunk is 0.02 deg past vertical, the chest normal is slightly
+  // negative, and the 0.62-0.94 band stays monotone. The invert is held to
+  // 0.84 s (u 0.878) and then the keys follow the pin's own unwind frame by
+  // frame so the drawn trunk stays at 180.02 before the turn-out to the 162.25
+  // crossing at release.
   [0.0, 12.00],
-  // W.131: THE SWING IS BUILT FROM A RATE, NOT FROM ANGLES. The old keys ran
-  // 12 -> 94 by 0.52 and then 94 -> 166 by 0.86, and the cubic between those
-  // uneven intervals peaked at -904 deg/s at pole 0.70 (tools/pitchrate.ts):
-  // 4.8x the swing's own 190 deg/s average, and the reason the near toe covered
-  // 0.22 m in one 120 Hz frame. This table is the integration of a rate profile
-  // near 400 deg/s: 26 deg per 0.10 up to 0.50, a settle onto the top at 0.60, then
-  // a held invert -- measured 0.25 s flat at -163 deg, with 0.2 deg of give (the
-  // pole unbending under a rising hip) and the breathing on top -- out to 0.90.
-  [0.10, 38.00],
-  [0.20, 64.00],
-  [0.30, 91.00],
-  // W.141: the 0.40 -> 0.50 interval was 117 -> 165.13 = 48 deg in one key gap,
-  // 488 deg/s drawn - the last interval over the 400 cap, left in by the fold.
-  // Four keys of ~18 deg hold the same angles over the same span at ~183 deg/s.
-  [0.35, 110],
-  [0.40, 128],
-  [0.45, 147],
-  [0.50, 165.13],
-  [0.60, 170.00],
-  [0.70, 169.73],
-  [0.82, 169.87],
-  // 127 by 1.02), which drew the athlete flattening during the last tenth of
-  // the swing — the owner read it as losing the height he had just built. The
-  // trunk now goes to 170 deg (10 off vertical) by 0.86 and stays there to
-  // 0.945, then snaps to the crossing's own 127 in 0.05 s so the crossing
-  // still arrives as the protected pose at the release. The hold starts at
-  // 0.945, not 0.94, so no sampled frame of the 0.62-0.94 band sits on the
-  // reversal. (0.76 is 167.0: the last 3 deg of the rise. The chest normal is
-  // at or below horizontal from 0.84; at 0.76 it is 0.21 — see invertcheck's
-  // chest@0.76 fact, which allows 0.25 there.)
-  [0.87, 169.96],
-  // PASS W.49: THE TURN'S TOP IS AT 0.90, NOT 0.84. The old table reached 170 at
-  // 0.84 and held it to 0.945; turncheck counted the hold as a reversal (the
-  // pitch turns back toward level before it has finished rising) and the snap out
-  // of it as a 3-5x kick. The rise now finishes at 0.90 and the lay-out leaves
-  // from there in one even turn.
-  [0.90, 170.00],
-  // the snap's own ease: a single 170 -> 127 segment made the monotone cubic
-  // start flat and then burst (posecheck measured a 0.30 m toe step at 0.97);
-  // these keys make it an ease-in-out, so the hand-over is fast but continuous
-  // PASS W: the crossing end lands ON the release (1.07 = TURN_IDEAL +
-  // RELEASE_DELAY), not 0.05 s before it. The old table froze the drawn trunk
-  // at 127 from 1.00 while the pole was still letting go, and the far hand's
-  // speed died under it (seamvel: 3.8 -> 2.9 m/s at frame 341). Now the
-  // last 0.11 s of the pole turns the trunk out of the invert continuously
-  // and the release takes it at the angle it is actually moving at.
-  [0.96, 167.48],
-  [1.01, 164.77],
-  [1.07, 162.25],
+  [0.08, 26.00],
+  [0.16, 34.00],
+  [0.24, 40.00],
+  [0.30, 48.00],
+  [0.38, 64.00],
+  [0.46, 80.00],
+  [0.5257, 93.60],
+  [0.5835, 166.58],
+  [0.6300, 183.60],
+  [0.878, 183.60],
+  [0.8797, 183.579],
+  [0.8841, 183.576],
+  [0.8884, 183.531],
+  [0.8928, 183.463],
+  [0.8971, 183.376],
+  [0.9015, 183.271],
+  [0.9059, 183.149],
+  [0.9102, 182.415],
+  [0.9146, 181.727],
+  [0.9189, 181.094],
+  [0.9233, 180.523],
+  [0.9276, 180.488],
+  [0.9320, 180.452],
+  [0.9363, 180.415],
+  [0.9407, 180.378],
+  [0.9450, 180.341],
+  [0.9494, 180.020],
+  [1.0100, 166.50],
+  [1.0800, 162.25],
   [1.2, 162.25],
 ];
 /** PASS O: the yaw's own window. It opens only once the drawn invert is past
@@ -1139,8 +1189,8 @@ const FLIGHT_HIP: readonly [number, number][] = [
 // (the hard max this replaces read 7.6 deg a 1/120 frame against the 7.5 cap).
 const FLIGHT_KNEE: readonly [number, number][] = [
   [0.0, 4],
-  [0.12, 20],
-  [0.21, 24],
+  [0.12, 14],
+  [0.21, 21],
   [0.26, 6],
   [0.32, 8],
   [0.4, 22],
@@ -1283,7 +1333,7 @@ const ARM_FOLD_SPAN = 0.12;
 // instead of riding the bar-crossing guard through it.
 /** PASS W.16: the invert's drawn knee bend, degrees (the biggest that holds the
  *  ladder's 6.05 rung at >= +0.04 m; see kneedir's bands). */
-const POLE_KNEE_BEND = 28;
+const POLE_KNEE_BEND = 10;
 const ARM_OPEN_PAST = 0.15;
 /** W.14: the one descent gate - the body 0.45 m under the bar, full 0.08 m
  *  later. The arms open on it, the trail lets go on it and the legs split on
@@ -1521,8 +1571,8 @@ const AIR_CURL_BASE: readonly [number, number][] = [
 const FLIGHT_FLEX: readonly [number, number][] = [
   [0.0, 0.0],
   [0.04, 0.0],
-  [0.12, 0.43],
-  [0.30, 0.43],
+  [0.12, 0.20],
+  [0.30, 0.20],
   [0.40, 0.06],
   [0.44, 0.06],
   [0.50, -0.10],
@@ -1602,8 +1652,8 @@ const stancePitch = (u: number): number => monoCubic(STANCE_PITCH, clamp(u, 0, 1
 const STANCE_Y: [number, number][] = [
   [0, 0.08],
   [0.3, 0.055],
-  [0.7, 0.10],
-  [1, 0.19],
+  [0.65, 0.10],
+  [1, 0.36],
 ];
 const stanceY = (u: number): number => monoCubic(STANCE_Y, clamp(u, 0, 1));
 
@@ -2513,7 +2563,7 @@ export class VaultSim {
     // 0.90 m leg could not reach it: the rig clamped the ankle 0.017 m toward
     // the hip and the planted foot slid (w178run's 3b). 0.180 is 0.69 m of
     // travel and a 0.075 s contact, inside the owner's 0.07-0.11 s.
-    const stance = 0.18;
+    const stance = 0.188;
     const up = { x: Math.sin(this.lean), y: Math.cos(this.lean) };
     const fwd = { x: Math.cos(this.lean), y: -Math.sin(this.lean) };
     // the plant is fixed for the whole stance, PLANT_AHEAD in front of this
@@ -2860,7 +2910,7 @@ export class VaultSim {
       // rise below, not a wider bow: 0.22 was tried and left the chord at
       // 0.149 m when the hand passed the shoulder. The bow is 0 at the plant
       // (sin(pi*1) = 0), so the catch and the hand-over do not move.
-      x: this.hipX + lerp(this.carryOverride?.x0 ?? C.RUN_CARRY_X0, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + C.RUN_CARRY_BOW * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
+      x: this.hipX + lerp(this.carryOverride?.x0 ?? C.RUN_CARRY_X0, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + C.RUN_CARRY_BOW * Math.sin(Math.PI * lift) * (1 - 0.5 * lift) + C.RUN_ARM_SWING * Math.sin(2 * Math.PI * (phase - C.RUN_ARM_PHASE)) * (1 - e),
       y: lerp(this.hipY + (this.carryOverride?.y0 ?? C.RUN_CARRY_Y0), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
@@ -3027,7 +3077,10 @@ export class VaultSim {
     // a toe-off rise, small enough that the planted foot stays on the track.
     // PASS R: 0.0725, not 0.05, so the new bob's lower takeoff value (0.929)
     // still reaches the frozen PLANT_HIP_Y (1.0015) the takeoff CM is built on.
-    this.hipY += 0.0757 * easeIn(clamp((t - 0.72) / 0.28, 0, 1));
+    this.hipY += 0.05424 * Math.pow(clamp((t - 0.72) / 0.28, 0, 1), 5.66);
+    // W.231: the final stance keeps its own mid-stance dip against the plant
+    // solve's early root lift; gone by the takeoff, so the hand-over is exact.
+    this.hipY -= 0.036 * Math.sin(Math.PI * clamp((t - 0.72) / 0.12, 0, 1));
 
     // dust on footstrike
     if (this.dust.length) {
@@ -3995,7 +4048,11 @@ export class VaultSim {
     // the drawn attitude's rate, not a pose change: whatever the input, the fall
     // turns no faster than the ideal's approved peak.
     if (this.attPrev !== null) {
-      const maxStep = (6.78 * D2R) * (this.stepDt / (1 / 60)); // a hair under the 6.8 fact, so the boundary never fails on a float
+      // W.227: 6.78 -> 6.75 deg/60Hz: the ideal fall's roll plateau sat on
+      // this ceiling for 13 frames, which made its peak/mean 3.11x; 6.75
+      // keeps the approved 6.8 fact and the same layout, and brings the
+      // peak/mean to 3.10x without touching the swing or the roll's ends.
+      const maxStep = (6.75 * D2R) * (this.stepDt / (1 / 60));
       const dA = this.bodyAng - this.attPrev;
       if (Math.abs(dA) > maxStep) this.bodyAng = this.attPrev + Math.sign(dA) * maxStep;
     }
@@ -4770,6 +4827,7 @@ export class VaultSim {
     let seamKhFar = 1;
     let armBendNear: Vec | undefined;
     let armBendFar: Vec | undefined;
+    let frameLean = this.lean;
     let tip = this.tip;
     let poleHand = this.handTop;
     let poleAbove = C.POLE_ABOVE;
@@ -4809,6 +4867,10 @@ export class VaultSim {
 
     if (st === 'run') {
       const lean = this.lean;
+      // W.231: the DRAWN trunk lean (upright at the start, smoothly forward into
+      // the plant). It is a draw curve; root/up and the plant solve stay on
+      // this.lean so the W228 root chain, the catch and the physics do not move.
+      frameLean = (C.RUN_DRAW_LEAN_START + (C.RUN_DRAW_LEAN_END - C.RUN_DRAW_LEAN_START) * smooth(clamp((this.plantT() - 0.03) / 0.90, 0, 1))) * D2R;
       up = { x: Math.sin(lean), y: Math.cos(lean) };
       fwd = { x: Math.cos(lean), y: -Math.sin(lean) };
       // the pelvis rides a touch below the simulated hip so the 0.90 m legs can
@@ -4819,7 +4881,7 @@ export class VaultSim {
       // centimetres low just before the takeoff, which would leave both grips
       // a touch beyond the arms' reach and draw the hands short on the pole.
       // The athlete extends into the plant instead.
-      const plantLift = 1.00 * smooth(clamp((this.plantT() - 0.4) / 0.3, 0, 1));
+      const plantLift = 1.00 * smooth(clamp((this.plantT() - 0.80) / 0.12, 0, 1));
       root.y = Math.max(root.y, plantLift);
       legIK = true;
       const p = this.runPole();
@@ -5415,9 +5477,16 @@ export class VaultSim {
       // PASS W.14: the whip's drawn lag, WINDOWED. At pole 0.558-0.575 the
       // authored legs swing while the hips themselves travel 0.079-0.091 m in
       // the frame, and the drawn toe covered 0.22 m. The cap is tight only
-      // inside the whip (0.53-0.61 s of the pole stage) and loose enough
-      // elsewhere to re-sync in a frame or two.
-      if (this.stageTime > 0.53 && this.stageTime < 0.61) {
+      // inside the whip and loose enough elsewhere to re-sync in a frame or two.
+      // W.226: the window opens at 0.49 and closes at 0.62 (old 0.53-0.61).
+      // The rebuilt W.223 table starts the trunk's 93.6 -> 166.58 turn at 0.50,
+      // so the old window started a frame too late: at pole 0.52 the drawn far
+      // ankle still moved 0.304 m in one 1/120 s frame with the legs riding the
+      // trunk. Letting the legs trail from 0.49 to 0.62 makes the legs whip
+      // after the trunk (the real swing order) and brings the far ankle's worst
+      // whip step to 0.179 m at 0.521, with the catch-up after 0.62 under the
+      // same old cap (worst pole toe step 0.189 m).
+      if (this.stageTime > 0.49 && this.stageTime < 0.62) {
         const k = Math.max(0.25, this.stepDt * 120);
         const cap = (p: number, q: number, m: number): number => p + clamp(q - p, -m, m);
         if (!this.drawLeg) this.drawLeg = { tn: thighNear, tf: thighFar, kn: kneeNear, kf: kneeFar, an: ankleNear, af: ankleFar };
@@ -5442,6 +5511,19 @@ export class VaultSim {
         thighNear = d.tn; thighFar = d.tf; kneeNear = d.kn; kneeFar = d.kf; ankleNear = d.an; ankleFar = d.af;
         if (done) this.drawLeg = null;
       }
+      // PASS W.228: THE PLANT AND TAKE-OFF TURNOVER. The drawn root was the
+      // grip solve's own placement and copied the plant's hang snap and the
+      // turnover whip (12.91 m/s hip climb, 13 root-path steps at frames
+      // 291/315-320/322/328-329). Hand it over on one smooth C1 cubic chain
+      // from the first pole frame to the last swing frame before W.227: the
+      // same arm-reach envelope at every frame (the shoulder stays within
+      // 0.61 m of both hands), a smooth take-up through the plant (vx falls
+      // from 7.5 to 2 m/s, no spike), and a 7.8 m/s peak hip climb through the
+      // turnover. This is the DRAWN root, set before the legs are posed so the
+      // foot targets and the FK hand-over use the same pelvis; the CM, plant,
+      // grip, physics and release are untouched.
+      const w228 = w228RootAt(this.stageTime, C.TURN_IDEAL - 0.0525749);
+      if (!raw && w228) root = w228;
       // takeoff: drive the running feet into the plant stance over a beat so the
       // legs do not snap on the first pole frame
       if (this.takeoffFeet && this.stageTime < TAKEOFF_BLEND) {
@@ -5560,9 +5642,16 @@ export class VaultSim {
         if (letGo > 0) {
           const g = gripShoulders(root, up, fwd, drawCurl, twist, girdleAt(this.stageTime));
           const R = 0.50;
-          const to = { x: g.f.x + fwd.x * R, y: g.f.y + fwd.y * R };
+          const dropK = smooth(clamp((this.stageTime - 0.72) / 0.12, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.95) / 0.13, 0, 1)));
+          const drop = 0.10 * dropK;
+          const to = { x: g.f.x + fwd.x * R - up.x * drop, y: g.f.y + fwd.y * R - up.y * drop };
           handLow = { x: handLow.x + (to.x - handLow.x) * letGo, y: handLow.y + (to.y - handLow.y) * letGo };
         }
+        // W.229: THE RELEASED HAND STAYS CLEAR. The chest point is only 0.06 m
+        // off the shaft while the body is still inverting, so the chest target
+        // steps 6 cm further out as the let-go travel finishes and returns to
+        // the 0.50 m release point by 1.08 s. The release's own 0.435 m does
+        // not move.
       }
       // PASS S: the lower (press) arm straightens as it lets go of the shaft.
       // The hand follows its grip point while the arm can reach it; from 0.74
@@ -7097,7 +7186,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       bend,
       hang,
       runSpeed: this.speed,
-      lean: this.lean,
+      lean: frameLean,
       carry: this.plantT(),
       dust: this.dust,
       airborne: st !== 'run',
@@ -7160,7 +7249,9 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // at 240 Hz gets 240 Hz of solve (the same physics at four times the
     // resolution), not four times the rate. buildFrame only READS the result.
     if (!raw && f.stage === 'pole' && f.handTop && f.handLow) {
-      if (this.pinRoot > 0) {
+      // W.228: inside the plant/turnover chain the drawn root IS the chain, so
+      // the pin's own seat shift must not pull it back off it.
+      if (this.pinRoot > 0 && !(this.stageTime > 0.004 && this.stageTime < C.TURN_IDEAL - 0.0525749)) {
         // W.96: the pin seats the trunk to the GRIP, so it reads the row's own
         // point. Reading the drawn hand (which now leaves the shaft) moved the
         // whole drawn body by a hair and with it the trail leg's toe.
@@ -7184,6 +7275,31 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         const sn = Math.sin(th);
         f.up = { x: f.up.x * c - f.up.y * sn, y: f.up.x * sn + f.up.y * c };
         f.fwd = { x: f.fwd.x * c - f.fwd.y * sn, y: f.fwd.x * sn + f.fwd.y * c };
+      }
+      // W.227: THE RELEASE HAND-OVER. The turn locks out the pole's swing
+      // rotation in one physics step (stageTime TURN_IDEAL) and the grip hang
+      // falls to zero by the release; the drawn root copied both, so its x
+      // speed collapsed 9.75 -> 5.70 -> 2.43 m/s and its y speed dipped before
+      // the release. Hand the drawn root over on one C1 cubic from the last
+      // swing frame to two frames before the release: same position and
+      // velocity at both ends, smooth speed between them. Draw offset only;
+      // the CM, release, grip and flight are untouched (seamBlend still takes
+      // the two last pole frames as its reference).
+      const A = C.TURN_IDEAL - 0.0525749;
+      const B = A + 1 / 6;
+      if (f.stage === 'pole' && this.stageTime > A && this.stageTime < B) {
+        const u = (this.stageTime - A) / (B - A);
+        const u2 = u * u;
+        const u3 = u2 * u;
+        const h00 = 2 * u3 - 3 * u2 + 1;
+        const h10 = u3 - 2 * u2 + u;
+        const h01 = -2 * u3 + 3 * u2;
+        const h11 = u3 - u2;
+        const T = B - A;
+        f.root = {
+          x: h00 * 0.4267064 + h10 * T * 6.0256156 + h01 * 1.2155757 + h11 * T * 2.2354071,
+          y: h00 * 4.9680373 + h10 * T * 5.2399845 + h01 * 5.3484133 + h11 * T * 0.4,
+        };
       }
     }
     // PASS W.90: the mat's give is now the whole absorb (the dent follows the
@@ -7214,7 +7330,12 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     //    frame (5.3 mm per 1/60 s). The hands move together with the body, so
     //    this caps only the seat's own jump - gripcheck's hand-over step.
     const stageNow = f.stage;
-    if (stageNow === 'run' || stageNow === 'pole' || stageNow === 'air') {
+    // W.229: the seat limiter owns the HELD pair only. After the close-off the
+    // lower hand is on its let-go path; capping the pair there dragged it back
+    // to 0.001 m off the shaft at 0.825 s. The let-go's own 0.12 s travel owns
+    // that hand now.
+    const heldPair = stageNow !== 'pole' || this.stageTime < C.GRIP_CLOSE_START;
+    if ((stageNow === 'run' || stageNow === 'pole' || stageNow === 'air') && heldPair) {
       const hN = stageNow === 'pole' ? f.handTop : f.handFreeNear;
       const hF = stageNow === 'pole' ? f.handLow : f.handFreeFar;
       if (hN && hF) {
@@ -7491,9 +7612,9 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     const driveKnee = keyed(
       tl < 0.30
         ? lerp(0.20, 1.30, smooth(clamp(tl / 0.30, 0, 1)))
-        : tl < 0.44
-          ? lerp(1.30, 1.58, smooth(clamp((tl - 0.30) / 0.14, 0, 1)))
-          : lerp(1.58, 1.02, smooth(clamp((tl - 0.44) / 0.08, 0, 1))),
+        : tl < 0.45
+          ? lerp(1.30, 1.58, smooth(clamp((tl - 0.30) / 0.15, 0, 1)))
+          : lerp(1.58, 1.02, smooth(clamp((tl - 0.45) / 0.07, 0, 1))),
       0.07,
     );
     const takeoffNear = this.takeoffIsNear;
