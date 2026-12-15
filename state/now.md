@@ -1,4 +1,4 @@
-# now — VAULTR W.225 (invert, pole timing, crossing shoe, swing knees and landing all pass; the swing's ankle snap at pole 0.52 is open)
+# now — VAULTR W.226 (every drawn-pose gate passes: no joint snaps a frame; the swing's shape and the hip climb are the open items)
 
 ## Goal
 

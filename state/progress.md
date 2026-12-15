@@ -712,3 +712,10 @@ printed/rendered.
 - The change: `POLE_PITCH` rebuilt (press to 0.292 s, level 0.50, vertical 0.58, held to 0.84, then the pin's own unwind to the 162.25 crossing), `POLE_KNEE_BEND` 28 -> 10, `INVERT_LIFT` 0.10 -> 0.06, and the pole stage's drawn hand reach clamp now also covers the near hand (`src/rig.ts`).
 - Tool fix: `invertcheck`'s crownRise detail read the plain 0.62-0.94 window while the fact read the clock-mapped one, so it printed dips the fact never saw. It now reads the same band.
 - Bundle: `dist/assets/index-CA1ONbpo.js`. gh-pages `fa244bf`.
+
+## W.226 — no joint snaps a frame (2026-12-15)
+- `posecheck`: 1 problem -> PASS 0. The far ankle's whip step goes 0.304 m -> 0.179 m per 1/120 s frame at pole 0.521; the whole suite's worst drawn step is now 0.199 m (cap 0.20).
+- The change: `src/sim.ts` (5415-5431) - the whip's drawn leg lag now opens at 0.49 and closes at 0.62 (old 0.53-0.61), so the legs trail the trunk through its turn and catch up after it. No cap value changed.
+- Everything else green and unchanged: invertcheck PASS 0, swingtime PASS 0, swinglegscheck PASS 73%, settlecheck, landknee, matcheck, legcheck PASS. `w178glitch` 420 (cap 449). `motioncheck` 1 (the pre-existing 3.11x turn rate). `formcheck` still fails its power floor (a vault with no taps clears the bar) - gameplay, not the swing.
+- Protected numbers unchanged: crossing CM 5.387, peak 5.391, release f352, catch numbers, seat 0.0255, seam 0.0024.
+- Bundle: `dist/assets/index-CzEybH5v.js`. gh-pages `f6ee90f`.
