@@ -593,3 +593,12 @@ motioncheck now reports pops (step > 3x the joint's stage median AND > both
 neighbours by 0.03 m): 4 pops. Far ankle #1822-#1825: 1.6, 10.7, 9.4, 0.7 cm =
 motion (the foot coming down), not a pop. 2a band corrected to >= 5 deg.
 The run strip (stills/w202-run.png) was not rendered.
+
+## W.204 — invert knees and arm open moved earlier (partial)
+
+POLE_KNEE_BEND 21 -> 28; near knee leads (28 deg), far 0.45 amp (12.6 deg);
+windows wN 0.60-0.88, wF 0.63-0.90 (were 0.78-0.85 and 0.79-0.86).
+ARM_OPEN_PAST 0.4 -> 0.15; DESCENT_GATE 0.45 -> 0.20.
+Result: glitchcheck 439 (was 433, ABOVE the 433 cap - not resolved);
+motioncheck pops 2 (was 4); strides 1a/1d/2a unchanged; seam 0.0024.
+Not done: the far ankle stagger, the printed tables, the two stills.

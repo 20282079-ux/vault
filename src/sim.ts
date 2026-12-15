@@ -1280,8 +1280,8 @@ const ARM_FOLD_SPAN = 0.12;
 // instead of riding the bar-crossing guard through it.
 /** PASS W.16: the invert's drawn knee bend, degrees (the biggest that holds the
  *  ladder's 6.05 rung at >= +0.04 m; see kneedir's bands). */
-const POLE_KNEE_BEND = 21;
-const ARM_OPEN_PAST = 0.4;
+const POLE_KNEE_BEND = 28;
+const ARM_OPEN_PAST = 0.15;
 /** W.14: the one descent gate - the body 0.45 m under the bar, full 0.08 m
  *  later. The arms open on it, the trail lets go on it and the legs split on
  *  it, so all three read the same body. */
@@ -1290,7 +1290,7 @@ const ARM_OPEN_PAST = 0.4;
 // 11.7 cm a 240 frame on the no-swing path). 0.45 m is ~0.22 s: the sweep
 // spreads to 2.5 cm a frame, and the crossing's own safety gate (the shoulder
 // past the bar) is unchanged.
-const DESCENT_GATE = (rootY: number): number => clamp((C.BAR_H - 0.45 - rootY) / 0.45, 0, 1);
+const DESCENT_GATE = (rootY: number): number => clamp((C.BAR_H - 0.20 - rootY) / 0.20, 0, 1);
 // W.150: 0.32 -> 0.70. The open swept 2.6 rad of arm in 27 frames (the hand
 // target at 5.9 cm a 240 frame) because the shoulder cleared the old run in
 // 0.11 s. 0.70 spreads it past 0.23 s (2.5 cm a frame). The crossing is past
@@ -5365,10 +5365,14 @@ export class VaultSim {
       // timing, so the pair never draws as one line.
       {
         const amp = POLE_KNEE_BEND * D2R;
-        const wN = smooth(clamp((this.stageTime - 0.78) / 0.04, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.85) / 0.035, 0, 1)));
-        const wF = smooth(clamp((this.stageTime - 0.79) / 0.04, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.86) / 0.03, 0, 1)));
+        // W.204: the window opens at 0.60 / 0.63 and closes at 0.88 / 0.90, and
+        // the NEAR knee now leads (28 deg) while the far stays longer (0.45 amp
+        // = 12.6 deg); before, both drew 0 at 0.62 (a straight column) and the
+        // far leg carried the larger bend.
+        const wN = smooth(clamp((this.stageTime - 0.60) / 0.04, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.84) / 0.04, 0, 1)));
+        const wF = smooth(clamp((this.stageTime - 0.63) / 0.04, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.86) / 0.04, 0, 1)));
         kneeNear += amp * wN;
-        kneeFar += amp * 1.262 * wF;
+        kneeFar += amp * 0.45 * wF;
       }
       ankleNear = v.near.ankle;
       ankleFar = v.far.ankle;
