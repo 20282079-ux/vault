@@ -63,3 +63,24 @@
   stepped the land's elbow 39 cm. Their 337 stretch frames are named, not hidden.
 - The torso's twist scissor and the shoulder line keep their directions but not
   their lengths: a rigid pelvis-hip turns the 0.13 m scissor into a tilt.
+
+## W.181 — the catch is settled on the rigid numbers
+
+- **The catch supersedes 0.577 m / 136.9 deg with 0.607 m / 156.3 deg.** The old
+  pair was drawn with a stretched chest-shoulder (0.185 against the run's 0.169);
+  a rigid skeleton is worth more than a number that needed a stretch to exist,
+  and a nearly straight top arm at the catch is what a real vaulter does. The
+  four others stay exactly: -0.045 ahead, 2.020 high, pair 0.440, 1.100 / 1.540.
+  No later pass "fixes" the chord back.
+- **The pole's clearance is a named red, not a gate to trade.** A vaulter carries
+  the pole against the body; 1.1 cm reads as contact. The 1.00 m knee is kept.
+  The clearance is now 1.6 cm near (t 1.40) and 0.0 cm far (t 2.95): the far
+  thigh touches the shaft at the high knee. Both numbers are recorded.
+- **The rigid knee's solve biases**: the leg's `ik2` clamp is 0 (was 0.004) and
+  the drawn hip sits 0.085 from the pelvis (was the 0.083 run value), so the exact
+  knee reads 100.6/105.2/109.0/98.3 at the four crossovers. The knee's keys are a
+  plateau (74 at u 0.10, 80 at 0.20) so the crossover's 2-3 frame sampling moves
+  the angle by ~3 deg, not 15. The early `SWING_THIGH` keys are -13 at u 0 and -3
+  at 0.06, and the peak is 106 (all 1.01 m).
+- **The tips are real motion**: 142 tip lines, its own median 0.12 m and a
+  0.29 m step (x2.4) at the fastest - the carried pole's rotation, not a pop.

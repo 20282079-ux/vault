@@ -514,12 +514,12 @@ const PLANT_HIP_Y = 1.0015;
 // plant blend (u 0.70-1) still starts from the same unfolding leg.
 const SWING_THIGH: readonly [number, number][] = [
   [0, -13],
-  [0.06, -9],
+  [0.06, -3],
   [0.13, 0],
   [0.22, 28],
   [0.32, 66],
   [0.42, 96],
-  [0.52, 104],
+  [0.52, 106],
   [0.62, 90],
   [0.72, 52],
   [0.82, 33],
@@ -576,9 +576,9 @@ void LATE_Y;
 // shin 0.44 m behind) and a 140 deg peak (a 0.348 m heel). Now 95 at 0.10 and
 // 130 at 0.20 put the crossover at ~106, and 158 at 0.36-0.52 brings the heel in.
 const SWING_KNEE: readonly [number, number][] = [
-  [0, 26],
-  [0.10, 70],
-  [0.20, 90],
+  [0, 18],
+  [0.10, 74],
+  [0.20, 80],
   [0.30, 150],
   [0.36, 158],
   [0.44, 158],

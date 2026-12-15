@@ -2014,8 +2014,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       ['neck', 'head', 0.232],
       ['chest', 'shoulderN', 0.169],
       ['chest', 'shoulderF', 0.169],
-      ['pelvis', 'hipN', 0.083],
-      ['pelvis', 'hipF', 0.083],
+      ['pelvis', 'hipN', 0.085],
+      ['pelvis', 'hipF', 0.085],
       ['ankleN', 'toeN', 0.21],
       ['ankleF', 'toeF', 0.21],
     ];
@@ -2030,7 +2030,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const base = { x: -(end.y - root.y) / d, y: (end.x - root.x) / d };
       const side = (end.x - root.x) * (mid.y - root.y) - (end.y - root.y) * (mid.x - root.x);
       const n = side >= 0 ? base : { x: -base.x, y: -base.y };
-      return ik2(root, end, upper, lower, n, undefined, L.ikClamp).mid;
+      return ik2(root, end, upper, lower, n, undefined, 0).mid;
     };
     // W.180b (the audit's fix): the arms are solved here too, AFTER the torso's
     // projection, so the elbows are exact for the shoulders the frame actually

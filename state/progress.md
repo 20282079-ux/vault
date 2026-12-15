@@ -144,3 +144,39 @@ gone from motioncheck (the air's kneeF 33 cm remains). The whole glitch count is
 **537**. The pass moved the catch's far chord 0.577 -> 0.607 and its far elbow
 136.9 -> 156.3 deg: reported in `state/now.md` as the owner's rule-3 conflict, not
 chosen. `tools/w180probe.ts` is scratch and should be deleted.
+
+## W.181 — the catch settled, the four strides, the pops
+
+**The catch.** `state/decisions.md` settles it: the rigid 0.607 m / 156.3 deg
+supersedes 0.577 / 136.9. `stills/w181-catch.png` looks at it: the near (top) arm
+is one line from the shoulder to the hand, no kink; the far arm is the folded one
+(the named 42.9 deg red). The other four numbers unchanged.
+
+**The gates.** 1a now passes at **100.6 / 105.2 / 109.0 / 98.3** (was 89.1 on the
+fourth; the leg's clamp went 0.004 -> 0 and the drawn hip 0.083 -> 0.085 from the
+pelvis, the knee's keys made a plateau 74/80 so the crossover's sampling moves it
+~3 deg). 1d passes at **1.01 m on all four, 124-125 deg** (the thigh's peak 104 ->
+106, the early keys -13/-3). 2a passes on three of four: -20.1->-18.3,
+-20.5->-21.8 (open), -20.8->-20.6, -21.0->-20.2.
+
+**The pop groups.**
+1. The 41 hand slides: unchanged; each line now prints its time and "outside the
+   0.30-0.60 window (the hand is on the shaft)".
+2. The air->land seam: unchanged at 0.089 m.
+3. The air's far forearm: unchanged at 31 frames (elbowF-handF).
+4. The angle pops: 191 -> **223**; the worst ten are fast joints with 1-2 deg
+   medians (elbowF 40.4 x34.8 at f331, elbowF 17.6 x33.3 at f268, elbowF 32.3,
+   shoulderF 29.8, hipF 31.9 at f459). No new flip; the 5 flips are the ankle's
+   toe's 167 deg steps. They are left as fast joints, not flips.
+5. The 142 tip lines: classified - its own median 0.12 m, the step 0.29 (x2.4),
+   so they are the carried pole's rotation, real; no pop found.
+
+**The count.** 554: angle 223, tip 142, bone 93, joint 51, slides 41, seam speed
+2, limb 1, seam 1. The bone count fell 108 -> 93 with the new keys.
+
+**Cost.** The carried pole now touches the far thigh at t 2.95 (0.0 cm; runcheck).
+The owner's call: keep the 1.00 m knee, record the clearance as a red.
+
+**Checked.** `runpose`, `legcheck`, `simcheck`, `carrypair` (the settled catch),
+`carryshape` PASS; `runcheck` 2 problems x3 plantQ, `motioncheck` 5, `seamwalk` 3,
+`gripcheck` 4, `airarmcheck` 2, `headcheck` 3, `landelbow` 54.

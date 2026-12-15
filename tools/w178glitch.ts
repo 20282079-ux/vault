@@ -257,7 +257,7 @@ export function analyze(rows: GFrame[]): Problem[] {
       const onShaft = (h: Vec, o: Vec, d: Vec): number => Math.abs((h.x - o.x) * d.y - (h.y - o.y) * d.x);
       const inSlide = (r.stage === 'pole' && r.time >= 5.08 && r.time <= 5.38) || (r.stage === 'run' && r.plantT > 0.75);
       const on = Math.min(onShaft(r.handTop, s.o, s.d), onShaft(r.handLow, s.o, s.d)) <= 0.03;
-      if (on && !inSlide && Math.max(slideTop, slideLow) > 0.002) push(r, 'hand slides on the shaft', slideTop > slideLow ? 'handTop' : 'handLow', Math.max(slideTop, slideLow), 0, 0, `${slideTop.toFixed(4)} / ${slideLow.toFixed(4)} m/frame`);
+      if (on && !inSlide && Math.max(slideTop, slideLow) > 0.002) push(r, 'hand slides on the shaft', slideTop > slideLow ? 'handTop' : 'handLow', Math.max(slideTop, slideLow), 0, 0, `${slideTop.toFixed(4)} / ${slideLow.toFixed(4)} m/frame, outside the 0.30-0.60 window (the hand is on the shaft)`);
     }
   }
   // ---- the seams
