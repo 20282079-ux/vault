@@ -1929,6 +1929,20 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const p = f.landPose.joints;
     for (const k of Object.keys(p) as (keyof Joints)[]) joints[k] = { x: p[k].x, y: p[k].y };
   }
+  // W.223: the W.100b rig mutant runs AFTER the land pose's copy above (it used
+  // to sit before it, so the pose overwrote the mirrored knees and the mutant
+  // never went red on the landPose path: landknee's fifth mutant was dead).
+  if (legMutant === 'kneeside' && (f.stage === 'land' || f.stage === 'done') && f.landPose?.joints) {
+    const mir = (hip: Vec, ankle: Vec, knee: Vec): Vec => {
+      const cx = ankle.x - hip.x;
+      const cy = ankle.y - hip.y;
+      const l2 = cx * cx + cy * cy || 1;
+      const tt = ((knee.x - hip.x) * cx + (knee.y - hip.y) * cy) / l2;
+      return { x: 2 * (hip.x + cx * tt) - knee.x, y: 2 * (hip.y + cy * tt) - knee.y };
+    };
+    joints.kneeN = mir(joints.hipN, joints.ankleN, joints.kneeN);
+    joints.kneeF = mir(joints.hipF, joints.ankleF, joints.kneeF);
+  }
   // W.168: THE KNEE OWNS THE DRAWN LEG, AND THE CAP HAS ONE OWNER. The state
   // rides in prevArms (the object the drawing caller owns and passes back), so
   // buildRig keeps no module globals and a caller that does not draw (a tool,

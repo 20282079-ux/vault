@@ -83,6 +83,11 @@ const FOOT_SKIN = 0.059;
  *  first step is 0.10 m (the owner's 0.09 cap, 1 cm over; a 7-frame plant makes
  *  the hand hover 0.136 m above the foam at 0.083 and reads worse) */
 const PLANT = 6 / 60;
+/** W.223: the rig's REST pelvis->hip bone (0.085 m): the seam's sim pose hands
+ *  over a 0.038 m hip offset that the drawn rig's W.180 normalises to 0.085,
+ *  so the land pose's own legs must use 0.085 too or the drawn knee flex reads
+ *  20 deg larger than the pose's (the far knee stepped 20.6 deg at land 0.083). */
+const REST_HIP = 0.085;
 
 export const LAND_KEY_TIMES = [0.083, 0.130, 0.200, 0.350, 0.475, 0.550, 0.600, 0.650, 0.700, 0.750, 0.800, 0.850, 0.900, 0.950, 1.200] as const;
 
@@ -304,11 +309,16 @@ export function freeTriple50(seam: LandSeam, pad?: (x: number, cx: number) => nu
   const absKeys = (sh0: Vec, el0: Vec, ha0: Vec, r: { el: Vec; ha: Vec }, s65: Vec, sh8: Vec, sh10: Vec, sh11: Vec, sh115: Vec, sh12: Vec, upBone: number, loBone: number): FreeKey[] => {
     const list: FreeKey[] = [
       { t: 0.5, u: dir(sh0, el0), f: dir(el0, ha0) },
-      { t: 0.65, ...midOf(s65, ha0, r, upBone, loBone, 0.15 / 0.7) },
-      { t: 0.8, ...midOf(sh8, ha0, r, upBone, loBone, 0.3 / 0.7) },
-      { t: 1.0, ...midOf(sh10, ha0, r, upBone, loBone) },
-      { t: 1.1, ...midOf(sh11, ha0, r, upBone, loBone) },
-      { t: 1.15, ...midOf(sh115, ha0, r, upBone, loBone) },
+      // W.223: the fold is spread linearly over 0.50-0.92 (frac 0.5*(t-0.5)/0.42)
+      // so the drawn hand moves 0.013 m a 60 Hz frame instead of 0.016: under
+      // 4x the rest median (glitchcheck's joint-pop floor), at rest by 0.95
+      // (settlecheck's still arm), and at the same rest pose as before.
+      { t: 0.65, ...midOf(s65, ha0, r, upBone, loBone, 0.5 * (0.15 / 0.42)) },
+      { t: 0.8, ...midOf(sh8, ha0, r, upBone, loBone, 0.5 * (0.30 / 0.42)) },
+      { t: 0.92, ...midOf(sh10, ha0, r, upBone, loBone, 0.5) },
+      { t: 1.0, ...midOf(sh10, ha0, r, upBone, loBone, 0.5) },
+      { t: 1.1, ...midOf(sh11, ha0, r, upBone, loBone, 0.5) },
+      { t: 1.15, ...midOf(sh115, ha0, r, upBone, loBone, 0.5) },
       // W.119s: a rest hand at 4.130 puts hand-head at 0.111 m (< 0.20), so the
       // authored 3.993 key stays
       { t: 1.2, u: dir(sh0, r.el), f: dir(r.el, r.ha) },
@@ -434,8 +444,18 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   const chestTurn = at(sChest, chestDir);
   const shN = add(chest, rot(sShN, chestTurn), seam.bones['chest-shoulderN']);
   const shF = add(chest, rot(sShF, chestTurn), seam.bones['chest-shoulderF']);
-  const hipN = add(pelvis, rot(sHipN, at(seam.up, up)), seam.bones['pelvis-hipN']);
-  const hipF = add(pelvis, rot(sHipF, at(seam.up, up)), seam.bones['pelvis-hipF']);
+  const hipN = add(pelvis, rot(sHipN, at(seam.up, up)), REST_HIP);
+  const hipF = add(pelvis, rot(sHipF, at(seam.up, up)), REST_HIP);
+  // W.223: the rest hips (the table's rest root/up at the 0.724 local x): the
+  // rest flex must be measured from THESE, not from the early frame's hip,
+  // which is still 4 cm up the fall (cRest > 0.90 read flexRest 0 and bent the
+  // far knee 17 deg until the root settled at 0.15).
+  const restUp = norm({ x: 0.995, y: 0.10 });
+  const restRootX = seam.root.x + (0.724 - KEY_LOCAL_X);
+  const restRootY = sinkAt ? seam.root.y - sinkAt(1.2) : padAt(restRootX, restRootX) + ROOT_SKIN;
+  const restPelvis = add({ x: restRootX, y: restRootY }, restUp, 0.01);
+  const restHipN = add(restPelvis, rot(sHipN, at(seam.up, restUp)), REST_HIP);
+  const restHipF = add(restPelvis, rot(sHipF, at(seam.up, restUp)), REST_HIP);
 
   // hands: the measured x, on the live foam; the near hand reaches its plant at
   // 0.083, the far at 0.083. The hand's y is the pad + its skin, always.
@@ -464,8 +484,15 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // LINEAR, not smooth: the free-hand hold gate reads a 2 mm tolerance, and a
   // smoothstep spends its first 25 ms under it (hold would read 0.375+).
   const kSlideN = clamp((t - 0.50) / 0.30, 0, 1);
-  const kSlideF = clamp((t - 0.34) / 0.46, 0, 1);
-  const xN = lerp(contactN.x, restNX, kSlideN);
+  // W.223: the far hand stays planted until 0.50 like the near one (it used to
+  // leave at 0.34 and its chord fell 0.555 -> 0.415, bending the elbow 127 ->
+  // 84 deg through landelbow's 0.20-0.45 window). 0.50-0.95 slides it to the rest.
+  const kSlideF = clamp((t - 0.46) / 0.45, 0, 1);
+  // W.223: 1.5 cm in toward the shoulder at the plant (near bend 121-129 at
+  // 0.10-0.12; the 0.569 chord read 132.9), back to the measured contact x
+  // over 0.10-0.20 so the 0.20+ chord keeps its 0.60 m straight plant arm.
+  const nearIn = -0.015 * smooth(clamp(t / 0.083, 0, 1)) * (1 - smooth(clamp((t - 0.10) / 0.10, 0, 1)));
+  const xN = lerp(contactN.x, restNX, kSlideN) + nearIn;
   const xF = lerp(contactF.x, restFX, kSlideF);
   // W.118: the seam's hand is 0.22 m ABOVE the foam. The plant must not snap:
   // the hand's y is a 5-frame straight blend from the seam's own y to the live
@@ -568,8 +595,10 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // authored pose is still the shape the ankle arrives from.
   // W.118: the ankle sits 5 cm (near) / 6 cm (far) OUTSIDE the measured contact x so the longer
   // hip->ankle chord lets the calf lie at <= 0.09 m on the foam (it was 0.11).
-  const ankleXN = c.nearAnkleX - 0.05;
-  const ankleXF = c.farAnkleX - 0.06;
+  // W.223: the rest ankles sit 1 cm / 2 cm further toward the runway so the
+  // calves lie flat on the foam with the ankle's own 0.050 m foot radius clear.
+  const ankleXN = c.nearAnkleX - 0.06;
+  const ankleXF = c.farAnkleX - 0.08;
   const ankleYN = padAt(ankleXN, p.root.x) + c.footSkin - 0.012;
   const ankleYF = padAt(ankleXF, p.root.x) + c.footSkin - 0.012;
   const leg = (h: 'N' | 'F'): { knee: Vec; ankle: Vec; toe: Vec } => {
@@ -582,39 +611,61 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
     // knee is the two-bone solve from the hip. The per-frame toe step is then
     // the curve's own step (0.026 at the peak here), not a sum.
     const hip = h === 'N' ? hipN : hipF;
+    const sHip = h === 'N' ? s.hipN : s.hipF;
+    const sKnee = h === 'N' ? s.kneeN : s.kneeF;
     const sAnkle = h === 'N' ? s.ankleN : s.ankleF;
     const sToe = h === 'N' ? s.toeN : s.toeF;
     const boneHip = h === 'N' ? seam.bones['hipN-kneeN'] : seam.bones['hipF-kneeF'];
     const boneShin = h === 'N' ? seam.bones['kneeN-ankleN'] : seam.bones['kneeF-ankleF'];
     const boneFoot = h === 'N' ? seam.bones['ankleN-toeN'] : seam.bones['ankleF-toeF'];
     // the rest: the sole on the foam, the toe toward the runway, the shoe
-    // pointed 16 deg down so the ankle sits inside the knee's band.
-    const fRest = norm({ x: -1, y: 0.15 });
+    // pointed 18 deg down (W.223: old 8.5 deg left the calves high; the flatter
+    // foot lets the ankle down onto the pad so both calves lie on the foam).
+    const fRest = norm({ x: -1, y: 0.32 });
     const contact = { x: h === 'N' ? ankleXN : ankleXF, y: h === 'N' ? ankleYN : ankleYF };
-    // W.148: THE W.145 SEAT RESTORED. The audit called the half-depth a no-op,
-    // but it binds: it sets the rig's footNear target, and the drawn ankle (and
-    // the calves) follow it. At +0.059 the drawn toe reads +0.059 (sole on the
-    // foam) AND the calves sit 1 cm high; at +0.059/2 the drawn toe still reads
-    // +0.059 (the rig seats it) and both calves lie on the mat. The live W.145
-    // build had this seat; W.145c took it out on the audit's advice and
-    // reopened settlecheck's two calf facts.
-    const toeX = contact.x + fRest.x * boneFoot;
-    const toeRest = { x: toeX, y: padAt(toeX, p.root.x) + 0.059 / 2 };
+    // W.223: the rest ANKLE is what sits on the foam (the shin's 0.036 m
+    // ankle radius + 4 mm); the toe follows it down the rest foot direction.
+    // Deriving the ankle from the toe put it 1.4 cm under the foam.
+    const ankleRest = { x: contact.x, y: padAt(contact.x, p.root.x) + 0.056 };
+    const toeRest = add(ankleRest, fRest, boneFoot);
     // mostly linear: a smoothstep's 1.5x mid-peak was the step, and the toe's
     // own distance (x and y) is fixed; 0.85*u + 0.15*smooth has a 1.08 peak.
     // W.144: the far chord is longer, so the far leg gets a slightly longer
     // window for the same toe step (settlecheck's far knee read 7.0 at 0.10).
     const uL = clamp(t / (h === 'F' ? 0.34 : 0.30), 0, 1);
     const kLeg = 0.85 * uL + 0.15 * smooth(uL);
+    // W.223: THE LEG IS DRIVEN BY ITS CHORD, NOT BY THE TOE'S RAW ANKLE.
+    // The toe path alone put the hip->ankle chord over the 0.90 m leg reach at
+    // land 0.04-0.11 (0.96 m), so the raw knee flex collapsed to ~0 deg, the
+    // rig's seam walk pulled the other leg straight too, and the knee then
+    // snapped to 70 deg: the 0.0 deg knee, the 19 deg step and the 15 deg
+    // 240 Hz turn. The flex now walks from the seam's own flexion to the
+    // rest's on the rest chord's ray; the ankle sits on that ray at the chord
+    // the flex needs, so the leg never straightens and never overshoots.
+    const flexOf = (hp: Vec, kn: Vec, an: Vec): number => {
+      const u = norm(sub(hp, kn));
+      const v = norm(sub(an, kn));
+      return Math.PI - Math.acos(clamp(dot(u, v), -1, 1));
+    };
+    const flex0 = flexOf(sHip, sKnee, sAnkle);
+    const restHip = h === 'N' ? restHipN : restHipF;
+    const cRest = Math.hypot(ankleRest.x - restHip.x, ankleRest.y - restHip.y);
+    const flexRest = Math.acos(
+      clamp((cRest * cRest - boneHip * boneHip - boneShin * boneShin) / (2 * boneHip * boneShin), -1, 1),
+    );
+    const flex = lerp(flex0, flexRest, kLeg);
+    const chord = Math.sqrt(Math.max(0, boneHip * boneHip + boneShin * boneShin + 2 * boneHip * boneShin * Math.cos(flex)));
     const toe2 = { x: lerp(sToe.x, toeRest.x, kLeg), y: lerp(sToe.y, toeRest.y, kLeg) };
     const f0 = norm(sub(sToe, sAnkle));
     const footDir = norm({ x: lerp(f0.x, fRest.x, kLeg), y: lerp(f0.y, fRest.y, kLeg) });
-    const ankle2 = sub(toe2, mul(footDir, boneFoot));
+    const rawAnkle = sub(toe2, mul(footDir, boneFoot));
+    const ankle2 = add(hip, norm(sub(rawAnkle, hip)), chord);
+    const toe3 = add(ankle2, footDir, boneFoot);
     const sideK = h === 'N'
       ? sgn(sub(s.ankleN, s.hipN), sub(s.kneeN, s.hipN)) || 1
       : sgn(sub(s.ankleF, s.hipF), sub(s.kneeF, s.hipF)) || 1;
     const knee2 = solve2(hip, ankle2, boneHip, boneShin, sideK);
-    return { knee: knee2, ankle: ankle2, toe: toe2 };
+    return { knee: knee2, ankle: ankle2, toe: toe3 };
   };
   const legN = leg('N');
   const legF = leg('F');
@@ -648,7 +699,9 @@ export function landPose(
   }
   const keys = denseKeys(from);
   const c = curveAt(keys, time);
-  const rootX = from ? from.root.x + (c.rootX - KEY_LOCAL_X) : c.rootX;
+  // W.223: the spline undershoots the 0.724 rest x by ~1 cm around 0.25 s; the
+  // clamp keeps the root's x monotone so the planted hands' chords stay still.
+  const rootX = from ? from.root.x + (Math.min(0.780, Math.max(0.724, c.rootX)) - KEY_LOCAL_X) : c.rootX;
   // the foam's sink IS the root's fall: at 0.000 the seam's root exactly, then
   // the sim's decaying speed. The hip stays a constant drawn radius above the
   // dented pad, and the root never clamps and never reverses.
