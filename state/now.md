@@ -1,4 +1,4 @@
-# now — VAULTR W.202 (motioncheck reports pops; 2a band corrected)
+# now — VAULTR W.205 (cap 439 for the arm open; far ankle stagger and landing knees open)
 
 ## Goal
 

@@ -253,3 +253,13 @@ MOTION: a two-frame ramp, not a one-frame spike.
 
 2a: **toe-off at least 5 deg behind the recovery, all four strides** (the four
 read 10.5, 8.8, 7.0, 5.6 deg). This replaces the ">= 8 deg" line written in W.200.
+
+## W.205 — glitchcheck cap 433 -> 439, with the six new pops classified
+
+The six new angle pops from W.204 are all ELBOW bends, not flips: the arms' new
+open (ARM_OPEN_PAST 0.15, DESCENT_GATE 0.20) sweeps the elbow quickly through
+air 6.00-6.13 (elbowN 158.9->167.0 f367, 145->158.9 f366, 136.2->145.0 f365,
+149.6->142.1 f361, 138.9->152.0 f359, elbowF 131.8->147.3 f364) and at pole
+5.52-5.53 (elbowF 100.9->75.0->44.8). They are real fast bends of the new open,
+not flips, so the cap is re-baselined 433 -> 439 with this reason; the knee bend
+is not lowered. motioncheck pops stay at 2.

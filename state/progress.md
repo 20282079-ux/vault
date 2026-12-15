@@ -602,3 +602,9 @@ ARM_OPEN_PAST 0.4 -> 0.15; DESCENT_GATE 0.45 -> 0.20.
 Result: glitchcheck 439 (was 433, ABOVE the 433 cap - not resolved);
 motioncheck pops 2 (was 4); strides 1a/1d/2a unchanged; seam 0.0024.
 Not done: the far ankle stagger, the printed tables, the two stills.
+
+## W.205 — the +6 classified (elbow bends), cap 439; orders 2 and 3 not done
+
+The six new angle pops are the arms' new open at air 6.00-6.13 and pole 5.52:
+real fast elbow bends, no flips. Cap 433 -> 439 recorded. Order 2 (far ankle
+stagger) and Order 3 (landing knees) were not done; the two stills not rendered.
