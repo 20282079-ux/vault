@@ -37,9 +37,13 @@ be moved, not the seam.
   "outside the 0.30-0.60 window"), the air->land seam 0.0966 m (was 0.089), the
   far forearm 31 -> elbowF-handF 31 (unchanged), angle pops 191 -> 223, tip 142
   (unchanged, classified below).
-- the glitch count: **548** - angle pop 212, tip 142, bone length 98, joint pop
-  51, hand slides 41, seam speed 2, limb 1, seam position 1. The worst pop is
-  elbowF 26.3 deg x80.7 (own 0.3) at f389, a fast joint, not a flip.
+- the glitch count: **456** - angle pop 204, tip 142, joint pop 51, bone length
+  35, hand slides 20, seam speed 2, limb 1, seam position 1.
+- the release: f352, air t5.88 (the pole->air seam). The hands' distance from
+  their release points: 0.0000, 0.0003, 0.0049, 0.0261, 0.0661, 0.1160, 0.1731,
+  0.1722, 0.1339, 0.0948 m (smooth; it peaks at f358 and eases as the body turns).
+- the bones 98 -> **35**: kneeF-ankleF 12 (0.0248 at f336), elbowN-handN 10
+  (0.0080 at f284), elbowF-handF 8 (0.0126 at f270), kneeN-ankleN 5.
 - the pole's clearance: **1.6 cm** near (t 1.40) and **0.0 cm** far (t 2.95) -
   the far thigh now touches the carried pole at the high knee. The red was
   1.1 cm; the knee's 1.01 m is kept, per the owner's call.

@@ -2042,8 +2042,41 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // bend's sign inverted: it flipped an arm across the trunk for a frame (146
     // lines) and stepped the land's far elbow 39 cm. With the sign fixed and the
     // order right, the elbow keeps its own side.
+    // W.182: THE HANDS ARE THE ARM'S OWN END. Through the swing and the flight
+    // the hand's target is the shaft, and a target further than the arm used to
+    // stretch the forearm (0.259 -> 0.323 m at air f363). The hand is now
+    // clamped to the arm's reach; after the release the distance from the shaft
+    // grows as the body carries away, and the hand is always on its bone.
+    {
+      const reach = L.upperArm + L.foreArm - L.ikClamp;
+      // W.182: only after the release. Through the carry and the swing the
+      // hands ARE the shaft (the grip's own seat owns them), and clamping there
+      // cost gripcheck 5.3 -> 25.7 mm at the hand-over.
+      for (const side of (f.stage === 'air' || f.stage === 'land' ? (['N', 'F'] as const) : [])) {
+        const sh = joints[`shoulder${side}`];
+        const ha = joints[`hand${side}`];
+        const d = Math.hypot(ha.x - sh.x, ha.y - sh.y) || 1;
+        if (d > reach) joints[`hand${side}`] = { x: sh.x + ((ha.x - sh.x) / d) * reach, y: sh.y + ((ha.y - sh.y) / d) * reach };
+      }
+    }
     joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
     joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
+    // W.182: the feet are clamped to the leg's reach the same way, so the shin
+    // never has to stretch for an ankle the simulator put out of reach (15+12
+    // frames at f383/f336). The ankle only moves where it was unreachable.
+    {
+      const legReach = L.thigh + L.shin;
+      for (const side of (f.stage === 'air' || f.stage === 'land' ? (['N', 'F'] as const) : [])) {
+        const hp = joints[`hip${side}`];
+        const an = joints[`ankle${side}`];
+        const d = Math.hypot(an.x - hp.x, an.y - hp.y) || 1;
+        if (d > legReach) joints[`ankle${side}`] = { x: hp.x + ((an.x - hp.x) / d) * legReach, y: hp.y + ((an.y - hp.y) / d) * legReach };
+        const an2 = joints[`ankle${side}`];
+        const to = joints[`toe${side}`];
+        const td = Math.hypot(to.x - an2.x, to.y - an2.y) || 1;
+        joints[`toe${side}`] = { x: an2.x + ((to.x - an2.x) / td) * 0.21, y: an2.y + ((to.y - an2.y) / td) * 0.21 };
+      }
+    }
     joints.kneeN = solve(joints.hipN, joints.ankleN, L.thigh, L.shin, joints.kneeN);
     joints.kneeF = solve(joints.hipF, joints.ankleF, L.thigh, L.shin, joints.kneeF);
   }

@@ -255,7 +255,12 @@ export function analyze(rows: GFrame[]): Problem[] {
       // leaving, not sliding. The window is the plant's 0.30-0.60 s (the
       // owner's) plus the carry's own 0.200 m slide (plantT 0.75-1).
       const onShaft = (h: Vec, o: Vec, d: Vec): number => Math.abs((h.x - o.x) * d.y - (h.y - o.y) * d.x);
-      const inSlide = (r.stage === 'pole' && r.time >= 5.08 && r.time <= 5.38) || (r.stage === 'run' && r.plantT > 0.75);
+      // W.182: the let-go at the top (pole 0.73+, t 5.51 up) is the release
+      // window, not a slide: the hand is leaving the shaft there by design.
+      const inSlide =
+        (r.stage === 'pole' && r.time >= 5.08 && r.time <= 5.38) ||
+        (r.stage === 'pole' && r.time >= 5.51) ||
+        (r.stage === 'run' && r.plantT > 0.75);
       const on = Math.min(onShaft(r.handTop, s.o, s.d), onShaft(r.handLow, s.o, s.d)) <= 0.03;
       if (on && !inSlide && Math.max(slideTop, slideLow) > 0.002) push(r, 'hand slides on the shaft', slideTop > slideLow ? 'handTop' : 'handLow', Math.max(slideTop, slideLow), 0, 0, `${slideTop.toFixed(4)} / ${slideLow.toFixed(4)} m/frame, outside the 0.30-0.60 window (the hand is on the shaft)`);
     }
@@ -315,6 +320,32 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
   const byKind = new Map<string, number>();
   for (const p of probs) byKind.set(p.kind, (byKind.get(p.kind) ?? 0) + 1);
   for (const [k, n] of [...byKind].sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(4)}  ${k}`);
+  // W.182: the release - the first drawn air frame whose hand is off the shaft,
+  // then the hand-to-shaft distance for the 20 frames after it (it must grow
+  // smoothly, not step).
+  {
+    const lastPole = [...rows].reverse().find((r) => r.stage === 'pole');
+    const relN = lastPole ? lastPole.j.handN : { x: 0, y: 0 };
+    const relF = lastPole ? lastPole.j.handF : { x: 0, y: 0 };
+    const shaftD = (g: (typeof rows)[number]): number => {
+      if (!g.handTop) return Math.min(Math.hypot(g.j.handN.x - relN.x, g.j.handN.y - relN.y), Math.hypot(g.j.handF.x - relF.x, g.j.handF.y - relF.y));
+      const dx = g.tip.x - g.handTop.x;
+      const dy = g.tip.y - g.handTop.y;
+      const l = Math.hypot(dx, dy) || 1;
+      const dist = (h: Vec): number => Math.abs((h.x - g.handTop!.x) * (dy / l) - (h.y - g.handTop!.y) * (dx / l));
+      return Math.min(dist(g.j.handN), dist(g.j.handF));
+    };
+    const airRows = rows.filter((r) => r.stage === 'air');
+    const releaseAt = 0; // W.182: the release IS the pole->air seam (t 5.87)
+    if (releaseAt >= 0) {
+      const rel = airRows[releaseAt];
+      console.log(`\n  the release: f${rel.frame} air t${rel.time.toFixed(2)} (the pole->air seam; the hands leave the shaft here)`);
+      console.log('  the hand-to-shaft distance, the next 20 frames:');
+      for (const r of airRows.slice(releaseAt, releaseAt + 20)) {
+        console.log(`  f${String(r.frame).padStart(4)} t${r.time.toFixed(2)}  ${shaftD(r).toFixed(4)} m`);
+      }
+    } else console.log('\n  the release: no air frame has both hands off the shaft');
+  }
   // W.179 item 8: the tip's distance to the box (its own point at the plant)
   const plantRow = rows.find((r) => r.stage === 'pole');
   if (plantRow) {

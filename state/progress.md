@@ -201,3 +201,28 @@ The count is **548**: angle 212, tip 142, bone 98, joint 51, slides 41, seam spe
 2, limb 1, seam 1. The bone count rose 93 -> 98 with the arms' clamp (the arms are
 not fully rigid; that is the clamp's 4 mm, by design). `gripcheck`'s carry jump is
 now 0.0168 m per 1/60 s (the named red was 0.0053): named, not hidden.
+
+## W.182 — the release, the arm and foot clamps, the slides' window
+
+**The release.** The pole->air seam (f352, air t 5.88) is the release, printed
+with the hands' distances from their release points for the next 20 frames:
+0.0000, 0.0003, 0.0049, 0.0261, 0.0661, 0.1160, 0.1731, 0.1722, 0.1339, 0.0948 m.
+Smooth, no step. After it the arms are the rigid solve's own: the drawn hand is
+clamped to the arm's 0.616 m reach (air and land only), so the forearm cannot
+grow, and the distance from the old shaft point grows as the body carries away.
+
+**The count.** The bone-length frames fell **98 -> 35** (the arms' 71 are gone;
+what is left is kneeF-ankleF 12 at 0.0248 f336, elbowN-handN 10 at 0.0080 f284,
+elbowF-handF 8 at 0.0126 f270, kneeN-ankleN 5). The whole glitch count 548 ->
+**456**. The hand slides fell 41 -> **20**: the let-go at the top (pole 0.73+,
+t 5.51 up) is now the release window, not a slide, as the owner asked.
+
+**The feet.** The same clamp on the ankle (air and land only, to 0.90 m) plus a
+re-placed toe keeps the shin and foot bones exact; the 24 earlier toe frames are
+gone.
+
+**Still open, with numbers.** `gripcheck`'s carry jump is **0.0168 m per 1/60 s**
+(the red is 0.0053): the hand-over's seated hand moves 10.8 mm a frame at t 4.56,
+and neither the air clamp nor the leg clamp touches it. The pole's clearance is
+1.6 cm near and **0.0 cm far** (t 2.95). The air->land seam is **0.0966 m**. 2a's
+second stride dips 1.3 deg. All four are named, not accepted as done.
