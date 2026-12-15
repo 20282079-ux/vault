@@ -1,4 +1,4 @@
-# now — VAULTR W.205 (cap 439 for the arm open; far ankle stagger and landing knees open)
+# now — VAULTR W.229 (pose, seam, timing and landing-arm gates all pass; the hands on the shaft, the air's feet and arms, and the reference C at the plane are the open items)
 
 ## Goal
 

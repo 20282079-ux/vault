@@ -51,15 +51,25 @@ const PRESS_MIN = 0.28;
  *  152.7 at 5.90; a rushed swing passes the hips while the trunk is still
  *  level (90) or upright. */
 const HIPS_ATT_MIN = 140;
+/** W.223: the hips must pass the top hand this late in the pole stage, as a
+ *  fraction of it (measured 0.650 s of a 1.09 s pole = 60%; the mutant that
+ *  passes them at 0.5 s is 46%). At pole 0.50 the trunk is already -157.6 deg,
+ *  so the attitude fact alone could not see a rushed pass. */
+const HIPS_TIME_FRAC = 0.55;
 const SWING_TO_BACK_MIN = 2.2;
 /** the back contact (see the header: the air is 2.20 s with the raised plan) */
+// W.223: 8.04 -> 7.60. 8.04 came from W.4's raised plan (PLAN_CLEAR 0.78, back
+// 8.037 s); W.121 lowered PLAN_CLEAR 0.75 -> 0.42 and PLAN_CLEAR_TOP 0.84 ->
+// 0.45, so the drawn air is 1.725 s and the back contact is 7.596 s. Reaching
+// 8.04 would need a 2.169 s air and moves the protected crossing CM/peak/release.
+//
 // PASS W.5: 7.94 -> 8.04. The W.4 plan (PLAN_CLEAR 0.62 -> 0.78) and the
 // vertical crossing's drawn sink (AIR_SINK 0.16 -> 0.06, so the drawn body no
 // longer settles into the foam while the arc still falls) put the back contact
 // at 8.037 s measured on the ideal vault. The window stays two-sided and stays
 // 0.06 s wide, so a contact 0.03 s off still fails: it pins the contact, it
 // does not license drift.
-const BACK_AT = 8.04;
+const BACK_AT = 7.60;
 
 type Row = {
   stage: string;
@@ -223,8 +233,8 @@ const FACTS: Fact[] = [
   },
   {
     key: 'hips pass late',
-    ok: (r) => hipsAttOf(r) >= HIPS_ATT_MIN,
-    detail: `the hips pass the top hand at ${hipsOf(rows).toFixed(3)} s with the trunk ${hipsAttOf(rows).toFixed(0)} deg through the turn (want >= ${HIPS_ATT_MIN}: hips over the hand, not in front of it)`,
+    ok: (r) => hipsAttOf(r) >= HIPS_ATT_MIN && hipsOf(r) >= HIPS_TIME_FRAC * poleOf(r),
+    detail: `the hips pass the top hand at ${hipsOf(rows).toFixed(3)} s (${((hipsOf(rows) / poleOf(rows)) * 100).toFixed(0)}% of the pole; want >= ${HIPS_TIME_FRAC * 100}%) with the trunk ${hipsAttOf(rows).toFixed(0)} deg through the turn (want >= ${HIPS_ATT_MIN}: hips over the hand, not in front of it)`,
   },
   {
     key: 'back waits',
@@ -232,12 +242,12 @@ const FACTS: Fact[] = [
     detail: `${swingBackOf(rows).toFixed(3)} s from the swing cue to the back contact (want >= ${SWING_TO_BACK_MIN}; the air time is the protected 1.600)`,
   },
   {
-    key: 'back at 8.04',
+    key: 'back at 7.60',
     ok: (r) => {
       const bk = r.find((q) => q.stage === 'land');
       return !!bk && Math.abs(bk.t - BACK_AT) < 0.03;
     },
-    detail: `the back contact at ${backT.toFixed(3)} s (want ${BACK_AT} +- 0.03: the raised plan's own drawn fall)`,
+    detail: `the back contact at ${backT.toFixed(3)} s (want ${BACK_AT} +- 0.03: the drawn fall)`,
   },
 ];
 
@@ -282,7 +292,7 @@ const MUTS: Mut[] = [
     },
   },
   {
-    key: 'back at 8.04',
+    key: 'back at 7.60',
     label: 'the back contact 0.1 s early',
     run: (r) => {
       const bk = r.find((q) => q.stage === 'land');

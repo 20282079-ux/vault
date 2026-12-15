@@ -686,3 +686,59 @@ printed/rendered.
 - The change: `C.INVERT_LIFT = 0.10` (sim.ts:170). The drawn hang lifts 10 cm through the rock-back — in over stageTime 0.60-0.70, out again by 0.96 — so the whole body (crown, pelvis, feet) rides higher exactly where the invert is held. The crossing at pole 1.07 is outside both ramps and does not move. Draw filter only: the physics, the arc, the release and the hands never see it.
 - Guard limits, old and new, named: `glitchcheck` **442 -> 448** (cap 443 -> **449**): +3 tip jump, +3 angle pop, +1 bone length, and one "limb through the torso" REMOVED. The ramp shape was tried at three lengths (0.58/0.12, 0.54/0.16, 0.60/0.10) and all three read 448, so the 6 frames are the 10 cm itself, not the ramp. `seamcheck` unchanged (2 position steps, 1 hip-envelope fault, 12 root-path steps), `motioncheck` 1 (the ideal turn rate 3.11x, which reads the same with the lift at 0.0, so it is not this pass), `posecheck` 4 unchanged, `armcheck` 1 unchanged (also reads 1 with the lift at 0.0).
 - Bundle: `dist/assets/index-BRktGFwx.js`, 189,239 B.
+
+## W.223 — flight: crossing shoe, knees together, swing facts (2026-12-15)
+- `posecheck`: 4 -> 3. The crossing shoe points along the drawn shin (was 40 deg off, toe.x 0.93; now 28 deg, min toe.x 0.97). `FLIGHT_FLEX` crossing plateau 0.43 -> 0.20 rad; `FLIGHT_KNEE` 0.12/0.21 keys 20/24 -> 14/21 deg.
+- `swinglegscheck`: FAIL 55% -> PASS 64% (7/11 beats together) via the `driveKnee` peak 0.44 -> 0.45 s.
+- `swingtime`: 6/6 mutants caught; back contact 7.596 s passes on the re-based 7.60 fact. 2 pole-side facts still fail (level 28% want >=45%, 45 deg at 0.154 s want >=0.28), owned by the pole work.
+- `legsplit`: diff wrapped to -180..180 (hips 4.3..8.0 deg apart, knees 0.115..0.190 m).
+- glitchcheck 448 (cap 449), motioncheck 1 (pre-existing turn rate 3.11x), protected numbers unchanged (crossing CM 5.386, peak 5.392, release f352, air 1.600).
+- Bundle: `dist/assets/index-BMmRL1p_.js`, 189,237 B.
+
+## W.224 — landing: legs, rest pose, settle (2026-12-15)
+- `landknee`: FAIL 4 -> PASS (min knee 30.3 deg, worst 60 Hz knee step 0.8 deg, chest-normal 25/25 air + 265/265 mat, seam knee step 0.021 m, legs +0.020 m above the foam, 5/5 mutants).
+- `settlecheck`: FAIL 3 -> PASS (calves 0.08/0.08 m above the foam, rest knees 47/34, worst 240 Hz turn 2.72 deg, 8/8 mutants).
+- `posecheck`: landing facts pass (settle knees 47/34, landread 15.17 -> 2.72 deg/240 Hz). 1 problem left, the pole's toeN 0.22 m at pole@0.63.
+- `w178glitch`: 448 -> 421 (cap 449). `motioncheck` 1 (the pre-existing ideal turn rate 3.11x). `matcheck` PASS, `legcheck` PASS, `simcheck` CM 5.387 / peak 5.391 unchanged, seam pelvis step 0.0774 m unchanged.
+- The change: the land legs are chord-driven (`src/landpose.ts` flex walks from the seam's flexion to the rest's on the rest chord's ray), `REST_HIP = 0.085`, rest ankle on the foam at +0.056, far hand planted until 0.46, root x clamped 0.724-0.780. `src/rig.ts`: the fifth `landknee` mutant now runs after the land pose copy.
+- `landelbow` FAIL 52 -> 42: every one is "elbow above its shoulder" by geometry on the chest-normal branch; it needs the air's drawn arm side, which is outside the landing files.
+- Bundle: `dist/assets/index-4iC0PVpc.js`, 189,924 B. gh-pages `6e46665`.
+
+## W.225 — the invert is real and held (2026-12-15)
+- `invertcheck`: FAIL 6 -> PASS. Trunk 0.02 deg off vertical at 0.683 and 0.775 (was 18.8/18.7), knees 165.5/158.3 (was 147/144), chest normal -0.00 (want <= 0.25 then <= 0), crown +0.36/+1.09/+1.94 and feet +0.35/+1.10/+1.93 over this vault's rock-back, top hand 0.0 cm off the shaft.
+- `swingtime`: 2 pole facts now pass - press 45 deg at 0.292 s (want >= 0.28), trunk level at 0.504 s = 46% (want >= 45%). 0 problems.
+- `posecheck`: 1 problem left - the far ankle moves 0.30 m in one 1/120 s frame at pole 0.52 (cap 0.20, the whip's own snap; the baseline was 0.22 m at pole 0.63). This is the next pass.
+- Still green: swinglegscheck, landknee, settlecheck, matcheck, legcheck. `w178glitch` 414 (was 421, cap 449). `motioncheck` 1 (pre-existing turn rate 3.11x).
+- The change: `POLE_PITCH` rebuilt (press to 0.292 s, level 0.50, vertical 0.58, held to 0.84, then the pin's own unwind to the 162.25 crossing), `POLE_KNEE_BEND` 28 -> 10, `INVERT_LIFT` 0.10 -> 0.06, and the pole stage's drawn hand reach clamp now also covers the near hand (`src/rig.ts`).
+- Tool fix: `invertcheck`'s crownRise detail read the plain 0.62-0.94 window while the fact read the clock-mapped one, so it printed dips the fact never saw. It now reads the same band.
+- Bundle: `dist/assets/index-CA1ONbpo.js`. gh-pages `fa244bf`.
+
+## W.226 — no joint snaps a frame (2026-12-15)
+- `posecheck`: 1 problem -> PASS 0. The far ankle's whip step goes 0.304 m -> 0.179 m per 1/120 s frame at pole 0.521; the whole suite's worst drawn step is now 0.199 m (cap 0.20).
+- The change: `src/sim.ts` (5415-5431) - the whip's drawn leg lag now opens at 0.49 and closes at 0.62 (old 0.53-0.61), so the legs trail the trunk through its turn and catch up after it. No cap value changed.
+- Everything else green and unchanged: invertcheck PASS 0, swingtime PASS 0, swinglegscheck PASS 73%, settlecheck, landknee, matcheck, legcheck PASS. `w178glitch` 420 (cap 449). `motioncheck` 1 (the pre-existing 3.11x turn rate). `formcheck` still fails its power floor (a vault with no taps clears the bar) - gameplay, not the swing.
+- Protected numbers unchanged: crossing CM 5.387, peak 5.391, release f352, catch numbers, seat 0.0255, seam 0.0024.
+- Bundle: `dist/assets/index-CzEybH5v.js`. gh-pages `f6ee90f`.
+
+## W.227 — the release hand-over (2026-12-15)
+- `src/sim.ts` ~7199-7223: a drawn-root-only C1 cubic hands the root over from the last swing frame to two frames before release, matching position and speed at both ends. Release-window root-path steps 5 -> 0; worst release step 4.04 m/s (frame 343) -> 0.74 m/s (frame 341); normalized 0.67 -> 0.24. CM, release f352, grip and flight untouched.
+- `src/sim.ts` ~3998: the drawn air-roll cap tightened 6.78 -> 6.75 deg/60 Hz (13-frame plateau). `motioncheck` 1 -> PASS 0 (ideal 3.10x).
+- `seamcheck` overall still FAIL: 3 hip-envelope faults and 13 root-path steps at frames 291, 315-320, 322, 328-329 - the pre-existing plant/turnover, not the release.
+- Green: posecheck 0, invertcheck 0, swingtime 0, swinglegscheck, settlecheck, landknee, matcheck, legcheck, airshape, tuckcheck, airfootcheck, releasesmooth. glitchcheck 415.
+- Bundle `index-B24NG3Sx.js`, gh-pages `69832b4`.
+
+## W.228 — the plant and takeoff (2026-12-15)
+- `src/sim.ts` ~378-425: `W228_KNOTS` + `w228RootAt` - one C1 cubic chain drawn root from the first pole frame to W.227's hand-over (16 knots, velocity-matched).
+- `src/sim.ts` ~5515: the chain is applied to the drawn root before the legs are posed. `src/sim.ts` ~7180: the pin-root seat shift is skipped inside the chain's window so it cannot pull the root back off it.
+- `seamcheck` FAIL -> PASS: 0 root-path steps, 0 hip-envelope faults (hip peak 7.78 m/s, was 12.91 at frame 316). Every other gate unchanged: posecheck 0, invertcheck 0, swingtime 0, swinglegscheck, settlecheck, landknee, matcheck, legcheck, airshape, tuckcheck, airfootcheck, releasesmooth PASS, motioncheck 0, glitchcheck 414, simcheck ARC OK (CM 5.387, peak 5.391), carrypair exact.
+- `gripcheck` still FAIL 3 (its own pre-existing facts): grip width 0.355-0.446 vs 0.44 +- 0.02; carry split 0.0255 m jump at t 4.57; the drawn bottom hand returns to 0.001 m of the shaft from 0.824 s. Next pass.
+- Bundle `index--sCQlcyV.js`, gh-pages `bca6308`.
+
+## W.229 — the landing's arms (2026-12-15)
+- Applied w-land2 `7f7c858` by hand onto W.228 (landpose.ts + rig.ts).
+- `landelbow` FAIL 42 -> PASS: elbows now sit BELOW their own shoulder through land 0.10-0.45 (near -0.201..-0.024, far -0.188..-0.024), both arms on the mat side, chords 0.60, far bend 151 at the plateau.
+- `src/landpose.ts`: REST_SHOULDER 0.169; nearIn -0.015 -> -0.008; FAR_IN 0.065 (far hand plants 6.5 cm further downrange); nearLift 0.012 (near hand hovers 1.2 cm over the first catch frames); the mat-side arm branch (ARM_SIDE_T 0.45, FLIP_RATE 600, REACH_FULL 0.62) with the seat(chord) roll; armMode ik side -1 before 0.45.
+- `src/rig.ts`: armClamp = 0 for the land stage; the air rolls each arm to the mat side (near T 0.98, far T 1.085) so the hand-over has no elbow jump.
+- Every other gate stayed green or improved: posecheck 0, invertcheck 0, swingtime 0, seamcheck PASS, settlecheck, landknee, matcheck, legcheck, airshape, releasesmooth PASS, swinglegscheck PASS, motioncheck 0, simcheck ARC OK, glitchcheck 414 -> 393.
+- Still red: gripcheck 3 (pole chat's), the air's ankle/arm/leg checks (air chat's), crosscheck 21 (reference C at the plane).
+- Bundle `index-DjjA5lTS.js`, gh-pages `65ba289`.
