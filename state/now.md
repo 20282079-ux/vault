@@ -1,3 +1,33 @@
+# now — VAULTR W.232 (the air's shape and the crossing pose pass: ankleq/arm/leg, archcheck and the reference C's first facts; the run carry and the knee still fail)
+
+## W.232 (merged from w-air7 `f7e0cc2`, applied by Buffy on W.231)
+
+The air's ankle, arm and leg gates are green for the first time: `anklecheck` PASS
+(178+ point, relax to <=162, re-point 177+, flex to <=95 for the landing),
+`airarmcheck` PASS (one elbow side, upper arm <= 3 deg/frame, elbows 95.3-149.7,
+hands 0.128 m), `airlegcheck` PASS (knees flex and extend, no 3 deg hold, fold to
+60+ and back under 48 by 1.55). `archcheck` is PASS 0 — pelvis highest at the
+plane, shoulders >= 0.25 m below, spine bend 12.3 deg, ankles/toes below the hips
+within 0.12 s, and the crossing order hand 6.422 < shoulder 6.423 < head 6.491.
+`simcheck` ARC plane clearance was saved on rebase: 0.092 -> 0.129 m (band
+0.12-0.30), by `AIR_CURL_BASE` near-plane keys 0.26/0.30/0.27 plus a rig shoulder
+drop/trail. No guard limit was changed.
+
+Gates on merge (Buffy, every one): runcheck PASS 0, gripcheck 0, posecheck 0,
+invertcheck 0, swingtime 0, seamcheck, landelbow, motioncheck 0, matcheck,
+legcheck, airshape, releasesmooth, swinglegscheck, tuckcheck (spine max 19.0),
+airfootcheck, landknee, settlecheck, anklecheck, airarmcheck, airlegcheck,
+archcheck PASS 0; glitch 437 -> 443 (cap 449), ARC 0.129, CM 5.387, peak 5.391,
+carrypair 0.380/0.200, catch unchanged, tsc 0.
+
+Still red after W.232: crosscheck 21 -> 14 (chest -0.173 want -0.42..-0.22,
+head -0.258 want -0.55..-0.80, trunk 10.2 deg below horizontal want 25-75),
+kneedir -0.165 m at air 1.62 s (was -0.151; the knee bulges out of the back of
+the leg), carrycheck's drawn shaft 0.065 m from the drawn trunk at t 1.43,
+catchshape's landing facts (near bend 161.9 at land 0.42, head 0.072 m above the
+mat at 0.70, hand 0.126 m from the head at 0.95), turncheck's three, formcheck's
+power floor.
+
 # now — VAULTR W.231 (the run is a real run: the drawn approach is audited at 1/120 s and passes; carry/clearance and the air's arch shape are the open items)
 
 ## W.231 (merged from w-pole6 `bf6a05c`, applied by Buffy on W.230)

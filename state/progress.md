@@ -756,3 +756,9 @@ printed/rendered.
 - Merged with `git diff 0bec7e9 bf6a05c -- src tools` (86 615 B) applied `--3way` on W.230: clean, tsc 0.
 - Every must-stay gate re-run here and unchanged: gripcheck 0, posecheck 0, invertcheck 0, swingtime 0, seamcheck, landelbow, motioncheck 0, matcheck, legcheck, airshape, releasesmooth, swinglegscheck, tuckcheck, airfootcheck, landknee, settlecheck; glitch 409 -> 437 (cap 449); simcheck ARC 5.387/5.391; carrypair 0.380/0.200; catch unchanged.
 - carrycheck's fact changed subject, still FAIL: drew shaft -> trunk 0.065 m at t 1.43 (base: far thigh 0.035 m at t 2.95). catchshape and turncheck unchanged reds.
+
+## 2026-12-15 W.232 (air chat `f7e0cc2`, merged on W.231 by Buffy)
+- `git diff 9b58cae f7e0cc2 -- src tools` (20 749 B), applied `--3way` on W.231: clean, tsc 0. Its base 9b58cae has the same src/tools tree as W.230 (checked).
+- Green now: anklecheck, airarmcheck, airlegcheck (all three were red before this pass) and archcheck PASS 0 (was 5). simcheck ARC 0.092 -> 0.129.
+- Re-ran every other gate: unchanged and green. glitch 437 -> 443 (cap 449). crosscheck 21 -> 14. kneedir 1 (worse: -0.151 -> -0.165).
+- Next: air chat takes crosscheck's 14 + kneedir. Pole chat is on the carry/pole/chase (w-pole7).

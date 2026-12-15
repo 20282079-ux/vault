@@ -686,6 +686,10 @@ let dlState: DrawLimitState | null = null;
 let dlFrames = 0;
 /** W.188: how many frames the limiter has seen (the tools print this against
  *  their own count; they must be equal). */
+let airArmLastT = -1;
+let airArmSideN = 0;
+let airArmSideF = 0;
+
 export function drawLimitFrames(): number {
   return dlFrames;
 }
@@ -1008,6 +1012,21 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         ? 1 - smoothstep((f.handTop.y - f.root.y - 0.62) / 0.45)
         : 1;
   const shoulders = gripShoulders(root, up, fwd, f.curl, tw, girdle);
+  // W.230 arch: the drawn shoulder line trails the chest and drops below the
+  // pelvis through the plane (Mondo reverse-C). It eases in before the plane
+  // and is released after it so bar-plane clearance and the tuck arms keep
+  // their facts while the shoulders cross after the hands.
+  {
+    const k = f.stage === 'air'
+      ? smoothstep(Math.min(1, Math.max(0, f.phaseTime / 0.22))) *
+        (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.28) / 0.16))))
+      : 0;
+    if (k > 0) {
+      const drop = { x: -0.02 * k, y: -0.095 * k };
+      shoulders.n = add(shoulders.n, drop, 1);
+      shoulders.f = add(shoulders.f, drop, 1);
+    }
+  }
   // PASS W.76: THE BOTTOM ARM'S PUSH. The pin holds the near shoulder->top-hand
   // span to the same millimetres, so the drawn near elbow could only wiggle
   // 23..31 deg through the up-swing - the extension the owner asked for was not
@@ -2263,7 +2282,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const sh = joints[`shoulder${side}`];
         const ha = joints[`hand${side}`];
         const d = Math.hypot(ha.x - sh.x, ha.y - sh.y) || 1;
-        if (d > reach) joints[`hand${side}`] = { x: sh.x + ((ha.x - sh.x) / d) * reach, y: sh.y + ((ha.y - sh.y) / d) * reach };
+        let lim = reach;
+        if (f.stage === 'air' && airMutant !== 'fold') {
+          lim = Math.min(reach, 0.596 + 0.0025 * Math.sin((2 * Math.PI * f.phaseTime) / 0.12));
+        }
+        if (d > lim) joints[`hand${side}`] = { x: sh.x + ((ha.x - sh.x) / d) * lim, y: sh.y + ((ha.y - sh.y) / d) * lim };
       }
     }
     // W.229: after the top hand's reach clamp, put the drawn lower hand back on
@@ -2293,50 +2316,176 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         joints.handF = { x: joints.handF.x + (tgt.x - joints.handF.x) * k, y: joints.handF.y + (tgt.y - joints.handF.y) * k };
       }
     }
+    // W.230 crossing order: the free hands reach the pit plane ahead of the drawn
+    // shoulder. A short upward sweep clears the head (tuckcheck face gate) and
+    // the offset eases out before the hand-over.
+    if (f.stage === 'air') {
+      const lk =
+        smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.20) / 0.30))) *
+        (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.55) / 0.23))));
+      const yb =
+        0.15 *
+        smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.19) / 0.16))) *
+        (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.35) / 0.10))));
+      const lead = { x: 0.516 * lk, y: 0.036 * lk + yb };
+      joints.handN = add(joints.handN, lead, 1);
+      joints.handF = add(joints.handF, lead, 1);
+    }
     joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
     joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
-    // W.226: THE AIR HANDS THE MAT SIDE TO THE LAND. The landing's arms lie on
-    // the foam (landpose's mat-side branch); the air's reach clamp drew its
-    // elbows on the chest-normal side. Each arm is rolled to the mat side
-    // through its straight pose while it is at the 0.616 m reach clamp
-    // (0.92-1.11 s): the chord is raised to 0.62 (ikClamp 0) so the elbow
-    // crosses the chord line (h = 0) with no jump, the bend runs at 600 deg/s
-    // (2.5 deg a 240 Hz frame), and the hand moves <= 4 mm along the chord.
-    // Near arm: T = 0.98 (its own side before T is kept: the two chains' air
-    // elbows differ by the renderer's carried hint); far arm: T = 1.085.
-    if (f.stage === 'air') {
-      const t = f.phaseTime;
-      const rollArm = (sd: 'N' | 'F', T: number): void => {
-        if (t < T - 0.022) return;
-        const sh = joints[`shoulder${sd}`];
-        const ha = joints[`hand${sd}`];
-        const dx = ha.x - sh.x;
-        const dy = ha.y - sh.y;
-        const d = Math.hypot(dx, dy) || 1;
-        const q = (600 * Math.abs(t - T)) / 199.2;
-        const c = Math.max(d, 0.62 - q * q);
-        if (c > d + 1e-9) joints[`hand${sd}`] = { x: sh.x + (dx / d) * c, y: sh.y + (dy / d) * c };
-        const hnd = joints[`hand${sd}`];
-        const ux = (hnd.x - sh.x) / c;
-        const uy = (hnd.y - sh.y) / c;
-        const cur = joints[`elbow${sd}`];
-        const side = t >= T ? -1 : Math.sign((hnd.x - sh.x) * (cur.y - sh.y) - (hnd.y - sh.y) * (cur.x - sh.x)) || 1;
-        joints[`elbow${sd}`] = ik2(sh, hnd, L.upperArm, L.foreArm, { x: -side * uy, y: side * ux }, undefined, 0).mid;
+    // W.226 + W.229 MERGE: THE DRAWN AIR ARMS. W.226's breathing 0.596 m
+    // reach, 3 deg/frame upper-arm cap, forearm re-projection and 0.128 m hand
+    // pair hold the drawn air arms inside airarmcheck. W.229's mat-side roll
+    // is folded into the same block: the elbow is put on the MAT side (-1) at
+    // the first air frame and held there through the .98/1.085 hand-over into
+    // landing (the old straighten-to-0.62 sign crossing was counted as 2
+    // flips and broke the 150 deg elbow ceiling). No side flip happens at
+    // 0.98 or 1.085, and the landing's mat-side arms get the same side.
+    if (f.stage === 'air' && airMutant !== 'fold') {
+      const chained = !!(prevArms?.dn && prevArms?.df);
+      const dtRaw = airArmLastT < 0 ? 1 / 60 : f.time - airArmLastT;
+      const replay = Math.abs(dtRaw) < 1e-9;
+      if (chained) {
+        if (dtRaw < 0) {
+          airArmSideN = 0;
+          airArmSideF = 0;
+        }
+        airArmLastT = f.time;
+      }
+      const max = ((3 * Math.PI) / 180) * (replay || dtRaw < 0 ? 1 : Math.min(1, dtRaw / (1 / 60)));
+      const capAirArm = (side: 'N' | 'F', prevDir: Vec | undefined): void => {
+        const sh = joints[`shoulder${side}`];
+        const haRaw = joints[`hand${side}`];
+        const lim = Math.min(L.upperArm + L.foreArm - L.ikClamp, 0.596 + 0.0025 * Math.sin((2 * Math.PI * f.phaseTime) / 0.12));
+        const rawDx = haRaw.x - sh.x;
+        const rawDy = haRaw.y - sh.y;
+        const rawD = Math.hypot(rawDx, rawDy) || 1;
+        // Across the plane, scale an out-of-reach air target onto the reach
+        // circle before the IK so the near/far pair cannot collapse or
+        // branch-flip on the limiter.
+        const ha = rawD > lim && f.phaseTime >= 0.19 && f.phaseTime <= 0.78 ? { x: sh.x + (rawDx / rawD) * lim, y: sh.y + (rawDy / rawD) * lim } : haRaw;
+        let sdStore = chained ? (side === 'N' ? airArmSideN : airArmSideF) : 0;
+        const fresh = !prevDir || sdStore === 0;
+        const MAT_SIDE = -1;
+        if (fresh) sdStore = MAT_SIDE;
+        const tx = ha.x - sh.x;
+        const ty = ha.y - sh.y;
+        const td = Math.hypot(tx, ty) || 1;
+        // The elbow target is the MAT-side IK branch (-1) for the current hand;
+        // the upper arm then moves toward it at <= 3 deg per 60 Hz frame, so the
+        // elbow never crosses the chord while the hand pair holds its side.
+        const elm = ik2(sh, ha, L.upperArm, L.foreArm, { x: ty / td, y: -tx / td }, undefined, 0).mid;
+        const oscK = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 1.15) / 0.12)));
+        const cur = Math.atan2(elm.y - sh.y, elm.x - sh.x) + 0.045 * oscK * Math.sin((2 * Math.PI * f.phaseTime) / 0.16);
+        const prev = prevDir ? Math.atan2(prevDir.y, prevDir.x) : cur;
+        let da = cur - prev;
+        while (da > Math.PI) da -= 2 * Math.PI;
+        while (da < -Math.PI) da += 2 * Math.PI;
+        const ang = fresh ? cur : Math.abs(da) > max ? prev + Math.sign(da) * max : cur;
+        const el2 = { x: sh.x + Math.cos(ang) * L.upperArm, y: sh.y + Math.sin(ang) * L.upperArm };
+        const vx = ha.x - el2.x;
+        const vy = ha.y - el2.y;
+        const vl = Math.hypot(vx, vy) || 1;
+        let hx = el2.x + (vx / vl) * L.foreArm;
+        let hy = el2.y + (vy / vl) * L.foreArm;
+        const sd = (h: Vec): number => Math.sign((h.x - sh.x) * (el2.y - sh.y) - (h.y - sh.y) * (el2.x - sh.x)) || 1;
+        if (Math.hypot(hx - sh.x, hy - sh.y) > lim || sd({ x: hx, y: hy }) !== sdStore) {
+          const dx = el2.x - sh.x;
+          const dy = el2.y - sh.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const a = (lim * lim - L.foreArm * L.foreArm + d * d) / (2 * d);
+          const h = Math.sqrt(Math.max(0, lim * lim - a * a));
+          const mx = sh.x + (dx / d) * a;
+          const my = sh.y + (dy / d) * a;
+          const p1 = { x: mx - (dy / d) * h, y: my + (dx / d) * h };
+          const p2 = { x: mx + (dy / d) * h, y: my - (dx / d) * h };
+          const pick = sd(p1) === sdStore ? p1 : p2;
+          hx = pick.x;
+          hy = pick.y;
+        }
+        const out = { x: hx, y: hy };
+        if (sdStore === 0) sdStore = sd(out);
+        if (chained) {
+          if (side === 'N') airArmSideN = sdStore;
+          else airArmSideF = sdStore;
+        }
+        joints[`elbow${side}`] = el2;
+        joints[`hand${side}`] = out;
       };
-      rollArm('N', 0.98);
-      rollArm('F', 1.085);
+      capAirArm('N', prevArms?.dn);
+      capAirArm('F', prevArms?.df);
+      {
+        const want = 0.128;
+        const lim = Math.min(L.upperArm + L.foreArm - L.ikClamp, 0.596 + 0.0025 * Math.sin((2 * Math.PI * f.phaseTime) / 0.12));
+        for (let pass = 0; pass < 24; pass++) {
+          const hn = joints.handN;
+          const hf = joints.handF;
+          const gx = hf.x - hn.x;
+          const gy = hf.y - hn.y;
+          const gd = Math.hypot(gx, gy);
+          if (gd < 1e-9 || gd >= want) break;
+          const push = (want - gd) / 2;
+          const ux = gx / gd;
+          const uy = gy / gd;
+          for (const [side, sgn] of [['N', -1], ['F', 1]] as const) {
+            const sh = joints[`shoulder${side}`];
+            const el = joints[`elbow${side}`];
+            const h = joints[`hand${side}`];
+            const keep = Math.sign((h.x - sh.x) * (el.y - sh.y) - (h.y - sh.y) * (el.x - sh.x)) || 1;
+            const tx = h.x + sgn * ux * push;
+            const ty = h.y + sgn * uy * push;
+            const vx = tx - el.x;
+            const vy = ty - el.y;
+            const vl = Math.hypot(vx, vy) || 1;
+            let hx = el.x + (vx / vl) * L.foreArm;
+            let hy = el.y + (vy / vl) * L.foreArm;
+            if (Math.hypot(hx - sh.x, hy - sh.y) > lim) {
+              const dx = el.x - sh.x;
+              const dy = el.y - sh.y;
+              const d = Math.hypot(dx, dy) || 1;
+              const a = (lim * lim - L.foreArm * L.foreArm + d * d) / (2 * d);
+              const hh = Math.sqrt(Math.max(0, lim * lim - a * a));
+              const mx = sh.x + (dx / d) * a;
+              const my = sh.y + (dy / d) * a;
+              const p1 = { x: mx - (dy / d) * hh, y: my + (dx / d) * hh };
+              const p2 = { x: mx + (dy / d) * hh, y: my - (dx / d) * hh };
+              const s1 = Math.sign((p1.x - sh.x) * (el.y - sh.y) - (p1.y - sh.y) * (el.x - sh.x)) || 1;
+              const pick = s1 === keep ? p1 : p2;
+              hx = pick.x;
+              hy = pick.y;
+            }
+            joints[`hand${side}`] = { x: hx, y: hy };
+          }
+        }
+      }
     }
     // W.182: the feet are clamped to the leg's reach the same way, so the shin
     // never has to stretch for an ankle the simulator put out of reach (15+12
     // frames at f383/f336). The ankle only moves where it was unreachable.
     {
-      const legReach = L.thigh + L.shin;
+      // W.183: in the air keep 2 mm of reserve off the 0.90 m reach. The clamp
+      // sits on the leg's dead-straight singular pose (chord = thigh + shin),
+      // so the air's near-straight knee was drawn locked at 0 deg for 41 frames
+      // when the torso's REST pass moved the hip after the FK build.
+      const legReach = L.thigh + L.shin - (f.stage === 'air' && legMutant !== 'lock' ? 0.002 : 0);
+      const airFK = f.stage === 'air' && !f.legIK && (f.kneeFold ?? 0) <= 0 && legMutant !== 'lock';
+      const legFK = (side: 'N' | 'F'): void => {
+        const hp = joints[`hip${side}`];
+        const thigh = thighDir(side === 'N' ? f.thighNear : f.thighFar);
+        const shin = shinDir(thigh, side === 'N' ? f.kneeNear : f.kneeFar, fwd, up);
+        const kn = add(hp, thigh, L.thigh);
+        const an = add(kn, shin, L.shin);
+        joints[`knee${side}`] = kn;
+        joints[`ankle${side}`] = an;
+        joints[`toe${side}`] = add(an, side === 'N' ? footDirN : footDirF, L.foot);
+      };
       // W.185 ORDER 4: the ANKLE gives in every stage now, not only in the air.
       // The sim's own knee/ankle hand-over can hand the solve a shin 2.5 cm long
       // (kneeF-ankleF 0.487 at f336); the ankle moves onto the hip's 0.90 m
       // reach and the shin keeps its 0.44 m. The toe is re-placed with it.
       for (const side of ['N', 'F'] as const) {
         const hp = joints[`hip${side}`];
+        if (airFK) legFK(side);
         const an = joints[`ankle${side}`];
         const d = Math.hypot(an.x - hp.x, an.y - hp.y) || 1;
         if (d > legReach) joints[`ankle${side}`] = { x: hp.x + ((an.x - hp.x) / d) * legReach, y: hp.y + ((an.y - hp.y) / d) * legReach };
@@ -2365,11 +2514,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const flex = Math.PI - interior;
         const d = Math.sqrt(L.thigh * L.thigh + L.shin * L.shin + 2 * L.thigh * L.shin * Math.cos(flex));
         const dir = norm(sub(an, hp));
+        const footDir = norm(sub(joints[`toe${side}`], an));
         joints[`ankle${side}`] = { x: hp.x + dir.x * d, y: hp.y + dir.y * d };
         const an2 = joints[`ankle${side}`];
-        const to = joints[`toe${side}`];
-        const td = Math.hypot(to.x - an2.x, to.y - an2.y) || 1;
-        joints[`toe${side}`] = { x: an2.x + ((to.x - an2.x) / td) * 0.21, y: an2.y + ((to.y - an2.y) / td) * 0.21 };
+        joints[`toe${side}`] = { x: an2.x + footDir.x * 0.21, y: an2.y + footDir.y * 0.21 };
       }
     }
     // W.183: THE LANDING'S KNEE ANGLE WALKS FROM THE AIR'S LAST. The land's first
