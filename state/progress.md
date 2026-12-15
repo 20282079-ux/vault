@@ -387,3 +387,23 @@ the seat is 0.0255, the seam 0.0024, the bones 5.
 
 **Order 3 (the counts) — DONE.** `readVault` now prints the limiter's frame count
 against the frames the tool measured, and they are equal.
+
+## W.190 — the toe-off's blend tried on the wrong joint; the counts explained
+
+**Order 1 (the run's toe-off) — TRIED AND REVERTED.** The probe shows the real
+fault: the run's last drawn knee and the pole's first differ 0.55 m in one drawn
+frame at t 4.78 (#1122), not at the toe-off. The run's block sets `thighNear = 0`
+at the plant while the pole's first frame is the FK's own pose. I blended the
+FEET from the seam's ankles over four frames; it changed nothing, because at
+that seam the pole's legs are the FK's angles, not `legAnkleNear`. Reverted. The
+blend must be on the ANGLES (`thighNear`/`kneeNear`), which is named open.
+
+**Order 2 (the pole through the hands) — NOT DONE.**
+
+**Order 3 (the two frame rates) — EXPLAINED, NOT FIXED.** The limiter's state is
+stepped at the sim's 240 Hz (2431 frames) while the tools measure the drawn
+60 Hz (524). The ratio 4.64 is not 4 because the sim's step is 1/240 s and a
+drawn frame is 1/60 s, but the drawn frames are not always four sim steps apart
+(the app's accumulator). The limits are written per drawn frame, so they are
+applied about four times too often. The fix is to step the limiter once per
+drawn frame with the frame's own elapsed time; not done.

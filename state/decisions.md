@@ -161,3 +161,12 @@
   so the next pass moves the clamp into the sim's ordered stream first.
 - `readVault` prints the limiter's frame count against its own; they are equal,
   so every drawn frame the tools measure went through the one stage.
+
+## W.190 — the run->pole knee step is an ANGLE hand-over, not a foot one
+
+- The 0.55 m knee step at #1122 is the run's `thighNear = 0` at the plant against
+  the pole's first FK pose. Blending `legAnkleNear` cannot fix it (the pole's legs
+  are the FK's angles). The blend belongs on `thighNear`/`kneeNear`.
+- The draw limiter's state is stepped at 240 Hz while its limits are per drawn
+  frame (2431 vs 524). It must step once per drawn frame with that frame's own
+  elapsed time.

@@ -771,9 +771,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       if (f.handFreeNear) f.handFreeNear = mix(hN, f.handFreeNear);
       if (f.handFreeFar) f.handFreeFar = mix(hF, f.handFreeFar);
     }
-    // W.183: the feet themselves are NOT walked (the audit): easing them cost a
-    // bone frame, 20 new fast-bend pops and left them 4.4 cm behind the body at
-    // the seam. The knee's angle + side hint below is the one fix the leg needs.
+    // W.190 ORDER 1: TRIED AND REVERTED. Blending the FEET from the seam's
+    // ankles changed nothing: at the run->pole seam the pole's legs are the FK's
+    // own angles (`thighNear`), not `legAnkleNear`, so the ankle blend is dead
+    // code there. The 0.55 m knee step at #1122 is the run's `thighNear = 0` at
+    // the plant against the pole's first FK pose; the blend must be on the
+    // ANGLES, and it is named open.
   }
   const up = norm(f.up);
   // keep the body frame orthonormal: a sheared torso is what makes a rig look
