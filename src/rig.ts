@@ -15,6 +15,7 @@
 
 import { C, foamTopAt, type Frame, type Vec } from './sim';
 import { noteAirLandSeam } from './landpose';
+import { polePath, polePointOn } from './pole';
 
 export const L = {
   hipToShoulder: 0.5,
@@ -1068,7 +1069,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   if (gripping && f.handTop && f.handLow) {
     // the seat moves the SHOULDER, never the grip hand (see SEAT_PULL)
     const sN = seat(shoulderN, f.handTop, GRIP_TARGET_REACH);
-    const sF = seat(shoulderF, f.handLow, GRIP_TARGET_REACH);
+    // W.229: the drawn lower hand keeps the authored 0.44 m seat on the DRAWN
+    // shaft while both hands hold it. The sim's pole hand sits on the sim's own
+    // pole; the drawn pole is a different arc, so the drawn pair read 0.44 down
+    // to 0.355. After the close-off the let-go path owns the hand.
+    const heldLow = f.stage === 'run' || (f.stage === 'pole' && f.phaseTime < C.GRIP_CLOSE_START);
+    const lowTarget = heldLow && f.handTop
+      ? polePointOn(polePath(f.tip, f.handTop, f.bend, 4096), 1 - C.GRIP_GAP / polePath(f.tip, f.handTop, f.bend, 4096).len)
+      : f.handLow;
+    const sF = seat(shoulderF, lowTarget, GRIP_TARGET_REACH);
     shoulderN = sN.sh;
     shoulderF = sF.sh;
     handN = sN.ha;
@@ -1220,7 +1229,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     }
   } else if (f.armMode !== 'pole' && f.handFreeNear && f.handFreeFar) {
     const sN = seat(shoulderN, f.handFreeNear, wristReach);
-    let sF = seat(shoulderF, f.handFreeFar, wristReach);
+    // W.229: the carry's drawn lower hand sits on the DRAWN shaft at the
+    // authored 0.44 m seat, not at the sim's 0.38 m carry pair. The sim keeps
+    // its RUN_CARRY_GAP; this is the drawn hand only.
+    const freeFar = f.stage === 'run' && f.handTop
+      ? polePointOn(polePath(f.tip, f.handTop, f.bend, 4096), 1 - C.GRIP_GAP / polePath(f.tip, f.handTop, f.bend, 4096).len)
+      : f.handFreeFar;
+    let sF = seat(shoulderF, freeFar, wristReach);
     // W.171: THE CARRY'S SECOND HAND CANNOT HOLD THE AUTHORED SPLIT. The 0.44 m
     // carry gap puts the second hand 0.65-0.71 m from the FAR shoulder - past
     // the 0.608 m wrist reach - so the seat pulls the shoulder 0.05 m and clamps
@@ -2162,6 +2177,43 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const d = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1;
       joints[b] = { x: pa.x + ((pb.x - pa.x) / d) * len, y: pa.y + ((pb.y - pa.y) / d) * len };
     }
+    // W.229: the carried far shoulder gives the last few centimetres to the
+    // 0.44 m drawn seat at the plant. Draw-only and smooth (the reach circle is
+    // the only rule); it is gone once the plant hand-over is done.
+    if (f.stage === 'run' && f.handTop) {
+      const k = smoothstep((f.time - 4.0) / 0.3);
+      if (k > 0) {
+        const pth = polePath(f.tip, f.handTop, f.bend, 4096);
+        // the drawn top hand's own arc fraction, so the seat is 0.44 m along
+        // the shaft even if the top hand was clamped a hair down it
+        let au = 1;
+        let ad = Infinity;
+        const np = pth.pts.length - 1;
+        for (let i = 0; i < np; i++) {
+          const pa = pth.pts[i];
+          const pb = pth.pts[i + 1];
+          const vx = pb.x - pa.x;
+          const vy = pb.y - pa.y;
+          const w = Math.max(0, Math.min(1, ((joints.handN.x - pa.x) * vx + (joints.handN.y - pa.y) * vy) / (vx * vx + vy * vy || 1)));
+          const d = Math.hypot(joints.handN.x - (pa.x + vx * w), joints.handN.y - (pa.y + vy * w));
+          if (d < ad) {
+            ad = d;
+            au = (i + w) / np;
+          }
+        }
+        const tgt = polePointOn(pth, au - C.GRIP_GAP / pth.len);
+        const cur = joints.handF;
+        const ha = { x: cur.x + (tgt.x - cur.x) * k, y: cur.y + (tgt.y - cur.y) * k };
+        joints.handF = ha;
+        const sh = joints.shoulderF;
+        const dx = ha.x - sh.x;
+        const dy = ha.y - sh.y;
+        const dd = Math.hypot(dx, dy) || 1;
+        const reach = L.upperArm + L.foreArm - L.ikClamp;
+        const need = Math.max(0, dd - reach);
+        joints.shoulderF = { x: sh.x + (dx / dd) * need, y: sh.y + (dy / dd) * need };
+      }
+    }
     // W.226: the land's arms take their full 0.62 m reach in the mat-side side
     // roll (landpose straightens the arm to 0.62 at the switch): its hand is on
     // the pad there, so the reach clamp must not pull it back 4 mm and the
@@ -2208,6 +2260,33 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const ha = joints[`hand${side}`];
         const d = Math.hypot(ha.x - sh.x, ha.y - sh.y) || 1;
         if (d > reach) joints[`hand${side}`] = { x: sh.x + ((ha.x - sh.x) / d) * reach, y: sh.y + ((ha.y - sh.y) / d) * reach };
+      }
+    }
+    // W.229: after the top hand's reach clamp, put the drawn lower hand back on
+    // its 0.44 m seat measured from the top hand's final position. The clamp
+    // moves the top hand up the shaft a few mm in the last carry frames; without
+    // this the drawn pair shortens by that much in one frame.
+    if (f.stage === 'run' && f.handTop) {
+      const k = smoothstep((f.time - 4.0) / 0.3);
+      if (k > 0) {
+        const pth = polePath(f.tip, f.handTop, f.bend, 1024);
+        let au = 1;
+        let ad = Infinity;
+        const np = pth.pts.length - 1;
+        for (let i = 0; i < np; i++) {
+          const pa = pth.pts[i];
+          const pb = pth.pts[i + 1];
+          const vx = pb.x - pa.x;
+          const vy = pb.y - pa.y;
+          const w = Math.max(0, Math.min(1, ((joints.handN.x - pa.x) * vx + (joints.handN.y - pa.y) * vy) / (vx * vx + vy * vy || 1)));
+          const d = Math.hypot(joints.handN.x - (pa.x + vx * w), joints.handN.y - (pa.y + vy * w));
+          if (d < ad) {
+            ad = d;
+            au = (i + w) / np;
+          }
+        }
+        const tgt = polePointOn(pth, au - C.GRIP_GAP / pth.len);
+        joints.handF = { x: joints.handF.x + (tgt.x - joints.handF.x) * k, y: joints.handF.y + (tgt.y - joints.handF.y) * k };
       }
     }
     joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);

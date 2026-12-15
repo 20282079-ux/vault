@@ -5629,9 +5629,16 @@ export class VaultSim {
         if (letGo > 0) {
           const g = gripShoulders(root, up, fwd, drawCurl, twist, girdleAt(this.stageTime));
           const R = 0.50;
-          const to = { x: g.f.x + fwd.x * R, y: g.f.y + fwd.y * R };
+          const dropK = smooth(clamp((this.stageTime - 0.72) / 0.12, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.95) / 0.13, 0, 1)));
+          const drop = 0.10 * dropK;
+          const to = { x: g.f.x + fwd.x * R - up.x * drop, y: g.f.y + fwd.y * R - up.y * drop };
           handLow = { x: handLow.x + (to.x - handLow.x) * letGo, y: handLow.y + (to.y - handLow.y) * letGo };
         }
+        // W.229: THE RELEASED HAND STAYS CLEAR. The chest point is only 0.06 m
+        // off the shaft while the body is still inverting, so the chest target
+        // steps 6 cm further out as the let-go travel finishes and returns to
+        // the 0.50 m release point by 1.08 s. The release's own 0.435 m does
+        // not move.
       }
       // PASS S: the lower (press) arm straightens as it lets go of the shaft.
       // The hand follows its grip point while the arm can reach it; from 0.74
@@ -7310,7 +7317,12 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     //    frame (5.3 mm per 1/60 s). The hands move together with the body, so
     //    this caps only the seat's own jump - gripcheck's hand-over step.
     const stageNow = f.stage;
-    if (stageNow === 'run' || stageNow === 'pole' || stageNow === 'air') {
+    // W.229: the seat limiter owns the HELD pair only. After the close-off the
+    // lower hand is on its let-go path; capping the pair there dragged it back
+    // to 0.001 m off the shaft at 0.825 s. The let-go's own 0.12 s travel owns
+    // that hand now.
+    const heldPair = stageNow !== 'pole' || this.stageTime < C.GRIP_CLOSE_START;
+    if ((stageNow === 'run' || stageNow === 'pole' || stageNow === 'air') && heldPair) {
       const hN = stageNow === 'pole' ? f.handTop : f.handFreeNear;
       const hF = stageNow === 'pole' ? f.handLow : f.handFreeFar;
       if (hN && hF) {
