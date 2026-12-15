@@ -1139,8 +1139,8 @@ const FLIGHT_HIP: readonly [number, number][] = [
 // (the hard max this replaces read 7.6 deg a 1/120 frame against the 7.5 cap).
 const FLIGHT_KNEE: readonly [number, number][] = [
   [0.0, 4],
-  [0.12, 20],
-  [0.21, 24],
+  [0.12, 14],
+  [0.21, 21],
   [0.26, 6],
   [0.32, 8],
   [0.4, 22],
@@ -1521,8 +1521,8 @@ const AIR_CURL_BASE: readonly [number, number][] = [
 const FLIGHT_FLEX: readonly [number, number][] = [
   [0.0, 0.0],
   [0.04, 0.0],
-  [0.12, 0.43],
-  [0.30, 0.43],
+  [0.12, 0.20],
+  [0.30, 0.20],
   [0.40, 0.06],
   [0.44, 0.06],
   [0.50, -0.10],
@@ -7491,9 +7491,9 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     const driveKnee = keyed(
       tl < 0.30
         ? lerp(0.20, 1.30, smooth(clamp(tl / 0.30, 0, 1)))
-        : tl < 0.44
-          ? lerp(1.30, 1.58, smooth(clamp((tl - 0.30) / 0.14, 0, 1)))
-          : lerp(1.58, 1.02, smooth(clamp((tl - 0.44) / 0.08, 0, 1))),
+        : tl < 0.45
+          ? lerp(1.30, 1.58, smooth(clamp((tl - 0.30) / 0.15, 0, 1)))
+          : lerp(1.58, 1.02, smooth(clamp((tl - 0.45) / 0.07, 0, 1))),
       0.07,
     );
     const takeoffNear = this.takeoffIsNear;

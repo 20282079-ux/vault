@@ -3,6 +3,13 @@
 import { readLand } from './landread';
 const at = [0.2, 0.379, 0.7, 0.779, 0.9, 1.05];
 const deg = (v: number) => ((v * 180) / Math.PI).toFixed(1);
+/** W.223: wrap a difference to -180..180 so a split reads as a split */
+const wdeg = (v: number) => {
+  let d = v;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  return deg(d);
+};
 const rows = readLand().filter((r) => r.stage === 'air');
 for (const want of at) {
   const r = rows.reduce((b, q) => (Math.abs(q.t - want) < Math.abs(b.t - want) ? q : b), rows[0]);
@@ -25,6 +32,6 @@ for (const want of at) {
   const fF = flex(j.hipF, j.kneeF, up);
   const kd = Math.hypot(j.kneeN.x - j.kneeF.x, j.kneeN.y - j.kneeF.y);
   console.log(
-    `air ${r.t.toFixed(3)}  hipN ${deg(fN)}  hipF ${deg(fF)}  diff ${deg(fF - fN)}  kneeN ${deg(bend(j.hipN, j.kneeN, j.toeN))}  kneeF ${deg(bend(j.hipF, j.kneeF, j.toeF))}  kneesApart ${kd.toFixed(3)} m`,
+    `air ${r.t.toFixed(3)}  hipN ${deg(fN)}  hipF ${deg(fF)}  diff ${wdeg(fF - fN)}  kneeN ${deg(bend(j.hipN, j.kneeN, j.toeN))}  kneeF ${deg(bend(j.hipF, j.kneeF, j.toeF))}  kneesApart ${kd.toFixed(3)} m`,
   );
 }
