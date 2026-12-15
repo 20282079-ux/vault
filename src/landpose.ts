@@ -670,6 +670,26 @@ export function landPose(
       if (clip > 0) toe.y += clip;
     }
   }
+  // W.211: BLEND THE LAND'S FIRST FRAMES FROM THE SEAM. The first key is at
+  // 0.083, so the frames before it were the curve's start (a fresh solve): the
+  // mat knee jumped 0.240 m at land 0.004 and stepped 19.7 deg at 0.033. The
+  // first four drawn frames now blend the JOINTS from the seam's own joints
+  // (the air's last frame) to the curve's pose at 0.083, smoothstep.
+  if (joints && from && from.joints && time < 0.083) {
+    const endP = landPose(0.083, seam, padAt, sinkAt);
+    if (endP.joints) {
+      const u = clamp(time / 0.083, 0, 1);
+      const k = u * u * (3 - 2 * u);
+      const a = from.joints as unknown as Record<string, { x: number; y: number }>;
+      const b = endP.joints as unknown as Record<string, { x: number; y: number }>;
+      const j = joints as unknown as Record<string, { x: number; y: number }>;
+      for (const key of Object.keys(j)) {
+        const pa = a[key];
+        const pb = b[key];
+        if (pa && pb) j[key] = { x: pa.x + (pb.x - pa.x) * k, y: pa.y + (pb.y - pa.y) * k };
+      }
+    }
+  }
   return { t: time, angles: c.a, root, up: c.up, seamFrame: false, seam: from ?? null, joints, contacts: from?.contacts ?? null };
 }
 

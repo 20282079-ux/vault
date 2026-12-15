@@ -654,3 +654,13 @@ numbers; only the landpose key edit (W.209) moved one (19 -> 17).
 rig.ts:1928 takes the drawn landing pose from f.landPose.joints when it exists,
 so landPose is the drawn land; the frames land 0.004-0.033 come from the curve
 BEFORE its first key (0.083), i.e. from the seam hand-over, not from any key row.
+
+## W.211 — W.210's chord pull reverted; the land's first 4 frames blend from the seam
+
+Reverted W.210's chord pull (moved no gate number). landPose() now blends the
+JOINTS from the seam's (air's last) to the curve's pose at 0.083 over land
+0-0.083 s, smoothstep. Result: the 0.240 m knee jump at land 0.004 is GONE;
+landknee 5 -> 4 fails (the knee step moved to 18.7 deg at land 0.125, the
+0.083->0.130 key change from W.209; chest-normal 17 -> 6). settlecheck still 3
+(calves 0.09/0.11; kneeN 15.2 deg at land 0.08). glitchcheck 439 -> 443.
+motioncheck pops 2. The knee table and the still were not printed/rendered.

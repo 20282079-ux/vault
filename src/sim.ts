@@ -5897,17 +5897,10 @@ export class VaultSim {
           const hip = { x: root.x + fwd.x * amt * L.hipHalf * sg + up.x * -0.02, y: root.y + fwd.y * amt * L.hipHalf * sg + up.y * -0.02 };
           const cx = foot.x - hip.x;
           const cy = foot.y - hip.y;
-          const clRaw = Math.hypot(cx, cy) || 1;
-          const ux = cx / clRaw;
-          const uy = cy / clRaw;
-          // W.210: THE CATCH PULLS THE FEET TOWARD THE HIPS. On the mat the
-          // drawn flexion is nat (the chord's own angle): a 0.90 m chord is a
-          // plank. From land 0.04 to 0.20 s the chord is held at 0.835 m
-          // (nat ~44 deg), easing back to the authored path by 0.35 s, so the
-          // rest pose and the calves-on-the-mat gate are untouched.
-          const lt = this.stageTime;
-          const wCatch = smooth(clamp(lt / 0.04, 0, 1)) * (1 - smooth(clamp((lt - 0.20) / 0.15, 0, 1)));
-          const cl = clRaw - wCatch * Math.max(0, clRaw - 0.835);
+          // W.211: W.210's chord pull REVERTED (it moved no gate number).
+          const cl = Math.hypot(cx, cy) || 1;
+          const ux = cx / cl;
+          const uy = cy / cl;
           // PASS W.84: THE LANDING CATCHES THE LEG ON A BENT KNEE. The mat's
           // solve took the foot's own chord, so the contact's vertical drop
           // (3.6 cm in one frame on the base) straightened both legs at once:
