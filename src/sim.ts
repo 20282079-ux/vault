@@ -375,6 +375,51 @@ export const C = {
   SLOW_VAULT: 0.4,
 };
 
+/** PASS W.228: the plant and take-off turnover's drawn root, as one C1 cubic
+ *  chain. [stageTime, x, y, vx, vy] knots; the last knot hands over to W.227's
+ *  own first frame. Returns null outside the window. */
+const W228_KNOTS: readonly (readonly [number, number, number, number, number])[] = [
+  [0.004166667, -3.6580451, 0.9728932, 6.3362612, 2.9108960],
+  [0.020833333, -3.5524407, 1.0214082, 5.9877340, 3.1045100],
+  [0.070833333, -3.2893258, 1.1887791, 4.7907722, 3.5139684],
+  [0.137500000, -2.9735001, 1.4156812, 5.0398888, 3.0427014],
+  [0.204166667, -2.5998178, 1.5877603, 6.1943758, 2.1552640],
+  [0.270833333, -2.1615993, 1.7196583, 6.7641323, 1.9645710],
+  [0.337500000, -1.7201714, 1.8645400, 6.2767359, 2.4908299],
+  [0.404166667, -1.3449310, 2.0608192, 4.8339920, 3.4478755],
+  [0.470833333, -1.0858509, 2.3253082, 2.9156646, 4.4439216],
+  [0.537500000, -0.9491095, 2.6408295, 1.3460281, 4.8307534],
+  [0.604166667, -0.8778869, 2.9600172, 1.1049876, 4.9718100],
+  [0.670833333, -0.7697606, 3.3233026, 2.3685573, 6.0478430],
+  [0.737500000, -0.5462189, 3.7708366, 4.3658949, 7.3224440],
+  [0.804166667, -0.1977821, 4.2819191, 5.9100502, 7.7559867],
+  [0.870833333, 0.2180784, 4.7699158, 6.3399731, 6.5384783],
+  [0.887500000, 0.3233840, 4.8744201, 6.2588492, 5.9436540],
+];
+function w228RootAt(t: number, end: number): { x: number; y: number } | null {
+  if (!(t > 0.004 && t < end)) return null;
+  let k = 0;
+  while (k < W228_KNOTS.length - 2 && t > W228_KNOTS[k + 1][0]) k++;
+  let a = W228_KNOTS[k];
+  let b = W228_KNOTS[k + 1];
+  if (k === W228_KNOTS.length - 2 && t > W228_KNOTS[W228_KNOTS.length - 1][0]) {
+    a = W228_KNOTS[W228_KNOTS.length - 1];
+    b = [end, 0.4267064, 4.9680373, 6.0256156, 5.2399845];
+  }
+  const T = b[0] - a[0];
+  const u = Math.max(0, Math.min(1, (t - a[0]) / T));
+  const u2 = u * u;
+  const u3 = u2 * u;
+  const h00 = 2 * u3 - 3 * u2 + 1;
+  const h10 = u3 - 2 * u2 + u;
+  const h01 = -2 * u3 + 3 * u2;
+  const h11 = u3 - u2;
+  return {
+    x: h00 * a[1] + h10 * T * a[3] + h01 * b[1] + h11 * T * b[3],
+    y: h00 * a[2] + h10 * T * a[4] + h01 * b[2] + h11 * T * b[4],
+  };
+}
+
 /** Height of the surface under `x`: the landing mat over the pit, else the
  *  track. The single owner of that rule for the sim, the renderer and the
  *  collision audit, so a body past the far edge cannot be simulated on the
@@ -5453,6 +5498,19 @@ export class VaultSim {
         thighNear = d.tn; thighFar = d.tf; kneeNear = d.kn; kneeFar = d.kf; ankleNear = d.an; ankleFar = d.af;
         if (done) this.drawLeg = null;
       }
+      // PASS W.228: THE PLANT AND TAKE-OFF TURNOVER. The drawn root was the
+      // grip solve's own placement and copied the plant's hang snap and the
+      // turnover whip (12.91 m/s hip climb, 13 root-path steps at frames
+      // 291/315-320/322/328-329). Hand it over on one smooth C1 cubic chain
+      // from the first pole frame to the last swing frame before W.227: the
+      // same arm-reach envelope at every frame (the shoulder stays within
+      // 0.61 m of both hands), a smooth take-up through the plant (vx falls
+      // from 7.5 to 2 m/s, no spike), and a 7.8 m/s peak hip climb through the
+      // turnover. This is the DRAWN root, set before the legs are posed so the
+      // foot targets and the FK hand-over use the same pelvis; the CM, plant,
+      // grip, physics and release are untouched.
+      const w228 = w228RootAt(this.stageTime, C.TURN_IDEAL - 0.0525749);
+      if (!raw && w228) root = w228;
       // takeoff: drive the running feet into the plant stance over a beat so the
       // legs do not snap on the first pole frame
       if (this.takeoffFeet && this.stageTime < TAKEOFF_BLEND) {
@@ -7171,7 +7229,9 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // at 240 Hz gets 240 Hz of solve (the same physics at four times the
     // resolution), not four times the rate. buildFrame only READS the result.
     if (!raw && f.stage === 'pole' && f.handTop && f.handLow) {
-      if (this.pinRoot > 0) {
+      // W.228: inside the plant/turnover chain the drawn root IS the chain, so
+      // the pin's own seat shift must not pull it back off it.
+      if (this.pinRoot > 0 && !(this.stageTime > 0.004 && this.stageTime < C.TURN_IDEAL - 0.0525749)) {
         // W.96: the pin seats the trunk to the GRIP, so it reads the row's own
         // point. Reading the drawn hand (which now leaves the shaft) moved the
         // whole drawn body by a hair and with it the trail leg's toe.
