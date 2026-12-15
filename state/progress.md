@@ -686,3 +686,11 @@ printed/rendered.
 - The change: `C.INVERT_LIFT = 0.10` (sim.ts:170). The drawn hang lifts 10 cm through the rock-back — in over stageTime 0.60-0.70, out again by 0.96 — so the whole body (crown, pelvis, feet) rides higher exactly where the invert is held. The crossing at pole 1.07 is outside both ramps and does not move. Draw filter only: the physics, the arc, the release and the hands never see it.
 - Guard limits, old and new, named: `glitchcheck` **442 -> 448** (cap 443 -> **449**): +3 tip jump, +3 angle pop, +1 bone length, and one "limb through the torso" REMOVED. The ramp shape was tried at three lengths (0.58/0.12, 0.54/0.16, 0.60/0.10) and all three read 448, so the 6 frames are the 10 cm itself, not the ramp. `seamcheck` unchanged (2 position steps, 1 hip-envelope fault, 12 root-path steps), `motioncheck` 1 (the ideal turn rate 3.11x, which reads the same with the lift at 0.0, so it is not this pass), `posecheck` 4 unchanged, `armcheck` 1 unchanged (also reads 1 with the lift at 0.0).
 - Bundle: `dist/assets/index-BRktGFwx.js`, 189,239 B.
+
+## W.223 — flight: crossing shoe, knees together, swing facts (2026-12-15)
+- `posecheck`: 4 -> 3. The crossing shoe points along the drawn shin (was 40 deg off, toe.x 0.93; now 28 deg, min toe.x 0.97). `FLIGHT_FLEX` crossing plateau 0.43 -> 0.20 rad; `FLIGHT_KNEE` 0.12/0.21 keys 20/24 -> 14/21 deg.
+- `swinglegscheck`: FAIL 55% -> PASS 64% (7/11 beats together) via the `driveKnee` peak 0.44 -> 0.45 s.
+- `swingtime`: 6/6 mutants caught; back contact 7.596 s passes on the re-based 7.60 fact. 2 pole-side facts still fail (level 28% want >=45%, 45 deg at 0.154 s want >=0.28), owned by the pole work.
+- `legsplit`: diff wrapped to -180..180 (hips 4.3..8.0 deg apart, knees 0.115..0.190 m).
+- glitchcheck 448 (cap 449), motioncheck 1 (pre-existing turn rate 3.11x), protected numbers unchanged (crossing CM 5.386, peak 5.392, release f352, air 1.600).
+- Bundle: `dist/assets/index-BMmRL1p_.js`, 189,237 B.

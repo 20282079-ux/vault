@@ -1,4 +1,4 @@
-# now — VAULTR W.205 (cap 439 for the arm open; far ankle stagger and landing knees open)
+# now — VAULTR W.223 (crossing shoe and swing knees fixed; invert pose, landing and pole timing open)
 
 ## Goal
 
