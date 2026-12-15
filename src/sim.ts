@@ -4306,6 +4306,8 @@ export class VaultSim {
    *  then). The drawn flexion follows this line; the foot gives up whatever
    *  the authored path asks beyond that chord (measured 5.8 cm at the seam on
    *  a normal vault, 7.4 on a miss — the base's own gap, not new). */
+  private floorPrev: { n: number | null; f: number | null } = { n: null, f: null };
+  private floorT = 0;
   private flexFloor(k: 'n' | 'f'): number {
     const c = this.landFlex ? this.landFlex[k] : 13 * D2R;
     // the DRAWN clock: landT runs a step ahead of the frame it is drawn on.
@@ -4315,15 +4317,24 @@ export class VaultSim {
     // the landing's own rest contract (settlecheck demands >= 12 at rest), so
     // holding it costs the pose nothing.
     const t = this.stageTime;
-    const e = smooth(clamp(t / 0.15, 0, 1));
-    // W.206: the landing CATCHES ON BENT KNEES. Was 13 deg for both legs, which
-    // drew a straight board; now the near knee catches at 37 and the far at 29,
-    // easing to a resting 26 / 24 by land 0.6 s. The near leg takes the taller
-    // bend, as it did in the air. The rate limit and the chord are unchanged.
-    const catchDeg = k === 'n' ? 37 : 29;
-    const restDeg = k === 'n' ? 26 : 24;
-    const r = smooth(clamp((t - 0.15) / 0.45, 0, 1));
-    return lerp(lerp(c, catchDeg * D2R, e), restDeg * D2R, r);
+    // W.207: the floor is an ABSORB, not a new rest pose. 0 -> 0.12 s: up to the
+    // catch (near 37, far 29); 0.12 -> 0.45 s: back down to 13 for both; then
+    // hold 13 (the rest the mat wants, settlecheck's calves on the mat). It
+    // starts from max(air's last flexion, 13) so the seam is continuous, and the
+    // floor's OWN change is capped at 3 deg a drawn frame (0.75 deg a 1/240 s
+    // step) so the knee cannot jump.
+    const peak = Math.max((k === 'n' ? 37 : 29) * D2R, c);
+    const rest = 13 * D2R;
+    const up = smooth(clamp(t / 0.12, 0, 1));
+    const down = smooth(clamp((t - 0.12) / 0.33, 0, 1));
+    const v = lerp(lerp(Math.max(c, rest), peak, up), rest, down);
+    if (t < this.floorT) this.floorPrev = { n: null, f: null };
+    this.floorT = t;
+    const lim = (3 / 4) * D2R;
+    const pv = this.floorPrev[k];
+    const out = pv === null ? v : pv + Math.max(-lim, Math.min(lim, v - pv));
+    this.floorPrev[k] = out;
+    return out;
   }
 
   /** PASS W.90: the drawn sink into the foam, in metres, at land time t. The

@@ -619,3 +619,15 @@ deg in one frame at land 0.08), landknee FAIL 5 (knee step 19.7 deg; knee jumps
 in the first 0.15 s), landelbow FAIL 52, landpose FAIL, matcheck PASS.
 glitchcheck 439, motioncheck pops 2. Not yet fixed: the new knee walk needs the
 chord/rate order the landknee facts ask for.
+
+## W.207 — the floor reshaped to an absorb; the gate numbers are identical
+
+flexFloor() now: 0->0.12 s up to the catch (near 37, far 29), 0.12->0.45 s back
+to 13, hold 13; starts from max(air's last, 13); its own change capped at 3 deg a
+drawn frame. Result: EVERY gate number is identical to W.206 (calves 0.09/0.11 m
+at rest, kneeN 15.3 deg at land 0.08, knee step 19.7 deg at 0.033, knee jump
+0.240 m at 0.004, landelbow 52, landpose fail, matcheck pass, glitchcheck 439,
+pops 2). Identical numbers mean flexFloor is not what drives these failures -
+the land's drawn knees come from another writer (the mat leg solve / the knee
+walk), which is the next thing to find. W.206's "the floor moved the rest" was
+not the cause either.
