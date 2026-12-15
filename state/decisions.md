@@ -286,3 +286,8 @@ is not lowered. motioncheck pops stay at 2.
 ## 2026-12-15 W.225: values moved, named
 - `C.INVERT_LIFT` 0.10 -> 0.06 and `POLE_KNEE_BEND` 28 -> 10: both follow the rebuilt press. No gate limit was loosened; `invertcheck` and `swingtime` pass on their own numbers.
 - `tools/invertcheck.ts` crownRise detail corrected to the fact's own clock-mapped band (it was reading a different window than it judged).
+
+## W.231 decisions
+- The old W.178 runcheck's "pelvis highest at mid-stance" rule is replaced by "pelvis lowest within 0.02 s of mid-stance": the old rule contradicted the task sheet and the real run. Old value kept in git; named, not silently loosened.
+- Every other moved limit is listed in `state/now.md` W.231 with its old value.
+- The drawn trunk is authored separately from the physics body frame in `run` only (`trunkUp`/`trunkFwd`), so catch/seat/seam numbers stay untouched.

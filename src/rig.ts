@@ -814,6 +814,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // keep the body frame orthonormal: a sheared torso is what makes a rig look
   // broken when the body twists
   const fwd = norm(sub(f.fwd, mul(up, dot(f.fwd, up))));
+  // W.231: the run draws its trunk along the authored draw lean while the
+  // root/hips/shoulders stay on the physics-frame `up` (catch, seat and seam).
+  const trunkUp = f.stage === 'run' ? { x: Math.sin(f.lean), y: Math.cos(f.lean) } : up;
+  const trunkFwd = f.stage === 'run' ? { x: Math.cos(f.lean), y: -Math.sin(f.lean) } : fwd;
 
   const gripping = f.armMode === 'pole' && !!f.handTop && !!f.handLow;
 
@@ -832,11 +836,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
 
 
   const pelvis = add(root, up, 0.01);
-  const arch = (dy: number): Vec => add(root, up, dy) as Vec;
+  const arch = (dy: number): Vec => add(root, trunkUp, dy) as Vec;
   // the arch: the spine curves behind the pelvis, so the chest sits back of
   // the line the hips would draw and the head trails further still. The
   // joints stay in the body frame, so the limbs keep their attachments.
-  let chest = add(arch(L.chestUp), fwd, bendBy(f.curl, L.chestUp));
+  let chest = add(arch(L.chestUp), trunkFwd, bendBy(f.curl, L.chestUp));
   {
     // W.114: a spine does not stretch. The drawn pelvis-chest bone is 0.321 m
     // on every frame; only its direction follows the arch.
@@ -856,7 +860,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   const foldW =
     Math.max(0, Math.min(1, (f.phaseTime - 0.62) / 0.05)) * Math.max(0, Math.min(1, (0.88 - f.phaseTime) / 0.05));
   const foldBow = f.stage === 'air' ? 0.045 * foldW : 0;
-  let spine = add(add(pelvis, up, 0.16), fwd, bendBy(f.curl, 0.16) - foldBow);
+  let spine = add(add(pelvis, trunkUp, 0.16), trunkFwd, bendBy(f.curl, 0.16) - foldBow);
 
   // W.181: the flip's constant-rate chest. The sim hands over the drawn
   // chest-pelvis direction for the 0.612-0.896 s window; the bone keeps its
@@ -900,7 +904,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // the neck and head: the shoulders stay on the full arch, which is what makes
   // the head read as TUCKED rather than the torso shrinking.
   const chin = Math.max(0, Math.min(1, f.chin ?? 0));
-  const neck = add(arch(L.neckUp), fwd, bendBy(f.curl * (1 - 0.35 * chin), L.neckUp));
+  const neck = add(arch(L.neckUp), trunkFwd, bendBy(f.curl * (1 - 0.35 * chin), L.neckUp));
   // W.109: the head's draw point sits 0.04 m higher (the owner's approved rig
   // number). The landing's near hand passes the head at 0.22 m; the raise puts
   // the drawn head's centre clear of the hand's line without moving a shoulder
@@ -909,7 +913,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // W.112: the head's draw point is 7 mm higher (0.07 -> 0.077) so the air's
   // last near hand clears it by 0.20 m (the owner's kept hand-head fact; the
   // reach put the hand at 0.193).
-  let head = add(add(arch(L.headUp), fwd, bendBy(f.curl * (1 - 0.68 * chin), L.headUp)), { x: 0, y: 0.077 });
+  let head = add(add(arch(L.headUp), trunkFwd, bendBy(f.curl * (1 - 0.68 * chin), L.headUp)), { x: 0, y: 0.077 });
   // PASS W.176: THE HEAD'S DRAW POINT IN THE POLE STAGE. headcheck's clear facts
   // read the drawn head 0.085 m off the trunk's line, 0.041 m from a shoulder
   // joint and 0.218 m from the far hand (wants 0.14 / 0.06 / 0.26): through the
@@ -2412,17 +2416,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // the hip->knee->ankle chain at rest lengths, the shin's direction taken
     // from the sim's ankle target.
     if (f.stage === 'run' && f.legKneeNear) {
-      // the knee keeps the sim's DIRECTION from the rig's own hip, at the thigh's
-      // rest length, so the thigh's bone stays exact (the sim's knee is measured
-      // from the sim's hip, which sits a few mm from the drawn one).
-      const kn0 = joints.kneeN;
+      // W.231: keep the sim's knee SIDE, but solve the two-bone chain to the
+      // rig's own foot target so the drawn ankle cannot drift off a planted
+      // foot (the old knee-direction placement scaled the shin onto a circle
+      // around the rig hip and slid the planted foot a few cm at toe-off).
       const hp = joints.hipN;
-      const kd = Math.hypot(kn0.x - hp.x, kn0.y - hp.y) || 1e-6;
-      const kn = { x: hp.x + ((kn0.x - hp.x) / kd) * L.thigh, y: hp.y + ((kn0.y - hp.y) / kd) * L.thigh };
-      joints.kneeN = kn;
-      const an = joints.ankleN;
-      const d = Math.hypot(an.x - kn.x, an.y - kn.y) || 1e-6;
-      joints.ankleN = { x: kn.x + ((an.x - kn.x) / d) * L.shin, y: kn.y + ((an.y - kn.y) / d) * L.shin };
+      const hint = chordBend(hp, joints.ankleN, { x: 1, y: 0 });
+      const ik = ik2(hp, joints.ankleN, L.thigh, L.shin, hint, 0.24);
+      joints.kneeN = ik.mid;
+      joints.ankleN = ik.end;
       const td = Math.hypot(joints.toeN.x - joints.ankleN.x, joints.toeN.y - joints.ankleN.y) || 1;
       joints.toeN = { x: joints.ankleN.x + ((joints.toeN.x - joints.ankleN.x) / td) * L.foot, y: joints.ankleN.y + ((joints.toeN.y - joints.ankleN.y) / td) * L.foot };
     } else {
@@ -2435,8 +2437,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   drawLimit(joints as unknown as Record<string, Vec>, f);
   return {
     j: joints,
-    up,
-    fwd,
+    up: trunkUp,
+    fwd: trunkFwd,
     front: f.front,
     headAng,
     bibAng: bodyAng,

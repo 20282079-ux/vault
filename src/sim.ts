@@ -159,8 +159,8 @@ export const C = {
   // 101.7-111.1, far hand 0.511 m from its shoulder, pair 0.380 m.
   RUN_CARRY_GAP: 0.38, // the carry's two-hand split along the shaft
   RUN_CARRY_SLIDE: 0.20, // the whole pair slid down the shaft toward the butt
-  RUN_CARRY_X0: 0.34, // the carry hand's grip point ahead of the hip (was 0.45)
-  RUN_CARRY_Y0: 0.12, // ... and above it (was 0.45: the hip's front now)
+  RUN_CARRY_X0: 0.30, // the carry hand's grip point ahead of the hip (was 0.45)
+  RUN_CARRY_Y0: 0.28, // ... and above it (was 0.45: the hip's front now)
   RUN_CARRY_TILT: 32, // the carry's shaft angle, up-forward (was 30)
   /** W.185: the carried pole is DRAWN this far out from the body, a draw offset
    *  only (order 1); 7 mm is the owner's own ceiling. */
@@ -171,6 +171,10 @@ export const C = {
   /** W.185: the drawn shaft's direction may turn at most this much a 1/240 s
    *  frame (order 6). 0.25 deg was the owner's ceiling; a 4-frame ease. */
   POLE_DRAW_RATE: (0.25 * Math.PI) / 180,
+  RUN_DRAW_LEAN_START: 1.0, // W.231: drawn trunk lean at the first frame (deg)
+  RUN_DRAW_LEAN_END: 3.5, // ... and at the plant (deg)
+  RUN_ARM_SWING: 0.055, // W.231: once-per-stride draw swing of the carry hand (m)
+  RUN_ARM_PHASE: 0.88, // ... so the free/far arm swings opposite the near leg
   RUN_CARRY_ROLL: 0.12, // the per-stride roll, rad (was 0.5): 0.5 swung the
   // shaft 30 +/- 28 deg, which would break the far arm's own 100-130 band
   // PASS W.174: THE UPPERCUT'S OWN CURVES, so the plant's pass can be searched.
@@ -522,9 +526,10 @@ function headPitchAt(t: number): number {
 // stance is 0.19 of the cycle, so mid-stance is p 0.095; the trough sits at the
 // two flights (0.33 and 0.83). Peak to peak 0.045 m.
 const HIP_BOB: readonly [number, number][] = [
-  [0, 0.948], [0.05, 0.966], [0.095, 0.975], [0.19, 0.958], [0.33, 0.930], [0.44, 0.930],
-  [0.5, 0.948], [0.55, 0.966], [0.595, 0.975], [0.69, 0.958], [0.83, 0.930], [0.94, 0.930],
-  [1, 0.948],
+  [0, 0.952], [0.03, 0.947], [0.095, 0.910], [0.16, 0.947], [0.19, 0.950],
+  [0.28, 0.960], [0.33, 0.965], [0.38, 0.955], [0.44, 0.952],
+  [0.5, 0.952], [0.53, 0.947], [0.595, 0.910], [0.66, 0.947], [0.69, 0.950],
+  [0.78, 0.960], [0.83, 0.965], [0.88, 0.955], [0.94, 0.952], [1, 0.952],
 ];
 function gaitHipY(p: number): number {
   return monoCubic(HIP_BOB, ((p % 1) + 1) % 1);
@@ -1647,8 +1652,8 @@ const stancePitch = (u: number): number => monoCubic(STANCE_PITCH, clamp(u, 0, 1
 const STANCE_Y: [number, number][] = [
   [0, 0.08],
   [0.3, 0.055],
-  [0.7, 0.10],
-  [1, 0.19],
+  [0.65, 0.10],
+  [1, 0.36],
 ];
 const stanceY = (u: number): number => monoCubic(STANCE_Y, clamp(u, 0, 1));
 
@@ -2558,7 +2563,7 @@ export class VaultSim {
     // 0.90 m leg could not reach it: the rig clamped the ankle 0.017 m toward
     // the hip and the planted foot slid (w178run's 3b). 0.180 is 0.69 m of
     // travel and a 0.075 s contact, inside the owner's 0.07-0.11 s.
-    const stance = 0.18;
+    const stance = 0.188;
     const up = { x: Math.sin(this.lean), y: Math.cos(this.lean) };
     const fwd = { x: Math.cos(this.lean), y: -Math.sin(this.lean) };
     // the plant is fixed for the whole stance, PLANT_AHEAD in front of this
@@ -2905,7 +2910,7 @@ export class VaultSim {
       // rise below, not a wider bow: 0.22 was tried and left the chord at
       // 0.149 m when the hand passed the shoulder. The bow is 0 at the plant
       // (sin(pi*1) = 0), so the catch and the hand-over do not move.
-      x: this.hipX + lerp(this.carryOverride?.x0 ?? C.RUN_CARRY_X0, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + C.RUN_CARRY_BOW * Math.sin(Math.PI * lift) * (1 - 0.5 * lift),
+      x: this.hipX + lerp(this.carryOverride?.x0 ?? C.RUN_CARRY_X0, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + C.RUN_CARRY_BOW * Math.sin(Math.PI * lift) * (1 - 0.5 * lift) + C.RUN_ARM_SWING * Math.sin(2 * Math.PI * (phase - C.RUN_ARM_PHASE)) * (1 - e),
       y: lerp(this.hipY + (this.carryOverride?.y0 ?? C.RUN_CARRY_Y0), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
@@ -3072,7 +3077,10 @@ export class VaultSim {
     // a toe-off rise, small enough that the planted foot stays on the track.
     // PASS R: 0.0725, not 0.05, so the new bob's lower takeoff value (0.929)
     // still reaches the frozen PLANT_HIP_Y (1.0015) the takeoff CM is built on.
-    this.hipY += 0.0757 * easeIn(clamp((t - 0.72) / 0.28, 0, 1));
+    this.hipY += 0.05424 * Math.pow(clamp((t - 0.72) / 0.28, 0, 1), 5.66);
+    // W.231: the final stance keeps its own mid-stance dip against the plant
+    // solve's early root lift; gone by the takeoff, so the hand-over is exact.
+    this.hipY -= 0.036 * Math.sin(Math.PI * clamp((t - 0.72) / 0.12, 0, 1));
 
     // dust on footstrike
     if (this.dust.length) {
@@ -4819,6 +4827,7 @@ export class VaultSim {
     let seamKhFar = 1;
     let armBendNear: Vec | undefined;
     let armBendFar: Vec | undefined;
+    let frameLean = this.lean;
     let tip = this.tip;
     let poleHand = this.handTop;
     let poleAbove = C.POLE_ABOVE;
@@ -4858,6 +4867,10 @@ export class VaultSim {
 
     if (st === 'run') {
       const lean = this.lean;
+      // W.231: the DRAWN trunk lean (upright at the start, smoothly forward into
+      // the plant). It is a draw curve; root/up and the plant solve stay on
+      // this.lean so the W228 root chain, the catch and the physics do not move.
+      frameLean = (C.RUN_DRAW_LEAN_START + (C.RUN_DRAW_LEAN_END - C.RUN_DRAW_LEAN_START) * smooth(clamp((this.plantT() - 0.03) / 0.90, 0, 1))) * D2R;
       up = { x: Math.sin(lean), y: Math.cos(lean) };
       fwd = { x: Math.cos(lean), y: -Math.sin(lean) };
       // the pelvis rides a touch below the simulated hip so the 0.90 m legs can
@@ -4868,7 +4881,7 @@ export class VaultSim {
       // centimetres low just before the takeoff, which would leave both grips
       // a touch beyond the arms' reach and draw the hands short on the pole.
       // The athlete extends into the plant instead.
-      const plantLift = 1.00 * smooth(clamp((this.plantT() - 0.4) / 0.3, 0, 1));
+      const plantLift = 1.00 * smooth(clamp((this.plantT() - 0.80) / 0.12, 0, 1));
       root.y = Math.max(root.y, plantLift);
       legIK = true;
       const p = this.runPole();
@@ -7173,7 +7186,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       bend,
       hang,
       runSpeed: this.speed,
-      lean: this.lean,
+      lean: frameLean,
       carry: this.plantT(),
       dust: this.dust,
       airborne: st !== 'run',

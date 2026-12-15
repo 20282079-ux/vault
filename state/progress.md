@@ -749,3 +749,10 @@ printed/rendered.
 - `src/rig.ts`: polePath/polePointOn import; the drawn seat in the gripping branch and in the run carry; the run's far shoulder gives to the 0.44 seat over t 4.0-4.3; the post-clamp seat correction. `src/sim.ts`: the let-go chest target drops 0.10 m and returns (released-hand clearance); the seat limiter now owns only the held pair.
 - All other gates green: posecheck 0, invertcheck 0, swingtime 0, seamcheck PASS, landelbow PASS, settlecheck, landknee, matcheck, legcheck, airshape, releasesmooth, swinglegscheck, motioncheck 0, carrypair exact. glitchcheck 409 (was 393-414).
 - Bundle `index-CuwTeprH.js`, gh-pages `df48cf6`.
+
+## 2026-12-15 W.231 (pole chat `bf6a05c`, merged on W.230 by Buffy)
+- The drawn approach audit: `tools/runcheck.ts` rebuilt (573 frames, 22 facts, 11 mutants), PASS 0. 13 facts were failing at W.230.
+- Run rebuilt: trunk drawn on the authored lean, near leg on `ik2` to the rig ankle, hip bob inverted, carry hand point 0.30/0.28, arm swing 0.055 m phase 0.88.
+- Merged with `git diff 0bec7e9 bf6a05c -- src tools` (86 615 B) applied `--3way` on W.230: clean, tsc 0.
+- Every must-stay gate re-run here and unchanged: gripcheck 0, posecheck 0, invertcheck 0, swingtime 0, seamcheck, landelbow, motioncheck 0, matcheck, legcheck, airshape, releasesmooth, swinglegscheck, tuckcheck, airfootcheck, landknee, settlecheck; glitch 409 -> 437 (cap 449); simcheck ARC 5.387/5.391; carrypair 0.380/0.200; catch unchanged.
+- carrycheck's fact changed subject, still FAIL: drew shaft -> trunk 0.065 m at t 1.43 (base: far thigh 0.035 m at t 2.95). catchshape and turncheck unchanged reds.

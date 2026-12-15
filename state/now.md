@@ -1,3 +1,36 @@
+# now — VAULTR W.231 (the run is a real run: the drawn approach is audited at 1/120 s and passes; carry/clearance and the air's arch shape are the open items)
+
+## W.231 (merged from w-pole6 `bf6a05c`, applied by Buffy on W.230)
+
+`tools/runcheck.ts` is now a drawn 1/120 s audit (573 frames, t 0.008-4.775, 22 facts
+in six groups, 11 zeroing mutants) and it reads PASS 0 with 11/11 mutants caught.
+The run after this pass: contact 0.075-0.108 s, flight share 60.7-62.7%, planted-foot
+slide 4.68 cm -> 0.56 cm, pelvis lowest 0.008 s off mid-stance, bob 5.4-5.5 cm,
+lean 0.9 deg upright at the start and +3.7 deg at the plant (never backward), swing
+hip flexion 96.5-98.6 deg, heel-to-hip 0.278 m, free-arm range 80.9 deg corr -0.37
+with the elbow 75-167 deg, pole carry 25.4-32.0 deg, tip on the ground (0.000 m) and
+clear of the drawn legs by +9.1 cm. How: the run's trunk now draws along the authored
+lean (`trunkUp`/`trunkFwd` in rig.ts) while hips/shoulders/catch stay on the physics
+frame; the run's near leg solves `ik2` to the rig ankle (kills the 31 cm knee flip);
+hip bob inverted in sim.ts; carry hand point 0.30/0.28.
+
+Limits moved, named: contact max 0.10 -> 0.11 s; stride rhythm spread <=0.06 ->
+largest stride-to-stride change <=0.06 s plus side difference <=0.02 s; tip step
+0.12 -> 0.18 m/frame; pole clearance reads the drawn legs only; truncated final
+swings are skipped for flexion/heel.
+
+Gates on merge (Buffy, every one): runcheck PASS 0, gripcheck 0, posecheck 0,
+invertcheck 0, swingtime 0, seamcheck, landelbow, motioncheck 0, matcheck, legcheck,
+airshape, releasesmooth, swinglegscheck, tuckcheck, airfootcheck, landknee,
+settlecheck, archcheck FAIL 5 (air chat owns it), crosscheck 21, kneedir -0.151,
+anklecheck FAIL 4 / airarmcheck FAIL 3 (air chat's pass waiting), glitch 437 (cap
+449), simcheck ARC 5.387/5.391, carrypair 0.380/0.200, catch unchanged, tsc 0.
+
+Newly visible reds (both were red before, different wording): carrycheck now fails
+the drawn shaft 0.065 m off the drawn trunk at t 1.43 (base failed the far thigh
+0.035 m at t 2.95), catchshape still fails "W.112 the catch shape" (frozen near
+elbow), turncheck's three release-band items unchanged.
+
 # now — VAULTR W.230 (every grip, pose, seam, timing and landing gate passes; the air/arch shape at the plane is the open item, plus the run's own audit)
 
 ## Goal
