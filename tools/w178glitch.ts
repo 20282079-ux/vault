@@ -186,17 +186,13 @@ export function analyze(rows: GFrame[]): Problem[] {
   };
   const N = rows.length;
   // ---- the joint steps, in the body's frame
-  const jointSteps = new Map<keyof Joints, number[]>();
   for (const j of JOINTS_ALL) {
     const xs = new Array<number>(N).fill(NaN);
     for (let i = 1; i < N; i++) {
       const a = rows[i].j[j];
       const b = rows[i - 1].j[j];
-      const pa = rows[i].j.pelvis;
-      const pb = rows[i - 1].j.pelvis;
-      xs[i] = Math.hypot(a.x - pa.x - (b.x - pb.x), a.y - pa.y - (b.y - pb.y));
+      xs[i] = Math.hypot(a.x - b.x, a.y - b.y);
     }
-    jointSteps.set(j, xs);
     for (let i = 1; i < N; i++) {
       const v = xs[i];
       if (!Number.isFinite(v) || v < 0) continue;
@@ -221,6 +217,12 @@ export function analyze(rows: GFrame[]): Problem[] {
   }
   // ---- the rest: bones, tip, hand slides, seams, NaN
   const len = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
+  const tipSeries = new Array<number>(N).fill(NaN);
+  for (let i = 1; i < N; i++) {
+    const r = rows[i];
+    const p = rows[i - 1];
+    tipSeries[i] = Math.hypot(r.tip.x - p.tip.x - (r.j.pelvis.x - p.j.pelvis.x), r.tip.y - p.tip.y - (r.j.pelvis.y - p.j.pelvis.y));
+  }
   for (let i = 1; i < N; i++) {
     const r = rows[i];
     const p = rows[i - 1];
@@ -230,8 +232,11 @@ export function analyze(rows: GFrame[]): Problem[] {
       if (!Number.isFinite(now) || now < 1e-4) push(r, 'zero/NaN bone', `${String(a)}-${String(b)}`, now, 0, 0, 'a limb to zero length or NaN');
       else if (Math.abs(now - was) > 0.001) push(r, 'bone length', `${String(a)}-${String(b)}`, Math.abs(now - was), 0, 0, `${was.toFixed(3)} -> ${now.toFixed(3)} m`);
     }
-    const tipStep = Math.hypot(r.tip.x - p.tip.x - (r.j.pelvis.x - p.j.pelvis.x), r.tip.y - p.tip.y - (r.j.pelvis.y - p.j.pelvis.y));
-    if (tipStep > 0.05) push(r, 'tip jump', 'tip', tipStep, medianAround(rows.map((q, k) => (k > 0 ? Math.hypot(q.tip.x - rows[k - 1].tip.x - (q.j.pelvis.x - rows[k - 1].j.pelvis.x), q.tip.y - rows[k - 1].tip.y - (q.j.pelvis.y - rows[k - 1].j.pelvis.y)) : NaN)), i), 0, `${tipStep.toFixed(3)} m against the body`);
+    const tipStep = tipSeries[i];
+    if (tipStep > 0.05) {
+      const med = medianAround(tipSeries, i);
+      push(r, 'tip jump', 'tip', tipStep, med, med > 1e-9 ? tipStep / med : 0, `${tipStep.toFixed(3)} m against the body, its own ${med.toFixed(3)} m`);
+    }
     if (r.handTop && p.handTop && r.handLow && p.handLow) {
       const shaft = (g: GFrame): { d: Vec; o: Vec } => {
         const d = { x: g.tip.x - g.handTop!.x, y: g.tip.y - g.handTop!.y };
@@ -324,10 +329,14 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
       prev = d;
     }
   }
-  console.log('\n  the flagged frames, worst first (the joint, its step, its own median, the ratio):');
-  for (const p of probs.slice(0, 20)) {
-    console.log(`  f${String(p.frame).padStart(5)} ${p.stage.padEnd(5)} t${p.time.toFixed(2)}  ${p.kind.padEnd(24)} ${p.joint.padEnd(22)} ${p.value.toFixed(4)}  x${p.ratio.toFixed(1).padStart(6)}  ${p.note}`);
-  }
+  const line = (p: (typeof probs)[number]): string =>
+    `  f${String(p.frame).padStart(5)} ${p.stage.padEnd(5)} t${p.time.toFixed(2)}  ${p.kind.padEnd(24)} ${p.joint.padEnd(14)} ${p.value.toFixed(4)}  x${p.ratio.toFixed(1).padStart(6)}  ${p.note}`;
+  console.log('\n  the pops, worst first by ratio (the joint, its step, its own median, the ratio):');
+  const pops = probs.filter((p) => p.kind === 'joint pop' || p.kind === 'angle pop').sort((a, b) => b.ratio - a.ratio);
+  for (const p of pops.slice(0, 14)) console.log(line(p));
+  console.log('\n  the kept checks, worst first (bones, tip, slides, seams, limbs, NaN, flips):');
+  const rest = probs.filter((p) => p.kind !== 'joint pop' && p.kind !== 'angle pop');
+  for (const p of rest.slice(0, 12)) console.log(line(p));
   console.log(`\n=== W178GLITCH ${probs.length === 0 ? 'PASS' : `FAIL: ${probs.length} problem(s)`} ===`);
   process.exit(probs.length === 0 ? 0 : 1);
 }

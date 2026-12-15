@@ -93,3 +93,5 @@ and unfold in 33 ms, not yet smoothed. The pole's elbowF 97 -> 70 at f331
 (own 1.5, x18): the far arm's let-go fold. The air->land pelvis 0.089 m seam;
 the air's far forearm +0.058 m at 5.98; the run's swing foot 0.31 m/frame (its
 own median is 0.06-0.09, so it is the foot's real flight, not a snap).
+
+**W.179b (the audit's fixes).** The joint's median now uses the joint's ABSOLUTE step, the owner's literal rule (the body-relative step gave the torso joints zero medians and fake x4425 ratios): the joint pops fell 248 -> 51 and the total 1795 -> 1598. The print now lists the pops worst-first by ratio, then the kept checks separately, with every ratio real (the tip and bone lines carried a hard-coded x0). The tip's median comes from one step series (was O(n^2)). `w178run` no longer prints the hip's x as "the tip". `runcheck` is 6, not 2 (corrected above). The phone numbers stand: 1156 bone, 204 angle, 142 tip, 51 joint, 41 slides, 2 seam speed, 1 limb, 1 seam position.

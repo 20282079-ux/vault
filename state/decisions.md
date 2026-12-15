@@ -32,7 +32,7 @@
   and the hand band 0.85-1.55 stay as the record.
 - **A pop is a step against the joint's own motion.** The W.178 absolute limits
   (6 deg/frame, 0.02 m/frame) counted a sprinting knee and a swing foot as
-  faults: 1023 of the 3684 lines were real motion. A joint's or an angle's step
+  faults (the run's own knee and foot among them). A joint's or an angle's step
   at f is now a fault only when it is more than 4x the median of its own steps
   over f-30..f+30 (f left out) and above 0.004 m (a joint) or 6 deg (an angle).
   The joint's position is read in the body's frame (the pelvis's travel is
