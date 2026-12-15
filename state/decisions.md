@@ -282,3 +282,7 @@ is not lowered. motioncheck pops stay at 2.
 ## 2026-12-15 W.224: no guard limit moved
 - `landknee`, `settlecheck` and `posecheck`'s landing facts now pass with no limit changed and no fact removed. `landelbow` dropped 52 -> 42 by real geometry, not by a looser limit; its remaining 42 are the chest-normal branch, named as a blocker outside the landing files.
 - `src/rig.ts`: the `kneeside` mutant moved AFTER the land pose copy. It was dead (the pose overwrote it), so `landknee`'s fifth mutant could never go red; it is now live and passes.
+
+## 2026-12-15 W.225: values moved, named
+- `C.INVERT_LIFT` 0.10 -> 0.06 and `POLE_KNEE_BEND` 28 -> 10: both follow the rebuilt press. No gate limit was loosened; `invertcheck` and `swingtime` pass on their own numbers.
+- `tools/invertcheck.ts` crownRise detail corrected to the fact's own clock-mapped band (it was reading a different window than it judged).

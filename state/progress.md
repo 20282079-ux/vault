@@ -703,3 +703,12 @@ printed/rendered.
 - The change: the land legs are chord-driven (`src/landpose.ts` flex walks from the seam's flexion to the rest's on the rest chord's ray), `REST_HIP = 0.085`, rest ankle on the foam at +0.056, far hand planted until 0.46, root x clamped 0.724-0.780. `src/rig.ts`: the fifth `landknee` mutant now runs after the land pose copy.
 - `landelbow` FAIL 52 -> 42: every one is "elbow above its shoulder" by geometry on the chest-normal branch; it needs the air's drawn arm side, which is outside the landing files.
 - Bundle: `dist/assets/index-4iC0PVpc.js`, 189,924 B. gh-pages `6e46665`.
+
+## W.225 — the invert is real and held (2026-12-15)
+- `invertcheck`: FAIL 6 -> PASS. Trunk 0.02 deg off vertical at 0.683 and 0.775 (was 18.8/18.7), knees 165.5/158.3 (was 147/144), chest normal -0.00 (want <= 0.25 then <= 0), crown +0.36/+1.09/+1.94 and feet +0.35/+1.10/+1.93 over this vault's rock-back, top hand 0.0 cm off the shaft.
+- `swingtime`: 2 pole facts now pass - press 45 deg at 0.292 s (want >= 0.28), trunk level at 0.504 s = 46% (want >= 45%). 0 problems.
+- `posecheck`: 1 problem left - the far ankle moves 0.30 m in one 1/120 s frame at pole 0.52 (cap 0.20, the whip's own snap; the baseline was 0.22 m at pole 0.63). This is the next pass.
+- Still green: swinglegscheck, landknee, settlecheck, matcheck, legcheck. `w178glitch` 414 (was 421, cap 449). `motioncheck` 1 (pre-existing turn rate 3.11x).
+- The change: `POLE_PITCH` rebuilt (press to 0.292 s, level 0.50, vertical 0.58, held to 0.84, then the pin's own unwind to the 162.25 crossing), `POLE_KNEE_BEND` 28 -> 10, `INVERT_LIFT` 0.10 -> 0.06, and the pole stage's drawn hand reach clamp now also covers the near hand (`src/rig.ts`).
+- Tool fix: `invertcheck`'s crownRise detail read the plain 0.62-0.94 window while the fact read the clock-mapped one, so it printed dips the fact never saw. It now reads the same band.
+- Bundle: `dist/assets/index-CA1ONbpo.js`. gh-pages `fa244bf`.

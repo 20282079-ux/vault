@@ -1,4 +1,4 @@
-# now — VAULTR W.224 (crossing shoe, swing knees and landing fixed; invert pose and pole timing open)
+# now — VAULTR W.225 (invert, pole timing, crossing shoe, swing knees and landing all pass; the swing's ankle snap at pole 0.52 is open)
 
 ## Goal
 
