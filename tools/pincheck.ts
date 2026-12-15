@@ -1,7 +1,5 @@
-// PASS W.38: the pinned-grip ledger. The PRESS IS OUT OF SCOPE this pass: it
-// is printed (marked EXCLUDED) so the numbers stay visible, and it cannot make
-// the gate pass or fail. The gate is the plant, the invert and the LAST PINNED
-// FRAME (the release).
+// PASS W.38: the pinned-grip ledger. W.234: the press is now gated with the
+// plant, invert and last pinned frame; all four rows must pass.
 //
 // A vaulter's grip width never changes: both hands are clamped to one shaft and
 // the shaft slides, the hands do not. This tool asks, per phase, the question
@@ -149,7 +147,7 @@ for (const r of rows) {
 }
 const worst = rows.reduce((a, b) => (b.widest < a.widest ? b : a), rows[0]);
 console.log(`\nwidest pin that the drawn shoulders can hold: ${worst.widest.toFixed(3)} m at the ${worst.tag} (target 0.44 m)`);
-const gate = rows.filter((r) => r.tag !== 'press');
+const gate = rows;
 // the reach gate is a POSE question (can the shoulders hold it) and applies to
 // the plant and the invert; at the last pinned frame the hand is what is gated
 // (the body starts letting go there).
@@ -163,7 +161,6 @@ const gate = rows.filter((r) => r.tag !== 'press');
 const bad = gate.filter(
   (r) => r.widest < 0.44 || r.reach > 0 || r.off > 0.02 || !r.topHigher || r.axis > 40 || r.gap < 0.05,
 );
-if (rows.some((r) => r.tag === 'press')) console.log('NOTE: the press is EXCLUDED from this gate this pass (21.6 cm out of reach; next pass).');
 if (bad.length) {
   console.log(
     `PIN NOT HELD: ${bad

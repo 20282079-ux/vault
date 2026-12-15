@@ -1097,10 +1097,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // the seat moves the SHOULDER, never the grip hand (see SEAT_PULL)
     const sN = seat(shoulderN, f.handTop, GRIP_TARGET_REACH);
     // W.229: the drawn lower hand keeps the authored 0.44 m seat on the DRAWN
-    // shaft while both hands hold it. The sim's pole hand sits on the sim's own
-    // pole; the drawn pole is a different arc, so the drawn pair read 0.44 down
-    // to 0.355. After the close-off the let-go path owns the hand.
-    const heldLow = f.stage === 'run' || (f.stage === 'pole' && f.phaseTime < C.POLE_LET_GO_START);
+    // shaft in the run carry. W.234: the pole stage draws f.handLow directly;
+    // the sim's handLow is now the same exact arc length, so the seat agrees
+    // to 0.0000 m on every pole let-go frame (the early pole row gives a few
+    // cm along the shaft to keep the far elbow >= 20 deg).
+    const heldLow = f.stage === 'run';
     const lowTarget = heldLow && f.handTop
       ? polePointOn(polePath(f.tip, f.handTop, f.bend, 4096), 1 - C.GRIP_GAP / polePath(f.tip, f.handTop, f.bend, 4096).len)
       : f.handLow;
@@ -1217,22 +1218,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     };
     elbowN = gripElbow(shoulderN, wristN, prevArms?.n);
     elbowF = gripElbow(shoulderF, wristF, prevArms?.f, { up: L.upperArm - armSlack, fore: L.foreArm - armSlack });
-    // W.98 test-only defects: one per let-go-arm fact (tools/letgoarm.ts)
-    if (letGoMutant && f.stage === 'pole' && f.phaseTime >= 0.73) {
-      if (letGoMutant === 'lock') {
-        elbowF = add(shoulderF, norm(sub(wristF, shoulderF)), L.upperArm);
-      } else if (letGoMutant === 'flip') {
-        const u = norm(sub(wristF, shoulderF));
-        const v = sub(elbowF, shoulderF);
-        const k = 2 * dot(v, u);
-        elbowF = add(shoulderF, { x: u.x * k - v.x, y: u.y * k - v.y });
-      } else if (letGoMutant === 'step') {
-        const p = prevArms?.f;
-        if (p) elbowF = add(p, norm(sub(elbowF, p)), 0.12);
-      } else if (letGoMutant === 'hand') {
-        handF = add(handF, { x: 0, y: 0.02 });
-      }
-    }
     // PASS W.95: THE PLANT'S FIRST BEAT BREATHES. The pin seats the near
     // shoulder to its hand, so the drawn bottom elbow sat on one angle for
     // 0.20 s at the catch (armswingcheck: held 0.20 s at pole 0.02). The drawn
@@ -2361,6 +2346,23 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     }
     joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
     joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
+    // W.98 test-only defects: one per let-go-arm fact (tools/letgoarm.ts).
+    // W.234: injected after the final arm solve, so the step/lock is drawn.
+    if (letGoMutant && f.stage === 'pole' && f.phaseTime >= 0.73) {
+      if (letGoMutant === 'lock') {
+        joints.elbowF = add(joints.shoulderF, norm(sub(joints.handF, joints.shoulderF)), L.upperArm);
+      } else if (letGoMutant === 'flip') {
+        const u = norm(sub(joints.handF, joints.shoulderF));
+        const v = sub(joints.elbowF, joints.shoulderF);
+        const k = 2 * dot(v, u);
+        joints.elbowF = add(joints.shoulderF, { x: u.x * k - v.x, y: u.y * k - v.y });
+      } else if (letGoMutant === 'step') {
+        const p = prevArms?.f;
+        if (p) joints.elbowF = add(p, norm(sub(joints.elbowF, p)), 0.12);
+      } else if (letGoMutant === 'hand') {
+        joints.handF = add(joints.handF, { x: 0, y: 0.02 });
+      }
+    }
     // W.226 + W.229 MERGE: THE DRAWN AIR ARMS. W.226's breathing 0.596 m
     // reach, 3 deg/frame upper-arm cap, forearm re-projection and 0.128 m hand
     // pair hold the drawn air arms inside airarmcheck. W.229's mat-side roll

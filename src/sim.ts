@@ -3,7 +3,7 @@ import { landPose } from './landpose';
 
 /** W.151 probe only: name a pipeline stage to skip it (env W151_SKIP). */
 
-import { polePoint } from './pole';
+import { polePath, polePoint, polePointOn } from './pole';
 
 // Vault simulation: physically coupled pole + athlete.
 //
@@ -5670,13 +5670,15 @@ export class VaultSim {
         // line. The DRAWN lower hand is a second point: the whole 0.44 m seat,
         // held to the close-off and then let go.
         this.rowLow = { ...pts[k] };
-        let k2 = hi;
-        let acc2 = 0;
-        while (k2 > 0 && acc2 < C.GRIP_GAP) {
-          acc2 += Math.hypot(pts[k2].x - pts[k2 - 1].x, pts[k2].y - pts[k2 - 1].y);
-          k2--;
-        }
-        handLow = { ...pts[k2] };
+        // W.234: W.96's lower-hand seat is the exact arc length the drawn shaft
+        // uses, so the drawn far hand and f.handLow agree to the millimetre.
+        // Early in the invert the body folds onto the bottom hand; the hand
+        // gives a few cm along the pole toward the top hand so the far elbow
+        // stays open (>= 20 deg), then returns to the full GRIP_GAP seat.
+        const lowPath = polePath({ x: C.BOX_X, y: C.BOX_Y }, handTop, drawBend, 4096);
+        const lowSlide = smooth(clamp((this.stageTime - 0.70) / 0.03, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.755) / 0.075, 0, 1)));
+        const lowSeat = C.GRIP_GAP - 0.06 * lowSlide;
+        handLow = polePointOn(lowPath, 1 - lowSeat / lowPath.len);
         // W.96: THE BOTTOM HAND LETS GO. The lower hand holds its 0.44 seat to the
         // close-off (where armcheck's and polecheck's seat facts end), then leaves
         // the shaft and goes with the body: 0.50 m out along the body's own
