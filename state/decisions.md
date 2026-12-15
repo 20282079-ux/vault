@@ -122,3 +122,12 @@
   direction) was tried and REVERTED: gripcheck went 0.0168 -> 0.0191.
 - The ankle-gives clamp runs in every stage now; the run's and the land's shins
   keep 0.44 m through the sim's hand-over.
+
+## W.186 — 2a is the swing's recovery keys, not the stance
+
+- `SWING_THIGH`'s first keys are the recovery's back-most thigh (0 -> -9 deg,
+  0.06 -> +1.2 deg; were -13 / -3). The second stride's drawn recovery now stops
+  at -20.7 against its -20.3 toe-off, the same shape the fourth stride had.
+- A slew limiter must run where the drawn frames are ORDERED (the sim's frame
+  stream). The rig is stateless and its callers jump frames: a limiter there
+  broke the tools and is rejected.

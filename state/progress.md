@@ -304,3 +304,22 @@ slides 20, seam speed 2, limb 1).
 deg), order 5 (the run's knee 0.18 m at #1122), order 6 (the hand-over's seat
 0.0168 -> it measured 0.0135 with order 1's offset; the 0.25 deg rate limit was
 tried and made it 0.0191, so it is reverted).
+
+## W.186 — order 1 lands: 2a passes
+
+**Order 1 (2a's second stride) — FIXED.** The swing's recovery keys are lifted
+(`SWING_THIGH` 0 -> -9, 0.06 -> +1.2 deg; was -13 and -3). The four strides now
+read -19.5->-17.1, **-20.3->-20.7**, -20.8->-19.6, -21.0->-19.3: every recovery
+stops before its own toe-off. 1a 100.6/105.3/96.8/98.3 and 1d 1.01 m/124-125 deg
+hold.
+
+**The slew limiters (orders 2, 3, 5) — tried in the rig, REVERTED.** A limiter
+needs the drawn frames one after another; the rig is stateless and the tools
+build frames out of order (the glitch's rows, the stills), so the shared state
+gave 917 bone-length frames, 5 flips and a 44 m seam step. Reverted to the W.185
+tree; the right home is the sim's own frame stream, which is not done. The
+seat's cap also needs the *seat's* step, not the hand's absolute position: at
+6 m/s a hand moves 25 mm a 1/60 s, far over the 5.3 mm limit.
+
+**Order 4 (the arms) — not done.** elbowF-handF 8 frames at 0.0126 m,
+elbowN-handN 10 at 0.0080; 18 bone frames in all.

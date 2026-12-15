@@ -519,8 +519,12 @@ const PLANT_HIP_Y = 1.0015;
 // near hip height in front". The tail keys are unchanged, so the world-space
 // plant blend (u 0.70-1) still starts from the same unfolding leg.
 const SWING_THIGH: readonly [number, number][] = [
-  [0, -13],
-  [0.06, -3],
+  [0, -9],
+  // W.186: the recovery keys lifted (-13 -> -9, -3 -> +0.5) so the second
+  // stride's drawn recovery stops before its -20.5 toe-off (2a). The first try
+  // (-1.4) only reached -21.3; this is the same lift with the weight the blend
+  // actually gives it.
+  [0.06, 1.2],
   [0.13, 0],
   [0.22, 28],
   [0.32, 66],
