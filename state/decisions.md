@@ -263,3 +263,8 @@ air 6.00-6.13 (elbowN 158.9->167.0 f367, 145->158.9 f366, 136.2->145.0 f365,
 5.52-5.53 (elbowF 100.9->75.0->44.8). They are real fast bends of the new open,
 not flips, so the cap is re-baselined 433 -> 439 with this reason; the knee bend
 is not lowered. motioncheck pops stay at 2.
+
+## 2026-12-14 W.221: `invertcheck` hands fact
+- Old: both hands within 0.02 m of the drawn shaft at pole 0.682 and 0.772.
+- New: the top hand within 0.02 m at both; both hands within 0.02 m only up to `C.GRIP_CLOSE_START` (0.72), because W.96 gives the bottom hand an authored release to the chest after the close-off.
+- Reason: the gate contradicted the authored pose and reported the real technique as a defect. No code under `src/` changed.

@@ -15,7 +15,8 @@
 //   3. it is finished within 0.06 s of stage, arriving at the crossing (127).
 //   4. at 0.76 and 0.86: the trunk is within 15 deg of vertical.
 //   5. at 0.76 and 0.86: the feet are >= 0.70 m above the hands.
-//   6. at 0.76 and 0.86: both hands are within 0.02 m of the pole's line.
+//   6. at 0.76 and 0.86: the TOP hand is within 0.02 m of the pole's line (before
+//      the bottom hand's let-go at C.GRIP_CLOSE_START both must be; see W.221).
 //   7. at 0.76 and 0.86: the knees are >= 150 deg open.
 //   8. at 0.76 and 0.86: the chest faces the pole, never the sky.
 //   9. 0.62 -> 0.94: the crown's height above the foam never dips.
@@ -68,7 +69,10 @@ type Row = {
   knee: number;
   /** "the chest faces the pole": > 0 turned to it, <= 0 at or away from the sky */
   chestToPole: number;
+  /** the WORST of the two hands' distances from the drawn shaft */
   handsOnPole: number;
+  /** the TOP hand's distance, which owns the shaft for the whole pole stage */
+  handsTop: number;
 };
 
 /** The ideal vault, sampled at the sim's own 1/240 s step through the pole. */
@@ -105,6 +109,15 @@ function sample(): Row[] {
       return best;
     };
     const hand = { x: (j.handN.x + j.handF.x) / 2, y: (j.handN.y + j.handF.y) / 2 };
+    // PASS W.221: THE BOTTOM HAND LETS GO (W.96, C.GRIP_CLOSE_START = 0.72). The
+    // old fact read the WORST of the two hands at every frame, so the bottom
+    // hand's authored release - 0.44 m seat held to the close-off, then out
+    // along the body's forward to the chest - read as "a hand 9.9 cm off the
+    // pole" at 0.772. That is the pose the owner asked for, not a defect: real
+    // technique releases the bottom hand after the row. The top hand owns the
+    // shaft for the whole stage, so after the close-off the fact reads it alone.
+    const distN = poleDist(j.handN);
+    const distF = poleDist(j.handF);
     const feet = Math.max(j.toeN.y, j.toeF.y);
     out.push({
       st: sim.stageTime,
@@ -116,7 +129,8 @@ function sample(): Row[] {
       handY: hand.y - FOAM,
       knee: Math.min(kneeAngle(j.hipN, j.kneeN, j.ankleN), kneeAngle(j.hipF, j.kneeF, j.ankleF)),
       chestToPole: f.front * f.fwd.y,
-      handsOnPole: Math.max(poleDist(j.handN), poleDist(j.handF)),
+      handsOnPole: Math.max(distN, distF),
+      handsTop: distN,
     });
   }
   return out;
@@ -242,7 +256,10 @@ function evalFact(r: Row[], key: string): boolean {
       const first = Math.abs(st - CPU[0]) < 1e-9;
       if (key.startsWith('vert')) return x.offV <= 15;
       if (key.startsWith('feet@')) return x.feet - x.handY >= 0.7;
-      if (key.startsWith('hands')) return x.handsOnPole <= 0.02;
+      // W.221: before the bottom hand's authored let-go both hands hold the
+      // shaft; from the let-go on, the top hand holds it and the bottom one is
+      // deliberately on its way to the chest (W.96).
+      if (key.startsWith('hands')) return (st >= C.GRIP_CLOSE_START ? x.handsTop : x.handsOnPole) <= 0.02;
       if (key.startsWith('knee')) return x.knee >= 150;
       if (key.startsWith('chest')) return first ? x.chestToPole <= 0.25 : x.chestToPole <= 0;
       if (key.startsWith('crown+')) return x.crown - rock.crown >= MIN_LIFT;
@@ -355,7 +372,7 @@ mutate(`feet@${CPU[1]}`, 'the feet only 0.5 m above the hands at 0.86', (m) => {
   for (const r of m) if (r.st >= CPU[1] && r.st < CPU[1] + 1 / 120) r.feet = r.handY + 0.5;
 });
 mutate(`hands@${CPU[0]}`, 'a hand 10 cm off the pole at 0.76', (m) => {
-  for (const r of m) if (r.st >= CPU[0] && r.st < CPU[0] + 1 / 120) r.handsOnPole = 0.1;
+  for (const r of m) if (r.st >= CPU[0] && r.st < CPU[0] + 1 / 120) { r.handsOnPole = 0.1; r.handsTop = 0.1; }
 });
 mutate(`knee@${CPU[0]}`, 'the knees folded to 120 deg at 0.76', (m) => {
   for (const r of m) if (r.st >= CPU[0] && r.st < CPU[0] + 1 / 120) r.knee = 120;
@@ -382,7 +399,7 @@ mutate(`feet@${CPU[0]}`, 'the feet only 0.5 m above the hands at 0.76', (m) => {
   for (const r of m) if (r.st >= CPU[0] && r.st < CPU[0] + 1 / 120) r.feet = r.handY + 0.5;
 });
 mutate(`hands@${CPU[1]}`, 'a hand 10 cm off the pole at 0.86', (m) => {
-  for (const r of m) if (r.st >= CPU[1] && r.st < CPU[1] + 1 / 120) r.handsOnPole = 0.1;
+  for (const r of m) if (r.st >= CPU[1] && r.st < CPU[1] + 1 / 120) { r.handsOnPole = 0.1; r.handsTop = 0.1; }
 });
 mutate(`knee@${CPU[1]}`, 'the knees folded to 120 deg at 0.86', (m) => {
   for (const r of m) if (r.st >= CPU[1] && r.st < CPU[1] + 1 / 120) r.knee = 120;

@@ -674,3 +674,9 @@ slightly WORSE, so the step is not the 0.083->0.130 spacing; the 0.105 row did
 not split it); settlecheck still 3 (calves 0.09/0.11 unchanged by the rest
 keys); landelbow 52; motioncheck pops 2. The knee table and the still were not
 printed/rendered.
+
+## W.221 — invertcheck's hands fact re-based to the authored let-go (2026-12-14)
+- What the measurement showed: the TOP hand is on the drawn shaft on every pole frame (0.0 cm). The BOTTOM hand holds its 0.44 m seat to the close-off and then leaves by design (W.96): 1.0 cm at 0.737, 9.2 cm at 0.771, 10.1 cm at 0.80, 35 cm at 0.95.
+- Old fact: "both hands within 2 cm of the pole's line" at pole 0.682 and 0.772 — it read the worst of the two hands at every frame, so the authored release read as a defect (9.9 cm at 0.772).
+- New fact, old and new values named: the TOP hand within 2 cm at both frames; BOTH hands within 2 cm only before C.GRIP_CLOSE_START (0.72). Both zeroing mutants still caught.
+- `invertcheck`: FAIL 9 -> FAIL 8. No animation change; the eight that remain are the invert's own shape and height.
