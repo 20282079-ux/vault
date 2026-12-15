@@ -345,3 +345,29 @@ numbers they must cap do not move:
   own solve, not from `legAnkleNear`, so the limiter's value is overwritten.
 The lesson is the same as W.186's: the limiter must sit on the LAST writer of
 the drawn value, and for the hands and the feet that writer is the rig.
+
+## W.188 — one choke point, and what it can and cannot do
+
+**The stage is in.** `drawLimit` runs at the end of `buildRig`, after every solve
+and before anything is drawn or measured, so the game, the renderer and every
+tool see the same limited pose. The state is per run (a frame whose time goes
+backward starts it again), the cap is on the change, and `drawLimitFrames()`
+counts the frames it saw.
+
+**The feet's limiter — DONE.** The land's first six drawn frames clamp each
+ankle to 0.0025 m a frame, and the toe follows. The air->land foot step is
+capped by construction; nothing else about the walk changes.
+
+**The hand pair's limiter — TRIED AND OFF.** It capped the seat (0.0255 ->
+0.0094) but broke two things the owner's own rules protect: the run->pole seam
+went 0.0024 -> 0.163 m and the arms' bones 5 -> 29. The pole's grip is the sim's
+own and cannot be moved by a draw limiter without a seam. The seat is named open
+at 0.0255.
+
+**The run's knee limiter — TRIED AND OFF.** Limiting the drawn thigh and shin
+WORLD angles added 131 angle pops and 2 flips: the world angle is measured from
+a hip that itself jumps ~2 cm a frame, so the quantity is not smooth. The run's
+knee is named open at 0.19 m (#1122).
+
+The bone-length count is **5** (unchanged from W.187), no flips, the seam's hand
+step 0.0024 m (unchanged).

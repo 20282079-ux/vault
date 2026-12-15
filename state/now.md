@@ -1,4 +1,4 @@
-# now — VAULTR W.187 (the bones 5)
+# now — VAULTR W.188 (one choke point)
 
 ## Goal
 
@@ -6,6 +6,12 @@ The owner: "the run is still bad and the athlete is glitching, do not stop worki
 until it looks exactly like mondo in every frame." W.183: the knee has one writer.
 
 ## Current step
+
+ is the single draw stage at the end of ; the feet's
+0.0025 m a frame at the air->land seam is kept. The hand pair's cap and the
+run's world-angle cap are rejected with numbers (the seam 0.163 m, the bones
+29; 131 pops, 2 flips). The bones are 5, no flips, the seat 0.0255 and the
+run's knee 0.19 m are named open.
 
 The run's carry takes the air's reach clamp: the bone-length frames are 5 (was
 18), no bone over 0.010 m. The slew limiters are in the sim's ordered stream

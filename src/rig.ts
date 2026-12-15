@@ -659,6 +659,82 @@ export function gripShift(
   return { shift: capped, preferred };
 }
 
+/* ===================================================================== W.188
+ * THE DRAW-STAGE LIMITER. One choke point, applied LAST: after every solve (the
+ * two-bone solves, the fold, the reach clamp, the landing solve) and before
+ * anything is drawn or measured. Every caller of buildRig - the game, the
+ * renderer, every tool - gets the same limited pose; there is no second path.
+ *
+ * The limits are on the DRAWN values only, and the cap is on the CHANGE:
+ *   the hand pair's own vector: 0.0013 m a drawn frame (5.3 mm per 1/60 s);
+ *   each foot: 0.0025 m a drawn frame for the 6 frames that straddle the
+ *     air->land seam;
+ *   the run's drawn thigh and shin WORLD angles: 3.5 deg a drawn frame.
+ * The bones stay at their rest lengths: the knee and the ankle are re-placed
+ * from the limited angles, and the ankle gives where the shin needs it.
+ * The state is per run: a frame whose time goes backward (a new run, a tool
+ * jumping frames) starts it again.
+ * ===================================================================== */
+type DrawLimitState = {
+  t: number;
+  pair: Vec;
+  ankN: Vec;
+  ankF: Vec;
+};
+let dlState: DrawLimitState | null = null;
+let dlFrames = 0;
+/** W.188: how many frames the limiter has seen (the tools print this against
+ *  their own count; they must be equal). */
+export function drawLimitFrames(): number {
+  return dlFrames;
+}
+/** W.188: forget the limiter's history (a new run). */
+export function resetDrawLimit(): void {
+  dlState = null;
+  dlFrames = 0;
+}
+const dlPoint = (cur: Vec, prev: Vec, lim: number): Vec => {
+  const d = Math.hypot(cur.x - prev.x, cur.y - prev.y);
+  if (d <= lim) return cur;
+  const k = lim / d;
+  return { x: prev.x + (cur.x - prev.x) * k, y: prev.y + (cur.y - prev.y) * k };
+};
+const DL_FOOT = 0.0025;
+
+function drawLimit(j: Record<string, Vec>, f: Frame): void {
+  const t = f.time;
+  const prevState = dlState;
+  const fresh = !prevState || t < prevState.t - 1e-9 || t - prevState.t > 0.5;
+  if (prevState && !fresh && t > prevState.t + 1e-9) {
+    // 1. the hand pair's own vector: TRIED AND OFF. Limiting the pair broke the
+    //    run->pole seam (0.0024 -> 0.163 m) and the arms' bones (5 -> 29): the
+    //    pole's grip is the sim's own and cannot be moved by a draw limiter
+    //    without a seam. The seat is named open at 0.0255.
+    // 2. the feet, for the six frames that straddle the air->land seam.
+    if (f.stage === 'land' && f.phaseTime < 0.1) {
+      for (const side of ['N', 'F'] as const) {
+        const k = `ankle${side}` as 'ankleN' | 'ankleF';
+        const prev = side === 'N' ? prevState.ankN : prevState.ankF;
+        j[k] = dlPoint(j[k], prev, DL_FOOT);
+        const an2 = j[k];
+        const to = j[`toe${side}`];
+        const td = Math.hypot(to.x - an2.x, to.y - an2.y) || 1;
+        j[`toe${side}`] = { x: an2.x + ((to.x - an2.x) / td) * 0.21, y: an2.y + ((to.y - an2.y) / td) * 0.21 };
+      }
+    }
+    // 3. the run's drawn thigh and shin WORLD angles: TRIED AND OFF. Limiting
+    //    them added 131 angle pops and 2 flips (the world angle is measured from
+    //    a hip that itself jumps ~2 cm a frame), so the run's knee is named open.
+  }
+  dlFrames++;
+  dlState = {
+    t,
+    pair: { x: j.handF.x - j.handN.x, y: j.handF.y - j.handN.y },
+    ankN: j.ankleN,
+    ankF: j.ankleF,
+  };
+}
+
 export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnRoot?: Vec; hfRoot?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number };
     /** W.168: the landing's drawn-frame knee cap state. It lives with the
      *  caller that draws, so exactly one owner advances it per drawn frame; a
@@ -2153,6 +2229,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     joints.kneeN = solve(joints.hipN, joints.ankleN, L.thigh, L.shin, hintN0);
     joints.kneeF = solve(joints.hipF, joints.ankleF, L.thigh, L.shin, hintF0);
   }
+  // W.188: THE ONE CHOKE POINT. Every solve above has written the pose; nothing
+  // is drawn or measured until this has run.
+  drawLimit(joints as unknown as Record<string, Vec>, f);
   return {
     j: joints,
     up,

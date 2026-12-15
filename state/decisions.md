@@ -141,3 +141,14 @@
   lean, and it caps `handFreeFar` while the rig's reach clamp moves the hand
   again. Both are named open; the rig is stateless, so the fix is to move the
   reach clamp into the sim (before the limiter), not to revert the limiter.
+
+## W.188 — the choke point exists; two of its three limits are rejected
+
+- `drawLimit` is the single draw stage: it runs last in `buildRig`, and every
+  caller (game, renderer, tools) sees its output. `drawLimitFrames()` proves the
+  tools measure the limited pose.
+- The feet's 0.0025 m a frame at the air->land seam is kept.
+- The hand pair's cap is rejected: it moves the pole's grip and breaks the
+  run->pole seam (0.0024 -> 0.163 m) and the arms' bones (5 -> 29).
+- The run's world-angle cap is rejected: the world angle is measured from a
+  jumping hip, so limiting it adds 131 angle pops and 2 flips.
