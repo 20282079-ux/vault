@@ -34,11 +34,12 @@ be moved, not the seam.
   4b 0.50, 5b the last stride 1.89 (the plateau), 6a 7.9-8.0, 6b 0.0,
   7a 3.95->3.81->3.82, 7b 0.94->2.02.
 - the pop groups: hand slides 41 (unchanged; each printed with its time and
-  "outside the 0.30-0.60 window"), the air->land seam 0.089 m (unchanged), the
+  "outside the 0.30-0.60 window"), the air->land seam 0.0966 m (was 0.089), the
   far forearm 31 -> elbowF-handF 31 (unchanged), angle pops 191 -> 223, tip 142
   (unchanged, classified below).
-- the glitch count: **554** - angle pop 223, tip 142, bone length 93, joint pop
-  51, hand slides 41, seam speed 2, limb 1, seam position 1.
+- the glitch count: **548** - angle pop 212, tip 142, bone length 98, joint pop
+  51, hand slides 41, seam speed 2, limb 1, seam position 1. The worst pop is
+  elbowF 26.3 deg x80.7 (own 0.3) at f389, a fast joint, not a flip.
 - the pole's clearance: **1.6 cm** near (t 1.40) and **0.0 cm** far (t 2.95) -
   the far thigh now touches the carried pole at the high knee. The red was
   1.1 cm; the knee's 1.01 m is kept, per the owner's call.

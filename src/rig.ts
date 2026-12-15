@@ -2030,7 +2030,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const base = { x: -(end.y - root.y) / d, y: (end.x - root.x) / d };
       const side = (end.x - root.x) * (mid.y - root.y) - (end.y - root.y) * (mid.x - root.x);
       const n = side >= 0 ? base : { x: -base.x, y: -base.y };
-      return ik2(root, end, upper, lower, n, undefined, 0).mid;
+      // W.181b: the legs take the exact reach (0), the ARMS keep L.ikClamp. With
+      // 0 the elbows sat dead straight at 180.0 deg for ~25 frames and flicked
+      // 25-51 deg in 2-3 (the glitch's six worst pops, every ratio over 10^4 on
+      // a zero median). 0.32 + 0.30 - 0.004 is the arm's own design reach.
+      return ik2(root, end, upper, lower, n, undefined, upper === L.upperArm ? L.ikClamp : 0).mid;
     };
     // W.180b (the audit's fix): the arms are solved here too, AFTER the torso's
     // projection, so the elbows are exact for the shoulders the frame actually

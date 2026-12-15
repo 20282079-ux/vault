@@ -180,3 +180,24 @@ The owner's call: keep the 1.00 m knee, record the clearance as a red.
 **Checked.** `runpose`, `legcheck`, `simcheck`, `carrypair` (the settled catch),
 `carryshape` PASS; `runcheck` 2 problems x3 plantQ, `motioncheck` 5, `seamwalk` 3,
 `gripcheck` 4, `airarmcheck` 2, `headcheck` 3, `landelbow` 54.
+
+## W.181b — the audit's fixes: the arms' clamp, the print by kind
+
+The audit's top gap: W.181's rigid solve passed `ik2(..., 0)` for the arms too, so
+the elbows sat dead straight at 180.0 deg for ~25 frames and flicked 25-51 deg in
+two (the six worst pops, every ratio over 10^4 on a zero median - the "argument"
+W.179 banned). The elbows now use `L.ikClamp` (the legs keep 0): the worst angle
+pop fell from elbowN 25.8 x19,241,931 (own 0.0) to **elbowF 26.3 x80.7 (own
+0.3)**, and `carryshape`'s elbows are 43.0-167.3 / 104.3-167.4 again, not 180.
+The angle pops 223 -> 212.
+
+The "kept checks" print is now ranked **by kind**, so the owner finally sees the
+groups he asked for: 41 hand slides, each with its time and "outside the 0.30-0.60
+window (the hand is on the shaft)" - the worst handLow 0.1249 m/frame at t 5.62;
+the seam 0.0966 m at t 7.60 (was 0.089); the tips 142. `w178run` no longer prints
+the hip's x as "the tip -4.225 m short" (it prints the hip's x, labelled).
+
+The count is **548**: angle 212, tip 142, bone 98, joint 51, slides 41, seam speed
+2, limb 1, seam 1. The bone count rose 93 -> 98 with the arms' clamp (the arms are
+not fully rigid; that is the clamp's 4 mm, by design). `gripcheck`'s carry jump is
+now 0.0168 m per 1/60 s (the named red was 0.0053): named, not hidden.

@@ -357,7 +357,15 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
   for (const p of pops.slice(0, 14)) console.log(line(p));
   console.log('\n  the kept checks, worst first (bones, tip, slides, seams, limbs, NaN, flips):');
   const rest = probs.filter((p) => p.kind !== 'joint pop' && p.kind !== 'angle pop');
-  for (const p of rest.slice(0, 12)) console.log(line(p));
+  // W.181b: ranked BY KIND, so the slides, the seam and the bones print their
+  // own worst instead of nine tips crowding every other kind out (the owner
+  // asked twice for these numbers and could not see them).
+  const restByKind = new Map<string, (typeof rest)[number][]>();
+  for (const p of rest) restByKind.set(p.kind, [...(restByKind.get(p.kind) ?? []), p]);
+  for (const [kind, ps] of [...restByKind.entries()].sort((a, b) => b[1].length - a[1].length)) {
+    console.log(`  -- ${kind}: ${ps.length}`);
+    for (const p of ps.slice(0, 3)) console.log(line(p));
+  }
   console.log(`\n=== W178GLITCH ${probs.length === 0 ? 'PASS' : `FAIL: ${probs.length} problem(s)`} ===`);
   process.exit(probs.length === 0 ? 0 : 1);
 }

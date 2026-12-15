@@ -378,7 +378,7 @@ const freeArmUp = rows.slice(Math.max(0, lastStrike - 8), lastStrike + 1).map((r
 console.log('\n=== PART 3: THE PLANT\'S LAST STRIDE ===');
 console.log(`  the free (far) hand at the last strike: ${st.haF.y.toFixed(3)} m, its last 0.13 s ${freeArmUp[0].toFixed(3)} -> ${freeArmUp[freeArmUp.length - 1].toFixed(3)} (rising = still swinging up)`);
 console.log(`  the takeoff foot at the last strike: ${(st.ankleN.x - st.hipN.x).toFixed(3)} m ahead of the hip (under = <= 0.12)`);
-console.log(`  the hip at the last strike: ${end.hipX.toFixed(3)} m, the box at ${C.BOX_X.toFixed(3)} m, the tip ${end.footN ? '' : ''}${(end.hipX - C.BOX_X).toFixed(3)} m short of the box`);
+console.log(`  the hip at the last strike: ${end.hipX.toFixed(3)} m, the box at ${C.BOX_X.toFixed(3)} m (the hip's x; w178glitch prints the tip's own distance)`);
 for (const [k, v] of notes) console.log(`  note ${String(k).padEnd(34)} ${v}`);
 console.log(`\n=== W178RUN ${bad === 0 ? 'PASS' : `FAIL: ${bad} gate(s)`} ===`);
 process.exit(bad === 0 ? 0 : 1);
