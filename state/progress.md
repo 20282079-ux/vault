@@ -748,3 +748,9 @@ printed/rendered.
 - Baseline `W.229 baseline` (a4e264e files restored) then cherry-picked `6435b4f`. Conflicts resolved: `src/landpose.ts` and baseline state kept; `src/sim.ts` keeps our W226 flight knee/flex/trail/kneeFold/ankle-breath values plus W229 baseline; `src/rig.ts` merges the air arm block as described in `state/now.md` (mat-side from the first air frame, 3 deg/frame cap, 0.128 pair, breathing reach).
 - `archcheck`: FAIL 5 -> FAIL 1; five facts fixed and the sixth named (hands 6.526 vs shoulder 6.414). `airarmcheck` 3 -> PASS, `airlegcheck` 3 -> PASS, `anklecheck` 4 -> PASS. Must-stay: posecheck 0, motioncheck 0, seamcheck PASS, landelbow PASS, invertcheck 0, swingtime 0, tuckcheck PASS, airshape PASS, airfootcheck PASS, legcheck PASS, landknee PASS, settlecheck PASS, swinglegscheck PASS. `w178glitch` 400 (baseline actual 393; owner figure 414); `gripcheck` unchanged at its baseline 3 issues in this tree.
 - Still strips rendered and reviewed: `stills/w229-air-handover.png` (air 0.90-1.16 s), `stills/w229-land-handover.png` (air last + land 0.004-0.121 s).
+
+
+## 2026-12-15 W.230 rebase + archcheck/ARC closeout
+- W.230 baseline `9b58cae` + W.226 pass `249ba24`: gripcheck PASS 0 / 10 mutants, posecheck 0; W.230 base w178glitch 409, pass 415, final 412.
+- Restored ARC clearance from 0.092 to 0.129 m by lowering AIR_CURL_BASE near-plane keys to 0.26/0.30/0.27 and added the rig shoulder drop/trail; archcheck now PASS 0 (all crossing order facts green: hand 6.422/6.407 < shoulder 6.423/6.423 < head 6.491).
+- Final archcheck: pelvis-shoulder .251, spine median 12.3, tuck spine max 19.0; ARC 0.129; every required gate green; no guard changed.

@@ -1536,10 +1536,12 @@ const AIR_CURL: readonly [number, number][] = [
 // the bend then easing to the AIR_CURL's 0.20 through the fall. The grow is
 // smooth (<1 deg per 60 Hz frame), so the bend is a bend, not a kink.
 const AIR_CURL_BASE: readonly [number, number][] = [
+  // W.230: near-plane keys lowered so the torso clears the bar plane while the
+  // rig shoulder arch keeps the pelvis-shoulder drop and spine bend in band.
   [0.0, 0.10],
-  [0.12, 0.382],
-  [0.20, 0.452],
-  [0.28, 0.36],
+  [0.12, 0.26],
+  [0.20, 0.30],
+  [0.28, 0.27],
   [0.42, 0.38],
   [0.50, 0.30],
   [0.68, 0.24],

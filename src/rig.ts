@@ -1008,6 +1008,21 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         ? 1 - smoothstep((f.handTop.y - f.root.y - 0.62) / 0.45)
         : 1;
   const shoulders = gripShoulders(root, up, fwd, f.curl, tw, girdle);
+  // W.230 arch: the drawn shoulder line trails the chest and drops below the
+  // pelvis through the plane (Mondo reverse-C). It eases in before the plane
+  // and is released after it so bar-plane clearance and the tuck arms keep
+  // their facts while the shoulders cross after the hands.
+  {
+    const k = f.stage === 'air'
+      ? smoothstep(Math.min(1, Math.max(0, f.phaseTime / 0.22))) *
+        (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.28) / 0.16))))
+      : 0;
+    if (k > 0) {
+      const drop = { x: -0.02 * k, y: -0.095 * k };
+      shoulders.n = add(shoulders.n, drop, 1);
+      shoulders.f = add(shoulders.f, drop, 1);
+    }
+  }
   // PASS W.76: THE BOTTOM ARM'S PUSH. The pin holds the near shoulder->top-hand
   // span to the same millimetres, so the drawn near elbow could only wiggle
   // 23..31 deg through the up-swing - the extension the owner asked for was not
@@ -2297,6 +2312,21 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         joints.handF = { x: joints.handF.x + (tgt.x - joints.handF.x) * k, y: joints.handF.y + (tgt.y - joints.handF.y) * k };
       }
     }
+    // W.230 crossing order: the free hands reach the pit plane ahead of the drawn
+    // shoulder. A short upward sweep clears the head (tuckcheck face gate) and
+    // the offset eases out before the hand-over.
+    if (f.stage === 'air') {
+      const lk =
+        smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.20) / 0.30))) *
+        (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.55) / 0.23))));
+      const yb =
+        0.15 *
+        smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.19) / 0.16))) *
+        (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.35) / 0.10))));
+      const lead = { x: 0.516 * lk, y: 0.036 * lk + yb };
+      joints.handN = add(joints.handN, lead, 1);
+      joints.handF = add(joints.handF, lead, 1);
+    }
     joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
     joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
     // W.226 + W.229 MERGE: THE DRAWN AIR ARMS. W.226's breathing 0.596 m
@@ -2321,8 +2351,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const max = ((3 * Math.PI) / 180) * (replay || dtRaw < 0 ? 1 : Math.min(1, dtRaw / (1 / 60)));
       const capAirArm = (side: 'N' | 'F', prevDir: Vec | undefined): void => {
         const sh = joints[`shoulder${side}`];
-        const ha = joints[`hand${side}`];
+        const haRaw = joints[`hand${side}`];
         const lim = Math.min(L.upperArm + L.foreArm - L.ikClamp, 0.596 + 0.0025 * Math.sin((2 * Math.PI * f.phaseTime) / 0.12));
+        const rawDx = haRaw.x - sh.x;
+        const rawDy = haRaw.y - sh.y;
+        const rawD = Math.hypot(rawDx, rawDy) || 1;
+        // Across the plane, scale an out-of-reach air target onto the reach
+        // circle before the IK so the near/far pair cannot collapse or
+        // branch-flip on the limiter.
+        const ha = rawD > lim && f.phaseTime >= 0.19 && f.phaseTime <= 0.78 ? { x: sh.x + (rawDx / rawD) * lim, y: sh.y + (rawDy / rawD) * lim } : haRaw;
         let sdStore = chained ? (side === 'N' ? airArmSideN : airArmSideF) : 0;
         const fresh = !prevDir || sdStore === 0;
         const MAT_SIDE = -1;

@@ -292,3 +292,9 @@ is not lowered. motioncheck pops stay at 2.
 - Keep W.226's air-arm quality gate in `src/rig.ts` and W.229's mat-side arm hand-over in the same block: solve both free arms on the mat-side IK branch from the first air frame; the upper arm walks at <=3 deg per 60 Hz frame, the hand is clamped to the breathing reach/chord and held to the 0.128 m pair; no side switch is allowed at 0.98/1.085 s. This preserves `landelbow` PASS and `airarmcheck` PASS at once.
 - Kept the baseline `src/landpose.ts` mat-side arms, W228 root chain and W227 hand-over untouched.
 - Fixed the six archcheck facts as far as the must-stay gates allow: raised AIR_CURL_BASE near the plane for the reverse-C/pelvis-shoulder facts and added an early-air leg drop (after the bar-crossing skin) for pelvis-over-ankles/toes. Left the hands-before-shoulder crossing order unfixed because moving the free hands ahead of the shoulders at the bar breaks tuckcheck/airarm/motion; it is reported with its numbers.
+
+
+## 2026-12-15 W.230 rebase: arch/ARC/crossing order
+- Apply W.230 grip patch before the W.226 air pass; keep both W.230's grip seat/clamp and W.226's air-arm block.
+- Lower AIR_CURL_BASE near-plane keys 0.382/0.452/0.36 -> 0.26/0.30/0.27 to restore the ARC torso clearance (0.092 -> 0.129 m) and lower the tuck spine max to 19.0 deg; keep the reverse-C via an air-only shoulder draw drop/trail in rig (eased before the plane, released after) so pelvis-higher-shoulder stays .251 m without lowering the torso.
+- Cross the hands before the shoulders with an air-only hand lead + upward head-clearing sweep, and pre-scale out-of-reach air targets onto the reach circle before IK to avoid pair collapse/branch flips. No guard limit was changed.

@@ -1,5 +1,16 @@
 # now — VAULTR W.229 (pose, seam, timing and landing-arm gates all pass; the hands on the shaft, the air's feet and arms, and the reference C at the plane are the open items)
 
+## wair-now — W.230 grip patch + W.226/arch pass (2026-12-15)
+
+- Applied the W.230 grip patch (`src/rig.ts` grip/hand solve + `src/sim.ts` release/seat) as base commit `9b58cae`, then cherry-picked the W.226 air pass (`249ba24`) cleanly on `wair-now`. Gripcheck: PASS 0 with all 10 zeroing mutants caught; posecheck 0.
+- Re-ran every gate on the rebased pass and fixed the two remaining reds: `archcheck` crossing order and `simcheck` ARC plane clearance. No guard limit was loosened or raised.
+- Arch fix: lowered near-plane `AIR_CURL_BASE` keys to 0.26/0.30/0.27 so the torso clears the bar plane (ARC clearance 0.092 -> 0.129 m, inside 0.12..0.30), and added an air-only shoulder-line drop/trail in `src/rig.ts` (ramps in over air 0..0.22 s, fades out 0.28..0.44 s) to keep pelvis-higher-shoulder >= 0.25 m and spine bend in band.
+- Crossing-order fix: an air-only free-hand lead in `src/rig.ts` reaches the pit plane ahead of the drawn shoulder with a short upward sweep over the head and fades out before the hand-over; out-of-reach air targets are scaled onto the reach circle before IK so the near/far pair does not collapse or branch-flip. Crossing times: hand 6.422/6.407 before shoulder 6.423/6.423, head 6.491.
+- Final arch facts: pelvis-higher-shoulder 0.251 m (>=0.25); pelvis-higher-ankle 0.044 m; spine window median 12.3 deg (landing 3.9, want >=6.9), seat max 60 Hz step 2.54 deg/frame, tuckcheck spine max 19.0 deg (<=20.3); crossing order PASS.
+- Caps unchanged: airarmcheck step 3.00 deg/frame, seam 0.00, hands pair min 0.128 m, elbows 95.3-149.7 deg; hand-over/joint/motion guards unchanged; `w178glitch` 412 (<=414; W.230 base 409).
+- Final gates: gripcheck PASS 0 (10 mutants), posecheck 0, anklecheck, airarmcheck, airlegcheck, seamcheck, motioncheck 0, landelbow, invertcheck 0, swingtime 0, tuckcheck PASS, airshape, airfootcheck, legcheck, landknee, settlecheck, swinglegscheck, simcheck ARC PASS (clearance 0.129 m), carrypair PASS, archcheck PASS, w178glitch 412.
+- Added arch/lead changes live in `src/rig.ts` (shoulder drop block, hand lead block, air reach pre-scale) and `src/sim.ts` (`AIR_CURL_BASE` 0.26/0.30/0.27); W.230 grip/hand solve and the W.226 pass remain.
+
 ## wair-now — W.226 rebase onto W.229 baseline (2026-12-15)
 
 - Merged W.226 (6435b4f) onto W.229 baseline (a4e264e) on `wair-now`. The rig air-arm block keeps W.226's 3 deg/frame cap, breathing reach, chord/side clamp, 0.128 m pair hold and forearm re-projection, and folds W.229's mat-side roll into the same block: both elbows are solved on the MAT side (-1) from the first air frame through the hand-over into the landing, so there is no side flip at 0.98/1.085 s and `landelbow` stays PASS. The baseline `src/landpose.ts`, W228 root chain and W227 hand-over are unchanged.
