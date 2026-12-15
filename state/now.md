@@ -1,4 +1,4 @@
-# now — VAULTR W.226 (every drawn-pose gate passes: no joint snaps a frame; the swing's shape and the hip climb are the open items)
+# now — VAULTR W.227 (every drawn-pose gate and the release seam pass; the plant/turnover root steps and the air's feet and arms are the open items)
 
 ## Goal
 

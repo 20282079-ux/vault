@@ -719,3 +719,10 @@ printed/rendered.
 - Everything else green and unchanged: invertcheck PASS 0, swingtime PASS 0, swinglegscheck PASS 73%, settlecheck, landknee, matcheck, legcheck PASS. `w178glitch` 420 (cap 449). `motioncheck` 1 (the pre-existing 3.11x turn rate). `formcheck` still fails its power floor (a vault with no taps clears the bar) - gameplay, not the swing.
 - Protected numbers unchanged: crossing CM 5.387, peak 5.391, release f352, catch numbers, seat 0.0255, seam 0.0024.
 - Bundle: `dist/assets/index-CzEybH5v.js`. gh-pages `f6ee90f`.
+
+## W.227 — the release hand-over (2026-12-15)
+- `src/sim.ts` ~7199-7223: a drawn-root-only C1 cubic hands the root over from the last swing frame to two frames before release, matching position and speed at both ends. Release-window root-path steps 5 -> 0; worst release step 4.04 m/s (frame 343) -> 0.74 m/s (frame 341); normalized 0.67 -> 0.24. CM, release f352, grip and flight untouched.
+- `src/sim.ts` ~3998: the drawn air-roll cap tightened 6.78 -> 6.75 deg/60 Hz (13-frame plateau). `motioncheck` 1 -> PASS 0 (ideal 3.10x).
+- `seamcheck` overall still FAIL: 3 hip-envelope faults and 13 root-path steps at frames 291, 315-320, 322, 328-329 - the pre-existing plant/turnover, not the release.
+- Green: posecheck 0, invertcheck 0, swingtime 0, swinglegscheck, settlecheck, landknee, matcheck, legcheck, airshape, tuckcheck, airfootcheck, releasesmooth. glitchcheck 415.
+- Bundle `index-B24NG3Sx.js`, gh-pages `69832b4`.
