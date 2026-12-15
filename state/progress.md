@@ -527,3 +527,50 @@ thing to find.
 
 `glitchcheck` 435 (angle pop 219, one fewer from the rig clamp), joints 46,
 bones 5, the four strides unchanged, the seam 0.0024, the seat 0.0255.
+
+## W.196 — the last writer found; the sim's knee is now the run's only knee
+
+**The writer.** `src/rig.ts:2273` — the late re-solve
+`joints.kneeN = solve(joints.hipN, joints.ankleN, L.thigh, L.shin, hintN0)` at
+the end of `buildRig` — was the last writer. It replaced the sim's handed-over
+`legKneeNear` with the IK's knee (the IK's -4.834, 0.542, not the sim's -4.876,
+0.550).
+
+**The fix.** For the run's near leg the re-solve no longer writes the knee. The
+knee keeps the sim's DIRECTION from the rig's own hip at the thigh's rest length
+(so the thigh bone stays exact), and the ankle is then placed from that knee at
+the shin's rest length, its direction taken from the sim's ankle target, the toe
+re-placed on the foot's length. Nothing else in the rig writes the near knee for
+the run.
+
+**Result — the toe-off is smooth.** The drawn thigh, #1114-#1126:
+
+```
+#     t      thigh deg  step deg  knee step m
+1114  4.6458    -117.4     -2.3     0.022
+1115  4.6500    -119.7     -2.3     0.022
+1116  4.6542    -122.1     -2.4     0.022
+1117  4.6583    -124.5     -2.4     0.023
+1118  4.6625    -127.0     -2.4     0.023
+1119  4.6667    -129.3     -2.4     0.024
+1120  4.6708    -129.6     -0.3     0.035
+1121  4.6750    -128.8      0.8     0.042
+1122  4.6792    -127.4      1.4     0.046
+1123  4.6833    -125.4      2.0     0.051
+1124  4.6875    -123.0      2.4     0.054
+1125  4.6917    -120.4      2.6     0.056
+1126  4.6958    -117.6      2.8     0.057
+```
+
+No reversals: the angle slows, turns once (#1120) and speeds up the other way,
+as a swing should. The knee step peaks at 0.057 m (#1126, in the swing), down
+from 0.19 m; #1122 is 0.046 m.
+
+`motioncheck`'s worst joint is now **11 cm at ankleF, land->land #1823** (was the
+run knee). `glitchcheck` **431** (angle pop 216, tip 142, joint pop 46, hand
+slides 20, bone length 5, seam speed 2). Seam 0.0024, seat 0.0255, catch unchanged.
+
+**1d and 2a moved** (they pass, but not at their old values): 1d 1.01 m/124-125
+-> **1.04 m/137-140**; 2a -19.5->-17.1 -> **-29.3->-18.8** (and the other three).
+The drawn leg now follows the sim's own knee, not the IK's, so the swing reads
+higher. This is the pose change to judge.

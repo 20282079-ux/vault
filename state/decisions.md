@@ -210,3 +210,12 @@
   0.542), not the handed-over legKneeNear (-4.876, 0.550). The next pass must
   find what replaces kneeN after `kneeN = f.legKneeNear ?? ikN.mid`.
 - The rig clamp did remove one angle pop (220 -> 219).
+
+## W.196 — the rig's late knee solve was the last writer
+
+- `src/rig.ts:2273` (`joints.kneeN = solve(hipN, ankleN, ...)`) overwrote the
+  sim's legKneeNear. It is now skipped for the run: the knee keeps the sim's
+  direction at the thigh's rest length and the ankle is placed from the knee.
+- Result: the run's toe-off jitter is gone (0.057 m max knee step, one smooth
+  turnaround), motioncheck's worst joint is the land's ankleF at 11 cm,
+  glitchcheck 431. 1d and 2a pass but their values moved (1d 1.04 m/137-140).

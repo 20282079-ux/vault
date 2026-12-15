@@ -1,4 +1,4 @@
-# now — VAULTR W.195 (the chord clamp is in; the drawn knee is the IK, not legKneeNear)
+# now — VAULTR W.196 (the sim knee is the run leg only writer; the toe-off is smooth)
 
 ## Goal
 

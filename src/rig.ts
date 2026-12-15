@@ -2270,7 +2270,29 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // flexion already matches; the 0.27 m step was a mirrored joint, not a bend).
     const hintN0 = seamP?.kneeN ?? joints.kneeN;
     const hintF0 = seamP?.kneeF ?? joints.kneeF;
-    joints.kneeN = solve(joints.hipN, joints.ankleN, L.thigh, L.shin, hintN0);
+    // W.196: THE SIM'S KNEE IS THE ONLY WRITER FOR THE RUN'S NEAR LEG. This
+    // solve is the last writer in the rig and it replaced the handed-over knee
+    // with the IK's (the drawn knee at 4.6667 was the IK's, not legKneeNear).
+    // For the run the knee stays as handed over and the ANKLE is placed from it:
+    // the hip->knee->ankle chain at rest lengths, the shin's direction taken
+    // from the sim's ankle target.
+    if (f.stage === 'run' && f.legKneeNear) {
+      // the knee keeps the sim's DIRECTION from the rig's own hip, at the thigh's
+      // rest length, so the thigh's bone stays exact (the sim's knee is measured
+      // from the sim's hip, which sits a few mm from the drawn one).
+      const kn0 = joints.kneeN;
+      const hp = joints.hipN;
+      const kd = Math.hypot(kn0.x - hp.x, kn0.y - hp.y) || 1e-6;
+      const kn = { x: hp.x + ((kn0.x - hp.x) / kd) * L.thigh, y: hp.y + ((kn0.y - hp.y) / kd) * L.thigh };
+      joints.kneeN = kn;
+      const an = joints.ankleN;
+      const d = Math.hypot(an.x - kn.x, an.y - kn.y) || 1e-6;
+      joints.ankleN = { x: kn.x + ((an.x - kn.x) / d) * L.shin, y: kn.y + ((an.y - kn.y) / d) * L.shin };
+      const td = Math.hypot(joints.toeN.x - joints.ankleN.x, joints.toeN.y - joints.ankleN.y) || 1;
+      joints.toeN = { x: joints.ankleN.x + ((joints.toeN.x - joints.ankleN.x) / td) * L.foot, y: joints.ankleN.y + ((joints.toeN.y - joints.ankleN.y) / td) * L.foot };
+    } else {
+      joints.kneeN = solve(joints.hipN, joints.ankleN, L.thigh, L.shin, hintN0);
+    }
     joints.kneeF = solve(joints.hipF, joints.ankleF, L.thigh, L.shin, hintF0);
   }
   // W.188: THE ONE CHOKE POINT. Every solve above has written the pose; nothing

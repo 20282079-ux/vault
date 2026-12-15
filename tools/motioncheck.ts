@@ -169,6 +169,8 @@ function jointPts(f: Frame, prevArms?: PrevArms): { pts: Record<string, Vec2>; j
 const problems: string[] = [];
 /** W.193: the seam table prints once, not once per variant. */
 let seamPrinted = false;
+/** W.196: the run knee table prints once too. */
+let runPrinted = false;
 const rows: string[] = [];
 
 for (const [name, p] of PATHS) {
@@ -583,6 +585,18 @@ for (const [name, p] of PATHS) {
   // settles at (the landing only refines that pose)
   // W.193: the run->pole seam's five blended frames, printed so the blend's own
   // numbers are visible whether or not the joint figure passes.
+  if (!runPrinted) {
+    runPrinted = true;
+    console.log('  W.196 the run knee at the toe-off (#1114-#1126), drawn thigh angle and step:');
+    console.log('    #     t      thigh deg  step deg  knee step m');
+    for (let i = 1114; i < 1127 && i < samples.length; i++) {
+    const a = samples[i].pts, b = samples[i-1].pts;
+    const ang = Math.atan2(a.kneeN.y - a.hipN.y, a.kneeN.x - a.hipN.x) / D2R;
+    const angP = Math.atan2(b.kneeN.y - b.hipN.y, b.kneeN.x - b.hipN.x) / D2R;
+    let d = ang - angP; while (d > 180) d -= 360; while (d < -180) d += 360;
+      console.log(`    ${i} ${samples[i].st.toFixed(4)} ${ang.toFixed(1).padStart(9)} ${d.toFixed(1).padStart(8)} ${(Math.hypot(a.kneeN.x-b.kneeN.x, a.kneeN.y-b.kneeN.y)).toFixed(3).padStart(9)}`);
+    }
+  }
   const firstPole = samples.findIndex((s) => s.stage === 'pole');
   if (firstPole > 0 && !seamPrinted) {
     seamPrinted = true;
