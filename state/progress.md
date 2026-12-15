@@ -454,3 +454,14 @@ fault, and it is unchanged by this pass. `motioncheck`'s worst joint is still
 
 Everything else holds: glitchcheck 436, bones 5, the four strides, the seat
 0.0255, the seam 0.0024, the catch.
+
+### W.193 follow-up (audit) — the elbow caps now run in motioncheck
+
+`motioncheck` passed `n/f/hn/hf/seam` but never `dn/df`, so `capElbowTurn` returned
+the raw solve and the run's, the air's and the land's elbow caps never ran there.
+They are threaded now, as `readVault` does. The joint figure is unchanged (the
+worst is the knee, not an arm), so this corrects the tool, not the drawing.
+
+The seam table's first row (0.0 cm) is a one-frame HOLD, not smooth motion: the
+blend pins the body, the hands and the legs at weight 0, so the pole's first
+drawn frame repeats the run's last pose exactly. The motion starts on row two.

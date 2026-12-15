@@ -187,3 +187,10 @@
   6.6 m low).
 - The run->pole seam is fixed (0.0-2.8 cm across its five frames). The 19 cm at
   #1122 is the run's own toe-off, not the seam: the first pole frame is #1146.
+
+## W.193 — the seam table's 0.0 cm is a hold, and motioncheck needs dn/df
+
+- The pole's first drawn frame repeats the run's last pose (blend weight 0), so
+  the seam's 0.0 cm is a 16 ms hold. The motion starts on the second frame.
+- A tool that carries the rig's state must pass `dn`/`df` as well as `n`/`f`:
+  without them `capElbowTurn` returns the raw solve and the elbow caps are off.

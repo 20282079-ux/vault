@@ -38,6 +38,13 @@ import { buildRig, type Rig } from '../src/rig';
 type Vec2 = { x: number; y: number };
 type SeamRef = { stage: string; pose: Record<string, Vec2>; root?: Vec2; up?: Vec2; fwd?: Vec2; curl?: number };
 type PrevArms = { n: Vec2; f: Vec2; hn?: Vec2; hf?: Vec2; dn?: Vec2; df?: Vec2; seam?: SeamRef };
+/** The elbow's direction from its shoulder, as readVault passes it. */
+const dirOf = (a: Vec2, b: Vec2): Vec2 => {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  const l = Math.hypot(dx, dy) || 1;
+  return { x: dx / l, y: dy / l };
+};
 
 const STEP = 1 / 240;
 const D2R = Math.PI / 180;
@@ -116,7 +123,6 @@ interface Sample {
   /** W.193: the drawn near leg, for the run->pole seam table */
   thighDeg: number;
   kneeDeg: number;
-  kneeN: { x: number; y: number };
 }
 
 /** Why a drawn frame on the mat is not the landed pose, or '' when it is:
@@ -310,6 +316,11 @@ for (const [name, p] of PATHS) {
     // crossing snapshot on this same object, so the re-seed must survive.
     if (!prevArms) prevArms = { n: pts.elbowN, f: pts.elbowF, hn: pts.handN, hf: pts.handF };
     else { prevArms.n = pts.elbowN; prevArms.f = pts.elbowF; prevArms.hn = pts.handN; prevArms.hf = pts.handF; }
+    // W.193 (audit): the elbow's previous DIRECTION, as readVault passes it. Without
+    // it capElbowTurn returns the raw solve, so the run's, the air's and the land's
+    // elbow caps never ran in this tool and its arm figures were not the player's.
+    prevArms.dn = dirOf(rigJ.elbowN, rigJ.shoulderN);
+    prevArms.df = dirOf(rigJ.elbowF, rigJ.shoulderF);
     prevJoints = rigJ as unknown as Record<string, Vec2>;
     // W.193: the drawn near leg, so the run->pole seam's five blended frames can
     // be printed whether or not the joint figure passes.
@@ -336,7 +347,6 @@ for (const [name, p] of PATHS) {
       pts,
       thighDeg: segAng(rigJ.hipN, rigJ.kneeN) / D2R,
       kneeDeg: Math.abs(flexN) / D2R,
-      kneeN: { x: rigJ.kneeN.x, y: rigJ.kneeN.y },
       arms: f.armMode,
       chestY: f.front * f.fwd.y,
     });
@@ -577,7 +587,7 @@ for (const [name, p] of PATHS) {
   if (firstPole > 0 && !seamPrinted) {
     seamPrinted = true;
     console.log('  W.193 the run->pole seam, five drawn frames (the blended near leg):');
-    console.log('    #     t      thigh deg  knee deg   kneeN x,y        worst joint step');
+    console.log('    #     stage t  thigh deg  knee deg   kneeN x,y        worst joint step');
     for (let i = firstPole; i < Math.min(firstPole + 5, samples.length); i++) {
       const s = samples[i];
       let worst = 0;
@@ -586,7 +596,7 @@ for (const [name, p] of PATHS) {
         const d = Math.hypot(p.x - samples[i - 1].pts[k].x, p.y - samples[i - 1].pts[k].y);
         if (d > worst) { worst = d; worstK = k; }
       }
-      console.log(`    ${String(i).padEnd(5)} ${s.st.toFixed(4)}   ${s.thighDeg.toFixed(1).padStart(7)}   ${s.kneeDeg.toFixed(1).padStart(6)}   ${s.kneeN.x.toFixed(3)},${s.kneeN.y.toFixed(3)}   ${(worst * 100).toFixed(1).padStart(5)} cm ${worstK}`);
+      console.log(`    ${String(i).padEnd(5)} ${s.st.toFixed(4)}   ${s.thighDeg.toFixed(1).padStart(7)}   ${s.kneeDeg.toFixed(1).padStart(6)}   ${s.pts.kneeN.x.toFixed(3)},${s.pts.kneeN.y.toFixed(3)}   ${(worst * 100).toFixed(1).padStart(5)} cm ${worstK}`);
     }
   }
   const restDraw = samples[samples.length - 1]?.draw ?? 0;
