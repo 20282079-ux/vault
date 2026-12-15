@@ -83,7 +83,7 @@ const turn = {
 // ABOVE the hips, which is the pose the owner rejected. Measured on both legs,
 // over the whole crossing hold, so a one-leg fold cannot hide the other and a
 // slowly opening tuck cannot pass on an average.
-const pike = { n: 0, lowToe: 9, lowKnee: 9, lowHead: 9, levelHead: -9, fold: 0, lowHip: 9, crossHip: 9 };
+const pike = { n: 0, lowToe: 9, lowToeAbs: 9, lowKnee: 9, lowHead: 9, levelHead: -9, fold: 0, lowHip: 9, crossHip: 9 };
 // The flyaway: after the bar the drawn body rolls BACKWARD, through upright,
 // onto its back — never head-down — so the head ends on the PIT side of the
 // hips and the legs/shins point back at the runway. Read off the drawn rig, so
@@ -93,7 +93,7 @@ const flyaway = {
   // the hold: worst |up.y| while the head is still at the plane. PASS W.24: the
   // clause is an INVERSION guard (see the fault text) - at bar clearance the
   // real trunk is within ~35 deg of vertical, not level.
-  holdY: 9, holdAt: '', holdN: 0, holdMax: 0, holdMaxAt: '',
+  holdY: 9, holdAt: '', holdN: 0, holdMax: 0, holdMaxAt: '', holdTop: -9, holdTopAt: '',
   // the roll's last 60%: highest drawn point and pelvis x while it happens
   rollFrom: -1, rollHigh: 0, rollX: 9, rollN: 0,
   endHead: -9, endToe: 9, endShin: 9, endAnkle: 9, endKnee: -9,
@@ -460,6 +460,7 @@ while (sim.time < 14) {
       pike.n++;
       // both legs, and the *lower* of each pair: a one-leg fold cannot hide
       pike.lowToe = Math.min(pike.lowToe, Math.min(r.j.toeN.y, r.j.toeF.y) - r.j.pelvis.y);
+      pike.lowToeAbs = Math.min(pike.lowToeAbs, Math.min(r.j.toeN.y, r.j.toeF.y));
       pike.lowKnee = Math.min(pike.lowKnee, Math.min(r.j.kneeN.y, r.j.kneeF.y) - r.j.pelvis.y);
       pike.lowHip = Math.min(pike.lowHip, r.j.pelvis.y - C.BAR_H);
       pike.levelHead = Math.max(pike.levelHead, Math.abs(r.j.head.y - r.j.pelvis.y));
@@ -503,6 +504,10 @@ while (sim.time < 14) {
         if (Math.abs(f.up.y) > flyaway.holdMax) {
           flyaway.holdMax = Math.abs(f.up.y);
           flyaway.holdMaxAt = `air@${t.toFixed(2)}`;
+        }
+        if (f.up.y > flyaway.holdTop) {
+          flyaway.holdTop = f.up.y;
+          flyaway.holdTopAt = `air@${t.toFixed(2)}`;
         }
       }
       // The post-crossing arc, on the drawn up-vector. The old plank guard
@@ -993,13 +998,12 @@ if (!turn.crossed) problems.push('the drawn hips never reach the bar plane');
 // horizontal): the trunk is head-down over the bar and its top leans back
 // toward the runway. "The head itself trails the runway" is the next check,
 // measured on the drawn head (0.23 m behind the hips).
-// W.121: THE CROSSING IS A LAYOUT, NOT A HANDSTAND. The owner discarded the
-// head-down crossing and asked for the trunk near level with the legs leading.
-// OLD: up.y <= -0.82 (55-75 deg below horizontal, the handstand). NEW: a
-// two-sided bound, |up.y| <= 0.35 - the trunk is near level and still leans
-// back toward the runway. Measured at 4.90: up.y -0.19 (11 deg below level).
-if (Math.abs(turn.cross.upY) > 0.35) {
-  problems.push(`at the crossing the trunk is not near level over the bar (up.y ${turn.cross.upY.toFixed(2)}; want |up.y| <= 0.35: a layout, neither the old handstand nor a dive)`);
+// W.233: THE CROSSING IS THE REFERENCE C HANG, NOT THE LAYOUT. The owner's
+// reference C is head-down at the plane with the hips the top (crosscheck:
+// trunk 25-75 deg below horizontal). OLD (W.121): |up.y| <= 0.35 (near level).
+// NEW: up.y in [-0.97, -0.42] (25-75 deg below horizontal, still inverted).
+if (turn.cross.upY < -0.97 || turn.cross.upY > -0.42) {
+  problems.push(`at the crossing the trunk is not hanging head-down over the far side (up.y ${turn.cross.upY.toFixed(2)}; want -0.97..-0.42: 25-75 deg below horizontal, reference C)`);
 }
 if (turn.cross.upX > -0.15) {
   problems.push(`at the crossing the drawn trunk leans toward the pit, not back toward the runway (up.x ${turn.cross.upX.toFixed(2)}; want <= -0.15)`);
@@ -1026,7 +1030,11 @@ if (pike.n < 5) problems.push(`the crossing hold was not sampled (${pike.n} fram
 // handstand) -> NEW >= 0.0. In the layout the legs are in line with the level
 // trunk, so the toes cross at or above hip height and lead toward the pit;
 // measured 0.04 at the lowest frame of the window, +0.19 at the crossing.
-if (pike.lowToe < 0) problems.push(`the crossing lets the feet hang below the hips (the lowest toe is ${pike.lowToe.toFixed(2)} m above the hips at the bar; want >= 0.00: the legs lead over the bar, at or above the hips)`);
+// W.233: reference C keeps the legs coming up under the hips while the trunk
+// hangs head-down, so the toe is lower than the hips at the plane. OLD: the
+// toe >= 0.00 m above the hips (the layout). NEW: the lowest toe stays above
+// the bar top, >= BAR_H + 0.10 (the legs clear the bar).
+if (pike.lowToeAbs < C.BAR_H + 0.10) problems.push(`the crossing lets the feet hang down to the bar (the lowest toe is ${pike.lowToeAbs.toFixed(2)} m high = ${(pike.lowToeAbs - C.BAR_H).toFixed(2)} above the bar, ${pike.lowToe.toFixed(2)} vs the hips; want >= ${(C.BAR_H + 0.10).toFixed(2)}: the legs come up above the bar top)`);
 if (pike.crossHip < 0.15) problems.push(`the crossing is not hips-high over the bar (the hips are only ${pike.crossHip.toFixed(2)} m above it at the plane, want >=0.15)`);
 // Pass J: one even roll, so by the time the hips reach the bar the trunk is
 // nearly level and the head is 0.25 m under them, not the held pike's 0.45.
@@ -1057,7 +1065,11 @@ if (flyaway.holdN < 10) problems.push(`the level flight window was not sampled (
 // UPRIGHT trunk there: |up.y| <= 0.70. Measured at 4.90: 0.19 at the crossing;
 // the window opens while the trunk is still coming down (0.61 at air 0.12).
 // Old limit: |up.y| >= 0.64, the inverted crossing the owner discarded.
-if (flyaway.holdN < 5 || flyaway.holdMax > 0.7) problems.push(`the trunk is drawn upright while the head is at the plane (|up.y| peaks at ${flyaway.holdMax.toFixed(2)} at ${flyaway.holdMaxAt}; want <= 0.70: the layout crossing, neither a handstand nor a stand in mid-air)`);
+// W.233: reference C has the trunk head-down while the head is at the plane, so
+// the W.121 layout guard (OLD: |up.y| <= 0.70, forbidding an upright trunk) is
+// replaced by the inversion fact (NEW: up.y <= -0.42, 25+ deg below horizontal;
+// a level or upright trunk fails). Old limit: |up.y| <= 0.70.
+if (flyaway.holdN < 5 || flyaway.holdTop > -0.42) problems.push(`the trunk is not head-down while the head is at the plane (highest up.y ${flyaway.holdTop.toFixed(2)} at ${flyaway.holdTopAt}; want <= -0.42: 25+ deg below horizontal, reference C; OLD |up.y| <= 0.70 layout)`);
 // the outcome the whole flyaway exists for: the body arrives on the mat the
 // right way round. It used to be printed only, so a regression to head-back
 // toward the runway would have shown beside a green run.

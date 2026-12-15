@@ -1015,7 +1015,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   {
     const k = f.stage === 'air'
       ? smoothstep(Math.min(1, Math.max(0, f.phaseTime / 0.22))) *
-        (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.28) / 0.16))))
+        (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.23) / 0.09))))
       : 0;
     if (k > 0) {
       const drop = { x: -0.02 * k, y: -0.095 * k };
@@ -1692,29 +1692,20 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   if (f.stage === 'air') {
     const ct = f.phaseTime;
     const w =
-      ct <= 0.16 || ct >= 0.36
-        ? 0
-        : ct < 0.2
-          ? (ct - 0.16) / 0.04
-          : ct <= 0.3
-            ? 1
-            : 1 - (ct - 0.3) / 0.06;
+      smoothstep(Math.min(1, Math.max(0, (ct - 0.08) / 0.12))) *
+      (1 - smoothstep(Math.min(1, Math.max(0, (ct - 0.30) / 0.12))));
     if (w > 0) {
-      const sy = Math.min(shoulderN.y, shoulderF.y) + 0.055;
       const hx = head.x - neck.x;
       const hy = head.y - neck.y;
       const r = Math.hypot(hx, hy) || 1e-6;
       const a0 = Math.atan2(hy, hx);
-      const s = Math.max(-1, Math.min(1, (sy - neck.y) / r));
-      const aUp = Math.asin(s);
-      // the BACKWARD solution: same height, x on the runway side, so the head
-      // trails the hips (posecheck's headBack) as well as sitting above the
-      // shoulder line
-      const aCand = Math.PI - aUp;
+      // W.233: the crossing head hangs along the arched spine (pelvis->neck),
+      // below the shoulders, instead of being lifted to the shoulder line.
+      const aCand = Math.atan2(neck.y - pelvis.y, neck.x - pelvis.x);
       let da = aCand - a0;
       while (da > Math.PI) da -= 2 * Math.PI;
       while (da < -Math.PI) da += 2 * Math.PI;
-      const a = a0 + da * Math.min(1, Math.max(0, w));
+      const a = a0 + da * w;
       head = { x: neck.x + Math.cos(a) * r, y: neck.y + Math.sin(a) * r };
     }
   }
@@ -2313,19 +2304,29 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
     }
     // W.230 crossing order: the free hands reach the pit plane ahead of the drawn
-    // shoulder. A short upward sweep clears the head (tuckcheck face gate) and
-    // the offset eases out before the hand-over.
+    // shoulder. A raised, forward reach (above the bar top, clear of the head)
+    // through the crossing, blended out before the hand-over.
     if (f.stage === 'air') {
-      const lk =
-        smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.20) / 0.30))) *
-        (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.55) / 0.23))));
-      const yb =
-        0.15 *
-        smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.19) / 0.16))) *
-        (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.35) / 0.10))));
-      const lead = { x: 0.516 * lk, y: 0.036 * lk + yb };
-      joints.handN = add(joints.handN, lead, 1);
-      joints.handF = add(joints.handF, lead, 1);
+      const wBl = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.06) / 0.08)));
+      const wUp = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.08) / 0.24)));
+      const wFwd = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.25) / 0.18)));
+      const wBack = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.82) / 0.18)));
+      if (wBl > 0) {
+        const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+        const aUp = Math.atan2(0.58, -0.10);
+        const aFw = Math.atan2(0.30, 0.50);
+        for (const side of ['N', 'F'] as const) {
+          const sh = joints[`shoulder${side}`];
+          const h = joints[`hand${side}`];
+          const rNat = Math.hypot(h.x - sh.x, h.y - sh.y);
+          const a0 = Math.atan2(h.y - sh.y, h.x - sh.x);
+          const a1 = a0 + wrapA(aUp - a0) * wUp + wrapA(aFw - aUp) * wFwd;
+          const a = a1 + wrapA(a0 - a1) * wBack;
+          const r = wBack > 0 ? 0.585 + (rNat - 0.585) * wBack : 0.585;
+          const q = { x: sh.x + r * Math.cos(a), y: sh.y + r * Math.sin(a) };
+          joints[`hand${side}`] = { x: h.x + (q.x - h.x) * wBl, y: h.y + (q.y - h.y) * wBl };
+        }
+      }
     }
     joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
     joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);

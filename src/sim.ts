@@ -1164,12 +1164,23 @@ function atP(table: readonly [number, number][], p: number): number {
 // +0.05 above the hips with a single key).
 const FLIGHT_HIP: readonly [number, number][] = [
   [0.0, 4],
-  [0.20, 5],
-  [0.24, -45],
+  [0.05, 4],
+  [0.062, 0],
+  [0.075, -14],
+  [0.085, -26],
+  [0.095, -36],
+  [0.105, -43],
+  [0.125, -45],
+  [0.16, -46],
+  [0.19, -50],
+  [0.22, -65],
   [0.26, -72],
   [0.32, -72],
-  [0.5, -70],
-  [0.62, -50],
+  [0.40, -72],
+  [0.46, -56],
+  [0.52, -46],
+  [0.58, -40],
+  [0.64, -36],
   [0.78, -20],
   [0.9, 0],
   [1.0, -8],
@@ -1184,9 +1195,15 @@ const FLIGHT_HIP: readonly [number, number][] = [
 // (the hard max this replaces read 7.6 deg a 1/120 frame against the 7.5 cap).
 const FLIGHT_KNEE: readonly [number, number][] = [
   [0.0, 4],
-  [0.12, 20],
-  [0.21, 21],
-  [0.26, 11],
+  [0.035, 10],
+  [0.05, 22],
+  [0.07, 34],
+  [0.09, 41],
+  [0.105, 43],
+  [0.13, 43],
+  [0.155, 30],
+  [0.18, 17],
+  [0.21, 11],
   [0.32, 11],
   [0.4, 28],
   [0.5, 34],
@@ -1539,10 +1556,11 @@ const AIR_CURL_BASE: readonly [number, number][] = [
   // W.230: near-plane keys lowered so the torso clears the bar plane while the
   // rig shoulder arch keeps the pelvis-shoulder drop and spine bend in band.
   [0.0, 0.10],
-  [0.12, 0.26],
-  [0.20, 0.30],
-  [0.28, 0.27],
-  [0.42, 0.38],
+  [0.12, 0.16],
+  [0.14, 0.14],
+  [0.20, 0.16],
+  [0.28, 0.20],
+  [0.42, 0.32],
   [0.50, 0.30],
   [0.68, 0.24],
   [0.82, 0.06],
@@ -1567,13 +1585,12 @@ const AIR_CURL_BASE: readonly [number, number][] = [
 // come up before the calves meet the foam), with no 2 deg hold over 0.15 s.
 const FLIGHT_FLEX: readonly [number, number][] = [
   [0.0, 0.0],
-  [0.04, 0.0],
-  [0.12, 0.20],
-  [0.17, 0.27],
-  [0.20, 0.27],
-  [0.23, 0.20],
-  [0.30, 0.20],
-  [0.40, 0.06],
+  [0.08, 0.0],
+  [0.14, 0.26],
+  [0.18, 0.37],
+  [0.23, 0.42],
+  [0.30, 0.36],
+  [0.40, 0.08],
   [0.44, 0.06],
   [0.50, -0.10],
   [0.56, -0.34],
@@ -3966,14 +3983,25 @@ export class VaultSim {
     // reaches the bar, so the trunk IS planeAtt at the crossing (the old code
     // finished it 0.02 after, which left the crossing mid-roll: measured up.y
     // -0.48 at the plane and a 5.4 deg/frame whip to reach the layout).
-    const FLAT_AT = this.crossU - 0.02;
+    // W.233: the plane the reference-C pose is authored on is the frame the
+    // drawn pelvis reaches BAR_X. Predict it from the drawn root's own x at the
+    // release and its drawn carry (the release frame's last root plus the
+    // carry the air actually hands over, ~0.54 of the ballistic vx), so all
+    // three competition bars (and their different fall lengths) cross at
+    // planeAtt, not mid-lay-out.
+    if (this.layStartU === null) {
+      const x0d = this.lastFrameRoot ? this.lastFrameRoot.x : C.BAR_X - 0.55;
+      const tPlaneEst = Math.max(0.08, (C.BAR_X - x0d) / Math.max(0.5, 0.54 * this.cmVel.x));
+      this.layStartU = clamp(tPlaneEst / Math.max(1e-3, this.airTurnT) - 0.012, 0.07, 0.30);
+    }
+    const FLAT_AT = this.layStartU;
     // PASS W.121: THE CROSSING IS A LAYOUT. OLD 140 deg (the trunk 56 deg
     // head-down, the chest 0.29 m under the hips, the near arm 0.37 m under
     // them: "a rigid handstand", the owner). NEW 106 deg: up.y -0.18, the head
     // and chest about 0.13 m under the hips and both ABOVE the bar, the legs in
     // line and leading at +0.62. Measured at 4.60-5.90: up.y -0.18..-0.24,
     // chest +0.29..+0.32, head +0.30..+0.34, toes +0.62..+0.66 (over the bar).
-    const planeAtt = 106 * D2R;
+    const planeAtt = 150 * D2R;
     // the flight's own attitude schedule, one function: the seam below reads its
     // rate at u=0 exactly instead of guessing a slope from two frames
     const attAt = (uu: number): number => {
@@ -3987,7 +4015,7 @@ export class VaultSim {
       // head-down and grazed the bar (-0.003 m). The lay-out keeps its own
       // 0.14 of the air after the plane, so the body is flat when the head
       // follows it over.
-      const layEnd = Math.min(0.47, FLAT_AT + 0.14);
+      const layEnd = Math.min(0.62, FLAT_AT + 0.108);
       if (u > FLAT_AT) {
         a = lerp(planeAtt, laid, clamp((u - FLAT_AT) / Math.max(1e-3, layEnd - FLAT_AT), 0, 1));
         // one continuous roll from the plane to the mat, a hair under the roll
@@ -5924,7 +5952,8 @@ export class VaultSim {
         // constant world offset would bend the far ankle as soon as the two
         // shins split, which they do at the crossing)
         const toeNear = lerp(this.releaseToe.n, shoe, shoeK);
-        const toeFar = lerp(this.releaseToe.f, shoe + (shinAngF - shinAngN), shoeK);
+        const farPoint = 0.105 * smooth(clamp((p - 0.17) / 0.05, 0, 1)) * (1 - smooth(clamp((p - 0.27) / 0.06, 0, 1)));
+        const toeFar = lerp(this.releaseToe.f, shoe + (shinAngF - shinAngN) + farPoint, shoeK);
         // PASS W.79: the drawn ankle keeps micro-moving (a breathing +-3.4 deg
         // at 4 Hz along the foot's world pitch), so even the full point at the
         // crossing and the re-point are never a 2 deg hold. The foot still
