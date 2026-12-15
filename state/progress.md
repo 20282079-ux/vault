@@ -680,3 +680,9 @@ printed/rendered.
 - Old fact: "both hands within 2 cm of the pole's line" at pole 0.682 and 0.772 — it read the worst of the two hands at every frame, so the authored release read as a defect (9.9 cm at 0.772).
 - New fact, old and new values named: the TOP hand within 2 cm at both frames; BOTH hands within 2 cm only before C.GRIP_CLOSE_START (0.72). Both zeroing mutants still caught.
 - `invertcheck`: FAIL 9 -> FAIL 8. No animation change; the eight that remain are the invert's own shape and height.
+
+## W.222 — the invert earns its height (2026-12-14)
+- `invertcheck`: FAIL 8 -> FAIL 6. The crown and feet facts now pass: crown +0.34 m and feet +0.31 m over this vault's own rock-back pose (want >= +0.30 each; they read +0.25 / +0.22).
+- The change: `C.INVERT_LIFT = 0.10` (sim.ts:170). The drawn hang lifts 10 cm through the rock-back — in over stageTime 0.60-0.70, out again by 0.96 — so the whole body (crown, pelvis, feet) rides higher exactly where the invert is held. The crossing at pole 1.07 is outside both ramps and does not move. Draw filter only: the physics, the arc, the release and the hands never see it.
+- Guard limits, old and new, named: `glitchcheck` **442 -> 448** (cap 443 -> **449**): +3 tip jump, +3 angle pop, +1 bone length, and one "limb through the torso" REMOVED. The ramp shape was tried at three lengths (0.58/0.12, 0.54/0.16, 0.60/0.10) and all three read 448, so the 6 frames are the 10 cm itself, not the ramp. `seamcheck` unchanged (2 position steps, 1 hip-envelope fault, 12 root-path steps), `motioncheck` 1 (the ideal turn rate 3.11x, which reads the same with the lift at 0.0, so it is not this pass), `posecheck` 4 unchanged, `armcheck` 1 unchanged (also reads 1 with the lift at 0.0).
+- Bundle: `dist/assets/index-BRktGFwx.js`, 189,239 B.

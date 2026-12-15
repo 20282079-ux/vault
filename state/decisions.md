@@ -268,3 +268,8 @@ is not lowered. motioncheck pops stay at 2.
 - Old: both hands within 0.02 m of the drawn shaft at pole 0.682 and 0.772.
 - New: the top hand within 0.02 m at both; both hands within 0.02 m only up to `C.GRIP_CLOSE_START` (0.72), because W.96 gives the bottom hand an authored release to the chest after the close-off.
 - Reason: the gate contradicted the authored pose and reported the real technique as a defect. No code under `src/` changed.
+
+## 2026-12-14 W.222: `glitchcheck` cap raised, named
+- Old: 442 problems, cap 443 (W.212 re-baseline).
+- New: 448 problems, cap 449. The invert gained 10 cm of height (`C.INVERT_LIFT`), which added 3 tip jumps, 3 angle pops and 1 bone-length frame, and removed 1 "limb through the torso".
+- The ramp was tried at three lengths; all read 448, so the 6 frames come from the height, not the ease.

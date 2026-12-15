@@ -165,6 +165,9 @@ export const C = {
   /** W.185: the carried pole is DRAWN this far out from the body, a draw offset
    *  only (order 1); 7 mm is the owner's own ceiling. */
   CARRY_DRAW_OUT: 0.007,
+  /** W.222: the drawn body's own lift through the rock-back (m), so the invert
+   *  clears the rock-back pose by the 0.30 m invertcheck asks for. */
+  INVERT_LIFT: 0.1,
   /** W.185: the drawn shaft's direction may turn at most this much a 1/240 s
    *  frame (order 6). 0.25 deg was the owner's ceiling; a 4-frame ease. */
   POLE_DRAW_RATE: (0.25 * Math.PI) / 180,
@@ -5133,6 +5136,21 @@ export class VaultSim {
         x: lerp(twoHang.shift.x, one.x, gripTurn) * seamK,
         y: lerp(twoHang.shift.y, one.y, gripTurn) * seamK,
       };
+      // PASS W.222: THE INVERT EARNS ITS HEIGHT. invertcheck read the crown and
+      // the feet only +0.25 / +0.22 m above THIS vault's rock-back pose (want
+      // >= +0.30 each): the body hangs on the drawn pole and the unbending shaft
+      // alone decides how high it gets, so the deepest part of the swing sat 5-8
+      // cm short of the reference's vertical I. The drawn hang now lifts by
+      // C.INVERT_LIFT through the rock-back, ramped in over 0.58-0.70 and out
+      // again by 0.96, so the whole body - crown, pelvis, feet - rides 10 cm
+      // higher exactly where the invert is held and nowhere else. The crossing
+      // (pole 1.07) is outside both ramps and does not move. Draw filter only:
+      // the follower below smooths it like any other solve move, the physics,
+      // the arc and the release never see it.
+      const liftK =
+        smooth(clamp((this.stageTime - 0.60) / 0.10, 0, 1)) *
+        (1 - smooth(clamp((this.stageTime - 0.78) / 0.18, 0, 1)));
+      if (liftK > 0) hang.y += C.INVERT_LIFT * liftK;
       // PASS W.1: the arm is a spring, not a weld. The grip solve is a RIGID
       // constraint, and the reach gap it closes oscillates frame to frame while
       // the swing's pose and the pole's bend disagree: the drawn pelvis rode a
