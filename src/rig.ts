@@ -2077,6 +2077,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         joints[`toe${side}`] = { x: an2.x + ((to.x - an2.x) / td) * 0.21, y: an2.y + ((to.y - an2.y) / td) * 0.21 };
       }
     }
+    // W.182b: the audit offered to let the air's kneeFold own the knee while it
+    // runs; tried, it cost the stretch count 35 -> 73 and left motioncheck's
+    // 26 cm step, so the exact solve stays everywhere. The open item is named.
     joints.kneeN = solve(joints.hipN, joints.ankleN, L.thigh, L.shin, joints.kneeN);
     joints.kneeF = solve(joints.hipF, joints.ankleF, L.thigh, L.shin, joints.kneeF);
   }
