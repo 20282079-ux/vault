@@ -84,3 +84,20 @@
   at 0.06, and the peak is 106 (all 1.01 m).
 - **The tips are real motion**: 142 tip lines, its own median 0.12 m and a
   0.29 m step (x2.4) at the fastest - the carried pole's rotation, not a pop.
+
+## W.182 — the release owns the hands after takeoff
+
+- **The release is the pole->air seam (f352, t 5.88).** After it the hands are
+  no longer on the shaft: the drawn hand is clamped to the arm's own reach
+  (0.616 m = 0.32 + 0.30 - 0.004) in the air and the land, and the elbow is the
+  exact solve for it. Before the release the hands stay on the shaft (the grip's
+  own seat owns them) to 0.002 m/frame; the clamp deliberately does not run in
+  the carry or the pole, where it cost gripcheck 5.3 -> 25.7 mm at the hand-over.
+- **The elbows keep `L.ikClamp`, the knees take 0.** A reach failure moves the
+  hand or the foot to the limb's circle, never the bone: the forearm's growth
+  (0.259 -> 0.323 m at f363) is gone.
+- **The let-go at the top is the release window, not a slide.** The pole's
+  phaseTime 0.73+ (t 5.51 up) is excluded from the slide check, as the owner
+  asked; the worst slide that remains is a real one inside the shaft's hold.
+- The pole's carriage touches the far thigh at 0.0 cm (t 2.95): still the named
+  red, still the knee's 1.01 m kept.
