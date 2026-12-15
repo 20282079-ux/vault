@@ -2307,22 +2307,73 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // shoulder. A raised, forward reach (above the bar top, clear of the head)
     // through the crossing, blended out before the hand-over.
     if (f.stage === 'air') {
-      const wBl = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.06) / 0.08)));
-      const wUp = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.08) / 0.24)));
-      const wFwd = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.25) / 0.18)));
-      const wBack = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.82) / 0.18)));
+      const wBl = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.04) / 0.10)));
+      const wBack = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.42) / 0.40)));
+      // the radius returns to the natural reach EARLY in the fade-out (done by
+      // air 0.74): the hand passes the head's direction (air 0.62-0.72) at
+      // the natural radius, outside the 0.26 m hand-head guard, not at the
+      // tucked 0.41/0.37 m
+      const wBackR = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.44) / 0.30)));
+      const wDip =
+        smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.76) / 0.10))) *
+        smoothstep(Math.min(1, Math.max(0, (0.96 - f.phaseTime) / 0.10)));
       if (wBl > 0) {
-        const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-        const aUp = Math.atan2(0.58, -0.10);
+        // the fade-out turns counter-clockwise (back over the top): explicit,
+        // so the atan2 wrap cannot flip sign near a half turn
+        const ccwA = (x: number) => ((x % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
         const aFw = Math.atan2(0.30, 0.50);
+        // W.234: one lead, one time curve, each hand on its own point.
+        // The W.230 sweep aimed BOTH hands at the same angle and radius, so
+        // they were drawn onto the same spot (the two shoulders coincide in
+        // the side view) and the 0.128 m pair loop had to hold them apart;
+        // between air 0.18 and 0.21 the pair fell to 0.048 m and the loop
+        // landed on a different answer on one frame (motioncheck: 16 cm in one
+        // 240 Hz frame). The two hands now reach 0.55 rad apart (near ahead of
+        // far, the order the natural free-hand target has, so the lead, the
+        // fade-out and the natural target never cross; the pair is >= 0.18 m
+        // through the lead, so the 0.128 m loop never fires there).
+        // The sweep clock is two smooth steps: 0.42 over 0.05-0.25 s, then
+        // 0.58 over 0.22-0.44 s. The anchor stays the LIVE natural angle, but
+        // the end is a constant (aEnd), so the natural target's own drift
+        // enters only weighted by (1 - ue): around air 0.20-0.32 the drawn
+        // hand rides that drift instead of adding to it, and the peak hand
+        // step is 2.3 cm per 240 Hz frame (was 4.4 cm when the end followed
+        // the natural live and 16 cm with the pair loop firing).
+        // The hand is pulled in to 0.41/0.37 m (inside the 0.596 m reach)
+        // while it sweeps, then out again for the fade-out over 0.44-0.74 s
+        // so it passes the head's direction at the natural radius (the
+        // hand-head guard is 0.26 m).
+        const ue =
+          0.42 * smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.05) / 0.20))) +
+          0.58 * smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.22) / 0.22)));
+        const uIn = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.05) / 0.15)));
         for (const side of ['N', 'F'] as const) {
+          const sgn = side === 'N' ? 1 : -1;
           const sh = joints[`shoulder${side}`];
           const h = joints[`hand${side}`];
           const rNat = Math.hypot(h.x - sh.x, h.y - sh.y);
           const a0 = Math.atan2(h.y - sh.y, h.x - sh.x);
-          const a1 = a0 + wrapA(aUp - a0) * wUp + wrapA(aFw - aUp) * wFwd;
-          const a = a1 + wrapA(a0 - a1) * wBack;
-          const r = wBack > 0 ? 0.585 + (rNat - 0.585) * wBack : 0.585;
+          const aFwS = aFw + sgn * 0.275;
+          const rMid = sgn > 0 ? 0.41 : 0.37;
+          // the forward target one turn CLOCKWISE of the natural angle: the
+          // hand sweeps over the top, and because aEnd is a constant the
+          // natural hand's own drift enters the sweep only weighted by (1 - ue)
+          const aEnd = aFwS + 2 * Math.PI * Math.floor((a0 - aFwS) / (2 * Math.PI));
+          const aS = a0 + (aEnd - a0) * ue;
+          // the fade-out target: the natural angle +-0.06 rad (keeps the hand
+          // pair >= 0.15 m even where the natural radius dips at 0.84-0.88),
+          // and the natural radius less a 0.07 m pull-in over air 0.76-0.96
+          // only, where the natural target's own fast swing (a0' = -11 rad/s
+          // at 0.86) at its natural 0.54 m would step the hand 2.6 cm in one
+          // frame
+          const aB = a0 + sgn * 0.06;
+          const rNatS = rNat - 0.07 * wDip;
+          const a = aS + ccwA(aB - aS) * wBack;
+          // 0.57 m, not the 0.596 breathing reach: 0.596 m is past the arm's
+          // 0.579 m full extension, so the elbow angle is degenerate there
+          // (the drawn ring pops 11-18 deg a frame at 0.14-0.24)
+          const rS = 0.57 + (rMid - 0.57) * uIn;
+          const r = rS + (rNatS - rS) * wBackR;
           const q = { x: sh.x + r * Math.cos(a), y: sh.y + r * Math.sin(a) };
           joints[`hand${side}`] = { x: h.x + (q.x - h.x) * wBl, y: h.y + (q.y - h.y) * wBl };
         }

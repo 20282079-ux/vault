@@ -4003,24 +4003,53 @@ export class VaultSim {
     // chest +0.29..+0.32, head +0.30..+0.34, toes +0.62..+0.66 (over the bar).
     const planeAtt = 150 * D2R;
     // the flight's own attitude schedule, one function: the seam below reads its
-    // rate at u=0 exactly instead of guessing a slope from two frames
+    // rate at u=0 exactly instead of guessing a slope from two frames.
+    // PASS W.120: the lay-out after the plane is a WINDOW of its own, not a
+    // fixed 0.47 of the air. The W.119 flight reached the plane at p 0.26 and
+    // had 0.47-0.26 of the fall to lay out; the real 4.95 m grip hands the
+    // body over 0.37 m higher, the plane arrives at p 0.12, and the head
+    // (0.5 m behind the pelvis) crossed while the trunk was still 65 deg
+    // head-down and grazed the bar (-0.003 m). The lay-out keeps its own
+    // 0.14 of the air after the plane, so the body is flat when the head
+    // follows it over.
+    const layEnd = Math.min(0.62, FLAT_AT + 0.108);
+    // W.234: the schedule is C1 in u. The lay-out is the flight's fastest roll,
+    // so its rate is the attitude channel's own local peak, and the piecewise
+    // LINEAR schedule stepped the drawn attitude by 46%/44% of that peak in
+    // one 60 Hz frame where the pre-plane segment met the lay-out and where
+    // the lay-out met the tail (seamcheck). The rate now eases into the lay-out
+    // over 5 frames and out of it over 3; the pre-plane and tail rates are
+    // solved so the plane and the arrival keep their exact attitudes (and the
+    // lay-out keeps its 0.108 window at the same rate).
     const attAt = (uu: number): number => {
       const u = clamp(uu, 0, 1);
-      let a = u <= LAY_START ? this.crossAng : lerp(this.crossAng, planeAtt, clamp((u - LAY_START) / Math.max(1e-3, FLAT_AT - LAY_START), 0, 1));
-      // PASS W.120: the lay-out after the plane is a WINDOW of its own, not a
-      // fixed 0.47 of the air. The W.119 flight reached the plane at p 0.26 and
-      // had 0.47-0.26 of the fall to lay out; the real 4.95 m grip hands the
-      // body over 0.37 m higher, the plane arrives at p 0.12, and the head
-      // (0.5 m behind the pelvis) crossed while the trunk was still 65 deg
-      // head-down and grazed the bar (-0.003 m). The lay-out keeps its own
-      // 0.14 of the air after the plane, so the body is flat when the head
-      // follows it over.
-      const layEnd = Math.min(0.62, FLAT_AT + 0.108);
-      if (u > FLAT_AT) {
-        a = lerp(planeAtt, laid, clamp((u - FLAT_AT) / Math.max(1e-3, layEnd - FLAT_AT), 0, 1));
-        // one continuous roll from the plane to the mat, a hair under the roll
-        // guard's own ceiling.
-        if (u > layEnd) a = lerp(laid, AIR_ARRIVE, clamp((u - layEnd) / Math.max(1e-3, 1 - layEnd), 0, 1));
+      const T = Math.max(1e-3, this.airTurnT);
+      const rL = (laid - planeAtt) / Math.max(1e-3, layEnd - FLAT_AT);
+      const rP = (AIR_ARRIVE - laid) / Math.max(1e-3, 1 - layEnd);
+      const w1 = Math.min(5 / (60 * T), Math.max(0, FLAT_AT - LAY_START));
+      const w2 = Math.min(3 / (60 * T), 2 * Math.max(0, Math.min(layEnd - FLAT_AT, 1 - layEnd)));
+      const dPre = planeAtt - this.crossAng;
+      const rA = (dPre - (rL * w1) / 2) / Math.max(1e-4, FLAT_AT - w1 / 2);
+      const u1 = Math.max(LAY_START, FLAT_AT - w1);
+      // the ramp OUT of the lay-out is centred on layEnd with the tail at its
+      // old rate: it loses and regains the same angle around the corner, so
+      // from layEnd + w2/2 the tail is exactly the old straight line (the
+      // W.181 chest hand-over and the tuckcheck spine ride on that line).
+      const u2 = Math.max(FLAT_AT, layEnd - w2 / 2);
+      const u3 = Math.min(1, layEnd + w2 / 2);
+      const segs: readonly (readonly [number, number, number, number])[] = [
+        [LAY_START, u1, rA, rA],
+        [u1, FLAT_AT, rA, rL],
+        [FLAT_AT, u2, rL, rL],
+        [u2, u3, rL, rP],
+        [u3, 1, rP, rP],
+      ];
+      let a = this.crossAng;
+      for (const [u0, uEnd, r0, r1] of segs) {
+        if (u <= u0) break;
+        const d = Math.min(u, uEnd) - u0;
+        a += r0 * d + ((r1 - r0) * d * d) / (2 * Math.max(1e-9, uEnd - u0));
+        if (u <= uEnd) break;
       }
       return a;
     };
