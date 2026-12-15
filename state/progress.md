@@ -608,3 +608,14 @@ Not done: the far ankle stagger, the printed tables, the two stills.
 The six new angle pops are the arms' new open at air 6.00-6.13 and pole 5.52:
 real fast elbow bends, no flips. Cap 433 -> 439 recorded. Order 2 (far ankle
 stagger) and Order 3 (landing knees) were not done; the two stills not rendered.
+
+## W.206 — the land's knee floor raised (near 37 -> 26, far 29 -> 24)
+
+flexFloor() at src/sim.ts: lerp(c, 13 deg, e) -> near catch 37 deg / rest 26 deg,
+far catch 29 / rest 24, easing from 0.15 s to 0.60 s. Rate limit and chord kept.
+Gates: settlecheck FAIL 3 (calves 0.09/0.11 m above the mat at rest; kneeN 15.3
+deg in one frame at land 0.08), landknee FAIL 5 (knee step 19.7 deg; knee jumps
+0.240 m at land 0.004; 19/265 frames off the chest-normal side; a knee 0.0 deg
+in the first 0.15 s), landelbow FAIL 52, landpose FAIL, matcheck PASS.
+glitchcheck 439, motioncheck pops 2. Not yet fixed: the new knee walk needs the
+chord/rate order the landknee facts ask for.

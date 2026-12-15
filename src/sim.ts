@@ -4316,7 +4316,14 @@ export class VaultSim {
     // holding it costs the pose nothing.
     const t = this.stageTime;
     const e = smooth(clamp(t / 0.15, 0, 1));
-    return lerp(c, 13 * D2R, e);
+    // W.206: the landing CATCHES ON BENT KNEES. Was 13 deg for both legs, which
+    // drew a straight board; now the near knee catches at 37 and the far at 29,
+    // easing to a resting 26 / 24 by land 0.6 s. The near leg takes the taller
+    // bend, as it did in the air. The rate limit and the chord are unchanged.
+    const catchDeg = k === 'n' ? 37 : 29;
+    const restDeg = k === 'n' ? 26 : 24;
+    const r = smooth(clamp((t - 0.15) / 0.45, 0, 1));
+    return lerp(lerp(c, catchDeg * D2R, e), restDeg * D2R, r);
   }
 
   /** PASS W.90: the drawn sink into the foam, in metres, at land time t. The
