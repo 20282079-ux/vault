@@ -104,10 +104,10 @@ const K = (t: number, a: Partial<LandAngles>, rootX: number, up: Vec): Key => ({
 
 const KEYS: Key[] = [
   K(0.083, { shoulderN: 139, elbowN: 129, shoulderF: 140, elbowF: 107, handF: 107,
-    hipN: 115, kneeN: 148, ankleN: 60, hipF: 174, kneeF: 149, ankleF: 58,
+    hipN: 115, kneeN: 130, ankleN: 60, hipF: 174, kneeF: 138, ankleF: 58,
     chest: 5.4, neck: 174, head: 160 }, 0.780, { x: 0.995, y: 0.10 }),
   K(0.130, { chest: 4, shoulderN: 138, elbowN: 130.5, shoulderF: 140, elbowF: 116, handF: 116,
-    hipN: 113, kneeN: 163, ankleN: 68, hipF: 172, kneeF: 164, ankleF: 70,
+    hipN: 113, kneeN: 126, ankleN: 68, hipF: 172, kneeF: 136, ankleF: 70,
     neck: 174, head: 162 }, 0.778, { x: 0.995, y: 0.10 }),
   // W.118: the root reaches its rest x by 0.20 so the planted near hand's foam
   // is still from 0.18 and the free-hand world hold reads 0.32-0.37 s (the
@@ -115,7 +115,7 @@ const KEYS: Key[] = [
   // W.119: the knees are 160/158 at 0.20 so the 0.26-0.36 knees read 23-29 deg
   // (the posecheck's 20-35 band, the calves coming down), not 17-22.
   K(0.200, { chest: 2, shoulderN: 136, elbowN: 140, shoulderF: 138, elbowF: 130, handF: 130,
-    hipN: 117, kneeN: 160, ankleN: 80, hipF: 175, kneeF: 158, ankleF: 80,
+    hipN: 117, kneeN: 138, ankleN: 80, hipF: 175, kneeF: 145, ankleF: 80,
     neck: 175, head: 166 }, 0.724, { x: 0.995, y: 0.10 }),
   K(0.350, { chest: 1, shoulderN: 134, elbowN: 140, shoulderF: 135, elbowF: 130, handF: 130,
     hipN: 120.5, kneeN: 151.5, ankleN: 120, hipF: 169, kneeF: 150, ankleF: 118,

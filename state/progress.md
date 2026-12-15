@@ -631,3 +631,14 @@ pops 2). Identical numbers mean flexFloor is not what drives these failures -
 the land's drawn knees come from another writer (the mat leg solve / the knee
 walk), which is the next thing to find. W.206's "the floor moved the rest" was
 not the cause either.
+
+## W.209 — the landpose knee keys changed; the landknee numbers did not move
+
+Changed KEYS in src/landpose.ts: 0.083 kneeN 148->130, kneeF 149->138; 0.130
+kneeN 163->126, kneeF 164->136; 0.200 kneeN 160->138, kneeF 158->145; others
+unchanged. Only one number moved (landknee's chest-normal count 19 -> 17). The
+big facts are identical: knee steps 19.7 deg at land 0.033, mat knee jumps
+0.240 m at land 0.004, settlecheck calves 0.09/0.11, kneeN 15.3 deg at 0.08,
+landelbow 52, glitchcheck 439, motioncheck pops 2. So neither flexFloor() nor
+these landpose keys is what draws the knee at land 0.004-0.033: a third writer
+(the rig's land leg path / the W.183 seam walk) owns them.
