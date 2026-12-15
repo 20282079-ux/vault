@@ -171,6 +171,8 @@ const problems: string[] = [];
 let seamPrinted = false;
 /** W.196: the run knee table prints once too. */
 let runPrinted = false;
+/** W.202: the pop table prints once. */
+let popPrinted = false;
 const rows: string[] = [];
 
 for (const [name, p] of PATHS) {
@@ -611,6 +613,53 @@ for (const [name, p] of PATHS) {
         if (d > worst) { worst = d; worstK = k; }
       }
       console.log(`    ${String(i).padEnd(5)} ${s.st.toFixed(4)}   ${s.thighDeg.toFixed(1).padStart(7)}   ${s.kneeDeg.toFixed(1).padStart(6)}   ${s.pts.kneeN.x.toFixed(3)},${s.pts.kneeN.y.toFixed(3)}   ${(worst * 100).toFixed(1).padStart(5)} cm ${worstK}`);
+    }
+  }
+  // W.202: POPS, NOT SPEED. A joint's step is a pop only if it exceeds 3x that
+  // joint's OWN STAGE MEDIAN and exceeds BOTH neighbouring steps by > 0.03 m.
+  // The old rule (any joint step > 12 cm) flagged the landing foot coming down
+  // at the vaulter's own fall speed as a fault. This changes the measure, not a
+  // physical gate: every drawn 60 Hz frame is still measured.
+  const stepOf = (i: number, k: string): number =>
+    i > 0 && samples[i].pts[k] && samples[i - 1].pts[k]
+      ? Math.hypot(samples[i].pts[k].x - samples[i - 1].pts[k].x, samples[i].pts[k].y - samples[i - 1].pts[k].y)
+      : 0;
+  const byKey = new Map<string, number[]>();
+  for (let i = 1; i < samples.length; i++) {
+    for (const k of Object.keys(samples[i].pts)) {
+      const kk = `${k}|${samples[i].stage}`;
+      if (!byKey.has(kk)) byKey.set(kk, []);
+      byKey.get(kk)!.push(stepOf(i, k));
+    }
+  }
+  const medianOf = (a: number[]): number => {
+    const b = [...a].sort((x, y) => x - y);
+    return b.length ? b[Math.floor(b.length / 2)] : 0;
+  };
+  const medOf = (k: string, st: string): number => medianOf(byKey.get(`${k}|${st}`) ?? []);
+  interface PopRow { i: number; k: string; st: string; s: number; m: number; prev: number; next: number }
+  const popRows: PopRow[] = [];
+  for (let i = 2; i < samples.length - 1; i++) {
+    for (const k of Object.keys(samples[i].pts)) {
+      const s = stepOf(i, k);
+      const sp = stepOf(i - 1, k);
+      const sn = stepOf(i + 1, k);
+      const m = medOf(k, samples[i].stage);
+      if (s > 3 * m && s > sp + 0.03 && s > sn + 0.03) popRows.push({ i, k, st: samples[i].stage, s, m, prev: sp, next: sn });
+    }
+  }
+  if (!popPrinted) {
+    popPrinted = true;
+    console.log(`  W.202 POPS (step > 3x the joint's stage median AND > both neighbours by 0.03 m): ${popRows.length}`);
+    for (const r of popRows.slice(0, 8)) console.log(`    pop #${r.i} ${r.k} ${r.st} ${(r.s * 100).toFixed(1)} cm (median ${(r.m * 100).toFixed(1)}, prev ${(r.prev * 100).toFixed(1)}, next ${(r.next * 100).toFixed(1)})`);
+    console.log('  the far ankle, land, #1818-#1828 (step, stage median, pop?):');
+    for (let i = 1818; i <= 1828 && i < samples.length; i++) {
+      const s = stepOf(i, 'ankleF');
+      const m = medOf('ankleF', 'land');
+      const sp = stepOf(i - 1, 'ankleF');
+      const sn = stepOf(i + 1, 'ankleF');
+      const isPop = s > 3 * m && s > sp + 0.03 && s > sn + 0.03;
+      console.log(`    #${i} ${samples[i].stage} ${(s * 100).toFixed(1)} cm  median ${(m * 100).toFixed(1)}  ${isPop ? 'POP' : 'motion'}`);
     }
   }
   const restDraw = samples[samples.length - 1]?.draw ?? 0;

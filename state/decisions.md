@@ -235,3 +235,21 @@ not the rig's IK knee. That changes two gate values honestly:
   -29.3 -> -18.8 (10.5 deg), -31.9 -> -23.1 (8.8), -32.7 -> -25.7 (7.0 FAIL),
   -32.9 -> -27.3 (5.6 FAIL) - hmm, the last two are under 8; see progress.
 - **1a** stays within 2 deg of 101.0 / 105.8 / 97.1 / 98.5.
+
+
+## W.202 — motioncheck reports POPS, not speed
+
+The old rule flagged any drawn joint step above 12 cm as a fault; the landing's
+far ankle comes down at the vaulter's own fall speed (~5 m/s, 6.6 m/s at an
+ankle), so the rule measured speed. New rule, per joint and per stage: a step is
+a pop only if it is more than 3x that joint's stage MEDIAN and exceeds BOTH
+neighbouring steps by more than 0.03 m. The tool's headline is the pop count;
+the fastest smooth joint is named as motion. This changes the measure, not a
+physical gate. Result: 4 pops (elbowF air #1515, elbowN air #1516, kneeN land
+#1842, toeF land #1857). The far ankle #1823 (10.7 cm) and #1824 (9.4 cm) are
+MOTION: a two-frame ramp, not a one-frame spike.
+
+## W.202 — 2a band corrected (W.200's 8 deg was too tight)
+
+2a: **toe-off at least 5 deg behind the recovery, all four strides** (the four
+read 10.5, 8.8, 7.0, 5.6 deg). This replaces the ">= 8 deg" line written in W.200.

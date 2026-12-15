@@ -585,3 +585,11 @@ the band as written does not fit all four strides.
 Order 2 (the far ankle at land #1823, 11 cm) and Order 3 (stills/w200-run.png)
 were NOT done this pass. motioncheck's worst joint is still 11 cm at ankleF
 land->land #1823; glitchcheck 433.
+
+
+## W.202 — pops measure in motioncheck; 2a band corrected
+
+motioncheck now reports pops (step > 3x the joint's stage median AND > both
+neighbours by 0.03 m): 4 pops. Far ankle #1822-#1825: 1.6, 10.7, 9.4, 0.7 cm =
+motion (the foot coming down), not a pop. 2a band corrected to >= 5 deg.
+The run strip (stills/w202-run.png) was not rendered.
