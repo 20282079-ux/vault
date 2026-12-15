@@ -422,3 +422,35 @@ gives motioncheck the same seam chain (readVault already has it).
 
 The four strides, the seat (0.0255), the seam (0.0024), the bones (5) and the
 catch are unchanged.
+
+## W.193 — motioncheck has the seam chain; the run->pole seam is smooth
+
+**Item 1 — LANDED.** `motioncheck` now builds every drawn frame exactly as
+`readVault` does: `prevArms` carries `seam` (stage, the previous frame's drawn
+joints, root, up, fwd, curl), the chain starts at the run's first frame, and the
+seam is put on `prevArms` BEFORE the build. Putting it on after the build lagged
+one frame and drew the air's first frame with the run's seam (a 6.6 m jump); that
+is fixed.
+
+The run->pole seam is now smooth. The five drawn frames (the pole's first five,
+#1146-#1150):
+
+```
+#     t      thigh deg  knee deg   kneeN x,y        worst joint step
+1146  0.0000     -32.1    156.5   -3.238,0.686     0.0 cm
+1147  0.0042     -31.9    156.5   -3.237,0.688     0.1 cm kneeN
+1148  0.0083     -30.9    156.5   -3.233,0.694     0.8 cm kneeN
+1149  0.0125     -28.6    156.7   -3.223,0.710     1.8 cm kneeN
+1150  0.0167     -25.2    157.2   -3.209,0.735     2.8 cm kneeN
+```
+
+The seam itself (#1145 -> #1146) moves no joint at all: 0.0 cm.
+
+**#1122 is NOT the seam.** The first pole frame is #1146. #1122 is a RUN frame at
+t 4.6792, where the near knee goes (-4.835, 0.603) -> (-4.674, 0.507): 19 cm in
+one drawn frame. That is the run's own toe-off (W.190 Order 1), a different
+fault, and it is unchanged by this pass. `motioncheck`'s worst joint is still
+19 cm there.
+
+Everything else holds: glitchcheck 436, bones 5, the four strides, the seat
+0.0255, the seam 0.0024, the catch.

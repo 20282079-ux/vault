@@ -1,4 +1,4 @@
-# now — VAULTR W.191 (the leg blend is in the rig)
+# now — VAULTR W.193 (motioncheck has the seam chain; the seam is smooth)
 
 ## Goal
 

@@ -177,3 +177,13 @@
   frames). It needs `prevArms.seam`; the app and `glitchcheck` pass it, so the
   player sees the blend. `motioncheck` builds frames without it and still reads
   0.19 m - the measure, not the drawing. Give motioncheck readVault's chain.
+
+## W.193 — the seam chain must be on prevArms before the build
+
+- `readVault` passes `seam` directly to `buildRig`, so the stage-change frame
+  itself uses the new seam. A caller that carries the seam on `prevArms` must set
+  it BEFORE the build; setting it after lags one frame and draws the first frame
+  of the new stage with the old stage's seam (measured: the air's first frame
+  6.6 m low).
+- The run->pole seam is fixed (0.0-2.8 cm across its five frames). The 19 cm at
+  #1122 is the run's own toe-off, not the seam: the first pole frame is #1146.

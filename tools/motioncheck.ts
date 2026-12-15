@@ -32,7 +32,12 @@
 //   joint   no drawn joint may move more than 0.12 m in one frame (a pop at a
 //           stage seam: the run->pole seam once jumped every joint 0.33 m)
 import { VaultSim, C, DRAWN_INVERT_ANGLE, bodySegments, type Frame } from '../src/sim';
-import { buildRig } from '../src/rig';
+import { buildRig, type Rig } from '../src/rig';
+
+/** W.193: the rig's own prevArms shape, seam included. */
+type Vec2 = { x: number; y: number };
+type SeamRef = { stage: string; pose: Record<string, Vec2>; root?: Vec2; up?: Vec2; fwd?: Vec2; curl?: number };
+type PrevArms = { n: Vec2; f: Vec2; hn?: Vec2; hf?: Vec2; dn?: Vec2; df?: Vec2; seam?: SeamRef };
 
 const STEP = 1 / 240;
 const D2R = Math.PI / 180;
@@ -108,6 +113,10 @@ interface Sample {
   arms: 'pole' | 'free' | 'land';
   /** the drawn chest normal's world-y: > 0.6 is on the back (chest to the sky) */
   chestY: number;
+  /** W.193: the drawn near leg, for the run->pole seam table */
+  thighDeg: number;
+  kneeDeg: number;
+  kneeN: { x: number; y: number };
 }
 
 /** Why a drawn frame on the mat is not the landed pose, or '' when it is:
@@ -137,17 +146,23 @@ function poseMsg(why: string): string {
 }
 
 /** Every drawn joint, so a one-frame pop at a stage seam cannot hide. */
-function jointPts(f: Frame, prevArms?: { n: { x: number; y: number }; f: { x: number; y: number }; hn?: { x: number; y: number }; hf?: { x: number; y: number } }): Record<string, { x: number; y: number }> {
-  const j = buildRig(f, prevArms).j;
+function jointPts(f: Frame, prevArms?: PrevArms): { pts: Record<string, Vec2>; j: Rig['j'] } {
+  const rig = buildRig(f, prevArms);
+  const j = rig.j;
   return {
-    pelvis: j.pelvis, chest: j.chest, head: j.head,
-    hipN: j.hipN, hipF: j.hipF, kneeN: j.kneeN, kneeF: j.kneeF,
-    ankleN: j.ankleN, ankleF: j.ankleF, toeN: j.toeN, toeF: j.toeF,
-    handN: j.handN, handF: j.handF, elbowN: j.elbowN, elbowF: j.elbowF,
+    j,
+    pts: {
+      pelvis: j.pelvis, chest: j.chest, head: j.head,
+      hipN: j.hipN, hipF: j.hipF, kneeN: j.kneeN, kneeF: j.kneeF,
+      ankleN: j.ankleN, ankleF: j.ankleF, toeN: j.toeN, toeF: j.toeF,
+      handN: j.handN, handF: j.handF, elbowN: j.elbowN, elbowF: j.elbowF,
+    },
   };
 }
 
 const problems: string[] = [];
+/** W.193: the seam table prints once, not once per variant. */
+let seamPrinted = false;
 const rows: string[] = [];
 
 for (const [name, p] of PATHS) {
@@ -166,7 +181,15 @@ for (const [name, p] of PATHS) {
   let turnDone = p.turnAt === null;
   // thread the drawn elbows, as the renderer does, so this measures the arm
   // the player actually sees rather than a fresh solve per frame
-  let prevArms: { n: { x: number; y: number }; f: { x: number; y: number }; hn?: { x: number; y: number }; hf?: { x: number; y: number } } | undefined;
+  let prevArms: PrevArms | undefined;
+  // W.193: THE SEAM CHAIN, built exactly as readVault builds it. The rig's seam
+  // block (the body walk, the hand walk and W.191's leg-angle blend) only runs
+  // when prevArms.seam is present, and this tool used to set prevArms once and
+  // never again - so the blend the player sees was invisible here.
+  let prevStage: string | undefined;
+  let prevFrame: { stage: string; root: Vec2; up: Vec2; fwd: Vec2; curl: number } | undefined;
+  let prevJoints: Record<string, Vec2> | undefined;
+  let seamRef: SeamRef | undefined;
   const samples: Sample[] = [];
   let releaseAt = -1;
   // W.151: THE FLIGHT'S OWN HAND TARGET, before the rig's guard. The owner's
@@ -263,12 +286,37 @@ for (const [name, p] of PATHS) {
       }
       prevRoot = { x: f.root.x, y: f.root.y, air: true };
     } else prevRoot = undefined;
+    // W.193: step the seam chain forward one drawn frame at a time, from the
+    // run's first frame, so the seam exists by the time the pole starts.
+    if (f.stage === 'run' && prevStage !== 'run') {
+      prevArms = undefined;
+      prevStage = 'run';
+      prevFrame = undefined;
+      prevJoints = undefined;
+      seamRef = undefined;
+    }
+    if (prevStage !== undefined && prevStage !== f.stage && prevJoints && prevFrame) {
+      seamRef = { stage: prevStage, pose: prevJoints, root: prevFrame.root, up: prevFrame.up, fwd: prevFrame.fwd, curl: prevFrame.curl };
+    }
+    prevFrame = { stage: f.stage, root: f.root, up: f.up, fwd: f.fwd, curl: f.curl };
+    prevStage = f.stage;
     const [kNear, kFar] = kneeAngles(f);
-    const pts = jointPts(f, prevArms);
+    // W.193: the seam goes on BEFORE the build. readVault passes seamRef directly,
+    // so the change frame itself uses the new seam; assigning it after the build
+    // lagged one frame and drew the air's first frame with the run's seam.
+    if (prevArms) prevArms.seam = seamRef;
+    const { pts, j: rigJ } = jointPts(f, prevArms);
     // W.149a (audit): the state is MUTATED, never replaced - buildRig keeps the
     // crossing snapshot on this same object, so the re-seed must survive.
     if (!prevArms) prevArms = { n: pts.elbowN, f: pts.elbowF, hn: pts.handN, hf: pts.handF };
     else { prevArms.n = pts.elbowN; prevArms.f = pts.elbowF; prevArms.hn = pts.handN; prevArms.hf = pts.handF; }
+    prevJoints = rigJ as unknown as Record<string, Vec2>;
+    // W.193: the drawn near leg, so the run->pole seam's five blended frames can
+    // be printed whether or not the joint figure passes.
+    const segAng = (a: Vec2, b: Vec2): number => Math.atan2(b.y - a.y, b.x - a.x);
+    let flexN = segAng(rigJ.kneeN, rigJ.ankleN) - segAng(rigJ.hipN, rigJ.kneeN);
+    while (flexN > Math.PI) flexN -= 2 * Math.PI;
+    while (flexN < -Math.PI) flexN += 2 * Math.PI;
     samples.push({
       draw: drawnAng(f),
       kNear,
@@ -286,6 +334,9 @@ for (const [name, p] of PATHS) {
       upX: f.up.x,
       upY: f.up.y,
       pts,
+      thighDeg: segAng(rigJ.hipN, rigJ.kneeN) / D2R,
+      kneeDeg: Math.abs(flexN) / D2R,
+      kneeN: { x: rigJ.kneeN.x, y: rigJ.kneeN.y },
       arms: f.armMode,
       chestY: f.front * f.fwd.y,
     });
@@ -349,6 +400,7 @@ for (const [name, p] of PATHS) {
       // the hand, and at the release the whole body changes its drawn anchor
       if ((k === 'elbowN' || k === 'elbowF') && !(samples[i].onMat && samples[i - 1].onMat)) continue;
       const d = Math.hypot(p.x - samples[i - 1].pts[k].x, p.y - samples[i - 1].pts[k].y);
+
       // the air->mat seam is the one hand-over between two drawn systems (the
       // flight's own legs to the mat's leg IK) and its knee can re-solve across
       // a short chord in one frame; it is judged at its own budget below, so it
@@ -519,6 +571,24 @@ for (const [name, p] of PATHS) {
   const tContact = contactIdx < 0 ? -1 : contactIdx * STEP;
   // when the drawn body actually reaches its back: within 3 deg of the angle it
   // settles at (the landing only refines that pose)
+  // W.193: the run->pole seam's five blended frames, printed so the blend's own
+  // numbers are visible whether or not the joint figure passes.
+  const firstPole = samples.findIndex((s) => s.stage === 'pole');
+  if (firstPole > 0 && !seamPrinted) {
+    seamPrinted = true;
+    console.log('  W.193 the run->pole seam, five drawn frames (the blended near leg):');
+    console.log('    #     t      thigh deg  knee deg   kneeN x,y        worst joint step');
+    for (let i = firstPole; i < Math.min(firstPole + 5, samples.length); i++) {
+      const s = samples[i];
+      let worst = 0;
+      let worstK = '';
+      for (const [k, p] of Object.entries(s.pts)) {
+        const d = Math.hypot(p.x - samples[i - 1].pts[k].x, p.y - samples[i - 1].pts[k].y);
+        if (d > worst) { worst = d; worstK = k; }
+      }
+      console.log(`    ${String(i).padEnd(5)} ${s.st.toFixed(4)}   ${s.thighDeg.toFixed(1).padStart(7)}   ${s.kneeDeg.toFixed(1).padStart(6)}   ${s.kneeN.x.toFixed(3)},${s.kneeN.y.toFixed(3)}   ${(worst * 100).toFixed(1).padStart(5)} cm ${worstK}`);
+    }
+  }
   const restDraw = samples[samples.length - 1]?.draw ?? 0;
   const supineAt = restDraw - turnDir * 3 * D2R;
   let tSupine = -1;
