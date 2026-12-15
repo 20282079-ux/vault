@@ -260,3 +260,24 @@ The angle pops read 222 (204 + 18 real fast bends at the land's seam).
 pole's -0.002 m far clearance (2 mm inside the thigh, runcheck); 2a's second
 stride 1.3 deg; the bone-length count 35 (the target under 10); the run's own
 kneeN 0.18 m at t 4.679, now the largest drawn step left (`motioncheck`).
+
+## W.184 — the hand-over's seat, measured (not yet fixed)
+
+`tools/w184probe.ts` prints the hand-over one 1/240 s frame at a time (t 4.48-4.66)
+and the run's knee around #1122. What it found:
+
+- the drawn hands sit on the shaft to 0 mm until t 4.525; then the far hand
+  drifts 0.7 -> 6.0 mm off the shaft's line over five frames, and at **t 4.5542
+  it snaps back to 0.6 mm**: the drawn pair's separation (the seat) goes
+  0.3753 -> 0.3860 m in one 1/240 s frame. That single 10.8 mm step is
+  gripcheck's 0.0168 m per 1/60 s at t 4.56.
+- the drawn tip moves **0.0702 m** in that frame, ~2 cm more than its usual
+  0.05: the pole's own direction turns ~1 deg in one frame, and a 0.44 m seat
+  turned that into the 10.8 mm hand step. The run's carry direction is smooth
+  in plantT, so the turn is the plant's own switch, not the carry's aim; I did
+  not find the line and did not change it. `gripcheck` is still 0.0168.
+- the run's 0.18 m knee step at #1122 is the FK's thigh angle moving ~22 deg in
+  one drawn frame at the toe-off; the foot's own position moves with it.
+
+Not changed this pass: gripcheck 0.0168, the pole's -0.002 m, the run's 0.18 m
+knee, the 13 kneeF-ankleF frames, the feet's 0.05 m seam step, 2a's 1.3 deg.
