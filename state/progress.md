@@ -131,3 +131,16 @@ unchanged), `carryshape` PASS; `runcheck` 1 problem x3 plantQ (the pole 1.1 cm
 from the thigh), `motioncheck` 5, `gripcheck` 4, `seamwalk` 2, `airarmcheck` 2,
 `headcheck` 3, `landelbow` 54. `stills/w180-run.png` and
 `stills/w180-glitch.png` rendered.
+
+## W.180b — the audit's fix: the elbows solve after the torso
+
+The audit's top gap: the arms were 365 of the 402 stretches because `buildRig`
+solved the elbows from the pre-projection shoulders. The elbows now solve in the
+same rigid pass, AFTER the torso's projection, and with the bend's sign fixed:
+the stretch count fell **402 -> 108** — elbowN-handN 40 (worst 0.0305 at f393),
+elbowF-handF 31 (0.0188 at f402), kneeN-ankleN 19, kneeF-ankleF 18. The 146
+limb-through-torso lines did not return (1), and the land's 39 cm elbow step is
+gone from motioncheck (the air's kneeF 33 cm remains). The whole glitch count is
+**537**. The pass moved the catch's far chord 0.577 -> 0.607 and its far elbow
+136.9 -> 156.3 deg: reported in `state/now.md` as the owner's rule-3 conflict, not
+chosen. `tools/w180probe.ts` is scratch and should be deleted.

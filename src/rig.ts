@@ -2032,10 +2032,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const n = side >= 0 ? base : { x: -base.x, y: -base.y };
       return ik2(root, end, upper, lower, n, undefined, L.ikClamp).mid;
     };
-    // The arms stay with their own solvers: the pin and the W.177 cap own the
-    // elbow's side, and re-solving them here flipped an arm across the trunk for
-    // a frame (146 limb-through-torso lines) and stepped the land's far elbow
-    // 39 cm (motioncheck). Their 190 stretch frames are named, not hidden.
+    // W.180b (the audit's fix): the arms are solved here too, AFTER the torso's
+    // projection, so the elbows are exact for the shoulders the frame actually
+    // draws. W.180's first attempt ran before the shoulders moved and with the
+    // bend's sign inverted: it flipped an arm across the trunk for a frame (146
+    // lines) and stepped the land's far elbow 39 cm. With the sign fixed and the
+    // order right, the elbow keeps its own side.
+    joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
+    joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
     joints.kneeN = solve(joints.hipN, joints.ankleN, L.thigh, L.shin, joints.kneeN);
     joints.kneeF = solve(joints.hipF, joints.ankleF, L.thigh, L.shin, joints.kneeF);
   }
