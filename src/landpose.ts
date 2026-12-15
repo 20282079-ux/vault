@@ -88,6 +88,13 @@ const PLANT = 6 / 60;
  *  so the land pose's own legs must use 0.085 too or the drawn knee flex reads
  *  20 deg larger than the pose's (the far knee stepped 20.6 deg at land 0.083). */
 const REST_HIP = 0.085;
+/** W.226: the rig's REST chest->shoulder bone (0.169 m, W.180): the seam's
+ *  measured 0.1704 is 1.4 mm longer, so the LP's shoulders sat 1.4 mm further
+ *  from the chest than the drawn ones and the drawn arm chord differed from the
+ *  pose's own by ~1 mm - enough to turn the elbow 5-6 deg a 240 Hz frame in the
+ *  side roll, where the bend is sqrt-sensitive to the chord. Measured here like
+ *  W.223's REST_HIP: the pose's shoulder IS the drawn shoulder. */
+const REST_SHOULDER = 0.169;
 
 export const LAND_KEY_TIMES = [0.083, 0.130, 0.200, 0.350, 0.475, 0.550, 0.600, 0.650, 0.700, 0.750, 0.800, 0.850, 0.900, 0.950, 1.200] as const;
 
@@ -442,8 +449,8 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   const head = add(neck, headDir, seam.bones['neck-head']);
 
   const chestTurn = at(sChest, chestDir);
-  const shN = add(chest, rot(sShN, chestTurn), seam.bones['chest-shoulderN']);
-  const shF = add(chest, rot(sShF, chestTurn), seam.bones['chest-shoulderF']);
+  const shN = add(chest, rot(sShN, chestTurn), REST_SHOULDER);
+  const shF = add(chest, rot(sShF, chestTurn), REST_SHOULDER);
   const hipN = add(pelvis, rot(sHipN, at(seam.up, up)), REST_HIP);
   const hipF = add(pelvis, rot(sHipF, at(seam.up, up)), REST_HIP);
   // W.223: the rest hips (the table's rest root/up at the 0.724 local x): the
@@ -491,9 +498,18 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // W.223: 1.5 cm in toward the shoulder at the plant (near bend 121-129 at
   // 0.10-0.12; the 0.569 chord read 132.9), back to the measured contact x
   // over 0.10-0.20 so the 0.20+ chord keeps its 0.60 m straight plant arm.
-  const nearIn = -0.015 * smooth(clamp(t / 0.083, 0, 1)) * (1 - smooth(clamp((t - 0.10) / 0.10, 0, 1)));
+  // W.226: 0.8 cm, not 1.5: on the mat-side branch the near elbow sits under
+  // the chord and runs at the 129 deg bend limit at 0.10-0.12; the hand stays
+  // a little further out so the elbow clears the foam.
+  const nearIn = -0.008 * smooth(clamp(t / 0.083, 0, 1)) * (1 - smooth(clamp((t - 0.10) / 0.10, 0, 1)));
+  // W.226: the far hand plants 6.5 cm further downrange (the seam's own far
+  // contact is 6.535; the near hand already sits at 6.59). Its mat-side elbow
+  // is the lower branch: at the seam's x it sat 2-5 cm inside the foam through
+  // the catch; at 6.600 it clears the foam by >= 1 cm at every 60 Hz row and
+  // the 0.60 m chord cap pulls it to 6.590 at the plateau like the near arm.
+  const FAR_IN = 0.065;
   const xN = lerp(contactN.x, restNX, kSlideN) + nearIn;
-  const xF = lerp(contactF.x, restFX, kSlideF);
+  const xF = lerp(contactF.x, restFX, kSlideF) + FAR_IN;
   // W.118: the seam's hand is 0.22 m ABOVE the foam. The plant must not snap:
   // the hand's y is a 5-frame straight blend from the seam's own y to the live
   // foam, then the foam carries it. At 0.000 the seam is returned exactly, so
@@ -506,7 +522,13 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   const kP = 1.15 * u0 - 0.15 * u0 * u0;
   // W.119d: the pad wins. Both drawn hands' y is the live foam + the radius for
   // every frame from the plant on (the clamp is gone).
-  const handNY = t < PLANT ? lerp(s.handN.y, padHandY(xN), kP) : padHandY(xN);
+  // W.226: a 1.2 cm hover of the near hand through the first catch frames
+  // (0.083-0.165): on the mat-side branch the elbow sits below the chord and
+  // at 0.10-0.14 the pad under it (0.551-0.544) has not dented yet; on the
+  // pad the elbow dipped 8-14 mm into the foam. The hand settles on the pad by
+  // 0.17, and the bend stays inside the 121-129 fact at 0.10-0.12.
+  const nearLift = 0.012 * smooth(clamp((t - 0.083) / 0.02, 0, 1)) * (1 - smooth(clamp((t - 0.135) / 0.03, 0, 1)));
+  const handNY = (t < PLANT ? lerp(s.handN.y, padHandY(xN), kP) : padHandY(xN)) + nearLift;
   const handFY = t < PLANT ? lerp(s.handF.y, padHandY(xF), kP) : padHandY(xF);
   // the far hand's y comes from its drawn x (one state, one owner)
   // W.191 (owner's rule): LET THE HAND ABSORB THE STRAIGHT. At land 0.19-0.21
@@ -517,14 +539,49 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // shoulder, toward the pad's own line: 1.5 cm of hand is invisible where 13
   // deg of elbow is not, and the elbow keeps a bend it can hold.
   const CHORD_MAX = 0.6;
-  const seat = (sh: Vec, h: Vec): Vec => {
-    const d = Math.hypot(h.x - sh.x, h.y - sh.y);
-    if (d <= CHORD_MAX || d < 1e-6) return h;
-    const k = CHORD_MAX / d;
-    return { x: sh.x + (h.x - sh.x) * k, y: sh.y + (h.y - sh.y) * k };
+  // W.226: THE MAT-SIDE ARM BRANCH. The owner's landing: elbows at or below
+  // their own shoulder, on the foam, beside the head. The chest-normal branch
+  // (W.119f) puts the elbow ABOVE the chord (landelbow read +0.034/+0.052
+  // near, +0.076/+0.083 far over land 0.10-0.45). The arms now take the other
+  // branch (side -1: elbow under the shoulder-hand chord) through the catch,
+  // and roll back to the chest-normal side at ARM_SIDE_T for the fold and the
+  // rest (the free-mode keys from 0.50 are unchanged: the + branch at 0.50 is
+  // the fold's own start). The roll is spread: the chord is raised to the
+  // arm's full 0.62 m reach at the switch (the arm straightens, h = 0 on the
+  // chord line) and the bend runs at FLIP_RATE = 600 deg/s away from it,
+  // 2.5 deg a 240 Hz frame (the posecheck land turn cap is 3). The hands
+  // absorb the straight: they slide <= 2 cm on the foam over the +-47 ms
+  // window around the switch and are on the pad before and after. (The far
+  // arm's window runs past 0.50: its 0.50 key is the rolled IK pose and the
+  // free arm continues from it.)
+  const ARM_SIDE_T = 0.45;
+  const FLIP_RATE = 600;
+  const REACH_FULL = 0.62;
+  const flipChord = (tt: number): number => {
+    const q = (FLIP_RATE * Math.abs(tt - ARM_SIDE_T)) / 199.2;
+    return REACH_FULL - q * q;
   };
-  const handIKN = seat(shN, { x: xN, y: handNY });
-  const handIKF = seat(shF, { x: xF, y: handFY });
+  const seat = (sh: Vec, x: number, y: number): Vec => {
+    const raw = Math.hypot(x - sh.x, y - sh.y);
+    const cPlan = Math.min(raw, CHORD_MAX);
+    const c = Math.max(cPlan, flipChord(t));
+    if (c <= raw + 1e-9) {
+      if (raw <= c + 1e-9) return { x, y };
+      const k = c / raw;
+      return { x: sh.x + (x - sh.x) * k, y: sh.y + (y - sh.y) * k };
+    }
+    // the roll: the hand slides out along the pad to the chord the arm's
+    // straightening needs (the pad carries it: its y is the live foam + skin)
+    let x2 = x + (c - raw);
+    for (let i = 0; i < 4; i++) {
+      const y2 = padHandY(x2);
+      const d = Math.hypot(x2 - sh.x, y2 - sh.y) || 1;
+      x2 += ((c - d) * (x2 - sh.x)) / d;
+    }
+    return { x: x2, y: padHandY(x2) };
+  };
+  const handIKN = seat(shN, xN, handNY);
+  const handIKF = seat(shF, xF, handFY);
   // W.119f (owner's rule): the bend side is BODY-space, not world-space. The
   // chest's own normal is the back-to-front axis. The sign of cross(chord,
   // chestNormal) is taken once and never flipped; the torso's roll turns that
@@ -545,7 +602,10 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // unwrapped angle from 0.50 to 1.200. No chest->shoulder base, no side, no
   // offsets, so a straight line between two ends cannot step.
   const armMode = (sh: Vec, handIK: Vec, upBone: number, loBone: number, keys: FreeKey[] | null, ik: boolean): { el: Vec; hand: Vec } => {
-    if (ik || !keys) return { el: solve2(sh, handIK, upBone, loBone, sgn(sub(handIK, sh), chestNorm) || 1), hand: handIK };
+    if (ik || !keys) {
+      const side = (t < ARM_SIDE_T ? -1 : 1) * (sgn(sub(handIK, sh), chestNorm) || 1);
+      return { el: solve2(sh, handIK, upBone, loBone, side), hand: handIK };
+    }
     // W.119r: solved middle keys on the mat, linear in unwrapped angle
     let i = 0;
     while (i < keys.length - 2 && t > keys[i + 1].t) i++;
