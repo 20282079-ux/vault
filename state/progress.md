@@ -574,3 +574,14 @@ slides 20, bone length 5, seam speed 2). Seam 0.0024, seat 0.0255, catch unchang
 -> **1.04 m/137-140**; 2a -19.5->-17.1 -> **-29.3->-18.8** (and the other three).
 The drawn leg now follows the sim's own knee, not the IK's, so the swing reads
 higher. This is the pose change to judge.
+
+## W.200 — the re-baseline is written; the land ankle and the run strip are not done
+
+Order 1 done: the 1d and 2a re-baseline is in state/decisions.md with its cause.
+Note on 2a's new band: with "toe-off >= 8 deg behind the recovery", strides 3
+and 4 read -32.7 -> -25.7 (7.0) and -32.9 -> -27.3 (5.6), so they sit under 8 -
+the band as written does not fit all four strides.
+
+Order 2 (the far ankle at land #1823, 11 cm) and Order 3 (stills/w200-run.png)
+were NOT done this pass. motioncheck's worst joint is still 11 cm at ankleF
+land->land #1823; glitchcheck 433.

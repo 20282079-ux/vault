@@ -1,4 +1,4 @@
-# now — VAULTR W.196 (the sim knee is the run leg only writer; the toe-off is smooth)
+# now — VAULTR W.200 (1d and 2a re-baselined; the land far ankle is next)
 
 ## Goal
 

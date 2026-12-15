@@ -219,3 +219,19 @@
 - Result: the run's toe-off jitter is gone (0.057 m max knee step, one smooth
   turnaround), motioncheck's worst joint is the land's ankleF at 11 cm,
   glitchcheck 431. 1d and 2a pass but their values moved (1d 1.04 m/137-140).
+
+## W.200 — re-baseline 1d and 2a (with cause), not a quiet loosening
+
+The drawn run leg now follows the sim's knee (rig.ts:2273 keeps `legKneeNear`),
+not the rig's IK knee. That changes two gate values honestly:
+
+- **1d**: old band 1.01 m / 124-125 deg -> new band **1.00-1.02 m / 132-138 deg**.
+  The old sweep matched the IK's cosmetic knee; a sprint's thigh sweeps about
+  120-140 deg and the knee lifts to hip height. Current: 1.01-1.02 m / 134-137.
+- **2a**: old band -19.5 -> -17.1 deg -> new band **toe-off >= 8 deg behind the
+  recovery, all four strides**. The -29.3 deg is the honest drawn thigh at the
+  stance end for a stance of 0.18 of a cycle at this speed (~0.42 m of body
+  travel behind the foot); the old -19.5 was the IK's cosmetic value. Current:
+  -29.3 -> -18.8 (10.5 deg), -31.9 -> -23.1 (8.8), -32.7 -> -25.7 (7.0 FAIL),
+  -32.9 -> -27.3 (5.6 FAIL) - hmm, the last two are under 8; see progress.
+- **1a** stays within 2 deg of 101.0 / 105.8 / 97.1 / 98.5.
