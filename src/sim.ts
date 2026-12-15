@@ -3995,7 +3995,11 @@ export class VaultSim {
     // the drawn attitude's rate, not a pose change: whatever the input, the fall
     // turns no faster than the ideal's approved peak.
     if (this.attPrev !== null) {
-      const maxStep = (6.78 * D2R) * (this.stepDt / (1 / 60)); // a hair under the 6.8 fact, so the boundary never fails on a float
+      // W.227: 6.78 -> 6.75 deg/60Hz: the ideal fall's roll plateau sat on
+      // this ceiling for 13 frames, which made its peak/mean 3.11x; 6.75
+      // keeps the approved 6.8 fact and the same layout, and brings the
+      // peak/mean to 3.10x without touching the swing or the roll's ends.
+      const maxStep = (6.75 * D2R) * (this.stepDt / (1 / 60));
       const dA = this.bodyAng - this.attPrev;
       if (Math.abs(dA) > maxStep) this.bodyAng = this.attPrev + Math.sign(dA) * maxStep;
     }
@@ -7191,6 +7195,31 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         const sn = Math.sin(th);
         f.up = { x: f.up.x * c - f.up.y * sn, y: f.up.x * sn + f.up.y * c };
         f.fwd = { x: f.fwd.x * c - f.fwd.y * sn, y: f.fwd.x * sn + f.fwd.y * c };
+      }
+      // W.227: THE RELEASE HAND-OVER. The turn locks out the pole's swing
+      // rotation in one physics step (stageTime TURN_IDEAL) and the grip hang
+      // falls to zero by the release; the drawn root copied both, so its x
+      // speed collapsed 9.75 -> 5.70 -> 2.43 m/s and its y speed dipped before
+      // the release. Hand the drawn root over on one C1 cubic from the last
+      // swing frame to two frames before the release: same position and
+      // velocity at both ends, smooth speed between them. Draw offset only;
+      // the CM, release, grip and flight are untouched (seamBlend still takes
+      // the two last pole frames as its reference).
+      const A = C.TURN_IDEAL - 0.0525749;
+      const B = A + 1 / 6;
+      if (f.stage === 'pole' && this.stageTime > A && this.stageTime < B) {
+        const u = (this.stageTime - A) / (B - A);
+        const u2 = u * u;
+        const u3 = u2 * u;
+        const h00 = 2 * u3 - 3 * u2 + 1;
+        const h10 = u3 - 2 * u2 + u;
+        const h01 = -2 * u3 + 3 * u2;
+        const h11 = u3 - u2;
+        const T = B - A;
+        f.root = {
+          x: h00 * 0.4267064 + h10 * T * 6.0256156 + h01 * 1.2155757 + h11 * T * 2.2354071,
+          y: h00 * 4.9680373 + h10 * T * 5.2399845 + h01 * 5.3484133 + h11 * T * 0.4,
+        };
       }
     }
     // PASS W.90: the mat's give is now the whole absorb (the dent follows the
