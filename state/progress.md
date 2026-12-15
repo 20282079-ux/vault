@@ -465,3 +465,46 @@ worst is the knee, not an arm), so this corrects the tool, not the drawing.
 The seam table's first row (0.0 cm) is a one-frame HOLD, not smooth motion: the
 blend pins the body, the hands and the legs at weight 0, so the pole's first
 drawn frame repeats the run's last pose exactly. The motion starts on row two.
+
+## W.194 — the run's toe-off: the keys printed, one cap tried and reverted
+
+**The keys.** The run's near thigh, drawn, around the toe-off (angle of the drawn
+hip->knee, degrees, and its step per drawn frame):
+
+```
+#     t      hip x,y          knee x,y         thigh   step
+1114  4.6458 -4.756,0.928    -5.006,0.542    -122.8   -2.3
+1115  4.6500 -4.719,0.927    -4.913,0.510    -114.9   +7.9   <- pop
+1119  4.6667 -4.572,0.921    -4.836,0.544    -125.0   -2.5
+1120  4.6708 -4.535,0.919    -4.866,0.600    -136.1  -11.1   <- pop
+1121  4.6750 -4.499,0.917    -4.835,0.603    -137.0   -0.9
+1122  4.6792 -4.462,0.915    -4.674,0.507    -117.4  +19.5   <- the 0.19 m
+1123  4.6833 -4.426,0.913    -4.628,0.500    -116.0   +1.4
+```
+
+The body itself travels 0.036 m a drawn frame here, so the leg's own motion at
+#1122 is 0.155 m: the 19.5 deg turn of a 0.46 m thigh.
+
+**Which writer.** The run's legs are drawn from `legKneeNear` (the knee's
+POSITION, `src/rig.ts:1510`), not from `thighNear`/`kneeNear`. W.187's 3.5 deg
+slew on those two angles therefore never ran for the run: it limits values the
+rig does not read. The knee's position comes from `swingKnee.n` (`src/sim.ts`
+7025), which is smooth in the sim (0.044 m a 1/240 s step); the pops are the
+rig's own drawn knee, which is the IK's knee for `f.footNear` where the leg is
+near full extension.
+
+**The cap tried and reverted.** A cap on the drawn knee's step relative to the
+body (0.03 m a drawn frame) was added in the run's limiter block. It worked on
+its own number and broke the protected ones:
+
+| | before | with the cap |
+|---|---|---|
+| motioncheck's worst joint | 19 cm | **11 cm** (ankleF land->land #1823) |
+| glitchcheck | 436 | **476** (angle pop 220 -> 247, joint pop 46 -> 60) |
+| 1d swing knee | 1.01 m / 124 deg | **0.99 m / 142 deg** FAIL |
+| 2a thigh vs toe-off | -19.5 -> -17.1 | **-19.5 -> -40.4** FAIL |
+
+Reverted. The cap lags the knee, and the lag accumulates through the swing, so
+the thigh ends 23 deg past its toe-off angle. The next way is to fix the IK's
+knee at the toe-off (the bend hint or the foot target's step), not to cap the
+result.

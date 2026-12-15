@@ -1,4 +1,4 @@
-# now — VAULTR W.193 (motioncheck has the seam chain; the seam is smooth)
+# now — VAULTR W.194 (the run leg limiter is dead; the toe-off is the IK)
 
 ## Goal
 

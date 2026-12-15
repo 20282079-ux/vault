@@ -7181,6 +7181,10 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     }
     // 2. the run's drawn thigh and shin: 3.5 deg a frame, so no drawn joint in
     //    the run steps more than 0.03 m (motioncheck's 0.19 m at #1122).
+    //    W.194: this slew is DEAD for the run - the run's legs are drawn from
+    //    legKneeNear (the knee's position), not these angles. A cap on the drawn
+    //    knee's step was tried and reverted: it broke 1d and 2a and raised
+    //    glitchcheck 436 -> 476 (see state/progress.md).
     if (stageNow === 'run') {
       // 3.5 deg per DRAWN frame (60 Hz) = 0.875 deg a 1/240 s frame.
       const lim = ((3.5 / 4) * Math.PI) / 180;

@@ -194,3 +194,11 @@
   the seam's 0.0 cm is a 16 ms hold. The motion starts on the second frame.
 - A tool that carries the rig's state must pass `dn`/`df` as well as `n`/`f`:
   without them `capElbowTurn` returns the raw solve and the elbow caps are off.
+
+## W.194 — the run's leg limiter limits values the rig does not read
+
+- The run's drawn legs come from `legKneeNear` (a position), not `thighNear`/
+  `kneeNear` (angles). Any limiter on those angles is dead for the run.
+- Capping the drawn knee's step relative to the body fixes the joint figure
+  (19 -> 11 cm) but breaks 1d and 2a and raises glitchcheck to 476. Reverted.
+  The fault is the IK's knee near full extension at the toe-off, not the result.
