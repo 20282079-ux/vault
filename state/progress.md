@@ -642,3 +642,15 @@ big facts are identical: knee steps 19.7 deg at land 0.033, mat knee jumps
 landelbow 52, glitchcheck 439, motioncheck pops 2. So neither flexFloor() nor
 these landpose keys is what draws the knee at land 0.004-0.033: a third writer
 (the rig's land leg path / the W.183 seam walk) owns them.
+
+## W.210 — the chord pull changed nothing: the gates read landPose, not the mat solve
+
+Pulled the land's hip->foot chord to 0.835 m from land 0.04 to 0.20 s (easing
+back by 0.35 s) in the mat solve (side() in sim.ts). Every gate number is
+identical to W.209 (19.7 deg step at 0.033, 0.240 m knee jump at 0.004, chest
+normal 17/265, calves 0.09/0.11, landelbow 52, glitchcheck 439, pops 2). Together
+with W.206/W.207 (flexFloor) that is THREE writers that do not move these
+numbers; only the landpose key edit (W.209) moved one (19 -> 17).
+rig.ts:1928 takes the drawn landing pose from f.landPose.joints when it exists,
+so landPose is the drawn land; the frames land 0.004-0.033 come from the curve
+BEFORE its first key (0.083), i.e. from the seam hand-over, not from any key row.
