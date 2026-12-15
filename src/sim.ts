@@ -5415,9 +5415,16 @@ export class VaultSim {
       // PASS W.14: the whip's drawn lag, WINDOWED. At pole 0.558-0.575 the
       // authored legs swing while the hips themselves travel 0.079-0.091 m in
       // the frame, and the drawn toe covered 0.22 m. The cap is tight only
-      // inside the whip (0.53-0.61 s of the pole stage) and loose enough
-      // elsewhere to re-sync in a frame or two.
-      if (this.stageTime > 0.53 && this.stageTime < 0.61) {
+      // inside the whip and loose enough elsewhere to re-sync in a frame or two.
+      // W.226: the window opens at 0.49 and closes at 0.62 (old 0.53-0.61).
+      // The rebuilt W.223 table starts the trunk's 93.6 -> 166.58 turn at 0.50,
+      // so the old window started a frame too late: at pole 0.52 the drawn far
+      // ankle still moved 0.304 m in one 1/120 s frame with the legs riding the
+      // trunk. Letting the legs trail from 0.49 to 0.62 makes the legs whip
+      // after the trunk (the real swing order) and brings the far ankle's worst
+      // whip step to 0.179 m at 0.521, with the catch-up after 0.62 under the
+      // same old cap (worst pole toe step 0.189 m).
+      if (this.stageTime > 0.49 && this.stageTime < 0.62) {
         const k = Math.max(0.25, this.stepDt * 120);
         const cap = (p: number, q: number, m: number): number => p + clamp(q - p, -m, m);
         if (!this.drawLeg) this.drawLeg = { tn: thighNear, tf: thighFar, kn: kneeNear, kf: kneeFar, an: ankleNear, af: ankleFar };
