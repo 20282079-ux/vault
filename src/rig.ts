@@ -771,6 +771,37 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       if (f.handFreeNear) f.handFreeNear = mix(hN, f.handFreeNear);
       if (f.handFreeFar) f.handFreeFar = mix(hF, f.handFreeFar);
     }
+    // W.191 CHANGE 1: THE RUN->POLE SEAM'S LEGS BLEND ON THE ANGLES. The run's
+    // block sets thighNear = 0 at the plant while the pole's first frame is the
+    // FK's own pose, so the near knee stepped 0.55 m in one drawn frame
+    // (motioncheck #1122). The pole's first five drawn frames blend the thigh's
+    // body-relative angle and the knee's flexion from the seam's own drawn leg
+    // to the pole's, so the knee and the ankle are placed from a continuous
+    // angle and the bones stay at their rest lengths.
+    if (seamIn.stage === 'run' && f.stage === 'pole') {
+      const kLeg = smoothstep(Math.min(1, Math.max(0, f.phaseTime / (5 / 60))));
+      const segAng = (a: Vec, b: Vec): number => Math.atan2(b.y - a.y, b.x - a.x);
+      const bodyAng = (u: Vec): number => Math.atan2(u.y, u.x) + Math.PI;
+      const seamBody = bodyAng(seamIn.up ?? f.up);
+      const flexOf = (h: Vec, k2: Vec, a: Vec): number => {
+        let d = segAng(k2, a) - segAng(h, k2);
+        while (d > Math.PI) d -= 2 * Math.PI;
+        while (d < -Math.PI) d += 2 * Math.PI;
+        return Math.abs(d);
+      };
+      for (const side of ['N', 'F'] as const) {
+        const h0 = seamIn.pose[`hip${side}`];
+        const k0 = seamIn.pose[`knee${side}`];
+        const a0 = seamIn.pose[`ankle${side}`];
+        if (!h0 || !k0 || !a0) continue;
+        const th0 = segAng(h0, k0) - seamBody;
+        const kn0 = flexOf(h0, k0, a0);
+        const thKey = side === 'N' ? 'thighNear' : 'thighFar';
+        const knKey = side === 'N' ? 'kneeNear' : 'kneeFar';
+        f[thKey] = th0 + (f[thKey] - th0) * kLeg;
+        f[knKey] = kn0 + (f[knKey] - kn0) * kLeg;
+      }
+    }
     // W.190 ORDER 1: TRIED AND REVERTED. Blending the FEET from the seam's
     // ankles changed nothing: at the run->pole seam the pole's legs are the FK's
     // own angles (`thighNear`), not `legAnkleNear`, so the ankle blend is dead

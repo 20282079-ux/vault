@@ -1,4 +1,4 @@
-# now — VAULTR W.190 (the knee step is an angle hand-over)
+# now — VAULTR W.191 (the leg blend is in the rig)
 
 ## Goal
 

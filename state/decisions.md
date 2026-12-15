@@ -170,3 +170,10 @@
 - The draw limiter's state is stepped at 240 Hz while its limits are per drawn
   frame (2431 vs 524). It must step once per drawn frame with that frame's own
   elapsed time.
+
+## W.191 — the leg blend needs the seam chain, and motioncheck lacks it
+
+- The run->pole leg blend lives in the rig's seam block (the angles, five drawn
+  frames). It needs `prevArms.seam`; the app and `glitchcheck` pass it, so the
+  player sees the blend. `motioncheck` builds frames without it and still reads
+  0.19 m - the measure, not the drawing. Give motioncheck readVault's chain.

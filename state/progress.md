@@ -407,3 +407,18 @@ drawn frame is 1/60 s, but the drawn frames are not always four sim steps apart
 (the app's accumulator). The limits are written per drawn frame, so they are
 applied about four times too often. The fix is to step the limiter once per
 drawn frame with the frame's own elapsed time; not done.
+
+## W.191 — the run->pole leg blend is in the rig; motioncheck does not pass the seam
+
+**Change 1 — LANDED IN THE RIG, NOT MEASURED BY motioncheck.** The pole's first
+five drawn frames blend the thigh's body-relative angle and the knee's flexion
+from the seam's own drawn leg (the run's last) to the pole's, so the knee and the
+ankle are placed from a continuous angle and the bones stay exact. It runs in the
+rig's seam block, which needs `prevArms.seam`: the app and `glitchcheck` pass it,
+`motioncheck` does not, so motioncheck still reads 0.19 m at #1122. The next pass
+gives motioncheck the same seam chain (readVault already has it).
+
+**Change 2 (the pole through the hands) — NOT DONE.**
+
+The four strides, the seat (0.0255), the seam (0.0024), the bones (5) and the
+catch are unchanged.
