@@ -1,4 +1,4 @@
-# now — VAULTR W.227 (every drawn-pose gate and the release seam pass; the plant/turnover root steps and the air's feet and arms are the open items)
+# now — VAULTR W.228 (every drawn-pose, seam and timing gate passes; the hands on the shaft (gripcheck) and the air's feet and arms are the open items)
 
 ## Goal
 

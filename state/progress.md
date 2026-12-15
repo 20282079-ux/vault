@@ -726,3 +726,10 @@ printed/rendered.
 - `seamcheck` overall still FAIL: 3 hip-envelope faults and 13 root-path steps at frames 291, 315-320, 322, 328-329 - the pre-existing plant/turnover, not the release.
 - Green: posecheck 0, invertcheck 0, swingtime 0, swinglegscheck, settlecheck, landknee, matcheck, legcheck, airshape, tuckcheck, airfootcheck, releasesmooth. glitchcheck 415.
 - Bundle `index-B24NG3Sx.js`, gh-pages `69832b4`.
+
+## W.228 — the plant and takeoff (2026-12-15)
+- `src/sim.ts` ~378-425: `W228_KNOTS` + `w228RootAt` - one C1 cubic chain drawn root from the first pole frame to W.227's hand-over (16 knots, velocity-matched).
+- `src/sim.ts` ~5515: the chain is applied to the drawn root before the legs are posed. `src/sim.ts` ~7180: the pin-root seat shift is skipped inside the chain's window so it cannot pull the root back off it.
+- `seamcheck` FAIL -> PASS: 0 root-path steps, 0 hip-envelope faults (hip peak 7.78 m/s, was 12.91 at frame 316). Every other gate unchanged: posecheck 0, invertcheck 0, swingtime 0, swinglegscheck, settlecheck, landknee, matcheck, legcheck, airshape, tuckcheck, airfootcheck, releasesmooth PASS, motioncheck 0, glitchcheck 414, simcheck ARC OK (CM 5.387, peak 5.391), carrypair exact.
+- `gripcheck` still FAIL 3 (its own pre-existing facts): grip width 0.355-0.446 vs 0.44 +- 0.02; carry split 0.0255 m jump at t 4.57; the drawn bottom hand returns to 0.001 m of the shaft from 0.824 s. Next pass.
+- Bundle `index--sCQlcyV.js`, gh-pages `bca6308`.
