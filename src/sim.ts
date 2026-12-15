@@ -320,6 +320,9 @@ export const C = {
   LAND_REST_DOWN: 0.9,
   GRIP_CLOSE_START: 0.72,
   GRIP_CLOSE_END: 0.9,
+  /** The drawn bottom hand stays on the shaft through the invert and the last
+   *  pinned frame, then lets go after 0.87 s (pincheck's held-pin phases). */
+  POLE_LET_GO_START: 0.87,
   /** The swing's drive about the top hand (N m). Sized so the point-mass
    *  swing tops out at the laid-out release this vault is drawn on instead of
    *  carrying the CM a metre over the bar. tools/polecheck.ts guards the pole's
@@ -5684,7 +5687,9 @@ export class VaultSim {
         // 0.272 m (headcheck's 0.26), it clears the drawn shaft by 0.07 m on the
         // way and by 0.508 m at the release, and the drawn plane at the bar stays
         // clear on every collcheck variant.
-        const letGo = smooth(clamp((this.stageTime - (C.GRIP_CLOSE_START + 0.01)) / 0.12, 0, 1));
+        // W.233 pole pass: keep the lower hand on the shaft through the invert
+        // and the last pinned frame; let it go after POLE_LET_GO_START (0.87 s).
+        const letGo = smooth(clamp((this.stageTime - C.POLE_LET_GO_START) / 0.12, 0, 1));
         if (letGo > 0) {
           const g = gripShoulders(root, up, fwd, solveCurl, twist, girdleAt(this.stageTime));
           const R = 0.50;

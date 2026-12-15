@@ -1100,7 +1100,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // shaft while both hands hold it. The sim's pole hand sits on the sim's own
     // pole; the drawn pole is a different arc, so the drawn pair read 0.44 down
     // to 0.355. After the close-off the let-go path owns the hand.
-    const heldLow = f.stage === 'run' || (f.stage === 'pole' && f.phaseTime < C.GRIP_CLOSE_START);
+    const heldLow = f.stage === 'run' || (f.stage === 'pole' && f.phaseTime < C.POLE_LET_GO_START);
     const lowTarget = heldLow && f.handTop
       ? polePointOn(polePath(f.tip, f.handTop, f.bend, 4096), 1 - C.GRIP_GAP / polePath(f.tip, f.handTop, f.bend, 4096).len)
       : f.handLow;

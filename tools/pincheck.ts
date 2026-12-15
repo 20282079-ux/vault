@@ -154,14 +154,14 @@ const gate = rows.filter((r) => r.tag !== 'press');
 // the plant and the invert; at the last pinned frame the hand is what is gated
 // (the body starts letting go there).
 // UNFAKEABLE: the pose must seat the pin (widest >= 0.44) AND leave no
-// over-reach on EVERY gated row, the last pinned frame included. An off<=3cm
+// over-reach on EVERY gated row, the last pinned frame included. An off<=2cm
 // row whose far shoulder is 0.75 m out is a drawn hand on a 13 cm
 // over-length arm, which is the lie this pass exists to end.
 // W.40: the top hand must be higher on every gated frame, the release's long
 // axis must be within 40 deg of vertical, and any frame whose body reaches the
 // bar must clear it by 5 cm.
 const bad = gate.filter(
-  (r) => r.widest < 0.44 || r.reach > 0 || r.off > 0.03 || !r.topHigher || r.axis > 40 || r.gap < 0.05,
+  (r) => r.widest < 0.44 || r.reach > 0 || r.off > 0.02 || !r.topHigher || r.axis > 40 || r.gap < 0.05,
 );
 if (rows.some((r) => r.tag === 'press')) console.log('NOTE: the press is EXCLUDED from this gate this pass (21.6 cm out of reach; next pass).');
 if (bad.length) {
@@ -171,7 +171,7 @@ if (bad.length) {
         const why: string[] = [];
         if (r.widest < 0.44) why.push('seat<0.44');
         if (r.reach > 0) why.push('over-reach');
-        if (r.off > 0.03) why.push('hand off shaft');
+        if (r.off > 0.02) why.push('hand off shaft');
         if (!r.topHigher) why.push('top hand not higher');
         if (r.axis > 40) why.push(`axis ${r.axis.toFixed(0)} deg`);
         if (r.gap < 0.05) why.push(`bargap ${r.gap.toFixed(3)}`);

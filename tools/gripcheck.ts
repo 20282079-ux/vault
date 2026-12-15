@@ -79,8 +79,9 @@ const OFF_MIN = 0.1;
 const SIM_TOL = 0.02;
 /** the let-go's own travel (src/sim.ts: str 0.12 s), then the hand is clear */
 const LET_GO_SETTLE = 0.12;
-/** the let-go must be under way this soon after the close-off, s */
-const LET_GO_LATE = 0.12;
+/** the let-go must be under way this soon after the close-off, s (lower hand
+ *  holds through the invert and lastPinned, then leaves at 0.87 s) */
+const LET_GO_LATE = 0.18;
 
 type Row = {
   stage: string;
