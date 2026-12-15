@@ -21,11 +21,10 @@ the hand slides 41 → 20.
 
 ## Next action
 
-`motioncheck`'s 34 cm kneeF at air #1783 (seamwalk's 0.354 m at t 7.383): the
-rigid knee solve and W.100b's `kneeFold` both write the same joint. When
-`f.kneeFold > 0` the fold must own the knee and the rigid solve only re-project
-the ankle. Then `gripcheck`'s 0.0168, the pole's 0.0 cm, the seam's 0.0966, 2a's
-1.3 deg.
+The run's near knee at t 4.679 (0.18 m in one drawn frame, `motioncheck`'s top
+and seamwalk's "everywhere"): the same one-writer fault, in the run's takeoff.
+Then `gripcheck`'s 0.0168 (the owner refused it at three times the red), the
+pole's -0.002 m, and 2a's 1.3 deg.
 
 ## The W.183 numbers
 
@@ -35,8 +34,9 @@ the ankle. Then `gripcheck`'s 0.0168, the pole's 0.0 cm, the seam's 0.0966, 2a's
 - the bones: 98 → **35**: kneeF-ankleF 12 (0.0248 at f336), elbowN-handN 10
   (0.0080 at f284), elbowF-handF 8 (0.0126 at f270), kneeN-ankleN 5. The air's
   forearm growth (0.259 → 0.323 at f363) is gone.
-- the glitch count: **456** — angle pop 204, tip 142, joint pop 51, bone length
-  35, hand slides 20, seam speed 2, limb 1, seam position 1.
+- the glitch count: **472** — angle pop 222, tip 142, joint pop 46, bone length
+  35, hand slides 20, seam speed 2, limb 1, seam position 1. The knee's seam
+  step 0.27 m at the land's first -> 0.027 m (`seamwalk` passes; flexion 0.00).
 - the run: 1a **100.6 / 105.2 / 109.0 / 98.3** (pass), 1b 0.190 0.163 0.153
   0.211, 1c 0.073 0.136 0.025 0.052 (the named plateau), 1d **1.01 m, 124-125
   deg** (pass), 2a -20.1→-18.3, **-20.5→-21.8 (open)**, -20.8→-20.6,

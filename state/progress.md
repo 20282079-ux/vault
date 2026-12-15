@@ -249,7 +249,14 @@ the last air against the first land, position and speed. Every joint's speed is
 the pelvis's 0.0966 m is the fall's own one-frame travel (0.1004 the frame
 before, 96%), so it is motion, not a pose break.
 
+**The audit's fix, applied.** The feet's own seam walk was removed: it cost a
+bone frame (35 -> 36), 20 new fast-bend pops and left the feet 4.4 cm behind the
+body at the seam. With it gone the count is back to **35** (no rise; the owner's
+revert rule holds) and the landing-knee fact still passes at 0.027 m. The knee's
+angle walk and side hint are the one leg fix; both gate behind `prevArms.seam`.
+The angle pops read 222 (204 + 18 real fast bends at the land's seam).
+
 **Still open, named.** `gripcheck`'s carry jump 0.0168 (the red 0.0053); the
-pole's 0.0 cm far clearance; 2a's second stride 1.3 deg; the bone-length count
-36 (the target under 10). The feet' seam walk and the knee hint are the only
-new write paths; both gate behind `prevArms.seam`.
+pole's -0.002 m far clearance (2 mm inside the thigh, runcheck); 2a's second
+stride 1.3 deg; the bone-length count 35 (the target under 10); the run's own
+kneeN 0.18 m at t 4.679, now the largest drawn step left (`motioncheck`).

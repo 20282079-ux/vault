@@ -695,18 +695,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       if (f.handFreeNear) f.handFreeNear = mix(hN, f.handFreeNear);
       if (f.handFreeFar) f.handFreeFar = mix(hF, f.handFreeFar);
     }
-    // W.183: THE LEGS WALK OVER TOO. The comment above has said "the legs get
-    // the joint walk" since W.94, but no such walk was ever written: the air's
-    // last drawn knee and the land's first differed 0.289 m (the seam's own
-    // per-joint table). The FEET now ease from the seam's drawn ankles over the
-    // same 0.12 s, and the exact solve places the knees; a foot meeting the mat
-    // 7 frames late is invisible, a shin that teleports is not.
-    const aN0 = seamIn.pose.ankleN;
-    const aF0 = seamIn.pose.ankleF;
-    if (aN0 && aF0) {
-      if (f.footNear) f.footNear = { ...f.footNear, ...mix(aN0, f.footNear) };
-      if (f.footFar) f.footFar = { ...f.footFar, ...mix(aF0, f.footFar) };
-    }
+    // W.183: the feet themselves are NOT walked (the audit): easing them cost a
+    // bone frame, 20 new fast-bend pops and left them 4.4 cm behind the body at
+    // the seam. The knee's angle + side hint below is the one fix the leg needs.
   }
   const up = norm(f.up);
   // keep the body frame orthonormal: a sheared torso is what makes a rig look
