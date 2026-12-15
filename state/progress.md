@@ -226,3 +226,30 @@ gone.
 and neither the air clamp nor the leg clamp touches it. The pole's clearance is
 1.6 cm near and **0.0 cm far** (t 2.95). The air->land seam is **0.0966 m**. 2a's
 second stride dips 1.3 deg. All four are named, not accepted as done.
+
+## W.183 — one writer for the knee, and the landing's shin
+
+**The air's knee (the pass).** W.100b's fold kept the knee's ANGLE; the exact
+two-bone solve now only PLACES it, and the ankle moves to the chord that angle
+needs (a foot may slide, a bone may not). `motioncheck`'s 34 cm air step is
+gone; its worst is now a 18 cm run kneeN (#1122).
+
+**The landing's knee.** The land's first drawn knee (the mat's own solve) was
+0.26-0.29 m from the air's last (the fold's). That was a MIRRORED joint, not a
+bend: the flexion was already 0.00 deg apart. The land's first `SEAM_WALK` now
+takes the seam's own knee as the side hint and eases the flexion from the air's
+last, the ankle moving to the chord. `seamwalk`'s "landing knee" fact passes:
+**0.027 m** a 1/240 frame (want <= 0.03), flexion step 0.00 deg. `seamwalk` falls
+from 4 facts to 3 (the release seam's head 0.043, the landing seam's elbowN
+0.157, the run's own kneeN 0.181).
+
+**The seam's per-joint table** is printed by `w178glitch.ts`: every drawn joint,
+the last air against the first land, position and speed. Every joint's speed is
+93-99% of the frame before except elbowN 94 / elbowF 81 / handN 89 / handF 79;
+the pelvis's 0.0966 m is the fall's own one-frame travel (0.1004 the frame
+before, 96%), so it is motion, not a pose break.
+
+**Still open, named.** `gripcheck`'s carry jump 0.0168 (the red 0.0053); the
+pole's 0.0 cm far clearance; 2a's second stride 1.3 deg; the bone-length count
+36 (the target under 10). The feet' seam walk and the knee hint are the only
+new write paths; both gate behind `prevArms.seam`.

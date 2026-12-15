@@ -101,3 +101,13 @@
   asked; the worst slide that remains is a real one inside the shaft's hold.
 - The pole's carriage touches the far thigh at 0.0 cm (t 2.95): still the named
   red, still the knee's 1.01 m kept.
+
+## W.183 — the knee has one writer and the landing walks its angle
+
+- The fold owns the knee's **angle**; the solve only places the joint; the
+  **ankle** absorbs the difference. No bone stretches to make a knee match.
+- The landing's first `SEAM_WALK` takes the **seam's own knee** as the solve's
+  side hint. The 0.26-0.29 m step was a mirror (flexion already 0.00 deg apart),
+  not a bend, so an angle blend alone could not fix it.
+- The seam's 0.0966 m pelvis step is the fall's own frame travel (0.1004 the
+  frame before, 96%): reported as motion, not counted as a pose break.

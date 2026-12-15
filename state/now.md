@@ -1,4 +1,4 @@
-# now — VAULTR W.182 (the release)
+# now — VAULTR W.183 (one writer for the knee)
 
 ## Goal
 
@@ -7,6 +7,10 @@ until it looks exactly like mondo in every frame." W.182: a real release, then t
 three numbers that got worse.
 
 ## Current step
+
+The air's knee step is fixed ( 34 cm -> the run's own 18 cm) and
+'s landing-knee fact passes at 0.027 m. gripcheck 0.0168, the pole's
+0.0 cm, 2a's 1.3 deg and the 36 bone frames stay open.
 
 The release is the pole->air seam (f352, air t 5.88). After it the drawn hand is
 clamped to the arm's own 0.616 m reach (air and land), so the forearm cannot grow

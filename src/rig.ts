@@ -695,6 +695,18 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       if (f.handFreeNear) f.handFreeNear = mix(hN, f.handFreeNear);
       if (f.handFreeFar) f.handFreeFar = mix(hF, f.handFreeFar);
     }
+    // W.183: THE LEGS WALK OVER TOO. The comment above has said "the legs get
+    // the joint walk" since W.94, but no such walk was ever written: the air's
+    // last drawn knee and the land's first differed 0.289 m (the seam's own
+    // per-joint table). The FEET now ease from the seam's drawn ankles over the
+    // same 0.12 s, and the exact solve places the knees; a foot meeting the mat
+    // 7 frames late is invisible, a shin that teleports is not.
+    const aN0 = seamIn.pose.ankleN;
+    const aF0 = seamIn.pose.ankleF;
+    if (aN0 && aF0) {
+      if (f.footNear) f.footNear = { ...f.footNear, ...mix(aN0, f.footNear) };
+      if (f.footFar) f.footFar = { ...f.footFar, ...mix(aF0, f.footFar) };
+    }
   }
   const up = norm(f.up);
   // keep the body frame orthonormal: a sheared torso is what makes a rig look
@@ -2080,8 +2092,68 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // W.182b: the audit offered to let the air's kneeFold own the knee while it
     // runs; tried, it cost the stretch count 35 -> 73 and left motioncheck's
     // 26 cm step, so the exact solve stays everywhere. The open item is named.
-    joints.kneeN = solve(joints.hipN, joints.ankleN, L.thigh, L.shin, joints.kneeN);
-    joints.kneeF = solve(joints.hipF, joints.ankleF, L.thigh, L.shin, joints.kneeF);
+    // W.183: ONE WRITER FOR THE KNEE. W.100b's fold owns the knee's ANGLE while
+    // it runs: the drawn knee's own flex is kept and the ANKLE moves to the
+    // chord that angle needs (a foot may slide a little in the air), so the knee
+    // can never jump when the exact solve takes the joint over, and the bones
+    // stay at their rest lengths. The solve below only places the joint.
+    if (f.stage === 'air' && (f.kneeFold ?? 0) > 0) {
+      for (const side of ['N', 'F'] as const) {
+        const hp = joints[`hip${side}`];
+        const kn = joints[`knee${side}`];
+        const an = joints[`ankle${side}`];
+        const uk = norm(sub(hp, kn));
+        const vk = norm(sub(an, kn));
+        const interior = Math.acos(Math.max(-1, Math.min(1, uk.x * vk.x + uk.y * vk.y)));
+        const flex = Math.PI - interior;
+        const d = Math.sqrt(L.thigh * L.thigh + L.shin * L.shin + 2 * L.thigh * L.shin * Math.cos(flex));
+        const dir = norm(sub(an, hp));
+        joints[`ankle${side}`] = { x: hp.x + dir.x * d, y: hp.y + dir.y * d };
+        const an2 = joints[`ankle${side}`];
+        const to = joints[`toe${side}`];
+        const td = Math.hypot(to.x - an2.x, to.y - an2.y) || 1;
+        joints[`toe${side}`] = { x: an2.x + ((to.x - an2.x) / td) * 0.21, y: an2.y + ((to.y - an2.y) / td) * 0.21 };
+      }
+    }
+    // W.183: THE LANDING'S KNEE ANGLE WALKS FROM THE AIR'S LAST. The land's first
+    // drawn knee (the mat's own solve) was 0.26-0.29 m from the air's last (the
+    // fold's): a shin that teleports, seamwalk's loudest fact. The air's last
+    // FLEXION is the seam's, and the ankle moves to the chord that angle needs -
+    // a foot may slide a little, a bone may not - so the knee's angle eases over
+    // SEAM_WALK while the bones stay at their rest lengths.
+    const seamP = prevArms?.seam && prevArms.seam.stage === 'air' && f.stage === 'land' && f.phaseTime < SEAM_WALK ? prevArms.seam.pose : null;
+    if (seamP) {
+      const kw = smoothstep(Math.min(1, Math.max(0, f.phaseTime / SEAM_WALK)));
+      for (const side of ['N', 'F'] as const) {
+        const hp0 = seamP[`hip${side}`];
+        const kn0 = seamP[`knee${side}`];
+        const an0 = seamP[`ankle${side}`];
+        if (!hp0 || !kn0 || !an0) continue;
+        const inter = (h: Vec, k: Vec, a: Vec): number => {
+          const u = norm(sub(h, k));
+          const v = norm(sub(a, k));
+          return Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y)));
+        };
+        const flex0 = Math.PI - inter(hp0, kn0, an0);
+        const hp = joints[`hip${side}`];
+        const flex1 = Math.PI - inter(hp, joints[`knee${side}`], joints[`ankle${side}`]);
+        const flex = flex0 + (flex1 - flex0) * kw;
+        const d = Math.sqrt(L.thigh * L.thigh + L.shin * L.shin + 2 * L.thigh * L.shin * Math.cos(flex));
+        const dir = norm(sub(joints[`ankle${side}`], hp));
+        joints[`ankle${side}`] = { x: hp.x + dir.x * d, y: hp.y + dir.y * d };
+        const an2 = joints[`ankle${side}`];
+        const to = joints[`toe${side}`];
+        const td = Math.hypot(to.x - an2.x, to.y - an2.y) || 1;
+        joints[`toe${side}`] = { x: an2.x + ((to.x - an2.x) / td) * 0.21, y: an2.y + ((to.y - an2.y) / td) * 0.21 };
+      }
+    }
+    // W.183: through the land's seam walk the SEAM's own knee is the side hint,
+    // so the shin keeps the air's side instead of flipping to the mat's (the
+    // flexion already matches; the 0.27 m step was a mirrored joint, not a bend).
+    const hintN0 = seamP?.kneeN ?? joints.kneeN;
+    const hintF0 = seamP?.kneeF ?? joints.kneeF;
+    joints.kneeN = solve(joints.hipN, joints.ankleN, L.thigh, L.shin, hintN0);
+    joints.kneeF = solve(joints.hipF, joints.ankleF, L.thigh, L.shin, hintF0);
   }
   return {
     j: joints,

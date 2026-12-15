@@ -337,7 +337,25 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
     };
     const airRows = rows.filter((r) => r.stage === 'air');
     const releaseAt = 0; // W.182: the release IS the pole->air seam (t 5.87)
-    if (releaseAt >= 0) {
+    // W.183: a per-joint seam table. Every drawn joint: the last air frame against
+  // the first land frame, position and speed. The seam is one step, not a pose.
+  const seamI = rows.findIndex((r) => r.stage === 'land');
+  if (seamI > 0) {
+    const a = rows[seamI - 1], b = rows[seamI], a0 = rows[seamI - 2];
+    const names = ['pelvis', 'chest', 'neck', 'head', 'shoulderN', 'shoulderF', 'elbowN', 'elbowF', 'handN', 'handF', 'hipN', 'hipF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF'];
+    console.log(`\n  THE AIR->LAND SEAM f${a.frame}->f${b.frame} t${a.time.toFixed(2)}->${b.time.toFixed(2)} (m, m per frame)`);
+    for (const n of names) {
+      const ja = (a.j as unknown as Record<string, { x: number; y: number }>)[n];
+      const jb = (b.j as unknown as Record<string, { x: number; y: number }>)[n];
+      const j0 = (a0.j as unknown as Record<string, { x: number; y: number }>)[n];
+      if (!ja || !jb) continue;
+      const pos = Math.hypot(jb.x - ja.x, jb.y - ja.y);
+      const va = Math.hypot(ja.x - j0.x, ja.y - j0.y);
+      const vb = Math.hypot(jb.x - ja.x, jb.y - ja.y);
+      console.log(`  ${n.padEnd(10)} ${pos.toFixed(4)} m  speed ${vb.toFixed(4)} vs ${va.toFixed(4)} (${(va ? (vb / va) * 100 : 0).toFixed(0)}%)`);
+    }
+  }
+  if (releaseAt >= 0) {
       const rel = airRows[releaseAt];
       console.log(`\n  the release: f${rel.frame} air t${rel.time.toFixed(2)} (the pole->air seam; the hands leave the shaft here)`);
       console.log('  the hand-to-shaft distance, the next 20 frames:');
