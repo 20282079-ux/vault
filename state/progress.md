@@ -281,3 +281,26 @@ and the run's knee around #1122. What it found:
 
 Not changed this pass: gripcheck 0.0168, the pole's -0.002 m, the run's 0.18 m
 knee, the 13 kneeF-ankleF frames, the feet's 0.05 m seam step, 2a's 1.3 deg.
+
+## W.185 — order 1 and order 4 land
+
+**Order 1 (the pole's 7 mm offset) — DONE.** The run's drawn pole line is drawn
+7 mm further out (`C.CARRY_DRAW_OUT = 0.007`), by moving only the TIP end: the
+hand is the anchor, so the catch's 2.020 m and the rest of the do-not-move list
+keep their numbers. runcheck's far thigh at stride 2 goes from **0.0 cm to
+clear** (the fact is gone; the near thigh's 1.6 cm at t 1.40 stays, named). The
+grip point, the 32 deg carry, the pair and the slide do not move.
+
+**Order 4 (the shin at f336) — DONE, mostly.** The ankle-gives rule now runs in
+EVERY stage, not only the air and the land: the sim's own knee/ankle hand-over
+had handed the solve a 0.487 m shin at f336. The bone-length frames fall
+**35 -> 18**: kneeF-ankleF 13 and kneeN-ankleN 5 are gone; what is left is
+elbowN-handN 10 at 0.0080 and elbowF-handF 8 at 0.0126 (both in the run's carry,
+the elbow's own walk, not the legs). No leg bone is over 0.010 m; the arm's
+0.0126 is still over. The count is 450 (angle 221, tip 142, joint 46, bones 18,
+slides 20, seam speed 2, limb 1).
+
+**Not done, named.** Order 2 (the feet's seam step 0.05 m), order 3 (2a's 1.3
+deg), order 5 (the run's knee 0.18 m at #1122), order 6 (the hand-over's seat
+0.0168 -> it measured 0.0135 with order 1's offset; the 0.25 deg rate limit was
+tried and made it 0.0191, so it is reverted).

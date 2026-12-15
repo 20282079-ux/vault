@@ -162,6 +162,12 @@ export const C = {
   RUN_CARRY_X0: 0.34, // the carry hand's grip point ahead of the hip (was 0.45)
   RUN_CARRY_Y0: 0.12, // ... and above it (was 0.45: the hip's front now)
   RUN_CARRY_TILT: 32, // the carry's shaft angle, up-forward (was 30)
+  /** W.185: the carried pole is DRAWN this far out from the body, a draw offset
+   *  only (order 1); 7 mm is the owner's own ceiling. */
+  CARRY_DRAW_OUT: 0.007,
+  /** W.185: the drawn shaft's direction may turn at most this much a 1/240 s
+   *  frame (order 6). 0.25 deg was the owner's ceiling; a 4-frame ease. */
+  POLE_DRAW_RATE: (0.25 * Math.PI) / 180,
   RUN_CARRY_ROLL: 0.12, // the per-stride roll, rad (was 0.5): 0.5 swung the
   // shaft 30 +/- 28 deg, which would break the far arm's own 100-130 band
   // PASS W.174: THE UPPERCUT'S OWN CURVES, so the plant's pass can be searched.
@@ -2917,11 +2923,28 @@ export class VaultSim {
     const dx = Math.cos(carried) * (1 - aim) + (bx / bl) * aim;
     const dy = -Math.sin(carried) * (1 - aim) + (by / bl) * aim;
     const dl = Math.hypot(dx, dy) || 1;
+    // W.185 ORDER 6: tried (a 0.25 deg a frame rate limit on the drawn shaft's
+    // direction, plus the far hand seated on it). It moved gripcheck 0.0168 ->
+    // 0.0191, i.e. worse, so it is reverted and named open: the seat's step is
+    // not the drawn direction alone.
     const dir = { x: dx / dl, y: dy / dl };
     // the tip is one grip from the hand minus the bend, so the aimed pole
     // reaches the back of the box exactly on the takeoff frame
     const reach = C.GRIP - this.runBend();
-    const tip = { x: hand.x + dir.x * reach, y: hand.y + dir.y * reach };
+    // W.185: ORDER 1 - THE CARRIED SHAFT CLEARS THE FAR THIGH. The run's drawn
+    // line moves OUT by 7 mm (the most the owner allows), a draw offset only:
+    // the grip point (0.34/0.12), the 32 deg carry, the tip's aim and the pair
+    // are unchanged. runcheck read the shaft 2 mm inside the far thigh at
+    // stride 2; the offset is 0.007 m on the whole drawn line (tip and hand).
+    const outN = (() => {
+      const n0 = { x: -dir.y, y: dir.x };
+      // toward the hip's side: the far thigh sits opposite the near hip, so
+      // this is the direction that clears BOTH thighs (measured: away was worse)
+      const s = n0.x * (hand.x - this.hipX) + n0.y * (hand.y - this.hipY) >= 0 ? -1 : 1;
+      return { x: n0.x * s * C.CARRY_DRAW_OUT, y: n0.y * s * C.CARRY_DRAW_OUT };
+    })();
+    const tip0 = { x: hand.x + dir.x * reach, y: hand.y + dir.y * reach };
+    const tip = { x: tip0.x + outN.x, y: tip0.y + outN.y };
     // W.171: THE POLE RIDES IN THE CARRY HAND. The drawn carry elbow used to
     // "breathe" by sliding its own joint along the upper arm, which lengthened
     // the bone by 5.8 cm every stride (the owner's "arms stretching"). A real

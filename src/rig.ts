@@ -2069,7 +2069,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // frames at f383/f336). The ankle only moves where it was unreachable.
     {
       const legReach = L.thigh + L.shin;
-      for (const side of (f.stage === 'air' || f.stage === 'land' ? (['N', 'F'] as const) : [])) {
+      // W.185 ORDER 4: the ANKLE gives in every stage now, not only in the air.
+      // The sim's own knee/ankle hand-over can hand the solve a shin 2.5 cm long
+      // (kneeF-ankleF 0.487 at f336); the ankle moves onto the hip's 0.90 m
+      // reach and the shin keeps its 0.44 m. The toe is re-placed with it.
+      for (const side of ['N', 'F'] as const) {
         const hp = joints[`hip${side}`];
         const an = joints[`ankle${side}`];
         const d = Math.hypot(an.x - hp.x, an.y - hp.y) || 1;

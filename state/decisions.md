@@ -111,3 +111,14 @@
   not a bend, so an angle blend alone could not fix it.
 - The seam's 0.0966 m pelvis step is the fall's own frame travel (0.1004 the
   frame before, 96%): reported as motion, not counted as a pose break.
+
+## W.185 — the pole's draw offset is the tip's, never the hand's
+
+- `CARRY_DRAW_OUT = 0.007` (the owner's own ceiling): the run's drawn pole line
+  swings 7 mm out about the HAND, so the catch's top hand stays at its 2.020 m
+  and only the far end (and the leg's clearance) moves. Shifting the whole line
+  moved the catch to 2.014 and is rejected.
+- `C.POLE_DRAW_RATE` (a 0.25 deg a frame rate limit on the drawn shaft's own
+  direction) was tried and REVERTED: gripcheck went 0.0168 -> 0.0191.
+- The ankle-gives clamp runs in every stage now; the run's and the land's shins
+  keep 0.44 m through the sim's hand-over.
