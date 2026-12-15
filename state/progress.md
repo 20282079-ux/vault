@@ -48,3 +48,48 @@ own angle moves 4 deg. `runstep`'s strike band 0.10-0.22 now prints 0.016..0.251
 the near/far `plantBias` is not the drawn hips' full spread. The knee's 33 deg
 step at the contact is the swing's fold and the stance's push-off, both real
 motion at 2400 deg/s.
+
+## W.179 — the classifier, the seven faults, the high knee
+
+**The tool.** `tools/w178glitch.ts`'s `analyze` was rebuilt: every drawn joint
+and every drawn angle is compared with the median of its OWN steps over
+f-30..f+30 (f left out) and flagged only above 4x and 0.004 m / 6 deg. The
+joint's position is read in the pelvis's frame. The bone-length, tip, slide,
+seam, NaN and trunk-crossing checks stay. The count fell from 3684 (the W.178
+absolute limits; 1023 real-motion lines among them) to 1795: 1156 bone length,
+248 joint pops, 204 angle pops, 142 tip, 41 slides, 2 seam speed, 1 limb, 1
+seam position. The tool now also prints the tip's distance to its plant point
+over the last 40 run frames, and `tools/w179still.ts` renders
+`stills/w179-run.png` (the new stride) and `stills/w179-glitch.png` (the plant's
+hand-over and the carry's tip).
+
+**The fixes.**
+1. The far arm's hand-over walk no longer snaps: `gripElbow`'s pole branch used
+   to return the plant's own solution at `phaseTime >= ARM_HANDOVER`, jumping up
+   to 0.28 m. It now walks at ARM_STEP until it arrives; the shoulderF's
+   interior angle at pole t 4.98 fell from 106.8 -> 56.3 deg (x22.1) to no line.
+2. The tip's path is continuous into the box: 6.880 m at t 4.12 -> 0.082 m at
+   t 4.77, steps -0.069..-0.318 m, no step. The old "-4.225 m short" print was
+   the HIP's x against the box, not the tip's.
+3. The slide counter now needs the hand on the shaft: 55 -> 41.
+4. The run's high knee: SWING_THIGH's peak 84 -> 104 deg, the knee 0.70 -> 1.03 m,
+   the thigh's sweep 136 deg.
+
+**What was checked.** `w178run`: 13 of 15 gates ok — 1a 95.5/103.1/108.3/90.4,
+1b 0.160/0.156/0.155/0.159, 1d 1.03 m/136 deg ..., 2b 0.222/0.222/0.220/0.219,
+3a 0.075/0.079/0.079/0.075, 3b 0, 4a 0.045/0.045/0.045/0.068, 4b 0.50,
+6a 7.9-8.0, 6b 0, 7a 3.95 -> 3.81 -> 3.82, 7b 0.94 -> 2.02. FAIL 1c (0.075
+0.138 0.027 0.053 — the plateau) and 5b (the last stride's hand 1.89, the rise
+into the carry that 7b requires). `runpose`, `legcheck`, `simcheck`,
+`carrypair` (the catch's six unchanged), `carryshape` PASS; `runcheck` 2 (the
+pole 1.1 cm from the thigh), `motioncheck` 5, `gripcheck` 4, `seamwalk` 2,
+`airarmcheck` 2, `headcheck` 3, `landelbow` 54 — the same named reds.
+`npx tsc --noEmit` clean; `npm run build:site` ->
+`dist/assets/index-BZTURWqw.js`, 182221 B, sha256 cdfc33c2f25c08e.
+
+**What is not fixed (named with its number).** The plant's hipN 115 -> 162 deg
+at f290 (own 6.1, x7.8) and 178 -> 134 at f288 (x6.4): the takeoff leg's fold
+and unfold in 33 ms, not yet smoothed. The pole's elbowF 97 -> 70 at f331
+(own 1.5, x18): the far arm's let-go fold. The air->land pelvis 0.089 m seam;
+the air's far forearm +0.058 m at 5.98; the run's swing foot 0.31 m/frame (its
+own median is 0.06-0.09, so it is the foot's real flight, not a snap).

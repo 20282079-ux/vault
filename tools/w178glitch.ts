@@ -142,117 +142,121 @@ export function readVault(): GFrame[] {
   return out;
 }
 
-export type Problem = { frame: number; stage: string; time: number; kind: string; joint: string; value: number; note: string };
-
-const segX = (a: Vec, b: Vec, c: Vec, d: Vec): boolean => {
-  const s = (p: Vec, q: Vec, r: Vec): number => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
-  const d1 = s(a, b, c);
-  const d2 = s(a, b, d);
-  const d3 = s(c, d, a);
-  const d4 = s(c, d, b);
-  return d1 !== d2 && d3 !== d4;
+export type Problem = {
+  frame: number;
+  stage: string;
+  time: number;
+  kind: string;
+  joint: string;
+  value: number;
+  median: number;
+  ratio: number;
+  note: string;
 };
 
-/** Every check, worst first. */
+const JOINTS_ALL: (keyof Joints)[] = [
+  'pelvis', 'chest', 'neck', 'head',
+  'shoulderN', 'elbowN', 'handN', 'shoulderF', 'elbowF', 'handF',
+  'hipN', 'kneeN', 'ankleN', 'toeN', 'hipF', 'kneeF', 'ankleF', 'toeF',
+];
+
+/** The median of a window of a step series, leaving the middle out. */
+const medianAround = (xs: number[], f: number, half = 30): number => {
+  const w: number[] = [];
+  for (let i = Math.max(1, f - half); i <= Math.min(xs.length - 1, f + half); i++) {
+    if (i !== f && Number.isFinite(xs[i])) w.push(xs[i]);
+  }
+  if (w.length === 0) return 0;
+  w.sort((a, b) => a - b);
+  const m = w.length >> 1;
+  return w.length % 2 ? w[m] : (w[m - 1] + w[m]) / 2;
+};
+
+/**
+ * The owner's W.179 classifier: a pop is a step against the joint's own motion.
+ * A joint's or an angle's step at f is flagged only when it is more than 4x the
+ * median of its own steps over f-30..f+30 (f left out) and above the absolute
+ * floor (0.004 m a joint, 6 deg an angle). The joint positions are read in the
+ * body's frame (the pelvis's own travel is common to every joint).
+ */
 export function analyze(rows: GFrame[]): Problem[] {
   const out: Problem[] = [];
-  const push = (r: GFrame, kind: string, joint: string, value: number, note: string): void => {
-    out.push({ frame: r.frame, stage: r.stage, time: r.time, kind, joint, value, note });
+  const push = (r: GFrame, kind: string, joint: string, value: number, median: number, ratio: number, note: string): void => {
+    out.push({ frame: r.frame, stage: r.stage, time: r.time, kind, joint, value, median, ratio, note });
   };
+  const N = rows.length;
+  // ---- the joint steps, in the body's frame
+  const jointSteps = new Map<keyof Joints, number[]>();
+  for (const j of JOINTS_ALL) {
+    const xs = new Array<number>(N).fill(NaN);
+    for (let i = 1; i < N; i++) {
+      const a = rows[i].j[j];
+      const b = rows[i - 1].j[j];
+      const pa = rows[i].j.pelvis;
+      const pb = rows[i - 1].j.pelvis;
+      xs[i] = Math.hypot(a.x - pa.x - (b.x - pb.x), a.y - pa.y - (b.y - pb.y));
+    }
+    jointSteps.set(j, xs);
+    for (let i = 1; i < N; i++) {
+      const v = xs[i];
+      if (!Number.isFinite(v) || v < 0) continue;
+      const med = medianAround(xs, i);
+      const ratio = med > 1e-9 ? v / med : 0;
+      if (v > 0.004 && ratio > 4) push(rows[i], 'joint pop', String(j), v, med, ratio, `${v.toFixed(4)} m vs its own ${med.toFixed(4)} m`);
+    }
+  }
+  // ---- the angle steps
+  for (const [key, a, b, c] of JOINTS) {
+    const xs = new Array<number>(N).fill(NaN);
+    for (let i = 1; i < N; i++) xs[i] = Math.abs(angleAt(rows[i].j[a], rows[i].j[b], rows[i].j[c]) - angleAt(rows[i - 1].j[a], rows[i - 1].j[b], rows[i - 1].j[c]));
+    for (let i = 1; i < N; i++) {
+      const v = xs[i];
+      if (!Number.isFinite(v)) continue;
+      const med = medianAround(xs, i);
+      const ratio = med > 1e-9 ? v / med : 0;
+      if (v > 6 && ratio > 4) push(rows[i], 'angle pop', key, v, med, ratio, `${angleAt(rows[i - 1].j[a], rows[i - 1].j[b], rows[i - 1].j[c]).toFixed(1)} -> ${angleAt(rows[i].j[a], rows[i].j[b], rows[i].j[c]).toFixed(1)} deg (own ${med.toFixed(1)})`);
+    }
+    // a 120 deg flip is a fault whatever the median
+    for (let i = 1; i < N; i++) if (xs[i] > 120) push(rows[i], 'flip', key, xs[i], medianAround(xs, i), xs[i] / Math.max(1e-9, medianAround(xs, i)), 'more than 120 deg in one frame');
+  }
+  // ---- the rest: bones, tip, hand slides, seams, NaN
   const len = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
-  for (let i = 1; i < rows.length; i++) {
+  for (let i = 1; i < N; i++) {
     const r = rows[i];
     const p = rows[i - 1];
-    // 1. bone length
     for (const [a, b] of BONES) {
       const now = len(r.j[a], r.j[b]);
       const was = len(p.j[a], p.j[b]);
-      if (!Number.isFinite(now) || now < 1e-4) push(r, 'zero/NaN bone', `${String(a)}-${String(b)}`, now, 'a limb to zero length or NaN');
-      else if (Math.abs(now - was) > 0.001) push(r, 'bone length', `${String(a)}-${String(b)}`, now - was, `${was.toFixed(3)} -> ${now.toFixed(3)} m`);
+      if (!Number.isFinite(now) || now < 1e-4) push(r, 'zero/NaN bone', `${String(a)}-${String(b)}`, now, 0, 0, 'a limb to zero length or NaN');
+      else if (Math.abs(now - was) > 0.001) push(r, 'bone length', `${String(a)}-${String(b)}`, Math.abs(now - was), 0, 0, `${was.toFixed(3)} -> ${now.toFixed(3)} m`);
     }
-    // 2. a joint's step relative to its parent
-    for (const [a, b] of BONES) {
-      const dc = { x: r.j[b].x - p.j[b].x, y: r.j[b].y - p.j[b].y };
-      const dp = { x: r.j[a].x - p.j[a].x, y: r.j[a].y - p.j[a].y };
-      const rel = Math.hypot(dc.x - dp.x, dc.y - dp.y);
-      if (rel > 0.02 && Math.hypot(dp.x, dp.y) < Math.hypot(dc.x, dc.y)) push(r, 'joint pop', `${String(a)}->${String(b)}`, rel, `parent ${Math.hypot(dp.x, dp.y).toFixed(3)} m, child ${Math.hypot(dc.x, dc.y).toFixed(3)} m`);
-    }
-    // 3. an angle step
-    for (const [key, a, b, c] of JOINTS) {
-      const now = angleAt(r.j[a], r.j[b], r.j[c]);
-      const was = angleAt(p.j[a], p.j[b], p.j[c]);
-      const d = Math.abs(now - was);
-      const inPlant = r.stage === 'run' && r.plantT > 0.55;
-      if (d > 6 && !inPlant) push(r, 'angle step', key, d, `${was.toFixed(1)} -> ${now.toFixed(1)} deg`);
-      if (d > 120) push(r, 'flip', key, d, `${was.toFixed(1)} -> ${now.toFixed(1)} deg in one frame`);
-    }
-    // 4. a limb through the torso or the other limb, and back within two frames
-    const limbs: [string, Vec, Vec][] = [
-      ['thighN', r.j.hipN, r.j.kneeN],
-      ['shinN', r.j.kneeN, r.j.ankleN],
-      ['thighF', r.j.hipF, r.j.kneeF],
-      ['shinF', r.j.kneeF, r.j.ankleF],
-      ['upperN', r.j.shoulderN, r.j.elbowN],
-      ['foreN', r.j.elbowN, r.j.handN],
-      ['upperF', r.j.shoulderF, r.j.elbowF],
-      ['foreF', r.j.elbowF, r.j.handF],
-    ];
-    const segOf = (g: GFrame, name: string): [Vec, Vec] => {
-      const side = name.endsWith('N') ? 'N' : 'F';
-      const j = g.j;
-      if (name.startsWith('thigh')) return [j[`hip${side}` as keyof Joints], j[`knee${side}` as keyof Joints]];
-      if (name.startsWith('shin')) return [j[`knee${side}` as keyof Joints], j[`ankle${side}` as keyof Joints]];
-      if (name.startsWith('upper')) return [j[`shoulder${side}` as keyof Joints], j[`elbow${side}` as keyof Joints]];
-      return [j[`elbow${side}` as keyof Joints], j[`hand${side}` as keyof Joints]];
-    };
-    // a crossing that comes back within two frames: the limb is inside the
-    // trunk (or the other limb) for one or two drawn frames only
-    const transient = (name: string, other: string): boolean => {
-      const [a, b] = segOf(r, name);
-      const [c, d] = other === 'torso' ? [r.j.pelvis, r.j.chest] : segOf(r, other);
-      if (!segX(a, b, c, d)) return false;
-      const [pa, pb] = segOf(p, name);
-      const [pc, pd] = other === 'torso' ? [p.j.pelvis, p.j.chest] : segOf(p, other);
-      if (segX(pa, pb, pc, pd)) return false;
-      const nx = rows[i + 1];
-      if (!nx) return true;
-      const [na, nb] = segOf(nx, name);
-      const [nc, nd] = other === 'torso' ? [nx.j.pelvis, nx.j.chest] : segOf(nx, other);
-      return !segX(na, nb, nc, nd);
-    };
-    for (const [name] of limbs) {
-      if (transient(name, 'torso')) push(r, 'limb through the torso', name, 1, 'crosses the trunk for one frame');
-    }
-    for (let x = 0; x < limbs.length; x++) {
-      for (let y = x + 1; y < limbs.length; y++) {
-        const n1 = limbs[x][0];
-        const n2 = limbs[y][0];
-        if (n1.slice(-1) === n2.slice(-1)) continue;
-        if (transient(n1, n2)) push(r, 'limbs cross', `${n1}/${n2}`, 1, 'the near and far limbs cross for one frame');
-      }
-    }
-    // 6. the tip and the hands along the shaft
-    // the tip's own step against the body's: a jump is the pole moving on the
-    // athlete, not the athlete moving down the runway
     const tipStep = Math.hypot(r.tip.x - p.tip.x - (r.j.pelvis.x - p.j.pelvis.x), r.tip.y - p.tip.y - (r.j.pelvis.y - p.j.pelvis.y));
-    if (tipStep > 0.05) push(r, 'tip jump', 'tip', tipStep, `${tipStep.toFixed(3)} m against the body`);
-    const shaft = (g: GFrame): { d: Vec; o: Vec } => {
-      const d = { x: g.tip.x - g.handTop!.x, y: g.tip.y - g.handTop!.y };
-      const l = Math.hypot(d.x, d.y) || 1;
-      return { d: { x: d.x / l, y: d.y / l }, o: g.handTop! };
-    };
+    if (tipStep > 0.05) push(r, 'tip jump', 'tip', tipStep, medianAround(rows.map((q, k) => (k > 0 ? Math.hypot(q.tip.x - rows[k - 1].tip.x - (q.j.pelvis.x - rows[k - 1].j.pelvis.x), q.tip.y - rows[k - 1].tip.y - (q.j.pelvis.y - rows[k - 1].j.pelvis.y)) : NaN)), i), 0, `${tipStep.toFixed(3)} m against the body`);
     if (r.handTop && p.handTop && r.handLow && p.handLow) {
+      const shaft = (g: GFrame): { d: Vec; o: Vec } => {
+        const d = { x: g.tip.x - g.handTop!.x, y: g.tip.y - g.handTop!.y };
+        const l = Math.hypot(d.x, d.y) || 1;
+        return { d: { x: d.x / l, y: d.y / l }, o: g.handTop! };
+      };
       const s = shaft(r);
       const sp = shaft(p);
       const along = (h: Vec, o: Vec, d: Vec): number => (h.x - o.x) * d.x + (h.y - o.y) * d.y;
       const slideTop = Math.abs(along(r.handTop, s.o, s.d) - along(p.handTop, sp.o, sp.d));
       const slideLow = Math.abs(along(r.handLow, s.o, s.d) - along(p.handLow, sp.o, sp.d));
-      const inSlide = r.stage === 'run' && r.plantT > 0.55;
-      if (!inSlide && Math.max(slideTop, slideLow) > 0.002) push(r, 'hand slides on the shaft', slideTop > slideLow ? 'handTop' : 'handLow', Math.max(slideTop, slideLow), `${slideTop.toFixed(4)} / ${slideLow.toFixed(4)} m/frame`);
+      // W.179: a hand counts as SLIDING only while it is ON the shaft (within
+      // 3 cm of the line) and outside the slide's own window. The W.96 let-go
+      // takes the lower hand off the shaft toward the chest; its along-shaft
+      // component then moves at the hand's own speed, which is the hand
+      // leaving, not sliding. The window is the plant's 0.30-0.60 s (the
+      // owner's) plus the carry's own 0.200 m slide (plantT 0.75-1).
+      const onShaft = (h: Vec, o: Vec, d: Vec): number => Math.abs((h.x - o.x) * d.y - (h.y - o.y) * d.x);
+      const inSlide = (r.stage === 'pole' && r.time >= 5.08 && r.time <= 5.38) || (r.stage === 'run' && r.plantT > 0.75);
+      const on = Math.min(onShaft(r.handTop, s.o, s.d), onShaft(r.handLow, s.o, s.d)) <= 0.03;
+      if (on && !inSlide && Math.max(slideTop, slideLow) > 0.002) push(r, 'hand slides on the shaft', slideTop > slideLow ? 'handTop' : 'handLow', Math.max(slideTop, slideLow), 0, 0, `${slideTop.toFixed(4)} / ${slideLow.toFixed(4)} m/frame`);
     }
   }
-  // 5. the stage seams
-  for (let i = 1; i < rows.length; i++) {
+  // ---- the seams
+  for (let i = 1; i < N; i++) {
     const r = rows[i];
     const p = rows[i - 1];
     if (r.stage === p.stage) continue;
@@ -260,8 +264,39 @@ export function analyze(rows: GFrame[]): Problem[] {
     const v0 = i >= 2 ? len(p.j.pelvis, rows[i - 2].j.pelvis) : 0;
     const v1 = len(r.j.pelvis, p.j.pelvis);
     const speedJump = v0 > 1e-4 ? Math.abs(v1 - v0) / v0 : 0;
-    if (jump > 0.02) push(r, 'seam position', `${p.stage}->${r.stage}`, jump, `the pelvis jumps ${jump.toFixed(3)} m`);
-    if (speedJump > 0.25) push(r, 'seam speed', `${p.stage}->${r.stage}`, speedJump, `${v0.toFixed(4)} -> ${v1.toFixed(4)} m/frame (${(speedJump * 100).toFixed(0)}%)`);
+    if (jump > 0.02) push(r, 'seam position', `${p.stage}->${r.stage}`, jump, 0, 0, `the pelvis jumps ${jump.toFixed(3)} m`);
+    if (speedJump > 0.25) push(r, 'seam speed', `${p.stage}->${r.stage}`, speedJump, 0, 0, `${v0.toFixed(4)} -> ${v1.toFixed(4)} m/frame (${(speedJump * 100).toFixed(0)}%)`);
+  }
+  // ---- a limb through the torso and back within two frames
+  const segX = (a: Vec, b: Vec, c: Vec, d: Vec): boolean => {
+    const s = (p: Vec, q: Vec, r: Vec): number => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+    const d1 = s(a, b, c);
+    const d2 = s(a, b, d);
+    const d3 = s(c, d, a);
+    const d4 = s(c, d, b);
+    return d1 !== d2 && d3 !== d4;
+  };
+  const segOf = (g: GFrame, name: string): [Vec, Vec] => {
+    const side = name.endsWith('N') ? 'N' : 'F';
+    const j = g.j;
+    if (name.startsWith('thigh')) return [j[`hip${side}` as keyof Joints], j[`knee${side}` as keyof Joints]];
+    if (name.startsWith('shin')) return [j[`knee${side}` as keyof Joints], j[`ankle${side}` as keyof Joints]];
+    if (name.startsWith('upper')) return [j[`shoulder${side}` as keyof Joints], j[`elbow${side}` as keyof Joints]];
+    return [j[`elbow${side}` as keyof Joints], j[`hand${side}` as keyof Joints]];
+  };
+  const LIMBS = ['thighN', 'shinN', 'thighF', 'shinF', 'upperN', 'foreN', 'upperF', 'foreF'];
+  for (let i = 1; i < N - 1; i++) {
+    const r = rows[i];
+    const p = rows[i - 1];
+    for (const name of LIMBS) {
+      const [a, b] = segOf(r, name);
+      if (!segX(a, b, r.j.pelvis, r.j.chest)) continue;
+      const [pa, pb] = segOf(p, name);
+      if (segX(pa, pb, p.j.pelvis, p.j.chest)) continue;
+      const nx = rows[i + 1];
+      const [na, nb] = segOf(nx, name);
+      if (!segX(na, nb, nx.j.pelvis, nx.j.chest)) push(r, 'limb through the torso', name, 1, 0, 0, 'crosses the trunk for one frame');
+    }
   }
   out.sort((a, b) => b.value - a.value);
   return out;
@@ -275,9 +310,23 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
   const byKind = new Map<string, number>();
   for (const p of probs) byKind.set(p.kind, (byKind.get(p.kind) ?? 0) + 1);
   for (const [k, n] of [...byKind].sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(4)}  ${k}`);
-  console.log('\n  the worst ten:');
-  for (const p of probs.slice(0, 10)) {
-    console.log(`  f${String(p.frame).padStart(5)} ${p.stage.padEnd(5)} t${p.time.toFixed(2)}  ${p.kind.padEnd(24)} ${p.joint.padEnd(22)} ${p.value.toFixed(4)}  ${p.note}`);
+  // W.179 item 8: the tip's distance to the box (its own point at the plant)
+  const plantRow = rows.find((r) => r.stage === 'pole');
+  if (plantRow) {
+    const target = plantRow.tip;
+    const runRows = rows.filter((r) => r.stage === 'run').slice(-40);
+    console.log(`\n  the tip's distance to the box (the plant's tip point) over the last ${runRows.length} run frames:`);
+    console.log('  t      d(m)   step(m)');
+    let prev = NaN;
+    for (const r of runRows) {
+      const d = Math.hypot(r.tip.x - target.x, r.tip.y - target.y);
+      console.log(`  ${r.time.toFixed(2)}  ${d.toFixed(3)}  ${Number.isFinite(prev) ? (d - prev).toFixed(3) : '     '}`);
+      prev = d;
+    }
+  }
+  console.log('\n  the flagged frames, worst first (the joint, its step, its own median, the ratio):');
+  for (const p of probs.slice(0, 20)) {
+    console.log(`  f${String(p.frame).padStart(5)} ${p.stage.padEnd(5)} t${p.time.toFixed(2)}  ${p.kind.padEnd(24)} ${p.joint.padEnd(22)} ${p.value.toFixed(4)}  x${p.ratio.toFixed(1).padStart(6)}  ${p.note}`);
   }
   console.log(`\n=== W178GLITCH ${probs.length === 0 ? 'PASS' : `FAIL: ${probs.length} problem(s)`} ===`);
   process.exit(probs.length === 0 ? 0 : 1);

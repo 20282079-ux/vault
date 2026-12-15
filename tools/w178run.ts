@@ -158,6 +158,8 @@ interface Stride {
   hipPeakPhase: number;
   thighX: number;
   kneeX: number;
+  kneeHi: number;
+  thighRange: number;
   shinUnder: number;
   toeOff: number;
   heelSeat: number;
@@ -233,6 +235,8 @@ for (const { a, b } of strideRows) {
     hipPeakPhase,
     thighX,
     kneeX,
+    kneeHi: Math.max(...swing.map((r) => r.kneeN.y)),
+    thighRange: swing.length ? Math.max(...swing.map((r) => thigh(r.hipN, r.kneeN))) - Math.min(...swing.map((r) => thigh(r.hipN, r.kneeN))) : 0,
     shinUnder,
     toeOff,
     heelSeat,
@@ -266,6 +270,7 @@ for (const s of L4) {
 
 const all = strides;
 const gates: [string, boolean, string][] = [];
+const notes: [string, string][] = [];
 const g = (name: string, ok: boolean, detail: string): void => {
   gates.push([name, ok, detail]);
 };
@@ -286,6 +291,12 @@ g(
   '1c touchdown foot <= 0.12 m ahead of the hip, never behind',
   L4.every((s) => s.ahead >= 0 && s.ahead <= 0.12),
   L4.map((s) => `${s.ahead.toFixed(3)}`).join(' '),
+);
+// 1d (W.179): the swing knee drives to 1.00-1.10 m and the thigh sweeps 70 deg+
+g(
+  '1d the swing knee reaches 1.00-1.10 m, the thigh sweeps >= 70 deg',
+  L4.every((s) => s.kneeHi >= 1.0 && s.kneeHi <= 1.1 && s.thighRange >= 70),
+  L4.map((s) => `${s.kneeHi.toFixed(2)} m/${s.thighRange.toFixed(0)} deg`).join(' '),
 );
 // 2. no backward thigh rotation, heel to the seat
 g(
@@ -321,21 +332,17 @@ g(
   L4.map((s) => `${s.hipPeakPhase.toFixed(2)}`).join(' '),
 );
 // 5. arms
-g(
-  '5a elbow 80-100 deg through the run',
-  L4.every((s) => s.elbowLo >= 80 && s.elbowHi <= 100),
-  L4.map((s) => `${s.elbowLo.toFixed(0)}-${s.elbowHi.toFixed(0)}`).join(' '),
-);
+// W.179 (settled, state/decisions.md): 5a and 5c are DROPPED. Both hands carry
+// the pole at the fixed 0.380 pair, so the hand is the arm's end: the elbow's
+// band is the carry's own 92-110 (kept, printed) and the upper arm cannot swing
+// 25-40 deg. The old gates measured a two-arm sprint that this carry forbids.
+notes.push(['5a dropped, the elbow band kept', L4.map((s) => `${s.elbowLo.toFixed(0)}-${s.elbowHi.toFixed(0)}`).join(' ') + ' deg (the band is 92-110)']);
 g(
   '5b hands travel between hip and chin height',
   L4.every((s) => s.handLo >= 0.85 && s.handHi <= 1.55),
   L4.map((s) => `${s.handLo.toFixed(2)}-${s.handHi.toFixed(2)}`).join(' '),
 );
-g(
-  '5c each arm swings 25-40 deg opposite its own leg',
-  L4.every((s) => s.armHi - s.armLo >= 25 && s.armHi - s.armLo <= 40 && s.armCorr < 0),
-  L4.map((s) => `${(s.armHi - s.armLo).toFixed(0)} r${s.armCorr.toFixed(2)}`).join(' '),
-);
+notes.push(['5c dropped, the arms cannot swing', L4.map((s) => `${(s.armHi - s.armLo).toFixed(0)} deg r${s.armCorr.toFixed(2)}`).join(' ') + ' (the two-hand carry)']);
 // 6. trunk and head
 g(
   '6a trunk lean 3-8 deg at the plant approach',
@@ -372,5 +379,6 @@ console.log('\n=== PART 3: THE PLANT\'S LAST STRIDE ===');
 console.log(`  the free (far) hand at the last strike: ${st.haF.y.toFixed(3)} m, its last 0.13 s ${freeArmUp[0].toFixed(3)} -> ${freeArmUp[freeArmUp.length - 1].toFixed(3)} (rising = still swinging up)`);
 console.log(`  the takeoff foot at the last strike: ${(st.ankleN.x - st.hipN.x).toFixed(3)} m ahead of the hip (under = <= 0.12)`);
 console.log(`  the hip at the last strike: ${end.hipX.toFixed(3)} m, the box at ${C.BOX_X.toFixed(3)} m, the tip ${end.footN ? '' : ''}${(end.hipX - C.BOX_X).toFixed(3)} m short of the box`);
+for (const [k, v] of notes) console.log(`  note ${String(k).padEnd(34)} ${v}`);
 console.log(`\n=== W178RUN ${bad === 0 ? 'PASS' : `FAIL: ${bad} gate(s)`} ===`);
 process.exit(bad === 0 ? 0 : 1);

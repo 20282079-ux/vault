@@ -21,3 +21,32 @@
 - The stage seam's duplicate frame (the run's last drawn frame IS the pole's
   first) reads as a 100% speed drop at run->pole. It is the hand-over's design,
   not a drawn step.
+
+## W.179 — the classifier, the seven faults, the high knee
+
+- **5a and 5c are DROPPED, settled.** Both hands carry the pole at the fixed
+  0.380 pair (W.91), so the hand is the arm's end: the elbow's band is the
+  carry's own 92-110 deg and the upper arm cannot swing 25-40 deg opposite the
+  leg. The two gates measured a two-arm sprint that this carry forbids. They
+  are printed as notes with their numbers, not checked. The elbow band 92-110
+  and the hand band 0.85-1.55 stay as the record.
+- **A pop is a step against the joint's own motion.** The W.178 absolute limits
+  (6 deg/frame, 0.02 m/frame) counted a sprinting knee and a swing foot as
+  faults: 1023 of the 3684 lines were real motion. A joint's or an angle's step
+  at f is now a fault only when it is more than 4x the median of its own steps
+  over f-30..f+30 (f left out) and above 0.004 m (a joint) or 6 deg (an angle).
+  The joint's position is read in the body's frame (the pelvis's travel is
+  common to every joint).
+- **A hand slides only while it is ON the shaft.** The W.96 let-go takes the
+  lower hand off the shaft toward the chest; its along-shaft component then
+  moves at the hand's speed, which is the hand leaving. The slide is counted
+  within 3 cm of the shaft line, outside the plant's 0.30-0.60 s and the
+  carry's own plantT > 0.75 window.
+- **The swing knee drives to 1.00-1.10 m** (the owner's part 3): the thigh's
+  peak is 104 deg, so the knee sits 0.10 m above the 0.90 m hip and the thigh
+  sweeps 136 deg. The carry's pole now passes 1.1 cm from the thigh at t 1.42
+  and 2.94 (runcheck's gate wants 2.0 cm): named as the high knee's cost.
+- **The plant stays 0.18 m ahead and the stance 0.18.** The stance at 0.17 was
+  tried and moved 1c only to 0.128 m while runstep's toe-off ankle fell to
+  0.447 m (the gate wants 0.45+); 0.18 keeps the toe-off and leaves 1c at
+  0.138 m, named as the plateau (the near/far `plantBias` half-spread).

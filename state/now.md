@@ -1,63 +1,49 @@
-# now — VAULTR W.178 (the run + the glitches)
+# now — VAULTR W.179 (the classifier, the seven faults, the high knee)
 
 ## Goal
 
 The owner: "the run is still bad and the athlete is glitching, do not stop working
-until it looks exactly like mondo in every frame." This pass is the run and the
-glitches only. Route D stays refused; C stays a named red (bent arm 4.37-4.59,
-lowest 42.9 deg).
+until it looks exactly like mondo in every frame." W.179: make the glitch check
+tell a pop from speed, then fix the faults it names, then raise the front-side
+knee.
 
 ## Current step
 
-The run's stride audit exists (`tools/w178run.ts`) and 12 of its 15 gates pass.
-The whole-vault glitch check exists (`tools/w178glitch.ts`) and the worst-ten
-strip is rendered (`stills/w178-glitch.png`). The run's leg mechanics were
-rebuilt; the arms are the named plateau.
+The glitch check now classifies a pop against the joint's own motion (4x its own
++/-30 frame median, with a 4 mm / 6 deg floor) and prints the joint, the step,
+the median and the ratio. The run's knee reaches 1.02-1.03 m with a 136 deg
+thigh sweep; the far arm's hand-over walk no longer snaps. `stills/w179-run.png`
+and `stills/w179-glitch.png` are rendered and looked at.
 
 ## Next action
 
-Open `tools/w178glitch.ts` and work the worst ten: the pole's shoulderF 50.5 deg
-(f298, t 4.98) and hipN 45.2/40.8 deg (f290/f288, t 4.85/4.82) are the plant's
-hand-over; the run's knee 33-40 deg steps are the swing fold and the stance's
-push-off. `runstep`'s strike band still prints 0.016..0.251 m ahead (the gate
-wants 0.10-0.22): the near/far `plantBias` needs the drawn hips' real spread.
+The worst lines left, in order: the plant's hipN 115 -> 162 deg at f290 (own
+median 6.1, x7.8 — the takeoff leg's fastest swing; unfixed), the run's kneeF
+32 deg at f272 (x6.5, the swing's fold, real), the pole's elbowF 27 deg at f331
+(x18 — the far arm's let-go fold), the 1156 bone-length frames (the rig's
+deliberate 0.25 m carry forearm and the grip's slack), the 142 tip steps (the
+carried pole's rotation, 0.05-0.32 m a frame), the 41 hand slides (the pole's
+let-go, the hand leaving the shaft), the air->land pelvis 0.089 m seam, the air's
+far forearm +0.058 m, the run's swing foot 0.31 m a frame.
 
-## Do-not-move numbers
+## The W.179 numbers
 
-- carry pair 0.380 (`C.RUN_CARRY_GAP`), slide 0.200, grip point (0.34 / 0.12)
-- shaft 32 deg, `GRIP_GAP` 0.44, the steady carry bands
-- the catch's six: -0.045, 2.020, 0.440, 0.577, 136.9 deg, 1.100 / 1.540
-- the crossing: CM 5.386 = 4.900 + 0.486, peak 5.392
+- the stride: the knee 1.03/1.03/1.02/1.02 m, the thigh 136-137 deg, 13 of 15
+  gates ok (1c 0.138 m the plateau, 5b 1.89 the carry's rise)
+- the glitch count: 1795 (1156 bone, 248 joint pops, 204 angle pops, 142 tip,
+  41 slides, 2 seam speed, 1 limb, 1 seam position), was 3684 with the W.178
+  absolute thresholds
+- the tip's distance to its plant point: 6.880 m at t 4.12 -> 0.082 m at t 4.77,
+  the steps -0.069..-0.318 m, no step
+- the bundle: dist/assets/index-BZTURWqw.js, 182221 B, sha256 cdfc33c2f25c08e
 
-## Named reds (accepted, not to fix)
+## Settled (W.179)
 
-- the carry's near-elbow fold 42.9 deg for 0.22 s
-- gripcheck's 5.3 mm/frame carry jump
-- headcheck: 3 gates (hand-head 0.218, torso 0.085, shoulder 0.041)
-- landelbow 54 (the owner's W.119f/W.120 elbows-up pose contradicts the gate)
-- airarmcheck 2 (4 chord crossings near-straight; the 5-150 range gate is stale
-  against W.173's "a straight arm at the release is real")
+5a and 5c are DROPPED: both hands carry the pole at the fixed 0.380 pair, so the
+hand is the arm's end and the arms cannot swing. See decisions.md.
 
-## Run gates (w178run, the last four contacts)
+## Do-not-move numbers (unchanged)
 
-ok 1a knee 90-110 at the crossover (95.6 103.2 108.4 90.5)
-ok 1b the shin hangs (drop 0.144 0.147 0.149 0.138)
-FAIL 1c touchdown <= 0.12 ahead (0.075 0.138 0.027 0.053) — the far-side 0.138
-ok 2a no backward thigh rotation (-31.4->-22.2 ...)
-ok 2b heel 0.18-0.30 (0.209 0.209 0.207 0.206)
-ok 3a contact 0.07-0.11 s (0.075 0.079 0.079 0.075)
-ok 3b the planted foot slides <= 0.01 (0.0000)
-ok 4a hip 0.04-0.09 peak to peak (0.045 0.045 0.045 0.068)
-ok 4b the hip highest at mid-stance (0.50 0.50 0.50 0.50)
-FAIL 5a elbow 80-100 (92-110)
-FAIL 5b hands hip..chin (0.93-1.01)
-FAIL 5c arm swing 25-40 (4 deg) — the two-hand carry locks the arms
-ok 6a lean 3-8 (7.9 8.0 8.0 7.6)
-ok 6b the head bobs <= 3 (0.0)
-ok 7a the last two strides shorten (3.95 -> 3.81 -> 3.82)
-ok 7b the hands rise into the carry (0.94 -> 2.02 m)
-
-## Commands
-
-`cd w120 && npx tsx tools/w178run.ts`, `npx tsx tools/w178glitch.ts`,
-`npx tsx tools/w178still.ts`, `npx tsc --noEmit`, `npm run build:site`.
+carry pair 0.380, slide 0.200, grip point (0.34 / 0.12), shaft 32 deg,
+`GRIP_GAP` 0.44, the catch's six: -0.045, 2.020, 0.440, 0.577, 136.9 deg,
+1.100 / 1.540; the crossing CM 5.386 = 4.900 + 0.486, peak 5.392.

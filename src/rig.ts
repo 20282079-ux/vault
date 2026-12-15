@@ -1052,7 +1052,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         }
         const step = ARM_STEP;
         const d = Math.hypot(plant.x - prev.x, plant.y - prev.y);
-        if (d <= step || f.phaseTime >= ARM_HANDOVER) return plant;
+        // W.179: THE WALK FINISHES AT ARM_STEP, NEVER IN ONE FRAME. The old
+        // phaseTime >= ARM_HANDOVER cut snapped the rest of the distance (up to
+        // 0.28 m) at the hand-over's end: the far shoulder's interior angle
+        // stepped 106.8 -> 56.3 deg at pole t 4.98 (own 2.3, x22). The walk now
+        // runs until it arrives; the elbow's distance shrinks every frame, so
+        // the last frames are millimetres, not a jump.
+        if (d <= step) return plant;
         return { x: prev.x + ((plant.x - prev.x) / d) * step, y: prev.y + ((plant.y - prev.y) / d) * step };
       }
       if (!prev) return a;
