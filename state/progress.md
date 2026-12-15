@@ -371,3 +371,19 @@ knee is named open at 0.19 m (#1122).
 
 The bone-length count is **5** (unchanged from W.187), no flips, the seam's hand
 step 0.0024 m (unchanged).
+
+## W.189 — the seat's target easing tried and reverted; the counts printed
+
+**Order 1 (the seat's target) — TRIED AND REVERTED.** Easing the far hand's
+target at 0.0013 m a frame made every protected number worse: the run->pole seam
+0.0024 -> 0.0119 m, the held pole's jump 0.0098 -> 0.1046, the bones 5 -> 9 and
+the trunk crossings 1 -> 3. The downstream writer is the rig's reach clamp
+(W.187 order 1), which moves the drawn hand AFTER the sim's target; the easing
+must sit after that clamp, and the clamp lives in the stateless rig. Reverted;
+the seat is 0.0255, the seam 0.0024, the bones 5.
+
+**Order 2 (the run's toe-off) — NOT DONE.** The run's knee is still 0.19 m at
+#1122. The FK's keys and the stage switch were not changed.
+
+**Order 3 (the counts) — DONE.** `readVault` now prints the limiter's frame count
+against the frames the tool measured, and they are equal.

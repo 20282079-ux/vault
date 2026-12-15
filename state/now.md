@@ -1,4 +1,4 @@
-# now — VAULTR W.188 (one choke point)
+# now — VAULTR W.189 (the counts equal)
 
 ## Goal
 

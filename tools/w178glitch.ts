@@ -19,7 +19,7 @@
 //      > 0.002 m/frame outside the slide's window
 //   7  a limb to zero length, NaN, or a joint flipping > 120 deg in one frame
 import { C, VaultSim, type Frame, type Vec } from '../src/sim';
-import { buildRig, type Joints } from '../src/rig';
+import { buildRig, drawLimitFrames, resetDrawLimit, type Joints } from '../src/rig';
 
 export const DT = 1 / 240;
 export const DRAW_EVERY = 4;
@@ -75,6 +75,7 @@ const dirOf = (to: Vec, from: Vec): Vec => {
 export function readVault(): GFrame[] {
   const sim = new VaultSim();
   sim.reset();
+  resetDrawLimit();
   sim.runQ = 1;
   sim.plantQ = 1;
   let swing = false;
@@ -139,6 +140,9 @@ export function readVault(): GFrame[] {
       f,
     });
   }
+  // W.189 ORDER 3: the limiter's frame count against the frames this tool
+  // measured. They must be equal: every drawn frame goes through the one stage.
+  console.log(`  the draw limiter saw ${drawLimitFrames()} frames; this tool measured ${out.length} - ${drawLimitFrames() === out.length ? 'EQUAL' : 'MISMATCH'}`);
   return out;
 }
 

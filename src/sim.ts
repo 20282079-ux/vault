@@ -4865,6 +4865,13 @@ export class VaultSim {
       // same 0.44 m, along the same direction and on the same solve that the
       // pole stage's first frame takes over, so the plant hand-over is a no-op
       // and the carry cannot clap.
+      // W.189 ORDER 1: TRIED AND REVERTED. Easing the far hand's TARGET (the
+      // seat point) at 0.0013 m a frame made every protected number worse: the
+      // run->pole seam 0.0024 -> 0.0119 m, the held pole's jump 0.0098 -> 0.1046,
+      // the bones 5 -> 9 and the trunk crossings 1 -> 3. The downstream writer is
+      // the rig's reach clamp (order 1 of W.187), which moves the drawn hand AFTER
+      // the sim's target; the easing has to sit after that clamp, and the clamp
+      // lives in the stateless rig. Named open.
       const low = { x: p.hand.x + dir.x * gap, y: p.hand.y + dir.y * gap };
       handFreeFar = low;
       // PASS T: the plant's hand-over, solved BEFORE the seam. With the real

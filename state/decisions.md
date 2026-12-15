@@ -152,3 +152,12 @@
   run->pole seam (0.0024 -> 0.163 m) and the arms' bones (5 -> 29).
 - The run's world-angle cap is rejected: the world angle is measured from a
   jumping hip, so limiting it adds 131 angle pops and 2 flips.
+
+## W.189 — the seat's easing belongs after the reach clamp
+
+- Easing the sim's far-hand target is rejected: the rig's reach clamp moves the
+  drawn hand after it, so the seam (0.0024 -> 0.0119) and the bones (5 -> 9)
+  break. The easing must sit after the clamp; the clamp is in the stateless rig,
+  so the next pass moves the clamp into the sim's ordered stream first.
+- `readVault` prints the limiter's frame count against its own; they are equal,
+  so every drawn frame the tools measure went through the one stage.
