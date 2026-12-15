@@ -1,4 +1,4 @@
-# now — VAULTR W.183 (one writer for the knee)
+# now — VAULTR W.186 (2a passes)
 
 ## Goal
 
@@ -6,6 +6,13 @@ The owner: "the run is still bad and the athlete is glitching, do not stop worki
 until it looks exactly like mondo in every frame." W.183: the knee has one writer.
 
 ## Current step
+
+2a passes: the swing's recovery keys are lifted (SWING_THIGH 0 -> -9, 0.06 ->
++1.2 deg), so the strides read -19.5->-17.1, -20.3->-20.7, -20.8->-19.6,
+-21.0->-19.3. 1a and 1d hold (1.01 m, 124-125 deg). The pole clears the far
+thigh (W.185's 7 mm at the tip end) and the shins keep 0.44 m (the ankle gives
+in every stage). The three slew limiters were tried in the rig and reverted
+(the rig has no frame order); their home is the sim's frame stream.
 
 The air's knee step is fixed: motioncheck's 34 cm is gone and its worst is the
 run's own 18 cm kneeN (#1122). seamwalk's landing-knee fact passes at 0.027 m a
