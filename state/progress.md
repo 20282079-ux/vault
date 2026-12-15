@@ -323,3 +323,25 @@ seat's cap also needs the *seat's* step, not the hand's absolute position: at
 
 **Order 4 (the arms) — not done.** elbowF-handF 8 frames at 0.0126 m,
 elbowN-handN 10 at 0.0080; 18 bone frames in all.
+
+## W.187 — order 1 lands: the bones 18 -> 5
+
+**Order 1 (the arms) — FIXED.** The run's carry now takes the air's rule: the
+drawn hand's seat is clamped to the arm's own reach (0.616 m), so the forearm
+cannot grow. The bone-length frames fall **18 -> 5**: elbowN-handN 5 at 0.0055 m
+(was 10 at 0.0080) and elbowF-handF's 8 at 0.0126 are gone. **No bone is over
+0.010 m and the count is 5, under 10.** 1a, 1d and 2a hold.
+
+**Orders 2, 3 and 4 (the limiters in the sim) — NOT FIXED.** The limiters now
+live in the sim's ordered stream (reset per run, the cap on the change), but the
+numbers they must cap do not move:
+- the seat is 0.0255 m per 1/60 s at t 4.57 (was 0.0167): the run's reach clamp
+  moves the drawn far hand AFTER the sim's limiter, so the seat's jump is added
+  downstream of the cap;
+- the run's knee is still 0.19 m at #1122: the limiter caps the LOCAL thigh
+  angle, but the drawn knee's world angle is the body's lean plus that local
+  angle, and the lean is not limited;
+- the feet's seam step is unchanged: the land's drawn ankle comes from the rig's
+  own solve, not from `legAnkleNear`, so the limiter's value is overwritten.
+The lesson is the same as W.186's: the limiter must sit on the LAST writer of
+the drawn value, and for the hands and the feet that writer is the rig.

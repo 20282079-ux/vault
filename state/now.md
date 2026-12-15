@@ -1,4 +1,4 @@
-# now — VAULTR W.186 (2a passes)
+# now — VAULTR W.187 (the bones 5)
 
 ## Goal
 
@@ -6,6 +6,11 @@ The owner: "the run is still bad and the athlete is glitching, do not stop worki
 until it looks exactly like mondo in every frame." W.183: the knee has one writer.
 
 ## Current step
+
+The run's carry takes the air's reach clamp: the bone-length frames are 5 (was
+18), no bone over 0.010 m. The slew limiters are in the sim's ordered stream
+but do not cap the drawn values yet: the seat 0.0255, the run's knee 0.19 m,
+the feet's seam step unchanged. The limiter must sit on the LAST writer.
 
 2a passes: the swing's recovery keys are lifted (SWING_THIGH 0 -> -9, 0.06 ->
 +1.2 deg), so the strides read -19.5->-17.1, -20.3->-20.7, -20.8->-19.6,

@@ -131,3 +131,13 @@
 - A slew limiter must run where the drawn frames are ORDERED (the sim's frame
   stream). The rig is stateless and its callers jump frames: a limiter there
   broke the tools and is rejected.
+
+## W.187 — the reach clamp is the arms' fix; the limiter's home is the last writer
+
+- The run's carry takes the air's reach clamp: the hand's seat moves, the
+  forearm does not. The bone-length count is 5 (was 18), no bone over 0.010 m.
+- A slew limiter must sit on the LAST writer of the drawn value. In the sim it
+  caps `thighNear` (local) while the drawn knee's world angle adds the body's
+  lean, and it caps `handFreeFar` while the rig's reach clamp moves the hand
+  again. Both are named open; the rig is stateless, so the fix is to move the
+  reach clamp into the sim (before the limiter), not to revert the limiter.

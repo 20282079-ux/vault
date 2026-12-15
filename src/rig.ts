@@ -2055,7 +2055,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // W.182: only after the release. Through the carry and the swing the
       // hands ARE the shaft (the grip's own seat owns them), and clamping there
       // cost gripcheck 5.3 -> 25.7 mm at the hand-over.
-      for (const side of (f.stage === 'air' || f.stage === 'land' ? (['N', 'F'] as const) : [])) {
+      // W.187 ORDER 1: the run's carry gets the same rule the air has - the hand's
+      // SEAT is clamped to the arm's own reach, so the forearm cannot grow (the
+      // elbowF-handF 0.0126 m and elbowN-handN 0.0080 in the carry).
+      for (const side of (f.stage === 'air' || f.stage === 'land' || f.stage === 'run' ? (['N', 'F'] as const) : [])) {
         const sh = joints[`shoulder${side}`];
         const ha = joints[`hand${side}`];
         const d = Math.hypot(ha.x - sh.x, ha.y - sh.y) || 1;

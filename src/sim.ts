@@ -2180,6 +2180,10 @@ export class VaultSim {
   private hairPrev: Vec[] = [];
 
   reset(): void {
+    this.seatDraw = null;
+    this.seatDrawT = null;
+    this.runAngles = null;
+    this.footDraw = null;
     // W.163c: the press push's own state is per-vault. Without this a second
     // vault in the same VaultSim starts with the first one's push: drawn root.x
     // read -0.6888 at st 0.66 against -0.7877 on a fresh sim (10 cm through the
@@ -2734,6 +2738,13 @@ export class VaultSim {
     // is fixed: a mistimed plant changes the power, never the practiced plant.
     return C.PLANT_ANGLE_DEG * D2R;
   }
+
+  /** W.187: the drawn slew limiters' own history (see buildFrame's end). The
+   *  cap is on the change and every run resets it. */
+  private seatDraw: Vec | null = null;
+  private seatDrawT: number | null = null;
+  private runAngles: { thN: number; knN: number; thF: number; knF: number } | null = null;
+  private footDraw: { n?: Vec; f?: Vec } | null = null;
 
   private runHand(): Vec {
     const e = smooth(this.plantT());
@@ -7131,6 +7142,70 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     }
     // PASS W.3: the frame's own drawn root, so the plant can continue it
     this.drawnRoot = { x: f.root.x, y: f.root.y };
+    // W.187: THE DRAWN SLEW LIMITERS. They live HERE because this is the one
+    // stream whose frames are ordered (the rig is stateless and its callers jump
+    // frames). Two rules from W.186: the cap is on the CHANGE, never the absolute
+    // position (a 6 m/s run moves a hand 25 mm a 1/60 s), and every run resets.
+    //
+    // 1. the drawn seat: the pair's own vector may change at most 0.0013 m a
+    //    frame (5.3 mm per 1/60 s). The hands move together with the body, so
+    //    this caps only the seat's own jump - gripcheck's hand-over step.
+    const stageNow = f.stage;
+    if (stageNow === 'run' || stageNow === 'pole' || stageNow === 'air') {
+      const hN = stageNow === 'pole' ? f.handTop : f.handFreeNear;
+      const hF = stageNow === 'pole' ? f.handLow : f.handFreeFar;
+      if (hN && hF) {
+        let pair = { x: hF.x - hN.x, y: hF.y - hN.y };
+        const prevPair = this.seatDraw;
+        if (prevPair && this.seatDrawT !== null && this.time > this.seatDrawT && this.time - this.seatDrawT < 0.2) {
+          const d = Math.hypot(pair.x - prevPair.x, pair.y - prevPair.y);
+          const lim = 0.0013;
+          if (d > lim) {
+            const k = lim / d;
+            pair = { x: prevPair.x + (pair.x - prevPair.x) * k, y: prevPair.y + (pair.y - prevPair.y) * k };
+            const far = { x: hN.x + pair.x, y: hN.y + pair.y };
+            if (stageNow === 'pole') f.handLow = far;
+            else f.handFreeFar = far;
+          }
+        }
+        this.seatDraw = pair;
+        this.seatDrawT = this.time;
+      }
+    }
+    // 2. the run's drawn thigh and shin: 3.5 deg a frame, so no drawn joint in
+    //    the run steps more than 0.03 m (motioncheck's 0.19 m at #1122).
+    if (stageNow === 'run') {
+      // 3.5 deg per DRAWN frame (60 Hz) = 0.875 deg a 1/240 s frame.
+      const lim = ((3.5 / 4) * Math.PI) / 180;
+      const slew = (prev: number | undefined, cur: number): number => {
+        if (prev === undefined) return cur;
+        let d = cur - prev;
+        while (d > Math.PI) d -= 2 * Math.PI;
+        while (d < -Math.PI) d += 2 * Math.PI;
+        return prev + Math.max(-lim, Math.min(lim, d));
+      };
+      f.thighNear = slew(this.runAngles?.thN, f.thighNear);
+      f.kneeNear = slew(this.runAngles?.knN, f.kneeNear);
+      f.thighFar = slew(this.runAngles?.thF, f.thighFar);
+      f.kneeFar = slew(this.runAngles?.knF, f.kneeFar);
+      this.runAngles = { thN: f.thighNear, knN: f.kneeNear, thF: f.thighFar, knF: f.kneeFar };
+    }
+    // 3. the drawn foot: 0.0025 m a frame (0.01 per 1/60 s) for the land's first
+    //    six frames, so the air->land foot step is capped. The ankle gives.
+    if (stageNow === 'land' && f.phaseTime < 0.1) {
+      // 0.0025 m per DRAWN frame (60 Hz) = 0.000625 a 1/240 s frame.
+      const lim = 0.0025 / 4;
+      const step = (prev: Vec | undefined, cur: Vec): Vec => {
+        if (!prev) return cur;
+        const d = Math.hypot(cur.x - prev.x, cur.y - prev.y);
+        if (d <= lim) return cur;
+        const k = lim / d;
+        return { x: prev.x + (cur.x - prev.x) * k, y: prev.y + (cur.y - prev.y) * k };
+      };
+      if (f.legAnkleNear) f.legAnkleNear = step(this.footDraw?.n, f.legAnkleNear);
+      if (f.legAnkleFar) f.legAnkleFar = step(this.footDraw?.f, f.legAnkleFar);
+      this.footDraw = { n: f.legAnkleNear, f: f.legAnkleFar };
+    }
     return f;
   }
 
