@@ -664,3 +664,13 @@ landknee 5 -> 4 fails (the knee step moved to 18.7 deg at land 0.125, the
 0.083->0.130 key change from W.209; chest-normal 17 -> 6). settlecheck still 3
 (calves 0.09/0.11; kneeN 15.2 deg at land 0.08). glitchcheck 439 -> 443.
 motioncheck pops 2. The knee table and the still were not printed/rendered.
+
+## W.212 — the 0.105 row added and the rest knees straightened; gates mostly unchanged
+
+Inserted K(0.105) (kneeN 127, kneeF 136.5, other columns from 0.083) and set the
+rest rows 0.600-1.200 to kneeN 164, kneeF 162. Result: glitchcheck 443 -> 442;
+landknee still 4 fails (the knee step is now 19.0 deg at land 0.125 - it got
+slightly WORSE, so the step is not the 0.083->0.130 spacing; the 0.105 row did
+not split it); settlecheck still 3 (calves 0.09/0.11 unchanged by the rest
+keys); landelbow 52; motioncheck pops 2. The knee table and the still were not
+printed/rendered.
