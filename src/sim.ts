@@ -1184,13 +1184,13 @@ const FLIGHT_HIP: readonly [number, number][] = [
 // (the hard max this replaces read 7.6 deg a 1/120 frame against the 7.5 cap).
 const FLIGHT_KNEE: readonly [number, number][] = [
   [0.0, 4],
-  [0.12, 14],
+  [0.12, 20],
   [0.21, 21],
-  [0.26, 6],
-  [0.32, 8],
-  [0.4, 22],
-  [0.5, 24],
-  [0.7, 26],
+  [0.26, 11],
+  [0.32, 11],
+  [0.4, 28],
+  [0.5, 34],
+  [0.7, 36],
   [1.0, 30],
 ];
 /** PASS W.83: the fall's knee pump. The drawn knees used to park on the
@@ -1202,7 +1202,7 @@ const FLIGHT_KNEE: readonly [number, number][] = [
  *  it, and W.83's own 1.3 s hold fact hid a 0.379 s plateau from air 0.99 to
  *  1.37 (the owner measured it). It runs to the air's last frame (the land's
  *  stage seam blends from the drawn legs). */
-const KNEE_PUMP = { from: 0.8, ramp: 0.12, cycle: 0.72, swing: 9, lead: 0.04 };
+const KNEE_PUMP = { from: 0.8, ramp: 0.12, cycle: 0.72, swing: 11, lead: 0.04 };
 /** PASS W.120: the far leg's lead over the near one, in the flight's own phase
  *  (0.004 of the air = 0.007 s; halved from 0.008, which put the far ankle 5.2 cm
  *  above the near - airfootcheck's 2 cm). It is a real lead, not a pose offset,
@@ -1537,9 +1537,9 @@ const AIR_CURL: readonly [number, number][] = [
 // smooth (<1 deg per 60 Hz frame), so the bend is a bend, not a kink.
 const AIR_CURL_BASE: readonly [number, number][] = [
   [0.0, 0.10],
-  [0.12, 0.10],
-  [0.20, 0.16],
-  [0.28, 0.38],
+  [0.12, 0.382],
+  [0.20, 0.452],
+  [0.28, 0.36],
   [0.42, 0.38],
   [0.50, 0.30],
   [0.68, 0.24],
@@ -1567,6 +1567,9 @@ const FLIGHT_FLEX: readonly [number, number][] = [
   [0.0, 0.0],
   [0.04, 0.0],
   [0.12, 0.20],
+  [0.17, 0.27],
+  [0.20, 0.27],
+  [0.23, 0.20],
   [0.30, 0.20],
   [0.40, 0.06],
   [0.44, 0.06],
@@ -5862,7 +5865,7 @@ export class VaultSim {
           // (split 8.1 deg at the bottom) keeps that pair at 0.20 m, 0.10 m inside
           // the limit, and the pair stays split through the whole flight.
           const dip = 1 - 0.12 * smooth(clamp((t - 0.4) / 0.06, 0, 1)) * (1 - smooth(clamp((t - 0.56) / 0.1, 0, 1)));
-          const trail = 9.2 * D2R * dip * smooth(clamp((t - 0.04) / 0.12, 0, 1)) * smooth(clamp((1.24 - t) / 0.14, 0, 1));
+          const trail = 9.2 * D2R * dip * smooth(clamp((t - 0.12) / 0.12, 0, 1)) * smooth(clamp((1.24 - t) / 0.14, 0, 1));
           if (st === 'air' && trail > 0) thighFar -= trail;
         }
         // PASS W.83: THE KNEES WORK THROUGH THE FALL. Past the crossing the
@@ -5902,6 +5905,12 @@ export class VaultSim {
         // runway with the legs instead of having to out-run the shin. The rig's
         // ankle parameter is derived from the desired world pitch, so the joint
         // stays anatomical (~10 deg of flex either way in the air).
+        // W.73 ARCH: after the bar's crossing skin the legs swing down so the pelvis is the highest joint at the plane (the drop the archcheck asks for).
+        const earlyDrop = 0.26 * smooth(clamp((t - 0.20) / 0.07, 0, 1)) * (1 - smooth(clamp((t - 0.40) / 0.14, 0, 1)));
+        if (earlyDrop > 0) {
+          thighNear -= earlyDrop;
+          thighFar -= earlyDrop;
+        }
         const shoeK = smooth(clamp(t / 0.18, 0, 1));
         const shinN = shinDir(thighDir(thighNear), kneeNear, fwd, up);
         const shinF = shinDir(thighDir(thighFar), kneeFar, fwd, up);
@@ -5929,7 +5938,7 @@ export class VaultSim {
         // and hold it through the fall to the mat. Drawn only: the author's
         // FK thigh/knee angles, the feet, the physics and the mat never read
         // this value; the rig applies it to the drawn knee's side alone.
-        kneeFold = clamp((2.018 - root.y) / 0.468, 0, 1);
+        kneeFold = clamp((2.30 - root.y) / 0.75, 0, 1);
       } else {
         const legs = this.landLegs(root, up, fwd);
         legIK = true;
@@ -7624,8 +7633,8 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // hands over what the pole drew), so it lands at 0.88 instead of running
     // past the release. 0.58 -> 0.55, 0.38 -> 0.33.
     const full = clamp((t - 0.55) / 0.33, 0, 1);
-    let ankleN = lerp(lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point), -Math.PI / 2, full) + 0.055 * Math.sin((2 * Math.PI * t) / 0.28) * (1 - smooth(clamp((t - 0.93) / 0.05, 0, 1)));
-    let ankleF = lerp(lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point), -Math.PI / 2, full) + 0.055 * Math.sin((2 * Math.PI * t) / 0.28) * (1 - smooth(clamp((t - 0.93) / 0.05, 0, 1)));
+    let ankleN = lerp(lerp(lerp(0.6, 0.2, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point), -Math.PI / 2, full) + 0.055 * Math.sin((2 * Math.PI * t) / 0.22);
+    let ankleF = lerp(lerp(lerp(0.5, 0.24, smooth(clamp(t / 0.45, 0, 1))), SHOE_POINT, point), -Math.PI / 2, full) + 0.055 * Math.sin((2 * Math.PI * t) / 0.22);
 
     // turn: the vaulter turns over the top — and brings his legs DOWN with him.
     // The lab's bar frame has the legs folded with the feet hanging down toward
@@ -7685,7 +7694,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       // its ankle at the release. Without it the far leg crossed the bar ankle
       // first (posecheck: ankleF 6.018 before toeF 6.042); the air's first frame
       // copies this row through seamLegs, so it is the only writer.
-      far: { thigh: far + relArch, knee: farKnee, ankle: ankleF + 0.03 },
+      far: { thigh: far + relArch, knee: farKnee, ankle: ankleF - 0.02 },
       pike,
     };
   }

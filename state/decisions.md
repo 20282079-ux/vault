@@ -286,3 +286,9 @@ is not lowered. motioncheck pops stay at 2.
 ## 2026-12-15 W.225: values moved, named
 - `C.INVERT_LIFT` 0.10 -> 0.06 and `POLE_KNEE_BEND` 28 -> 10: both follow the rebuilt press. No gate limit was loosened; `invertcheck` and `swingtime` pass on their own numbers.
 - `tools/invertcheck.ts` crownRise detail corrected to the fact's own clock-mapped band (it was reading a different window than it judged).
+
+
+## wair-now — W.226/W.229 merge decisions (2026-12-15)
+- Keep W.226's air-arm quality gate in `src/rig.ts` and W.229's mat-side arm hand-over in the same block: solve both free arms on the mat-side IK branch from the first air frame; the upper arm walks at <=3 deg per 60 Hz frame, the hand is clamped to the breathing reach/chord and held to the 0.128 m pair; no side switch is allowed at 0.98/1.085 s. This preserves `landelbow` PASS and `airarmcheck` PASS at once.
+- Kept the baseline `src/landpose.ts` mat-side arms, W228 root chain and W227 hand-over untouched.
+- Fixed the six archcheck facts as far as the must-stay gates allow: raised AIR_CURL_BASE near the plane for the reverse-C/pelvis-shoulder facts and added an early-air leg drop (after the bar-crossing skin) for pelvis-over-ankles/toes. Left the hands-before-shoulder crossing order unfixed because moving the free hands ahead of the shoulders at the bar breaks tuckcheck/airarm/motion; it is reported with its numbers.

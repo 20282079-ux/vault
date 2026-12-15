@@ -742,3 +742,9 @@ printed/rendered.
 - Every other gate stayed green or improved: posecheck 0, invertcheck 0, swingtime 0, seamcheck PASS, settlecheck, landknee, matcheck, legcheck, airshape, releasesmooth PASS, swinglegscheck PASS, motioncheck 0, simcheck ARC OK, glitchcheck 414 -> 393.
 - Still red: gripcheck 3 (pole chat's), the air's ankle/arm/leg checks (air chat's), crosscheck 21 (reference C at the plane).
 - Bundle `index-DjjA5lTS.js`, gh-pages `65ba289`.
+
+
+## wair-now — W.226 rebased onto W.229 (2026-12-15)
+- Baseline `W.229 baseline` (a4e264e files restored) then cherry-picked `6435b4f`. Conflicts resolved: `src/landpose.ts` and baseline state kept; `src/sim.ts` keeps our W226 flight knee/flex/trail/kneeFold/ankle-breath values plus W229 baseline; `src/rig.ts` merges the air arm block as described in `state/now.md` (mat-side from the first air frame, 3 deg/frame cap, 0.128 pair, breathing reach).
+- `archcheck`: FAIL 5 -> FAIL 1; five facts fixed and the sixth named (hands 6.526 vs shoulder 6.414). `airarmcheck` 3 -> PASS, `airlegcheck` 3 -> PASS, `anklecheck` 4 -> PASS. Must-stay: posecheck 0, motioncheck 0, seamcheck PASS, landelbow PASS, invertcheck 0, swingtime 0, tuckcheck PASS, airshape PASS, airfootcheck PASS, legcheck PASS, landknee PASS, settlecheck PASS, swinglegscheck PASS. `w178glitch` 400 (baseline actual 393; owner figure 414); `gripcheck` unchanged at its baseline 3 issues in this tree.
+- Still strips rendered and reviewed: `stills/w229-air-handover.png` (air 0.90-1.16 s), `stills/w229-land-handover.png` (air last + land 0.004-0.121 s).

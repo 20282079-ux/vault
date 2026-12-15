@@ -1,5 +1,17 @@
 # now — VAULTR W.229 (pose, seam, timing and landing-arm gates all pass; the hands on the shaft, the air's feet and arms, and the reference C at the plane are the open items)
 
+## wair-now — W.226 rebase onto W.229 baseline (2026-12-15)
+
+- Merged W.226 (6435b4f) onto W.229 baseline (a4e264e) on `wair-now`. The rig air-arm block keeps W.226's 3 deg/frame cap, breathing reach, chord/side clamp, 0.128 m pair hold and forearm re-projection, and folds W.229's mat-side roll into the same block: both elbows are solved on the MAT side (-1) from the first air frame through the hand-over into the landing, so there is no side flip at 0.98/1.085 s and `landelbow` stays PASS. The baseline `src/landpose.ts`, W228 root chain and W227 hand-over are unchanged.
+- Targets: `anklecheck` PASS (near pole hold 0.129 s, far 0.104 s, air hold 0.117 s, relax 161, flex 46/48, step 5.44 < 6.5); `airarmcheck` PASS (flips 0, step 3.00, seam 0.00, hold 0.033, hands 0.128, elbows 96.8-149.7); `airlegcheck` PASS (hold 0.117, step 4.22, fold 62, extend 48, lock 2).
+- `archcheck`: FAIL 5 -> FAIL 1. Fixed five facts: pelvis above higher shoulder .252 m (want >= .25); pelvis above both ankles (higher ankle .044 m below); spine bend median 17.6 deg (want >= 6.9, landing 3.9); higher ankle below pelvis; toes below hips at air .371 (5.04 vs pelvis 5.30). The remaining fact is the crossing order: hands 6.526 vs drawn shoulder 6.414 (want hand before shoulder); moving the arms/hands there breaks tuckcheck/airarm/motion gates, so it is left open and named.
+- Kept green: posecheck PASS 0, motioncheck PASS 0, seamcheck PASS, landelbow PASS, invertcheck PASS 0, swingtime PASS 0, landknee PASS, settlecheck PASS, tuckcheck PASS, airshape PASS (hold .067), airfootcheck PASS, legcheck PASS, swinglegscheck PASS. `w178glitch` 400 (baseline measured 393; owner's published figure 414, under the 414 do-not-exceed figure). `gripcheck` is unchanged from the baseline in this tree (both measure the same three pre-existing problems: grip width seat .355..446, carry split .0255, bottom hand release .704; the prompt's baseline PASS value was not reproduced here).
+- Stills: `stills/w229-air-handover.png` (air 0.90-1.16 s) and `stills/w229-land-handover.png` (last air + first landing frames) rendered and inspected; the air hand-over reads as one continuous body with mat-side arms, and the landing frames show the back/foam contact with no elbow snap.
+
+### Sim changes added for the arch facts (beyond W.226)
+- `src/sim.ts` AIR_CURL_BASE keys 0.12/0.20/0.28 -> 0.382/0.452/0.36: lowers/trails the shoulders and opens the reverse-C at the plane (spine max 20.1, under tuckcheck's 20.3).
+- `src/sim.ts` early air leg drop 0.26 rad over air 0.20-0.27 and back out 0.40-0.54: after the bar-crossing skin, the legs swing down so the pelvis is the highest joint at the plane and the toes drop below the hips 0.12 s later, without changing the crossing pose or the knee walk.
+
 ## Goal
 
 The owner: "the run is still bad and the athlete is glitching, do not stop working
