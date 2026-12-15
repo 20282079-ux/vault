@@ -95,3 +95,39 @@ the air's far forearm +0.058 m at 5.98; the run's swing foot 0.31 m/frame (its
 own median is 0.06-0.09, so it is the foot's real flight, not a snap).
 
 **W.179b (the audit's fixes).** The joint's median now uses the joint's ABSOLUTE step, the owner's literal rule (the body-relative step gave the torso joints zero medians and fake x4425 ratios): the joint pops fell 248 -> 51 and the total 1795 -> 1598. The print now lists the pops worst-first by ratio, then the kept checks separately, with every ratio real (the tip and bone lines carried a hard-coded x0). The tip's median comes from one step series (was O(n^2)). `w178run` no longer prints the hip's x as "the tip". `runcheck` is 6, not 2 (corrected above). The phone numbers stand: 1156 bone, 204 angle, 142 tip, 51 joint, 41 slides, 2 seam speed, 1 limb, 1 seam position.
+
+## W.180 — the rigid bones
+
+**What changed.** `src/rig.ts` ends with a rigid pass: the torso's joints
+(chest-neck, neck-head, chest-shoulder, pelvis-hip) are placed from their parents
+at the rest lengths they hold in the run (0.169, 0.232, 0.169, 0.083), the feet
+at 0.21, and the knees are the exact two-bone solves (0.460 / 0.440) for the
+drawn hip and ankle. `tools/w178glitch.ts` now prints the per-bone stretch table
+and the tip's distance to its plant point.
+
+**The count.** The bone-length stretches fell **1156 -> 402** frames over 1 mm:
+elbowN-handN 119 (worst 0.0349 at f366), shoulderN-elbowN 95 (0.0247 at f389),
+shoulderF-elbowF 83 (0.0863 at f332), elbowF-handF 68 (0.0641 at f363), kneeN-
+ankleN 19 (0.0119), kneeF-ankleF 18 (0.0248). The torso and the thigh are now
+exact on every frame. The whole glitch count 1598 -> 781.
+
+**What it cost.** 1a's fourth stride is 89.1 deg (was 90.4): the exact knee solve
+moved the drawn knee. `motioncheck` draws a 33 cm kneeF step at the air seam
+#1783 (W.100b's kneeFold walk and the rigid solve disagree). Both are named, open.
+
+**Tried and reverted.** Solving the arms through the same exact IK flipped an arm
+across the trunk for a frame (146 limb-through-torso lines, 1 before) and stepped
+the land's far elbow 39 cm; the arms keep their own `pin`/`capElbowTurn` solvers.
+Excluding the air from the leg solve raised the count 402 -> 514 without fixing
+#1783.
+
+**The five faults (W.179's list).** f288/f290's hip 44.7/47.0 deg: still open
+(now 178->146 at f459, 31.9 deg, x24.3 at the land). The lower hand's slides 41:
+still open. The air->land seam 0.089 m: still open. The air's far forearm 0.0647:
+still open (elbowF-handF 68 frames). The ankle/toe pops 51: still open.
+
+**Checked.** `runpose`, `legcheck`, `simcheck`, `carrypair` (the catch's six
+unchanged), `carryshape` PASS; `runcheck` 1 problem x3 plantQ (the pole 1.1 cm
+from the thigh), `motioncheck` 5, `gripcheck` 4, `seamwalk` 2, `airarmcheck` 2,
+`headcheck` 3, `landelbow` 54. `stills/w180-run.png` and
+`stills/w180-glitch.png` rendered.

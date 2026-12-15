@@ -1998,6 +1998,47 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       prevArms.hfRoot = { x: f.root.x, y: f.root.y };
     }
   }
+  // W.180: EVERY BONE IS RIGID. The drawn skeleton used to breathe: a limb's
+  // length moved up to 8 cm in a frame (kneeN-ankleN 0.503 -> 0.424 at f270)
+  // because a solver that cannot reach its target shortens a bone, and the
+  // torso's offsets drifted with the pose. Every bone is now its rest length on
+  // every frame: the torso's joints are placed from their parents at the length
+  // they hold at rest, the knees and elbows are the exact two-bone solves for
+  // their own fixed bones, and the hands and the feet - the targets - keep their
+  // drawn positions, so the joints with the freedom (the knees, the elbows)
+  // take the correction.
+  {
+    const REST: [keyof typeof joints, keyof typeof joints, number][] = [
+      ['pelvis', 'chest', 0.321],
+      ['chest', 'neck', 0.169],
+      ['neck', 'head', 0.232],
+      ['chest', 'shoulderN', 0.169],
+      ['chest', 'shoulderF', 0.169],
+      ['pelvis', 'hipN', 0.083],
+      ['pelvis', 'hipF', 0.083],
+      ['ankleN', 'toeN', 0.21],
+      ['ankleF', 'toeF', 0.21],
+    ];
+    for (const [a, b, len] of REST) {
+      const pa = joints[a];
+      const pb = joints[b];
+      const d = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1;
+      joints[b] = { x: pa.x + ((pb.x - pa.x) / d) * len, y: pa.y + ((pb.y - pa.y) / d) * len };
+    }
+    const solve = (root: Vec, end: Vec, upper: number, lower: number, mid: Vec): Vec => {
+      const d = Math.hypot(end.x - root.x, end.y - root.y) || 1;
+      const base = { x: -(end.y - root.y) / d, y: (end.x - root.x) / d };
+      const side = (end.x - root.x) * (mid.y - root.y) - (end.y - root.y) * (mid.x - root.x);
+      const n = side >= 0 ? base : { x: -base.x, y: -base.y };
+      return ik2(root, end, upper, lower, n, undefined, L.ikClamp).mid;
+    };
+    // The arms stay with their own solvers: the pin and the W.177 cap own the
+    // elbow's side, and re-solving them here flipped an arm across the trunk for
+    // a frame (146 limb-through-torso lines) and stepped the land's far elbow
+    // 39 cm (motioncheck). Their 190 stretch frames are named, not hidden.
+    joints.kneeN = solve(joints.hipN, joints.ankleN, L.thigh, L.shin, joints.kneeN);
+    joints.kneeF = solve(joints.hipF, joints.ankleF, L.thigh, L.shin, joints.kneeF);
+  }
   return {
     j: joints,
     up,

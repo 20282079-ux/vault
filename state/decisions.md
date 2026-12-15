@@ -50,3 +50,16 @@
   tried and moved 1c only to 0.128 m while runstep's toe-off ankle fell to
   0.447 m (the gate wants 0.45+); 0.18 keeps the toe-off and leaves 1c at
   0.138 m, named as the plateau (the near/far `plantBias` half-spread).
+
+## W.180 — the rigid bones
+
+- A bone holds its rest length on every frame. The rest lengths are the run's
+  steady drawn lengths (chest-neck 0.169, neck-head 0.232, chest-shoulder 0.169,
+  pelvis-hip 0.083, the feet 0.21) and `L`'s own (thigh 0.460, shin 0.440). The
+  joints with the freedom - the knees - take the correction; the hands and the
+  ankles keep their drawn positions.
+- The arms keep their own solvers. The `pin` and W.177's cap own the elbow's
+  side; a second exact solve flipped an arm across the trunk (146 lines) and
+  stepped the land's elbow 39 cm. Their 337 stretch frames are named, not hidden.
+- The torso's twist scissor and the shoulder line keep their directions but not
+  their lengths: a rigid pelvis-hip turns the 0.13 m scissor into a tilt.

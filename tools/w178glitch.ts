@@ -331,6 +331,27 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
   }
   const line = (p: (typeof probs)[number]): string =>
     `  f${String(p.frame).padStart(5)} ${p.stage.padEnd(5)} t${p.time.toFixed(2)}  ${p.kind.padEnd(24)} ${p.joint.padEnd(14)} ${p.value.toFixed(4)}  x${p.ratio.toFixed(1).padStart(6)}  ${p.note}`;
+  // W.180: the per-bone length changes, before the pops
+  {
+    const stats = new Map<string, { n: number; max: number; f: number; was: number; now: number }>();
+    for (let i = 1; i < rows.length; i++) {
+      for (const [a, b] of BONES) {
+        const now = Math.hypot(rows[i].j[a].x - rows[i].j[b].x, rows[i].j[a].y - rows[i].j[b].y);
+        const was = Math.hypot(rows[i - 1].j[a].x - rows[i - 1].j[b].x, rows[i - 1].j[a].y - rows[i - 1].j[b].y);
+        const d = Math.abs(now - was);
+        if (d <= 0.001) continue;
+        const key = `${String(a)}-${String(b)}`;
+        const st = stats.get(key) ?? { n: 0, max: 0, f: 0, was, now };
+        st.n++;
+        if (d > st.max) { st.max = d; st.f = rows[i].frame; st.was = was; st.now = now; }
+        stats.set(key, st);
+      }
+    }
+    const sorted = [...stats.entries()].sort((a, b) => b[1].n - a[1].n);
+    console.log('\n  the bone-length changes per bone (frames over 1 mm, the worst frame, drawn -> drawn):');
+    for (const [k, v] of sorted) console.log(`  ${k.padEnd(22)} ${String(v.n).padStart(5)} frames  worst ${v.max.toFixed(4)} m at f${v.f}  ${v.was.toFixed(3)} -> ${v.now.toFixed(3)} m`);
+    console.log(`  ${'TOTAL'.padEnd(22)} ${String(sorted.reduce((n, [, v]) => n + v.n, 0)).padStart(5)} frames over all bones`);
+  }
   console.log('\n  the pops, worst first by ratio (the joint, its step, its own median, the ratio):');
   const pops = probs.filter((p) => p.kind === 'joint pop' || p.kind === 'angle pop').sort((a, b) => b.ratio - a.ratio);
   for (const p of pops.slice(0, 14)) console.log(line(p));
