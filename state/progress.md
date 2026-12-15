@@ -733,3 +733,12 @@ printed/rendered.
 - `seamcheck` FAIL -> PASS: 0 root-path steps, 0 hip-envelope faults (hip peak 7.78 m/s, was 12.91 at frame 316). Every other gate unchanged: posecheck 0, invertcheck 0, swingtime 0, swinglegscheck, settlecheck, landknee, matcheck, legcheck, airshape, tuckcheck, airfootcheck, releasesmooth PASS, motioncheck 0, glitchcheck 414, simcheck ARC OK (CM 5.387, peak 5.391), carrypair exact.
 - `gripcheck` still FAIL 3 (its own pre-existing facts): grip width 0.355-0.446 vs 0.44 +- 0.02; carry split 0.0255 m jump at t 4.57; the drawn bottom hand returns to 0.001 m of the shaft from 0.824 s. Next pass.
 - Bundle `index--sCQlcyV.js`, gh-pages `bca6308`.
+
+## W.229 — the landing's arms (2026-12-15)
+- Applied w-land2 `7f7c858` by hand onto W.228 (landpose.ts + rig.ts).
+- `landelbow` FAIL 42 -> PASS: elbows now sit BELOW their own shoulder through land 0.10-0.45 (near -0.201..-0.024, far -0.188..-0.024), both arms on the mat side, chords 0.60, far bend 151 at the plateau.
+- `src/landpose.ts`: REST_SHOULDER 0.169; nearIn -0.015 -> -0.008; FAR_IN 0.065 (far hand plants 6.5 cm further downrange); nearLift 0.012 (near hand hovers 1.2 cm over the first catch frames); the mat-side arm branch (ARM_SIDE_T 0.45, FLIP_RATE 600, REACH_FULL 0.62) with the seat(chord) roll; armMode ik side -1 before 0.45.
+- `src/rig.ts`: armClamp = 0 for the land stage; the air rolls each arm to the mat side (near T 0.98, far T 1.085) so the hand-over has no elbow jump.
+- Every other gate stayed green or improved: posecheck 0, invertcheck 0, swingtime 0, seamcheck PASS, settlecheck, landknee, matcheck, legcheck, airshape, releasesmooth PASS, swinglegscheck PASS, motioncheck 0, simcheck ARC OK, glitchcheck 414 -> 393.
+- Still red: gripcheck 3 (pole chat's), the air's ankle/arm/leg checks (air chat's), crosscheck 21 (reference C at the plane).
+- Bundle `index-DjjA5lTS.js`, gh-pages `65ba289`.
