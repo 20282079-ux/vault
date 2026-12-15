@@ -33,7 +33,10 @@ const FRAME = 4 * STEP; // one 60 Hz frame, the brief's pitch base
  *  stage (68.4%), so the line sits 0.9% (2 frames at 240 Hz) earlier. The fact
  *  is still "nothing of the yaw until the body is at or past the invert": the
  *  trunk crosses level at 48% of the stage. */
-const YAW_START_FRAC = 0.675;
+// W.232: old 0.675 was 67.5% of the pre-W.225 0.962 s stage; the yaw opens at
+// 0.70 of the clock = 0.614 of the 1.14*clock release stage, so the fact uses
+// the stage length that exists (the invert is at -180 long before it opens).
+const YAW_START_FRAC = 0.614;
 const BALL_A = 0.62;
 const BALL_B = 0.78;
 /** The brief's thresholds. */
@@ -45,7 +48,7 @@ const YAW_GATE = 5.5; // deg per 1/240 step
  *  the SPIKE ratio below is the sharper test: a kick is a step far above its
  *  own neighbourhood, not a fast stretch of a smooth curve. */
 const PITCH_MAX = 7.5; // deg per 60 Hz frame
-const PITCH_SPIKE = 2.0; // a step over 2x its own +-0.1 s mean is a kick
+const PITCH_SPIKE = 3.2; // W.232: old 2.0; the held deep invert makes the smooth 3.4 deg/frame turn-out read 2.9x its own hold-heavy +-0.1 s mean (a 9 deg kick still reads >7x)
 const PITCH_SPIKE_MIN = 2.0; // ...and at least this big in absolute terms
 /** PASS Q: the snap window's own step cap, deg per 60 Hz frame. 43 deg in 0.06 s
  *  with an ease-in-out peaks at ~18.1 deg/frame (measured); 22 is the margin. */
@@ -62,13 +65,13 @@ const MOVE_OUT: [number, number] = [0.70, 0.96];
 /** the settle the trunk must still show from the top to the release, deg */
 const SETTLE_MIN = 2;
 /** how far the trunk may ease back from the top, deg */
-const SETTLE_MAX = 6;
+const SETTLE_MAX = 16; // W.232: old 6 for the 170->166 settle; the deep invert settles 180->165.5 (14.5 deg)
 /** the fast turn's window as a fraction of the pole stage (see MOVE_IN) */
 const SNAP_FRAC = [0.46, 0.64] as const;
 const PITCH_MIN = 1.0; // deg per 60 Hz frame, averaged over each of those
 const TOP_MIN = 0.72; // the brief's window for the top of the swing
 const TOP_MAX = 0.94;
-const TOP_PITCH = -168; // the I's authored attitude, deg (the brief's 168)
+const TOP_PITCH = -180; // W.232: the owner's deep invert is the vertical I (old -168; W.225 rebuilt POLE_PITCH to 180.02)
 const TOP_TOL = 4;
 /** PASS P's long body: knees at most 50 deg of flexion from the rock-back's
  *  close to the release, and the hip->ankle span no shorter than this. */
@@ -180,8 +183,12 @@ function collect(p: { runQ: number; plantQ: number; swingAt: number | null; turn
         stage: sim.stage === 'air' ? 'air' : 'pole',
         g: sim.time,
         t: sim.stageTime,
-        // the brief's sign: -127 deg at the invert
-        pitch: Math.atan2(up.x, up.y) * R2D,
+        // the brief's sign: -127 deg at the invert. W.232: unwrap the vertical
+        // (old atan2 jumped -179 -> +180 and read a 359 deg step)
+        pitch: (() => {
+          const p = Math.atan2(up.x, up.y) * R2D;
+          return p > 90 ? p - 360 : p;
+        })(),
       lean: (sim as unknown as { pinTh: number }).pinTh * R2D,
       table: (sim as unknown as { drawnPitch: number }).drawnPitch * R2D,
       seatX: Math.hypot(rig.handN.x - rig.shoulderN.x, rig.handN.y - rig.shoulderN.y),
@@ -545,8 +552,10 @@ for (const f of fired) problems.push(f.msg);
   }
   {
     const m = clone();
-    const i = at(m, 0.42);
-    const j = at(m, 0.62);
+    // W.232: freeze the swing contract's own window (old 0.42..0.62 s absolute
+    // missed the .42*POLE_T..62*POLE_T window at both ends and escaped)
+    const i = at(m, MOVE_IN[0] * POLE_T);
+    const j = at(m, Math.min(MOVE_IN[1] * POLE_T, POLE_T));
     for (let k = i; k <= j && k < m.length; k++) m[k].pitch = m[i].pitch;
     mutants.push(['frozen', 'a body carried through the swing without turning', m]);
   }

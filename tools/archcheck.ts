@@ -142,6 +142,10 @@ while (sim.time < 18) {
 }
 const airRows = rows.filter((r) => r.air);
 
+/** W.232 pole pass: minimum forward gap of the hands past the bar when the near
+ *  shoulder reaches it. Old gate: strict crossing time only (0.65 mm passed). */
+const CROSS_MARGIN = 0.005;
+
 const faults = (rs: Row[], land: number): string[] => {
   const out: string[] = [];
   const ar = rs.filter((r) => r.air);
@@ -226,6 +230,22 @@ const faults = (rs: Row[], land: number): string[] => {
   for (const [name, a, b] of order) {
     if (!(a < b)) out.push(`the crossing order breaks: ${name} (${a.toFixed(3)} vs ${b.toFixed(3)}) - the owner's order is toe, ankle, knee, pelvis, hand, shoulder, head`);
   }
+  // W.232 pole pass: the hands must lead the near shoulder by a real margin at
+  // the bar, not by a hair. Measure the forward gap of the hands at the moment
+  // the near shoulder reaches the bar's plane (shoulder x = BAR_X there).
+  const atT = (pick: (r: Row) => Joint): number => {
+    for (let i = 1; i < rs.length; i++) {
+      if (rs[i - 1].t <= shN + 1e-9 && rs[i].t >= shN - 1e-9) {
+        const k = (shN - rs[i - 1].t) / Math.max(1e-9, rs[i].t - rs[i - 1].t);
+        return pick(rs[i - 1]).x + (pick(rs[i]).x - pick(rs[i - 1]).x) * k;
+      }
+    }
+    return NaN;
+  };
+  const lead = Math.max(atT((r) => r.hands[0]), atT((r) => r.hands[1])) - C.BAR_X;
+  if (!(lead >= CROSS_MARGIN)) {
+    out.push(`the hands lead the near shoulder by only ${(lead * 1000).toFixed(2)} mm at the bar (want >= ${(CROSS_MARGIN * 1000).toFixed(0)} mm)`);
+  }
   return out;
 };
 
@@ -255,7 +275,7 @@ if (q) {
   console.log(`  spine: plane ${q.spine.toFixed(1)} deg  window (${win.length} frames) median ${median(win.map((r) => r.spine)).toFixed(1)} deg  landing max ${landSpine.toFixed(1)} deg  max 60 Hz step ${step.toFixed(2)} deg`);
   console.log(`  drop by ${DROP_S} s: ankles at the plane ${Math.max(q.ankles[0].y, q.ankles[1].y).toFixed(2)} vs pelvis ${q.pelvis.y.toFixed(2)}; toes at air ${(last.t - 6).toFixed(3)} s ${Math.max(last.toes[0].y, last.toes[1].y).toFixed(2)} vs pelvis ${last.pelvis.y.toFixed(2)}`);
   console.log(
-    `  crossing times: toe ${firstT((r) => r.toes[0]).toFixed(3)}/${firstT((r) => r.toes[1]).toFixed(3)}  ankle ${firstT((r) => r.ankles[0]).toFixed(3)}/${firstT((r) => r.ankles[1]).toFixed(3)}  knee ${firstT((r) => r.knees[0]).toFixed(3)}/${firstT((r) => r.knees[1]).toFixed(3)}  pelvis ${q.t.toFixed(3)}  hand ${firstT((r) => r.hands[0]).toFixed(3)}/${firstT((r) => r.hands[1]).toFixed(3)}  shoulder ${firstT((r) => r.shoulders[0]).toFixed(3)}/${firstT((r) => r.shoulders[1]).toFixed(3)}  head ${firstT((r) => r.head).toFixed(3)}`,
+    `  crossing times: toe ${firstT((r) => r.toes[0]).toFixed(3)}/${firstT((r) => r.toes[1]).toFixed(3)}  ankle ${firstT((r) => r.ankles[0]).toFixed(3)}/${firstT((r) => r.ankles[1]).toFixed(3)}  knee ${firstT((r) => r.knees[0]).toFixed(3)}/${firstT((r) => r.knees[1]).toFixed(3)}  pelvis ${q.t.toFixed(3)}  hand ${firstT((r) => r.hands[0]).toFixed(3)}/${firstT((r) => r.hands[1]).toFixed(3)}  shoulder ${firstT((r) => r.shoulders[0]).toFixed(3)}/${firstT((r) => r.shoulders[1]).toFixed(3)}  head ${firstT((r) => r.head).toFixed(3)}  hand lead ${(Math.max((() => { let out = NaN; for (let i = 1; i < rows.length; i++) { if (rows[i - 1].t <= firstT((r) => r.shoulders[0]) && rows[i].t >= firstT((r) => r.shoulders[0])) { const k = (firstT((r) => r.shoulders[0]) - rows[i - 1].t) / Math.max(1e-9, rows[i].t - rows[i - 1].t); out = rows[i - 1].hands[0].x + (rows[i].hands[0].x - rows[i - 1].hands[0].x) * k; } } return out; })() - C.BAR_X) * 1000).toFixed(2)} mm`,
   );
 }
 for (const s of bad) console.log(`  FAIL ${s}`);

@@ -741,6 +741,10 @@ function drawLimit(j: Record<string, Vec>, f: Frame): void {
 }
 
 export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnRoot?: Vec; hfRoot?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number };
+    /** W.232: the no-swing re-seed's unwrapped target angles, per bone, so a
+     *  hip/limb direction passing its crossing pose's antipode cannot flip the
+     *  short-way angle branch in one drawn frame. */
+    crossPrev?: Record<string, number>;
     /** W.168: the landing's drawn-frame knee cap state. It lives with the
      *  caller that draws, so exactly one owner advances it per drawn frame; a
      *  tool or the camera passes nothing and no cap runs. */
@@ -1298,7 +1302,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // for. The far arm's hand-over is folded, not a knife-edge, so it takes
       // the exact solve and the runner's bend (see runElbow).
       elbowN = capElbowTurn(shoulderN, runElbow(shoulderN, wristN, back, prevArms?.n), prevArms?.dn);
-      elbowF = runElbow(shoulderF, wristF, back, prevArms?.f);
+      elbowF = runElbow(shoulderF, wristF, { x: 0, y: -1 }, prevArms?.f);
       // PASS W.78: the carry's drawn elbow breathes. Holding the shaft, the arm
       // still micro-moves; a frozen 2 deg elbow is the mannequin tell the owner
       // measured (a 0.179 s hold).
@@ -2082,12 +2086,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const jc: Record<string, Vec> = {};
       for (const k of Object.keys(joints) as (keyof Joints)[]) jc[k] = { x: joints[k].x, y: joints[k].y };
       prevArms.cross = { j: jc, ang: bodyAng, pelvis: { ...joints.pelvis } };
+      prevArms.crossPrev = {};
     } else if (f.stage === 'air' && prevArms.cross && f.phaseTime < 0.25) {
       const c = prevArms.cross;
       const dA = bodyAng - c.ang;
       const cs = Math.cos(dA);
       const sn = Math.sin(dA);
-      const k = f.phaseTime <= 0.1 ? 0 : smoothstep((f.phaseTime - 0.1) / 0.15);
+      const k = smoothstep(Math.min(1, Math.max(0, f.phaseTime / 0.25)));
       // The rigid body (the crossing's pose, rotated about the pelvis and
       // translated onto the fall's pelvis), joint by joint.
       const rigid: Record<string, Vec> = {};
@@ -2097,22 +2102,40 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const dy = v.y - c.pelvis.y;
         rigid[key] = { x: joints.pelvis.x + dx * cs - dy * sn, y: joints.pelvis.y + dx * sn + dy * cs };
       }
+      // W.149a (audit): the hand-over is in ANGLE space, not positions. A
+      // positional lerp between two skeletons shortens every bone (the audit
+      // measured a 0.509 body), so each bone keeps its length and only its
+      // DIRECTION from its parent blends: no compression is possible at any k,
+      // and at k=1 the drawn body is the fall's own pose.
+      const parentOf: Record<string, string | null> = {
+        pelvis: null, spine: 'pelvis', chest: 'spine', neck: 'chest', head: 'neck',
+        shoulderN: 'chest', shoulderF: 'chest', hipN: 'pelvis', hipF: 'pelvis',
+        kneeN: 'hipN', kneeF: 'hipF', ankleN: 'kneeN', ankleF: 'kneeF',
+        toeN: 'ankleN', toeF: 'ankleF', elbowN: 'shoulderN', elbowF: 'shoulderF',
+        handN: 'elbowN', handF: 'elbowF',
+      };
+      const order = ['pelvis', 'spine', 'chest', 'neck', 'head', 'shoulderN', 'shoulderF', 'hipN', 'hipF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF', 'elbowN', 'elbowF', 'handN', 'handF'];
+      // W.232: unwrap each fall-pose bone angle against its previous frame so
+      // a bone passing the crossing pose's antipode (the hip crossing at air
+      // 0.208 on no-swing) cannot flip the short-way branch and snap.
+      const cp = prevArms.crossPrev ?? (prevArms.crossPrev = {});
+      const tAng: Record<string, number> = {};
+      for (const key of order) {
+        const par = parentOf[key];
+        if (!par || !(joints as any)[key] || !(joints as any)[par]) continue;
+        const b1 = { x: (joints as any)[key].x - (joints as any)[par].x, y: (joints as any)[key].y - (joints as any)[par].y };
+        let ang = Math.atan2(b1.y, b1.x);
+        const old = cp['t' + key];
+        if (old !== undefined) {
+          while (ang - old > Math.PI) ang -= 2 * Math.PI;
+          while (ang - old < -Math.PI) ang += 2 * Math.PI;
+        }
+        cp['t' + key] = ang;
+        tAng[key] = ang;
+      }
       if (k === 0) {
         for (const key of Object.keys(joints) as (keyof Joints)[]) joints[key] = rigid[key];
       } else {
-        // W.149a (audit): the hand-over is in ANGLE space, not positions. A
-        // positional lerp between two skeletons shortens every bone (the audit
-        // measured a 0.509 body), so each bone keeps its length and only its
-        // DIRECTION from its parent blends: no compression is possible at any k,
-        // and at k=1 the drawn body is the fall's own pose.
-        const parentOf: Record<string, string | null> = {
-          pelvis: null, spine: 'pelvis', chest: 'spine', neck: 'chest', head: 'neck',
-          shoulderN: 'chest', shoulderF: 'chest', hipN: 'pelvis', hipF: 'pelvis',
-          kneeN: 'hipN', kneeF: 'hipF', ankleN: 'kneeN', ankleF: 'kneeF',
-          toeN: 'ankleN', toeF: 'ankleF', elbowN: 'shoulderN', elbowF: 'shoulderF',
-          handN: 'elbowN', handF: 'elbowF',
-        };
-        const order = ['pelvis', 'spine', 'chest', 'neck', 'head', 'shoulderN', 'shoulderF', 'hipN', 'hipF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF', 'elbowN', 'elbowF', 'handN', 'handF'];
         const out: Record<string, Vec> = { pelvis: joints.pelvis };
         for (const key of order) {
           const par = parentOf[key];
@@ -2121,9 +2144,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           // length is the truth, the rigid body's is the crossing's
           const b0 = { x: rigid[key].x - rigid[par].x, y: rigid[key].y - rigid[par].y };
           const b1 = { x: (joints as any)[key].x - (joints as any)[par].x, y: (joints as any)[key].y - (joints as any)[par].y };
-          let dA = Math.atan2(b1.y, b1.x) - Math.atan2(b0.y, b0.x);
-          while (dA > Math.PI) dA -= 2 * Math.PI;
-          while (dA < -Math.PI) dA += 2 * Math.PI;
+          let dA = tAng[key] - Math.atan2(b0.y, b0.x);
+          const oldD = cp['d' + key];
+          if (oldD !== undefined) {
+            while (dA - oldD > Math.PI) dA -= 2 * Math.PI;
+            while (dA - oldD < -Math.PI) dA += 2 * Math.PI;
+          }
+          cp['d' + key] = dA;
           const a = Math.atan2(b0.y, b0.x) + dA * k;
           const L = Math.hypot(b0.x, b0.y) * (1 - k) + Math.hypot(b1.x, b1.y) * k;
           out[key] = { x: out[par].x + Math.cos(a) * L, y: out[par].y + Math.sin(a) * L };
@@ -2327,7 +2354,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         0.15 *
         smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.19) / 0.16))) *
         (1 - smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.35) / 0.10))));
-      const lead = { x: 0.516 * lk, y: 0.036 * lk + yb };
+      // W.232 pole pass: +0.008 m of forward draw on the crossing lead (old 0.516 -> new 0.524) gives the hands a clear >= 5 mm gap ahead of the near shoulder at the bar; only the free hands move.
+      const lead = { x: 0.524 * lk, y: 0.036 * lk + yb };
       joints.handN = add(joints.handN, lead, 1);
       joints.handF = add(joints.handF, lead, 1);
     }
