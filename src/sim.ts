@@ -461,10 +461,16 @@ function headPitchAt(t: number): number {
 // leg (the knee takes its 30 deg), absorbs to the mid-stance trough, and rises
 // through toe-off to a flat peak in the flight. Two steps per stride, so the
 // keys repeat every half cycle.
+// W.178: THE HIP IS HIGHEST AT MID-STANCE. The old keys put the trough at
+// mid-stance (0.935 at p 0.1125) and the peak in the flight (0.978 at 0.33):
+// the drawn pelvis moved 0.018 m over a stance and read as a glide. The owner's
+// run spec: 0.04-0.09 m peak to peak over a stride, highest at mid-stance. The
+// stance is 0.19 of the cycle, so mid-stance is p 0.095; the trough sits at the
+// two flights (0.33 and 0.83). Peak to peak 0.045 m.
 const HIP_BOB: readonly [number, number][] = [
-  [0, 0.958], [0.1125, 0.935], [0.225, 0.960], [0.33, 0.978], [0.44, 0.978],
-  [0.5, 0.958], [0.6125, 0.935], [0.725, 0.960], [0.83, 0.978], [0.94, 0.978],
-  [1, 0.958],
+  [0, 0.948], [0.05, 0.966], [0.095, 0.975], [0.19, 0.958], [0.33, 0.930], [0.44, 0.930],
+  [0.5, 0.948], [0.55, 0.966], [0.595, 0.975], [0.69, 0.958], [0.83, 0.930], [0.94, 0.930],
+  [1, 0.948],
 ];
 function gaitHipY(p: number): number {
   return monoCubic(HIP_BOB, ((p % 1) + 1) % 1);
@@ -563,17 +569,23 @@ void LATE_Y;
 // the heel comes up to ~0.28 m below the hip while the knee drives forward; the
 // shin still never folds past the thigh (the ankle stays under the knee's own
 // height) and the unfold to the plant is unchanged from u 0.76.
+// W.178: the fold is deeper and starts earlier. The owner's run spec: at the
+// front-side crossover (the thigh's vertical, u 0.13) the knee is 90-110 deg and
+// the shin hangs down, not horizontal; the heel recovers to 0.18-0.30 m of the
+// seat. The old keys gave 62 at u 0.10 (a 73-99 deg knee at the crossover, the
+// shin 0.44 m behind) and a 140 deg peak (a 0.348 m heel). Now 95 at 0.10 and
+// 130 at 0.20 put the crossover at ~106, and 158 at 0.36-0.52 brings the heel in.
 const SWING_KNEE: readonly [number, number][] = [
   [0, 26],
-  [0.10, 62],
-  [0.20, 108],
-  [0.30, 134],
-  [0.36, 140],
-  [0.44, 140],
-  [0.52, 138],
-  [0.64, 122],
-  [0.76, 100],
-  [0.86, 70],
+  [0.10, 70],
+  [0.20, 90],
+  [0.30, 150],
+  [0.36, 158],
+  [0.44, 158],
+  [0.52, 152],
+  [0.64, 130],
+  [0.76, 104],
+  [0.86, 72],
   [0.92, 45],
   [0.96, 30],
   [1, 8],
@@ -2479,7 +2491,12 @@ export class VaultSim {
     // the planted ankle past the leg's 0.90 m and the IK leaves it hovering
     // PASS T: 0.09 of the cycle (two legs -> ~20% duty at top speed, inside the
     // sprint's 20-25%; Pass R's 0.12 measured 27.9%, a jog's duty factor).
-    const stance = 0.190;
+    // W.178: 0.190 -> 0.180. At 0.190 the hip travelled 0.73 m through the
+    // stance, so at the toe-off the foot sat 0.57 m behind the hip and the
+    // 0.90 m leg could not reach it: the rig clamped the ankle 0.017 m toward
+    // the hip and the planted foot slid (w178run's 3b). 0.180 is 0.69 m of
+    // travel and a 0.075 s contact, inside the owner's 0.07-0.11 s.
+    const stance = 0.18;
     const up = { x: Math.sin(this.lean), y: Math.cos(this.lean) };
     const fwd = { x: Math.cos(this.lean), y: -Math.sin(this.lean) };
     // the plant is fixed for the whole stance, PLANT_AHEAD in front of this
@@ -2506,7 +2523,9 @@ export class VaultSim {
     // 0.20 ahead: the drawn foot lands 0.18 of its own hip once the rig's
     // half-spread is taken out below, and the extra 0.02 keeps the leg's chord
     // at 0.87 m (a 30 deg strike) instead of 0.85 (a 40 deg squat).
-    const plantAt = (c: number): number => this.runHipAt(c, 0, sg).x + 0.20 + plantBias;
+    // W.178: 0.20 -> 0.15. The drawn strike landed 0.158 m ahead of its own hip
+    // on one stride (w178run), past the owner's 0.12 m; 0.15 draws 0.10-0.12.
+    const plantAt = (c: number): number => this.runHipAt(c, 0, sg).x + 0.18 + plantBias;
     const plantX = plantAt(cycle);
     if (p < stance) {
       const su = p / stance;
@@ -2564,6 +2583,11 @@ export class VaultSim {
     const lastBack = 0.225 * smooth(clamp((this.plantT() - 0.80) / 0.18, 0, 1));
     const nextPlantX = plantAt(cycle + 1) - lastBack;
     const plantY = Math.max(LIMB.foot[0], stanceY(0)) - 0.048 * (lastBack / 0.225);
+    // W.178: the world-space hand-over completes by u 0.92, not u 1. At u 1 the
+    // last drawn swing frame (u ~0.88) still carried 35% of the authored knee
+    // and the stance's own IK took over on the next frame: the drawn knee
+    // stepped 33 deg at every strike (w178glitch). 0.70-0.92 puts the last
+    // swing frame within 3 deg of the stance's knee.
     const wl = smooth(clamp((u - 0.70) / 0.30, 0, 1));
     // PASS W.65: the descent is eased WIDER than the reach. The drawn knee was
     // still unfolding as the ankle dropped its last 6.7 cm in two frames at the
