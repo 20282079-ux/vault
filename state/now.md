@@ -1,4 +1,4 @@
-# now — VAULTR W.229 (pose, seam, timing and landing-arm gates all pass; the hands on the shaft, the air's feet and arms, and the reference C at the plane are the open items)
+# now — VAULTR W.230 (every grip, pose, seam, timing and landing gate passes; the air/arch shape at the plane is the open item, plus the run's own audit)
 
 ## Goal
 

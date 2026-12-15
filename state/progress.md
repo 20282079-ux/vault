@@ -742,3 +742,10 @@ printed/rendered.
 - Every other gate stayed green or improved: posecheck 0, invertcheck 0, swingtime 0, seamcheck PASS, settlecheck, landknee, matcheck, legcheck, airshape, releasesmooth PASS, swinglegscheck PASS, motioncheck 0, simcheck ARC OK, glitchcheck 414 -> 393.
 - Still red: gripcheck 3 (pole chat's), the air's ankle/arm/leg checks (air chat's), crosscheck 21 (reference C at the plane).
 - Bundle `index-DjjA5lTS.js`, gh-pages `65ba289`.
+
+## W.230 — both hands on the drawn pole (2026-12-15)
+- Applied w-pole5 `ac952d5` (gripcheck pass) onto W.229. `gripcheck` 3 problems -> PASS 0, 10/10 mutants caught.
+- Grip width 0.355-0.446 -> 0.440 on every held frame (the drawn lower hand is placed 0.44 m down the DRAWN shaft from the drawn top hand, not off the sim's pole); carry split 0.0255 -> 0.0000 m per 1/60 s; the released hand leaves at 0.721 s and stays >= 0.142 m clear (was 0.001 m).
+- `src/rig.ts`: polePath/polePointOn import; the drawn seat in the gripping branch and in the run carry; the run's far shoulder gives to the 0.44 seat over t 4.0-4.3; the post-clamp seat correction. `src/sim.ts`: the let-go chest target drops 0.10 m and returns (released-hand clearance); the seat limiter now owns only the held pair.
+- All other gates green: posecheck 0, invertcheck 0, swingtime 0, seamcheck PASS, landelbow PASS, settlecheck, landknee, matcheck, legcheck, airshape, releasesmooth, swinglegscheck, motioncheck 0, carrypair exact. glitchcheck 409 (was 393-414).
+- Bundle `index-CuwTeprH.js`, gh-pages `df48cf6`.
