@@ -403,12 +403,58 @@ const W228_KNOTS: readonly (readonly [number, number, number, number, number])[]
   [0.870833333, 0.2180784, 4.7699158, 6.3399731, 6.5384783],
   [0.887500000, 0.3233840, 4.8744201, 6.2588492, 5.9436540],
 ];
-/** W.240/W.241: draw-only root shift through the pole turn-over. The start
- *  keeps the early press arm inside its joint-step budget and the bump through
- *  5.50-5.75 s keeps the chest far enough from the pinned hands that the
- *  shoulder->hand chord stays near the arm's length while the invert passes.
- *  The root is the authored pose; the sim/CM/plant/grip are untouched. */
-function poleFoldOffset(_t: number): { x: number; y: number } { return { x: 0, y: 0 }; }
+/** W.240/W.241/W.250: draw-only root offset through the pole turn-over.
+ *  W.250 measured the farRel step at f328 as the shoulder/root term, not the
+ *  arm: the pinned hand steps 0.081 m along the shaft while the root/chest
+ *  moves the far shoulder 0.162 m. W.251 replaces the short pulse with one
+ *  smooth curve over f326-f332 that keeps both far elbow and far hand steps
+ *  under 0.06 m/frame and eases home well before the W.227 hand-over. The
+ *  root is the authored pose; sim/CM/plant/grip are untouched. */
+function poleFoldOffset(t: number): { x: number; y: number } {
+  // W.251: one smooth draw-only root curve covers the whole far-step window
+  // f326-f332. Its per-frame increments cut both the far elbow and far hand
+  // relative steps under 0.06 m/frame while the curve drifts back/down 7.3 cm
+  // and eases home before W.227. All slopes are C1 and the offset is zero
+  // outside the pole swing (zero at the W.228 first knot and W.227 hand-over).
+  const frameT = (f: number): number => 0.004166667 + (f - 286) / 60;
+  const T0 = frameT(296), T325 = frameT(325), T332 = frameT(332), T342 = frameT(342);
+  if (t <= T0 || t >= T342) return { x: 0, y: 0 };
+  const hermite = (ts: number[], vs: number[], u: number): number => {
+    const n = ts.length;
+    if (u <= ts[0] || u >= ts[n - 1]) return 0;
+    const slopes = (i: number): number => {
+      if (i === 0 || i === n - 1) return 0;
+      return (vs[i + 1] - vs[i - 1]) / (ts[i + 1] - ts[i - 1]);
+    };
+    let k = 0;
+    while (k < n - 2 && u > ts[k + 1]) k++;
+    const h = ts[k + 1] - ts[k];
+    const s = (u - ts[k]) / h;
+    const s2 = s * s, s3 = s2 * s;
+    const h00 = 2 * s3 - 3 * s2 + 1, h10 = s3 - 2 * s2 + s;
+    const h01 = -2 * s3 + 3 * s2, h11 = s3 - s2;
+    return h00 * vs[k] + h10 * h * slopes(k) + h01 * vs[k + 1] + h11 * h * slopes(k + 1);
+  };
+  if (t <= T325) {
+    const u = (t - T0) / (T325 - T0);
+    const s = u * u * (3 - 2 * u);
+    return { x: 0.036 * s, y: 0.063 * s };
+  }
+  if (t <= T332) {
+    const ts = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => frameT(325 + i));
+    const xs = [0.036, 0.0329, 0.0257, 0.0139, 0.0029, -0.0097, -0.0283, -0.0388];
+    const ys = [0.063, 0.0485, 0.0260, 0.0048, -0.0099, -0.0242, -0.0457, -0.0612];
+    return { x: hermite(ts, xs, t), y: hermite(ts, ys, t) };
+  }
+  // Post-window ease home (smoothstep, zero slope at both ends), plus a small
+  // smooth y dip over f337-f341 that keeps the drawn far-elbow angle off its
+  // W.178 pop threshold while the arm finishes extending.
+  const u = (t - T332) / (T342 - T332);
+  const s = 1 - u * u * (3 - 2 * u);
+  const tsB = [0, 1, 2, 3, 4, 5, 6].map((i) => frameT(336 + i));
+  const ysB = [0, -0.004, -0.010, -0.014, -0.011, -0.004, 0];
+  return { x: -0.0388 * s, y: -0.0612 * s + hermite(tsB, ysB, t) };
+}
 function w228RootAt(t: number, end: number): { x: number; y: number } | null {
   if (!(t > 0.004 && t < end)) return null;
   let k = 0;

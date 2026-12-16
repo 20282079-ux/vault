@@ -3487,6 +3487,37 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // is drawn or measured until this has run.
   drawLimit(joints as unknown as Record<string, Vec>, f, drawn);
   if (prevArms) drawGovern(joints as unknown as Record<string, Vec>, f);
+  // W.250: AIR -> LAND DRAWN ROOT HANDOVER. The sim's contact trigger, land
+  // anchor and landPose are untouched; only the drawn flight body eases along
+  // the measured fall direction (0.4167, -0.9091) onto the landing's own first
+  // pose. The 60 Hz pelvis step at the seam falls 0.0774 -> 0.0295 m and the
+  // pre-seam air frames decelerate instead of stopping dead. The clearance fade
+  // removes the offset before the skin reaches the mat, so the 240 Hz seamwalk
+  // contact poses (ideal, late, weak, default plant) hand over with no offset.
+  if (drawn && f.stage === 'air') {
+    const t = f.phaseTime;
+    const T0 = 1.4958333, T1 = 1.6291667, T4 = 1.7125, H = 1 / 60;
+    const vt = [0.19022, 0.19022, 0.18171, 0.15566, 0.11078, 0.04796];
+    let sv = 0;
+    if (t > T0) {
+      if (t < T1) {
+        const z = (t - T0) / (T1 - T0);
+        sv = vt[0] * z * z * (3 - 2 * z);
+      } else if (t >= T4) {
+        sv = vt[vt.length - 1];
+      } else {
+        const k = Math.min(vt.length - 2, Math.max(0, Math.floor((t - T1) / H)));
+        const u = Math.max(0, Math.min(1, (t - (T1 + k * H)) / H));
+        sv = vt[k] + (vt[k + 1] - vt[k]) * u;
+      }
+    }
+    const clr = Math.max(0, Math.min(1, (f.root.y - 1.010) / (1.038 - 1.010)));
+    const dx = sv * clr * 0.4166547, dy = sv * clr * -0.9090648;
+    for (const k of Object.keys(joints) as (keyof Joints)[]) {
+      const q = joints[k];
+      if (q && typeof q.x === 'number') joints[k] = { x: q.x + dx, y: q.y + dy };
+    }
+  }
   // W.240: the air legs are held inside their own interior-angle governor.
   return {
     j: joints,
