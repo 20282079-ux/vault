@@ -328,6 +328,13 @@ const ladder: Array<{ name: string; r: Run }> = [
   // GREAT turn: it only cost 1.6 cm of peak and the ladder's 3 cm step could not
   // hold. +0.055 s is 0.65, inside GOOD, and it is the rung the label names.
   { name: 'late turn GOOD', r: run(0, 0.055) },
+  // W.236: the six-rung timing ladder. Late swing is a pure late swing tap
+  // (+0.28 s, LATE quality); the three missed rungs are one missed turn (the
+  // swing and approach still landed), one missed swing (the turn and approach
+  // still landed), and nothing tapped. Every neighbouring pair must step down
+  // in BOTH peak and drawn clearance by at least 5 mm.
+  { name: 'late swing', r: run(0.28, 0) },
+  { name: 'missed turn (no tap)', r: run(0, null) },
   { name: 'missed swing (no tap)', r: run(null, 0) },
   { name: 'no taps at all', r: run(null, null) },
 ];
@@ -337,46 +344,27 @@ for (const a of ladder) {
     `${a.name.padEnd(22)} peak ${a.r.peak.toFixed(3)} m  margin ${(a.r.margin >= 0 ? '+' : '') + a.r.margin.toFixed(2)} m (${a.r.marginPart || '—'})  plane min ${(a.r.drawn >= 0 ? '+' : '') + a.r.drawn.toFixed(2)} m  ${a.r.cleared ? 'clear' : 'BAR DOWN'}`,
   );
 }
+// W.236: THE LADDER STEPS BY 5 MM IN BOTH PEAK AND DRAWN CLEARANCE on every
+// neighbouring pair (old: 30 mm in drawn clearance only while both rungs
+// cleared, 10 mm in peak only when either rung was a plain miss; `dead` and
+// the one-metric switch are gone). The old 3 dp print let late-turn GOOD
+// (5.387 / 0.125) round onto perfect (5.391 / 0.129) and no-taps (5.313)
+// onto missed-swing (5.315); both metrics are now gated at 5 mm on all six
+// rungs, and every rung must stay under perfect.
+const LADDER_STEP = 0.005;
 for (let i = 1; i < ladder.length; i++) {
   const hi = ladder[i - 1].r;
   const lo = ladder[i].r;
-  // The ladder is in the CLEARANCE, not the CM peak: the retuned swing releases
-  // the CM within 1.5 cm across the whole ladder (the release height is set by
-  // the swing's geometry), while the bar margin swings from +0.18 to -0.60.
-  // Ordering by peak asked for a height spread the flight does not have and
-  // should not: the same practiced pose launches lower, and the pole decides
-  // where it crosses the plane. The step is 3 cm, not the old 5: the exact
-  // plane clearance (the head's skin, not its centreline) compressed the two
-  // dead attempts from 8 cm apart to 4.5 cm, and 3 cm still demands a real,
-  // monotone separation between every rung.
-  // PASS W.3: WHERE the clearance means something. `drawn` is the lowest skin
-  // at the bar's plane, so it is the bar's clearance only while the attempt
-  // still reaches the bar. A vault that plainly misses (margin at or under
-  // -BAR_GRAZE) crosses the plane 4 m low - on the mat - and there `drawn` says
-  // which limb passed first, not how high the vault went: the two dead rungs
-  // measured -4.11 and -3.99 in the wrong order while their launch peaks were
-  // correctly ordered (4.949 then 4.674). So a dead rung is ordered by the
-  // LAUNCH POWER it was given (the peak), and a rung that is still a vault by
-  // the bar's clearance, at the same strict 3 cm step.
-  // PASS W.5: "did this vault even reach the bar" is the PLANE's question, not
-  // the margin's. With the W.4 point rule the margin is the nearest drawn limb
-  // anywhere in the flight, so a plainly dead vault that flips a shin past the
-  // bar 7 cm away scores margin -0.07 and was read as "still a vault", ordering
-  // two dead rungs by a limb's first-touch depth (-3.99 vs -4.12, the wrong
-  // way round). A rung is dead when its body crosses the plane more than half a
-  // metre under the bar: no-taps -3.99, missed-swing -4.12.
-  const dead = (r: Run) => r.drawn <= -0.5;
-  // ONE metric per rung pair: if either end is a plain miss the pair is ordered
-  // by the launch power (see the note below), otherwise by the bar's clearance.
-  const byPeak = dead(hi) || dead(lo);
-  const hiM = byPeak ? hi.peak : hi.drawn;
-  const loM = byPeak ? lo.peak : lo.drawn;
-  const step = byPeak ? 0.01 : 0.03;
-  if (!(loM < hiM - step)) {
-    problems.push(`${ladder[i].name} does not clear lower than ${ladder[i - 1].name} (${byPeak ? 'peak' : 'drawn'} ${loM.toFixed(3)} vs ${hiM.toFixed(3)}, drawn ${lo.drawn.toFixed(2)} vs ${hi.drawn.toFixed(2)}, peak ${lo.peak.toFixed(3)} vs ${hi.peak.toFixed(3)})`);
+  const dPeak = hi.peak - lo.peak;
+  const dDrawn = hi.drawn - lo.drawn;
+  if (!(dPeak >= LADDER_STEP)) {
+    problems.push(`${ladder[i].name} does not peak lower than ${ladder[i - 1].name} by ${LADDER_STEP * 1000} mm (peak ${lo.peak.toFixed(4)} vs ${hi.peak.toFixed(4)}, step ${(dPeak * 1000).toFixed(1)} mm)`);
   }
-  if (!(loM < hiM + 1e-9)) {
-    problems.push(`${ladder[i].name} is not lower over the bar than ${ladder[i - 1].name} (${byPeak ? 'peak' : 'drawn'} ${loM.toFixed(3)} vs ${hiM.toFixed(3)})`);
+  if (!(dDrawn >= LADDER_STEP)) {
+    problems.push(`${ladder[i].name} does not clear lower than ${ladder[i - 1].name} by ${LADDER_STEP * 1000} mm (drawn ${lo.drawn.toFixed(4)} vs ${hi.drawn.toFixed(4)}, step ${(dDrawn * 1000).toFixed(1)} mm)`);
+  }
+  if (!(lo.peak < perfect.peak - LADDER_STEP && lo.drawn < perfect.drawn - LADDER_STEP)) {
+    problems.push(`${ladder[i].name} is not under perfect in both peak and drawn clearance (peak ${lo.peak.toFixed(4)} vs ${perfect.peak.toFixed(4)}, drawn ${lo.drawn.toFixed(4)} vs ${perfect.drawn.toFixed(4)})`);
   }
 }
 const miss = ladder[ladder.length - 1].r;

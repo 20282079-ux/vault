@@ -3597,12 +3597,22 @@ export class VaultSim {
     // run 0.5 / plant 0.5, where the launch was 0.91 of the plan; at 0.90-0.96
     // (LATE) and 0.96-0.97 (GOOD) those rows clear the bar by 0.073 m instead,
     // with the perfect row and the whole ladder untouched (+0.064 at 6.05).
+    // W.236: THE HEIGHT LADDER HAS REAL STEPS. The old map packed GOOD .96-.97
+    // and LATE .90-.96 so late-turn GOOD and late-swing sat 4 mm and 2 mm
+    // apart and the 3 dp table rounded them together. The map is now one
+    // continuous non-decreasing curve anchored so every rung separates in
+    // both peak and drawn clearance by >= 5 mm, while the GREAT/PERFECT branch
+    // is unchanged (q >= .78 -> .97..1, so the perfect vault is bit-for-bit
+    // the same launch): low band 0.. .28 is .52 -> .78, LATE (.28-.52) is
+    // .78 -> .815, GOOD (.52-.78) is .815 -> .97. beat(0)=.52 is the
+    // missed-tap base; the per-beat misses below take that to the three
+    // missed rungs.
     const beat = (q: number) => {
       const g = Math.max(0, q);
       if (g >= GRADE_Q.great) return 0.97 + 0.03 * smooth(clamp((g - GRADE_Q.great) / (1 - GRADE_Q.great), 0, 1));
-      if (g >= GRADE_Q.good) return 0.96 + 0.01 * ((g - GRADE_Q.good) / (GRADE_Q.great - GRADE_Q.good));
-      if (g >= GRADE_Q.late) return 0.9 + 0.06 * ((g - GRADE_Q.late) / (GRADE_Q.good - GRADE_Q.late));
-      return C.POWER_FLOOR + (0.8 - C.POWER_FLOOR) * smooth(clamp(g / GRADE_Q.late, 0, 1));
+      if (g >= GRADE_Q.good) return 0.815 + 0.155 * ((g - GRADE_Q.good) / (GRADE_Q.great - GRADE_Q.good));
+      if (g >= GRADE_Q.late) return 0.78 + 0.035 * ((g - GRADE_Q.late) / (GRADE_Q.good - GRADE_Q.late));
+      return 0.52 + 0.26 * smooth(clamp(g / GRADE_Q.late, 0, 1));
     };
     // PASS W.8: the launch reads the beaten tap AND the attempt as a whole, so a
     // strictly worse attempt is strictly lower. On the min alone a missed
@@ -3626,8 +3636,15 @@ export class VaultSim {
     // "no taps at all" (2 missing) sits below "missed swing" (1 missing), which
     // was the W.8 formcheck ordering. 0.03 of launch per missing tap is under
     // the smallest readable band step and does not move a landed-tap attempt.
-    const missedTaps = qs.filter((q) => q <= 0).length;
-    const bTaps = Math.max(0.1, bMin - 0.03 * missedTaps);
+    // W.236: a missing tap costs the beat's own share. Losing the swing costs
+    // the most (it makes the height), the turn less, and the run/plant keep a
+    // small 0.015 share; so the three missed rungs separate as missed turn
+    // (p .46) > missed swing (p .38) > no taps (p .32), >= 5 mm of peak and
+    // drawn clearance between each. All landed taps are read on the worst
+    // landed beat as before.
+    const MISS_PEN = [0.015, 0.015, 0.295, 0.195]; // run, plant, swing, turn
+    const missPenalty = qs.reduce((sum, q, i) => sum + (q <= 0 ? MISS_PEN[i] : 0), 0);
+    const bTaps = Math.max(0, bMin - missPenalty);
     const power = C.POWER_FLOOR + (1 - C.POWER_FLOOR) * bTaps;
     // The lock-out's work goes into the CM's rise; the forward carry is the
     // pole's own. A mistimed attempt delivers less of both — lower and shorter,
