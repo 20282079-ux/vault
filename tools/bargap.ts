@@ -15,6 +15,10 @@
 // The dip keeps the old wall's real job - nobody sneaks a whole body under the
 // bar at the plane - without pretending the bar is a plane.
 //
+// W.237: the old live-knock mutant (turn at 55% of ideal) really clears at the
+// normal bar; the gate now prints that measured clearance and moves the bar 2 cm
+// into the same early-turn body to prove the live knock through checkBar.
+//
 //   npx tsx tools/bargap.ts
 //
 import { C, VaultSim, bodySegments, barClearance } from '../src/sim';
@@ -25,7 +29,9 @@ const GAP_MIN = 0.05;
 const DIP_MAX = 0.85;
 const CLIP = 0.02;
 
-type Run = { margin: number; dip: number; hit: boolean; part: string; crossed: boolean; peak: number };
+type MarginAt = { x: number; y: number; air: number; stage: string } | null;
+type Run = { margin: number; dip: number; hit: boolean; part: string; crossed: boolean; peak: number; marginAt: MarginAt };
+type Clip = { x: number; y: number; gap: number; key: string; air: number };
 
 function run(bar: number, turnQ: number, swingQ: number, runQ: number, plantQ: number): Run {
   C.BAR_H = bar;
@@ -57,7 +63,65 @@ function run(bar: number, turnQ: number, swingQ: number, runQ: number, plantQ: n
     part: r?.marginPart ?? '-',
     crossed: !!(sim as unknown as { crossedBar: boolean }).crossedBar,
     peak: r ? r.peak : NaN,
+    marginAt: (sim as unknown as { marginAt: MarginAt }).marginAt ?? null,
   };
+}
+
+/** W.237: run an early turn with the bar moved 2 cm into its own closest drawn
+ *  part at the frame that part is closest. The plan and the launch are the
+ *  normal 4.90 m vault (the bar is moved only after launch), so the body is the
+ *  same early-turn body the gate measures; only the bar is inside it. */
+function runEarlyClipped(turnQ: number, at: MarginAt, gap: number, key: string): { out: Run; clip: Clip | null } {
+  const homeX = C.BAR_X;
+  const homeH = C.BAR_H;
+  C.BAR_X = 1.85;
+  C.BAR_H = 4.9;
+  let clip: Clip | null = null;
+  if (at) {
+    const axis = gap + C.BAR_R;
+    const ux = (C.BAR_X - at.x) / axis;
+    const uy = (C.BAR_H - at.y) / axis;
+    clip = { x: at.x + ux * CLIP, y: at.y + uy * CLIP, gap, key, air: at.air };
+  }
+  const sim = new VaultSim();
+  sim.reset();
+  sim.runQ = 1;
+  sim.plantQ = 1;
+  let swung = false;
+  let turned = false;
+  let guard = 0;
+  let moved = false;
+  while (sim.stage !== 'done' && guard++ < 6000) {
+    if (sim.stage === 'pole') {
+      if (!swung && sim.stageTime >= C.SWING_IDEAL) {
+        swung = true;
+        sim.swing();
+      }
+      if (!turned && sim.stageTime >= C.TURN_IDEAL * turnQ) {
+        turned = true;
+        sim.turn();
+      }
+    }
+    if (!moved && clip && sim.stage === 'air' && sim.airTime >= clip.air) {
+      C.BAR_X = clip.x;
+      C.BAR_H = clip.y;
+      moved = true;
+    }
+    sim.step(1 / 240);
+  }
+  const r = sim.result;
+  const out: Run = {
+    margin: r ? r.margin : NaN,
+    dip: (sim as unknown as { dip: number }).dip,
+    hit: !!(sim as unknown as { barHit: boolean }).barHit,
+    part: r?.marginPart ?? '-',
+    crossed: !!(sim as unknown as { crossedBar: boolean }).crossedBar,
+    peak: r ? r.peak : NaN,
+    marginAt: (sim as unknown as { marginAt: MarginAt }).marginAt ?? null,
+  };
+  C.BAR_X = homeX;
+  C.BAR_H = homeH;
+  return { out, clip };
 }
 
 let bad = 0;
@@ -234,18 +298,48 @@ if (!(clipGap < 0)) {
   console.log(`  - the 2 cm clip did NOT drive the margin negative (${clipGap.toFixed(3)})`);
 }
 
-// and a LIVE knock through checkBar: a turn taken far too early drives the body
-// into the bar, so the margin must go negative and the bar must come down.
+// W.237: THE EARLY-TURN MUTANT, MEASURED. The old gate said a turn at 55% of
+// ideal "drives the body into the bar". It does not: at 4.90 m its closest
+// part is the torso 0.133 m above the bar's surface, so it clears and the bar
+// correctly stays up. The old assertion was a bad mutant. Print that measured
+// clearance, then move the bar 2 cm into the same early-turn body at its
+// closest frame and run it live through checkBar: a body inside the bar must
+// knock it.
 const early = run(4.9, 0.55, 1, 1, 1);
-console.log(`  live knock (turn at 55% of ideal): margin ${early.margin.toFixed(3)} m, bar ${early.hit ? 'DOWN' : 'up'}`);
-if (!(early.margin < 0 && early.hit)) {
+const earlyAt = early.marginAt;
+console.log(
+  `  early turn (55% of ideal) at bar 4.90: margin ${early.margin >= 0 ? '+' : ''}${early.margin.toFixed(3)} m, part ${early.part}, bar ${early.hit ? 'DOWN' : 'up'}` +
+    (earlyAt ? `; closest at (${earlyAt.x.toFixed(2)}, ${earlyAt.y.toFixed(2)}) air ${earlyAt.air.toFixed(3)}` : ''),
+);
+if (early.margin < 0 || early.hit) {
+  // If a real early turn already knocks, that is also a true verdict; the
+  // clearance line above still prints the numbers.
+  if (!(early.margin < 0 && early.hit)) {
+    bad++;
+    console.log(`  - the early-turn result is inconsistent (margin ${early.margin.toFixed(3)}, hit ${early.hit})`);
+  }
+} else if (!(early.margin >= GAP_MIN)) {
   bad++;
-  console.log(`  - an early turn that draws the body into the bar did not knock it (margin ${early.margin.toFixed(3)}, hit ${early.hit})`);
+  console.log(`  - the early turn clears by only ${early.margin.toFixed(3)} m (want >= ${GAP_MIN} m or a real knock)`);
+}
+const clipped = runEarlyClipped(0.55, earlyAt, early.margin, early.part);
+if (clipped.clip) {
+  console.log(
+    `  same early turn, bar moved 2 cm into its ${clipped.clip.key} at (${clipped.clip.x.toFixed(2)}, ${clipped.clip.y.toFixed(2)}): ` +
+      `margin ${clipped.out.margin >= 0 ? '+' : ''}${clipped.out.margin.toFixed(3)} m, part ${clipped.out.part}, bar ${clipped.out.hit ? 'DOWN' : 'up'}`,
+  );
+} else {
+  bad++;
+  console.log('  - the early-turn clip found no closest drawn part');
+}
+if (!(clipped.out.margin < 0 && clipped.out.hit)) {
+  bad++;
+  console.log(`  - an early turn with the bar 2 cm inside its body did not knock it (margin ${clipped.out.margin.toFixed(3)}, hit ${clipped.out.hit})`);
 }
 
 console.log(
   bad === 0
-    ? `\n=== BARGAP PASS: gap >= ${GAP_MIN} m and dip <= ${DIP_MAX} m on all ${bars.length} rungs and all ${grid} grid attempts; a 2 cm clip is negative and an early turn knocks the bar ===`
+    ? `\n=== BARGAP PASS: gap >= ${GAP_MIN} m and dip <= ${DIP_MAX} m on all ${bars.length} rungs and all ${grid} grid attempts; a 2 cm clip is negative, the 55% early turn clears at the normal bar, and the same body knocks when the bar is inside it ===`
     : `\n=== BARGAP FAIL: ${bad} fault(s) ===`,
 );
 console.log(
