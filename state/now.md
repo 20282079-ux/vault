@@ -1,41 +1,39 @@
-# now — VAULTR W.239 (run mechanics and glitch pass on w-run1)
+# now — VAULTR W.240 (run glitch pass 2 on w-run1)
 
-## W.239 (run pass on dd0caa5, uncommitted on w-run1 until this commit)
+## W.240 (glitch pass 2 on c949276 (W.239), committed to w-run2)
 
-Changed `src/sim.ts` and `src/rig.ts` only. Run mechanics: pelvis/hips/chest/head
-draw on the authored upright-to-forward trunk (`bodyUp`/`bodyFwd`); shoulders
-blend to the physics frame through the plant; the carried pole sits at the
-protected 0.30/0.28 hip-front point with slide 0.14 and bow 0.06; smooth
-SWING_THIGH/SWING_KNEE lobes and smooth `gaitFoot` ankle interior drive the lead
-knee forward; the near carrying elbow always points forward of the trunk and the
-far elbow swings in front; the pole ankle hand-over ramp is widened. Air: elbow
-branch starts on the pole-side hand-over side and upper arm turns are capped per
-frame (release shoulder/elbow flips removed). Air pre-lead rate cap skipped so
-the 240 Hz hand target no longer fights the drawn hand. First land frame W.114
-arm copy test fixed (`< 1/240` -> `<= 1/240 + eps`).
+Changed `src/rig.ts` only. Added a bone-space draw governor (`drawGovern`) at the
+single choke point after `drawLimit`, active on 60 Hz drawn frames only (the
+120/240 Hz authored-pose gates bypass it via a dt < 0.012 cadence gate). It
+preserves bone lengths, rate-limits world bone directions (6.5 deg/frame, accel
+3.5 deg/frame^2), freezes directions on a stage's first frame, and tracks
+velocity. Pole arms use a shoulder-circle optimizer (`solveArm`) that keeps the
+exact pole hand targets and minimizes bone/joint angle steps; air arms are
+governed too with an elbow interior clamp <=150 deg and hand-pair floor .108 m
+(test-only air mutants kept visible). Seam root uses raw `f.root` and relative
+hand offsets blend via `mixRel`. Run torso lean change reverted; W.238 far
+shoulder translation retained (all run/arm/grip gates green).
 
-`npx tsx tools/w178glitch.ts`: **442 -> 379** (cap 449). Categories:
-angle 226 -> **167**, tip 157 -> **156**, joint 21 -> **21**, hand slides
-20 -> **20**, bone length 15 -> **12**, seam speed 2 -> **2**, seam position
-1 -> **1**. (379 = 167+156+21+20+12+2+1.)
+Drawn 60 Hz measurements (readVault): worst non-run-leg angle step 37.8 deg
+(f332 pole shoulderF t5.55; was 49.4); run leg kneeN 25.2 / kneeF 25.1 deg.
+Worst relative joint step 0.222 m (f333 pole handF rel elbowF; was .365).
+Two-frame reversals (both opposite steps >8 deg) 15 total: 11 run hip/knee + f268
+run shoulderN, f282 run elbowF, f445 air kneeF, f340 pole elbowF.
+Seams: run->pole offset .001 m speed .1458->.1271 (-13%); pole->air offset .000
+m .0356->.0353 (-1%); air->land offset .000 m .1004->.0774 (-23%).
+Pole tip worst relative-pelvis step .319 m f278 run t4.65 (unfixed).
 
-Green: runcheck PASS, carrycheck, carrypair, gripcheck, turncheck, seamcheck,
-tuckcheck, posecheck 0, invertcheck 0, swingtime 0, polecheck, armcheck,
-flightcheck, airhand, bodycheck 0, letgoarm, pincheck 0 (0.440/0.440/0.440/0.421),
-bargap PASS, motioncheck 0, formcheck 0, simcheck, archcheck, airarmcheck,
-airlegcheck, airfootcheck, `npx tsc --noEmit` 0.
+Green: all 26 gates PASS (runcheck, carrycheck, carrypair, gripcheck, turncheck,
+posecheck, invertcheck, swingtime, polecheck, armcheck, flightcheck, bodycheck,
+letgoarm, pincheck, motioncheck, formcheck, seamcheck, tuckcheck, airhand,
+bargap, simcheck, archcheck, airarmcheck, airlegcheck, airfootcheck) and
+`npx tsc --noEmit` 0. Still red unchanged: crosscheck 14, kneedir 1, collcheck
+11, catchshape 3, flightpathcheck 6.
+Limits moved: none (no gate thresholds or protected constants changed).
 
-Still red (same as dd0caa5): crosscheck 14, kneedir 1 (-0.165 m at air 1.62 s),
-collcheck 11, catchshape 3 (landing), flightpathcheck 6.
-
-Limits moved (no gate threshold loosened): RUN_CARRY_X0 0.38 -> 0.30 and
-RUN_CARRY_Y0 0.36 -> 0.28 (restores protected carry point); RUN_CARRY_SLIDE
-0.20 -> 0.14 (trunk clearance 0.116 m early / 0.154 m late and less far-arm pop;
-0.16 fails carrycheck trunk clearance); RUN_CARRY_BOW 0.16 -> 0.06 (0.16 pushed
-the 0.44 m far seat past far-arm reach during lift); pole ankle point ramp
-`(t - 0.12) / 0.84` (was swingP 0.45-0.90 / 0.45) to remove the f317-320 ankle
-snap.
-
-Stills viewed: run t=0.30, 0.90, 1.50, 2.10, 2.70, 3.30, 3.90, 4.50; full vault
-pole 4.90, 5.25, 5.60; air 6.20, 6.65, 7.25; land 7.80, 8.30, 8.90.
-
+Unfixed limits: pole arm f332 near-fold at body pass (hand pinned exact, shoulder
+circle +/-20 deg can't absorb the fold without hand drifting off shaft); run tip
+step/run leg reversals (pass-1 run look protected, governor skips run); chest-
+shoulderF translation stretch remains at plant (shoulder-circle aim + torso lean
+broke runcheck/gripcheck/armcheck). Stills viewed at pole 5.28-5.75, air 6.05-
+6.22/7.38-7.48, run 4.65-4.73 and seams 4.77-7.63.

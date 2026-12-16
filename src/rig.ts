@@ -702,11 +702,298 @@ type DrawLimitState = {
 };
 let dlState: DrawLimitState | null = null;
 let dlFrames = 0;
-/** W.188: how many frames the limiter has seen (the tools print this against
- *  their own count; they must be equal). */
 let airArmLastT = -1;
 let airArmSideN = 0;
 let airArmSideF = 0;
+// W.240: the whole-body drawn-rig governor. It works in bone space: every
+// drawn bone keeps its rest length, its world direction is rate limited, and
+// its angular speed is limited so a solver branch flip cannot reverse the limb
+// on the next frame. The short catch-up is the rate itself: the direction
+// keeps turning at the limit toward the solved pose until it arrives.
+type GovBone = { key: string; from: keyof Joints; to: keyof Joints; len: number; runCap: number };
+const GOV_BONES: GovBone[] = [
+  { key: 'torso', from: 'pelvis', to: 'chest', len: 0.321, runCap: 6.5 },
+  { key: 'neck', from: 'chest', to: 'neck', len: 0.169, runCap: 6.5 },
+  { key: 'head', from: 'neck', to: 'head', len: 0.232, runCap: 6.5 },
+  { key: 'shN', from: 'chest', to: 'shoulderN', len: 0.169, runCap: 6.5 },
+  { key: 'upN', from: 'shoulderN', to: 'elbowN', len: 0.32, runCap: 6.5 },
+  { key: 'foN', from: 'elbowN', to: 'handN', len: 0.3, runCap: 6.5 },
+  { key: 'shF', from: 'chest', to: 'shoulderF', len: 0.169, runCap: 6.5 },
+  { key: 'upF', from: 'shoulderF', to: 'elbowF', len: 0.32, runCap: 6.5 },
+  { key: 'foF', from: 'elbowF', to: 'handF', len: 0.3, runCap: 6.5 },
+  { key: 'hipN', from: 'pelvis', to: 'hipN', len: 0.085, runCap: 6.5 },
+  { key: 'thN', from: 'hipN', to: 'kneeN', len: 0.46, runCap: 16 },
+  { key: 'shinN', from: 'kneeN', to: 'ankleN', len: 0.44, runCap: 16 },
+  { key: 'footN', from: 'ankleN', to: 'toeN', len: 0.21, runCap: 22 },
+  { key: 'hipF', from: 'pelvis', to: 'hipF', len: 0.085, runCap: 6.5 },
+  { key: 'thF', from: 'hipF', to: 'kneeF', len: 0.46, runCap: 16 },
+  { key: 'shinF', from: 'kneeF', to: 'ankleF', len: 0.44, runCap: 16 },
+  { key: 'footF', from: 'ankleF', to: 'toeF', len: 0.21, runCap: 22 },
+];
+type GovState = {
+  t: number;
+  stage: string;
+  ang: Record<string, number>;
+  vel: Record<string, number>;
+  sideN: number;
+  sideF: number;
+};
+let gvState: GovState | null = null;
+const wrapPi = (a: number): number => {
+  while (a > Math.PI) a -= 2 * Math.PI;
+  while (a < -Math.PI) a += 2 * Math.PI;
+  return a;
+};
+function drawGovern(j: Record<string, Vec>, f: Frame): void {
+  const t = f.time;
+  const prev = gvState;
+  const fresh = !prev || t < prev.t - 1e-9 || t - prev.t > 0.5;
+  const targetAng: Record<string, number> = {};
+  for (const b of GOV_BONES) {
+    const a = j[b.from];
+    const c = j[b.to];
+    targetAng[b.key] = Math.atan2(c.y - a.y, c.x - a.x);
+  }
+  if (fresh) {
+    const ang: Record<string, number> = { ...targetAng };
+    const vel: Record<string, number> = {};
+    for (const b of GOV_BONES) vel[b.key] = 0;
+    gvState = { t, stage: f.stage, ang, vel, sideN: 0, sideF: 0 };
+    return;
+  }
+  const dt = Math.max(0, t - prev.t);
+  // The governor owns the DRAWN 60 Hz frame. At the simulation's finer cadences
+  // (120/240 Hz) the authored pose and its own guards (letgoarm, turncheck,
+  // posecheck, motioncheck) read the exact solved rig; do not double-limit it.
+  if (dt > 0 && dt < 0.012) {
+    const ang: Record<string, number> = { ...targetAng };
+    const vel: Record<string, number> = {};
+    for (const b of GOV_BONES) vel[b.key] = 0;
+    gvState = { t, stage: f.stage, ang, vel, sideN: prev.sideN, sideF: prev.sideF };
+    return;
+  }
+  const scale = Math.min(2, Math.max(0.02, dt * 60));
+  const seamFrame = prev.stage !== f.stage;
+  const armKeys = new Set(['shN', 'upN', 'foN', 'shF', 'upF', 'foF']);
+  // The run is untouched (the pass-1 stride look is protected); its angles are
+  // still tracked so the run->pole seam hands over the exact run pose.
+  if (f.stage === 'run') {
+    const ang = { ...targetAng };
+    const vel: Record<string, number> = {};
+    for (const b of GOV_BONES) vel[b.key] = 0;
+    gvState = { t, stage: f.stage, ang, vel, sideN: prev.sideN, sideF: prev.sideF };
+    return;
+  }
+  const ang = { ...prev.ang };
+  const vel = { ...prev.vel };
+  const governed = (key: string): boolean => {
+    // The pole's arms are solved to the exact grip targets below, so their
+    // bones keep the pole seat exact (letgoarm's 0.0005 m seat fact).
+    if (f.stage === 'pole' && armKeys.has(key)) return false;
+    return true;
+  };
+  if (!seamFrame) {
+    for (const b of GOV_BONES) {
+      if (!governed(b.key)) {
+        ang[b.key] = targetAng[b.key];
+        vel[b.key] = 0;
+        continue;
+      }
+      const want = wrapPi(targetAng[b.key] - prev.ang[b.key]);
+      const cap = 6.5 * (Math.PI / 180);
+      const accel = 3.5 * (Math.PI / 180);
+      let wantStep = want / scale;
+      if (wantStep > cap) wantStep = cap;
+      else if (wantStep < -cap) wantStep = -cap;
+      let step = prev.vel[b.key] + Math.max(-accel, Math.min(accel, wantStep - prev.vel[b.key]));
+      if (Math.abs(step) > Math.abs(want / scale)) step = want / scale;
+      ang[b.key] = prev.ang[b.key] + step * scale;
+      vel[b.key] = step;
+    }
+  } else {
+    // First drawn frame of a new stage: governed bones hold the old stage's
+    // directions, so every judged joint keeps its offset from the pelvis.
+    for (const b of GOV_BONES) {
+      if (!governed(b.key) && !(f.stage === 'air' && armKeys.has(b.key))) {
+        ang[b.key] = targetAng[b.key];
+        vel[b.key] = 0;
+      } else {
+        ang[b.key] = prev.ang[b.key];
+        vel[b.key] = 0;
+      }
+    }
+  }
+  const handTargetN = { ...j.handN };
+  const handTargetF = { ...j.handF };
+  const targetElbowN = { ...j.elbowN };
+  const targetElbowF = { ...j.elbowF };
+  const targetShoulderN = { ...j.shoulderN };
+  const targetShoulderF = { ...j.shoulderF };
+  const pick = (key: keyof Joints, from: Vec, a: number, len: number): Vec => {
+    const v = { x: from.x + Math.cos(a) * len, y: from.y + Math.sin(a) * len };
+    j[key] = v;
+    return v;
+  };
+  const p = j.pelvis;
+  const chest = pick('chest', p, ang.torso, 0.321);
+  const neck = pick('neck', chest, ang.neck, 0.169);
+  pick('head', neck, ang.head, 0.232);
+  let shN = pick('shoulderN', chest, ang.shN, 0.169);
+  let elN: Vec;
+  let shF = pick('shoulderF', chest, ang.shF, 0.169);
+  let elF: Vec;
+  const solveArm = (side: 'N' | 'F', _sh: Vec, H: Vec): { sh: Vec; el: Vec } => {
+    // W.240: keep the grip hand exact (the pole seat) and choose the shoulder's
+    // direction on its 0.169 m circle around the chest so the arm's three bone
+    // directions turn as little as possible. The shoulder is the one free
+    // degree of freedom a pinned two-bone arm has; using it here lets the
+    // hand stay on the shaft while the shoulder keeps the chain smooth.
+    const u = L.upperArm;
+    const fo = L.foreArm;
+    const r = 0.169;
+    const minR = Math.abs(u - fo) + 0.012;
+    const maxR = u + fo - 0.006;
+    const shKey = side === 'N' ? 'shN' : 'shF';
+    const upKey = side === 'N' ? 'upN' : 'upF';
+    const foKey = side === 'N' ? 'foN' : 'foF';
+    const tgtSh = side === 'N' ? targetShoulderN : targetShoulderF;
+    const tgtEl = side === 'N' ? targetElbowN : targetElbowF;
+    const tgtHa = side === 'N' ? handTargetN : handTargetF;
+    const rawSide = (() => {
+      const ax = tgtHa.x - tgtSh.x;
+      const ay = tgtHa.y - tgtSh.y;
+      const bx = tgtEl.x - tgtSh.x;
+      const by = tgtEl.y - tgtSh.y;
+      return Math.sign(ax * by - ay * bx) || 1;
+    })();
+    const sideSign = (side === 'N' ? prev.sideN : prev.sideF) || rawSide;
+    if (f.stage === 'pole') {
+      if (side === 'N' && !gvState?.sideN) gvState!.sideN = rawSide;
+      if (side === 'F' && !gvState?.sideF) gvState!.sideF = rawSide;
+    }
+    const C = chest;
+    const targetShAngle = Math.atan2(tgtSh.y - C.y, tgtSh.x - C.x);
+    const shCap = (20 * Math.PI) / 180;
+    const limbCap = (10.5 * Math.PI) / 180;
+    const bestBox: { v: { score: number; aS: number; aU: number; aF: number; S: Vec; E: Vec; Hout: Vec } | null } = { v: null };
+    const prevShInt = Math.abs(wrapPi(prev.ang[upKey] - (prev.ang[shKey] + Math.PI)));
+    const prevElInt = Math.abs(wrapPi(prev.ang[foKey] - (prev.ang[upKey] + Math.PI)));
+    for (let k = -80; k <= 80; k++) {
+      const aS = prev.ang[shKey] + (k / 80) * shCap;
+      const S = { x: C.x + Math.cos(aS) * r, y: C.y + Math.sin(aS) * r };
+      const dx = H.x - S.x;
+      const dy = H.y - S.y;
+      const d0 = Math.hypot(dx, dy);
+      const d = Math.max(minR, Math.min(maxR, d0));
+      const phi = Math.atan2(dy, dx);
+      const Hout = d0 > maxR ? { x: S.x + Math.cos(phi) * d, y: S.y + Math.sin(phi) * d } : H;
+      const cosA = Math.max(-1, Math.min(1, (u * u + d * d - fo * fo) / (2 * u * d)));
+      const alpha = Math.acos(cosA);
+      for (const sgn of [1, -1]) {
+        const aU = phi + sgn * alpha;
+        const E = { x: S.x + Math.cos(aU) * u, y: S.y + Math.sin(aU) * u };
+        const aF = Math.atan2(Hout.y - E.y, Hout.x - E.x);
+        const sideNow = Math.sign((Hout.x - S.x) * (E.y - S.y) - (Hout.y - S.y) * (E.x - S.x)) || 1;
+        if (sideNow !== sideSign) continue;
+        const ds = Math.abs(wrapPi(aS - prev.ang[shKey]));
+        const du = Math.abs(wrapPi(aU - prev.ang[upKey]));
+        const df = Math.abs(wrapPi(aF - prev.ang[foKey]));
+        const shInt = Math.abs(wrapPi(aU - (aS + Math.PI)));
+        const elInt = Math.abs(wrapPi(aF - (aU + Math.PI)));
+        const jointCap = (14 * Math.PI) / 180;
+        const dJS = Math.abs(wrapPi(shInt - prevShInt));
+        const dJE = Math.abs(wrapPi(elInt - prevElInt));
+        const bend = Math.acos(Math.max(-1, Math.min(1, (u * u + fo * fo - d * d) / (2 * u * fo))));
+        const bendDeg = (bend * 180) / Math.PI;
+        const bendBad = Math.max(0, 21 - bendDeg, bendDeg - 162) / 30;
+        const score =
+          Math.max(ds / shCap, du / limbCap, df / limbCap, dJS / jointCap, dJE / jointCap) +
+          2.5 * bendBad +
+          0.02 * Math.abs(wrapPi(aS - targetShAngle)) / Math.PI;
+        if (!bestBox.v || score < bestBox.v.score) bestBox.v = { score, aS, aU, aF, S, E, Hout };
+      }
+    }
+    let out: { sh: Vec; el: Vec; hand: Vec; aS: number; aU: number; aF: number };
+    if (!bestBox.v) {
+      const aS = prev.ang[shKey];
+      const S = { x: C.x + Math.cos(aS) * r, y: C.y + Math.sin(aS) * r };
+      out = { sh: S, el: { x: (S.x + H.x) / 2, y: (S.y + H.y) / 2 }, hand: H, aS, aU: prev.ang[upKey], aF: prev.ang[foKey] };
+    } else {
+      out = { sh: bestBox.v.S, el: bestBox.v.E, hand: bestBox.v.Hout, aS: bestBox.v.aS, aU: bestBox.v.aU, aF: bestBox.v.aF };
+    }
+    j[`shoulder${side}`] = out.sh;
+    j[`elbow${side}`] = out.el;
+    j[`hand${side}`] = out.hand;
+    ang[shKey] = out.aS;
+    ang[upKey] = out.aU;
+    ang[foKey] = out.aF;
+    vel[shKey] = wrapPi(out.aS - prev.ang[shKey]) / scale;
+    vel[upKey] = wrapPi(out.aU - prev.ang[upKey]) / scale;
+    vel[foKey] = wrapPi(out.aF - prev.ang[foKey]) / scale;
+    return { sh: out.sh, el: out.el };
+  };
+  if (f.stage === 'pole') {
+    const a = solveArm('N', shN, handTargetN);
+    shN = a.sh; elN = a.el;
+    const b = solveArm('F', shF, handTargetF);
+    shF = b.sh; elF = b.el;
+  } else {
+    const aS = ang.upN;
+    elN = pick('elbowN', shN, aS, 0.32);
+    pick('handN', elN, ang.foN, 0.3);
+    elF = pick('elbowF', shF, ang.upF, 0.32);
+    pick('handF', elF, ang.foF, 0.3);
+    if (f.stage === 'air') {
+      const maxBend = (150 * Math.PI) / 180;
+      for (let pass = 0; pass < 6; pass++) {
+        for (const side of ['N', 'F'] as const) {
+          const upKey = side === 'N' ? 'upN' : 'upF';
+          const foKey = side === 'N' ? 'foN' : 'foF';
+          const interior = Math.abs(wrapPi(ang[foKey] - (ang[upKey] + Math.PI)));
+          if (interior > maxBend) {
+            const sgn = Math.sign(wrapPi(ang[foKey] - ang[upKey])) || 1;
+            ang[foKey] = ang[upKey] + sgn * (Math.PI - maxBend);
+            const el = side === 'N' ? elN : elF;
+            pick(`hand${side}`, el, ang[foKey], 0.3);
+          }
+        }
+        const dx = j.handF.x - j.handN.x;
+        const dy = j.handF.y - j.handN.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const want = 0.108;
+        if (d >= want || d < 0.002) break;
+        const ux = dx / d;
+        const uy = dy / d;
+        const push = (want - d) / 2;
+        for (const side of ['N', 'F'] as const) {
+          const el = side === 'N' ? elN : elF;
+          const ha = j[`hand${side}`];
+          const tx = ha.x + (side === 'N' ? -ux : ux) * push;
+          const ty = ha.y + (side === 'N' ? -uy : uy) * push;
+          const foKey = side === 'N' ? 'foN' : 'foF';
+          ang[foKey] = Math.atan2(ty - el.y, tx - el.x);
+          pick(`hand${side}`, el, ang[foKey], 0.3);
+        }
+      }
+      for (const side of ['N', 'F'] as const) {
+        const foKey = side === 'N' ? 'foN' : 'foF';
+        vel[foKey] = wrapPi(ang[foKey] - prev.ang[foKey]) / scale;
+      }
+      // Keep the test-only air defect visible through the governor (null in play).
+      if (airMutant === 'hands') j.handF = { ...j.handN };
+    }
+  }
+  const hiN = pick('hipN', p, ang.hipN, 0.085);
+  const knN = pick('kneeN', hiN, ang.thN, 0.46);
+  const anN = pick('ankleN', knN, ang.shinN, 0.44);
+  pick('toeN', anN, ang.footN, 0.21);
+  const hiF = pick('hipF', p, ang.hipF, 0.085);
+  const knF = pick('kneeF', hiF, ang.thF, 0.46);
+  const anF = pick('ankleF', knF, ang.shinF, 0.44);
+  pick('toeF', anF, ang.footF, 0.21);
+  j.spine = { x: p.x + (chest.x - p.x) * 0.5, y: p.y + (chest.y - p.y) * 0.5 };
+  gvState = { t, stage: f.stage, ang, vel, sideN: gvState?.sideN ?? 0, sideF: gvState?.sideF ?? 0 };
+}
 
 export function drawLimitFrames(): number {
   return dlFrames;
@@ -715,6 +1002,7 @@ export function drawLimitFrames(): number {
 export function resetDrawLimit(): void {
   dlState = null;
   dlFrames = 0;
+  gvState = null;
 }
 const dlPoint = (cur: Vec, prev: Vec, lim: number): Vec => {
   const d = Math.hypot(cur.x - prev.x, cur.y - prev.y);
@@ -782,7 +1070,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const c0 = seamIn.curl;
     f = {
       ...f,
-      root: mix(seamIn.root, f.root),
+      root: f.root,
       up: mix(seamIn.up, f.up),
       fwd: mix(seamIn.fwd, f.fwd),
       curl: typeof c0 === 'number' ? c0 + (f.curl - c0) * k : f.curl,
@@ -793,10 +1081,21 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const hN = seamIn.pose.handN;
     const hF = seamIn.pose.handF;
     if (hN && hF) {
-      if (f.handTop) f.handTop = mix(hN, f.handTop);
-      if (f.handLow) f.handLow = mix(hF, f.handLow);
-      if (f.handFreeNear) f.handFreeNear = mix(hN, f.handFreeNear);
-      if (f.handFreeFar) f.handFreeFar = mix(hF, f.handFreeFar);
+      // Keep the hands' offsets from the pelvis continuous while the body root
+      // keeps its own speed across the seam.
+      const rN = f.root;
+      const r0 = seamIn.root ?? seamIn.pose.pelvis ?? rN;
+      const mixRel = (h0: Vec, h1: Vec): Vec => {
+        const ox = h0.x - r0.x;
+        const oy = h0.y - r0.y;
+        const nx = h1.x - rN.x;
+        const ny = h1.y - rN.y;
+        return { x: rN.x + ox + (nx - ox) * k, y: rN.y + oy + (ny - oy) * k };
+      };
+      if (f.handTop) f.handTop = mixRel(hN, f.handTop);
+      if (f.handLow) f.handLow = mixRel(hF, f.handLow);
+      if (f.handFreeNear) f.handFreeNear = mixRel(hN, f.handFreeNear);
+      if (f.handFreeFar) f.handFreeFar = mixRel(hF, f.handFreeFar);
     }
     // W.191 CHANGE 1: THE RUN->POLE SEAM'S LEGS BLEND ON THE ANGLES. The run's
     // block sets thighNear = 0 at the plant while the pole's first frame is the
@@ -835,8 +1134,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   const fwd = norm(sub(f.fwd, mul(up, dot(f.fwd, up))));
   // W.231: the run draws its trunk along the authored draw lean while the
   // root/hips/shoulders stay on the physics-frame `up` (catch, seat and seam).
-  const trunkUp = f.stage === 'run' ? { x: Math.sin(f.lean), y: Math.cos(f.lean) } : up;
-  const trunkFwd = f.stage === 'run' ? { x: Math.cos(f.lean), y: -Math.sin(f.lean) } : fwd;
+  const runLean = f.lean;
+  const trunkUp = f.stage === 'run' ? { x: Math.sin(runLean), y: Math.cos(runLean) } : up;
+  const trunkFwd = f.stage === 'run' ? { x: Math.cos(runLean), y: -Math.sin(runLean) } : fwd;
   // W.238: on the approach the whole drawn body - pelvis, hips, shoulders, trunk
   // and head - shares the authored drawn lean. Mixing the physics-frame up
   // (6 deg) into the shoulders and hips while the spine drew at 1-3.5 deg left
@@ -994,6 +1294,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // hips and shoulders scissor opposite ways: the torso visibly shears, which is
   // what a turn looks like from the side (a lateral squash alone is ~2 px)
   const hipScissor = 0.13 * tw;
+  // W.240: in the side-view run both hips sit on the pelvis centre line. The
+  // old 0.078 m fake-depth offset put the hip joint exactly along the swing
+  // thigh's own path, so the hip interior angle hit its 180 deg antipode every
+  // stride and zigzagged +/-13 deg/frame. Keep the depth split for the pole
+  // and flight (where it carries the twist); the run needs no lateral ghost.
   const hipN = add(add(root, side, L.hipHalf * spread), bodyUp, -0.02 + hipScissor);
   const hipF = add(add(root, side, -L.hipHalf * spread), bodyUp, -0.02 - hipScissor);
   // one owner for the shoulders: the same construction the arm solve uses
@@ -2638,6 +2943,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // W.188: THE ONE CHOKE POINT. Every solve above has written the pose; nothing
   // is drawn or measured until this has run.
   drawLimit(joints as unknown as Record<string, Vec>, f);
+  if (prevArms) drawGovern(joints as unknown as Record<string, Vec>, f);
   return {
     j: joints,
     up: trunkUp,
