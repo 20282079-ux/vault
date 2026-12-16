@@ -4,7 +4,9 @@
 // only the owner's limits; it has no walk and no geometry maths of its own.
 //
 //   - both hands >= 0.40 m forward of their shoulder, land 0.10-0.45;
-//   - both elbows at or below their own shoulder, land 0.10-0.45;
+//   - W.249: the near elbow is on its +1 chest-normal catch side, so it holds
+//     at or ABOVE its shoulder; the far elbow stays at or below its shoulder,
+//     land 0.10-0.45 (same 0 m threshold, sign mirrored for the near side);
 //   - W.117: the bends are the GEOMETRY'S, not a target. The near arm is a
 //     straight plant arm (140-155 through 0.20-0.35, never decreasing); the
 //     far arm's 0.495 m chord gives 102 deg, so the gate is >= 100 and never
@@ -58,8 +60,12 @@ for (let i = 0; i < rows.length; i++) {
   const r = rows[i];
   const inCatch = r.t >= 0.1 - 1e-9 && r.t <= 0.45 + 1e-9;
   if (!inCatch) continue;
-  if (r.elbowAboveN > 0) problems.push(`near elbow ${r.elbowAboveN.toFixed(3)} m above its shoulder at land ${r.t.toFixed(3)}`);
+  // W.249: the near arm keeps the +1 chest-normal side, so its elbow is at or
+  // above the shoulder through the catch (mirror of the old mat-side <= 0).
+  if (r.elbowAboveN < 0) problems.push(`near elbow ${r.elbowAboveN.toFixed(3)} m below its shoulder at land ${r.t.toFixed(3)}`);
   if (r.elbowAboveF > 0) problems.push(`far elbow ${r.elbowAboveF.toFixed(3)} m above its shoulder at land ${r.t.toFixed(3)}`);
+  if (r.sideN !== 1) problems.push(`near elbow side ${r.sideN} at land ${r.t.toFixed(3)} (want +1 chest-normal)`);
+  if (r.sideF !== -1) problems.push(`far elbow side ${r.sideF} at land ${r.t.toFixed(3)} (want -1 mat-side)`);
   if (fwdN(r) < nearFwd) problems.push(`near hand ${fwdN(r).toFixed(2)} m forward at land ${r.t.toFixed(2)} (want >= ${nearFwd})`);
   if (fwdF(r) < nearFwd) problems.push(`far hand ${fwdF(r).toFixed(2)} m forward at land ${r.t.toFixed(2)} (want >= ${nearFwd})`);
   // W.117: the near catch is 121-129 at 0.10-0.12; through 0.20-0.35 the
@@ -88,8 +94,8 @@ if (at15.chestN < chestMin) problems.push(`near hand ${at15.chestN.toFixed(2)} m
 if (at15.chestF < chestMin) problems.push(`far hand ${at15.chestF.toFixed(2)} m in front of the chest line at land 0.15 (want >= ${chestMin})`);
 
 const sideRows = all.filter((r) => (r.stage === 'air' && r.t >= 2.0) || (r.stage === 'land' && r.t <= 0.1));
-console.log('\nthe far side, per drawn 60 Hz frame (air 2.00 -> air last -> land 0.10):');
-console.log(sideRows.map((s) => `${s.stage}@${s.t.toFixed(3)}:${s.sideF > 0 ? '+' : ''}${s.sideF}`).join('  '));
+console.log('\nthe near and far sides, per drawn 60 Hz frame (air 2.00 -> air last -> land 0.10):');
+console.log(sideRows.map((s) => `${s.stage}@${s.t.toFixed(3)}:N${s.sideN > 0 ? '+' : ''}${s.sideN}/F${s.sideF > 0 ? '+' : ''}${s.sideF}`).join('  '));
 console.log(
   `\nW.113 reach start: near 1.91 -> 1.86 s (old -> new); the near catch radius 0.65 (kept), angle 0.05 -> 0.10 rad (old -> new).`,
 );

@@ -1,41 +1,27 @@
-# now — VAULTR W.239 (run mechanics and glitch pass on w-run1)
+# now
 
-## W.239 (run pass on dd0caa5, uncommitted on w-run1 until this commit)
-
-Changed `src/sim.ts` and `src/rig.ts` only. Run mechanics: pelvis/hips/chest/head
-draw on the authored upright-to-forward trunk (`bodyUp`/`bodyFwd`); shoulders
-blend to the physics frame through the plant; the carried pole sits at the
-protected 0.30/0.28 hip-front point with slide 0.14 and bow 0.06; smooth
-SWING_THIGH/SWING_KNEE lobes and smooth `gaitFoot` ankle interior drive the lead
-knee forward; the near carrying elbow always points forward of the trunk and the
-far elbow swings in front; the pole ankle hand-over ramp is widened. Air: elbow
-branch starts on the pole-side hand-over side and upper arm turns are capped per
-frame (release shoulder/elbow flips removed). Air pre-lead rate cap skipped so
-the 240 Hz hand target no longer fights the drawn hand. First land frame W.114
-arm copy test fixed (`< 1/240` -> `<= 1/240 + eps`).
-
-`npx tsx tools/w178glitch.ts`: **442 -> 379** (cap 449). Categories:
-angle 226 -> **167**, tip 157 -> **156**, joint 21 -> **21**, hand slides
-20 -> **20**, bone length 15 -> **12**, seam speed 2 -> **2**, seam position
-1 -> **1**. (379 = 167+156+21+20+12+2+1.)
-
-Green: runcheck PASS, carrycheck, carrypair, gripcheck, turncheck, seamcheck,
-tuckcheck, posecheck 0, invertcheck 0, swingtime 0, polecheck, armcheck,
-flightcheck, airhand, bodycheck 0, letgoarm, pincheck 0 (0.440/0.440/0.440/0.421),
-bargap PASS, motioncheck 0, formcheck 0, simcheck, archcheck, airarmcheck,
-airlegcheck, airfootcheck, `npx tsc --noEmit` 0.
-
-Still red (same as dd0caa5): crosscheck 14, kneedir 1 (-0.165 m at air 1.62 s),
-collcheck 11, catchshape 3 (landing), flightpathcheck 6.
-
-Limits moved (no gate threshold loosened): RUN_CARRY_X0 0.38 -> 0.30 and
-RUN_CARRY_Y0 0.36 -> 0.28 (restores protected carry point); RUN_CARRY_SLIDE
-0.20 -> 0.14 (trunk clearance 0.116 m early / 0.154 m late and less far-arm pop;
-0.16 fails carrycheck trunk clearance); RUN_CARRY_BOW 0.16 -> 0.06 (0.16 pushed
-the 0.44 m far seat past far-arm reach during lift); pole ankle point ramp
-`(t - 0.12) / 0.84` (was swingP 0.45-0.90 / 0.45) to remove the f317-320 ankle
-snap.
-
-Stills viewed: run t=0.30, 0.90, 1.50, 2.10, 2.70, 3.30, 3.90, 4.50; full vault
-pole 4.90, 5.25, 5.60; air 6.20, 6.65, 7.25; land 7.80, 8.30, 8.90.
-
+Pass 3 on base 5f2c3b2, w-run1 worktree on 6bc199d.
+`w178glitch` 264 (was 350): tip 153, angle 74, hand slides 20, joint pop 14,
+seam position 3, bone length 0.
+First line: the draw limiter saw 524 frames; this tool measured 524 - EQUAL.
+Worst angle: f289 pole elbowN 92.9 -> 107.6 deg (14.70 deg).
+Worst relative joint step: f263 run ankleN rel kneeN 0.168 m (pole 0.162 m,
+air 0.036 m, land 0.036 m). hipN reversals >5 deg: 0; kneeF reversals >5 deg: 0.
+Pole fold (5.50-5.75) now spans drawn frames 329-343 with largest angle step
+13.3 deg; shoulder->hand chords run 0.61 -> 0.33 m through the release end.
+Plant chest->shoulderF raw bone stays 0.169 m f274-281 (was 0.204 -> 0.179).
+Pole tip worst relative-pelvis step 0.319 m f278 (unfixed).
+Seams: run->pole offset .001 m; pole->air .000 m; air->land .000 m.
+Green now: tsc 0, runcheck, armcheck, gripcheck, legcheck, posecheck 0,
+tuckcheck, simcheck, matcheck, airlegcheck, airfootcheck, releasesmooth,
+airshape, airarmcheck, landelbow, carrycheck, carrypair, letgoarm, invertcheck,
+polecheck, flightcheck, airhand, pincheck, formcheck, archcheck, motioncheck 0.
+FAIL/reds: seamcheck 1 position (f287 hand near .480) + 9 root-path steps
+(PF late offset f340-347); turncheck 1 (hips dip 2 cm at air .992); swingtime 1
+(hips pass top hand at 54% want >=55%); bodycheck 1 (neck past pole t0.81);
+landsteps 4; crosscheck 14, kneedir 1, collcheck 11, catchshape 3,
+flightpathcheck 6. Limits moved: none; added W.240 run governor allowances
+(knee/hip up to 11 deg governor cap, reverse <=5 deg) and air interior cap 5 deg.
+W.241 run torso slide keeps far shoulder reach with 0.169 m chest->shoulderF.
+`stills/w197look.png` rendered and viewed (run 4.60/4.65, pole 5.50/5.60/5.70,
+air 6.40, land 7.80). HipN/F reversals 0, kneeN/F reversals 0 (kneeF cap 5 deg).

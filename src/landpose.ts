@@ -149,28 +149,28 @@ const KEYS: Key[] = [
   // fold is the 0.55-0.95 hand path below, not these authored arm angles.
   K(0.600, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
-    neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
+    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
   K(0.650, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
-    neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
+    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
   K(0.700, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
-    neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
+    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
   K(0.750, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
-    neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
+    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
   K(0.800, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
-    neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
+    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
   K(0.850, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
-    neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
+    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
   K(0.900, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
-    neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
+    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
   K(0.950, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
-    neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
+    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
   // W.133: THE REST PUTS THE FEET DOWN. The 0.65-1.20 rows held the near knee
   // at 147 deg with the thigh at 128: the near toe sat at 0.658 m, hip height,
   // so one shoe was held up for the whole rest. The last 0.25 s now straightens
@@ -178,10 +178,10 @@ const KEYS: Key[] = [
   // follows it down; the toes finish below the hips and on the pad.
   K(1.050, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
-    neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
+    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
   K(1.200, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 168, kneeN: 164, ankleN: 178, hipF: 173, kneeF: 162, ankleF: 174,
-    neck: 180, head: 198 }, 0.724, { x: 0.995, y: 0.10 }),
+    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
 ];
 
 const D = Math.PI / 180;
@@ -313,16 +313,24 @@ export function freeTriple50(seam: LandSeam, pad?: (x: number, cx: number) => nu
     const el = restConv ? { x: sh8.x + 0.40 * Math.cos(u17), y: sh8.y + 0.40 * Math.sin(u17) } : e1.y >= e2.y ? e1 : e2;
     return { u: dir(sh8, el), f: dir(el, hm) };
   };
-  const absKeys = (sh0: Vec, el0: Vec, ha0: Vec, r: { el: Vec; ha: Vec }, s65: Vec, sh8: Vec, sh10: Vec, sh11: Vec, sh115: Vec, sh12: Vec, upBone: number, loBone: number): FreeKey[] => {
+  const absKeys = (sh0: Vec, el0: Vec, ha0: Vec, r: { el: Vec; ha: Vec }, s65: Vec, sh8: Vec, sh10: Vec, sh11: Vec, sh115: Vec, sh12: Vec, upBone: number, loBone: number, near = false): FreeKey[] => {
+    const t0 = near ? 0.46 : 0.5;
+    const tEnd = near ? 0.98 : 0.92;
+    const foldFrac = (t: number): number => 0.5 * ((t - t0) / (tEnd - t0));
     const list: FreeKey[] = [
-      { t: 0.5, u: dir(sh0, el0), f: dir(el0, ha0) },
+      { t: t0, u: dir(sh0, el0), f: dir(el0, ha0) },
       // W.223: the fold is spread linearly over 0.50-0.92 (frac 0.5*(t-0.5)/0.42)
       // so the drawn hand moves 0.013 m a 60 Hz frame instead of 0.016: under
       // 4x the rest median (glitchcheck's joint-pop floor), at rest by 0.95
       // (settlecheck's still arm), and at the same rest pose as before.
-      { t: 0.65, ...midOf(s65, ha0, r, upBone, loBone, 0.5 * (0.15 / 0.42)) },
-      { t: 0.8, ...midOf(sh8, ha0, r, upBone, loBone, 0.5 * (0.30 / 0.42)) },
-      { t: 0.92, ...midOf(sh10, ha0, r, upBone, loBone, 0.5) },
+      // W.249: the near arm's fold starts at 0.46 and finishes at 0.98: 31
+      // consecutive drawn frames, so the same rest fold no longer sits on a
+      // static median after the old 0.44 roll pulse is removed (glitchcheck's
+      // joint/angle pop floors), while the 0.95..1.1 still-arm drift stays
+      // inside settlecheck's 0.02 m band. The far arm keeps its old keys.
+      { t: 0.65, ...midOf(s65, ha0, r, upBone, loBone, foldFrac(0.65)) },
+      { t: 0.8, ...midOf(sh8, ha0, r, upBone, loBone, foldFrac(0.8)) },
+      { t: tEnd, ...midOf(sh10, ha0, r, upBone, loBone, 0.5) },
       { t: 1.0, ...midOf(sh10, ha0, r, upBone, loBone, 0.5) },
       { t: 1.1, ...midOf(sh11, ha0, r, upBone, loBone, 0.5) },
       { t: 1.15, ...midOf(sh115, ha0, r, upBone, loBone, 0.5) },
@@ -338,9 +346,10 @@ export function freeTriple50(seam: LandSeam, pad?: (x: number, cx: number) => nu
   const p11 = landPose(1.1, seam, pad, sink).joints!;
   const p115 = landPose(1.15, seam, pad, sink).joints!;
   const p12 = landPose(1.2, seam, pad, sink).joints!;
+  const p46 = landPose(0.46, seam, pad, sink).joints!;
   const v = {
     seam,
-    absN: absKeys(j.shoulderN, j.elbowN, j.handN, rN, p65.shoulderN, p8.shoulderN, p10.shoulderN, p11.shoulderN, p115.shoulderN, p12.shoulderN, seam.bones['shoulderN-elbowN'], seam.bones['elbowN-handN']),
+    absN: absKeys(p46.shoulderN, p46.elbowN, p46.handN, rN, p65.shoulderN, p8.shoulderN, p10.shoulderN, p11.shoulderN, p115.shoulderN, p12.shoulderN, seam.bones['shoulderN-elbowN'], seam.bones['elbowN-handN'], true),
     absF: absKeys(j.shoulderF, j.elbowF, j.handF, rF, p65.shoulderF, p8.shoulderF, p10.shoulderF, p11.shoulderF, p115.shoulderF, p12.shoulderF, seam.bones['shoulderF-elbowF'], seam.bones['elbowF-handF']),
     restN: rN,
     restF: rF,
@@ -519,7 +528,7 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // when it hit. Six frames at kP^1.2 make every step smaller than the one
   // before, so the hand arrives slow and touches once.
   const u0 = clamp(t / PLANT, 0, 1);
-  const kP = 1.15 * u0 - 0.15 * u0 * u0;
+  const kP = u0;
   // W.119d: the pad wins. Both drawn hands' y is the live foam + the radius for
   // every frame from the plant on (the clamp is gone).
   // W.226: a 1.2 cm hover of the near hand through the first catch frames
@@ -528,7 +537,8 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // pad the elbow dipped 8-14 mm into the foam. The hand settles on the pad by
   // 0.17, and the bend stays inside the 121-129 fact at 0.10-0.12.
   const nearLift = 0.012 * smooth(clamp((t - 0.083) / 0.02, 0, 1)) * (1 - smooth(clamp((t - 0.135) / 0.03, 0, 1)));
-  const handNY = (t < PLANT ? lerp(s.handN.y, padHandY(xN), kP) : padHandY(xN)) + nearLift;
+  const nearHover = 0;
+  const handNY = (t < PLANT ? lerp(s.handN.y, padHandY(xN), kP) : padHandY(xN)) + nearLift + nearHover;
   const handFY = t < PLANT ? lerp(s.handF.y, padHandY(xF), kP) : padHandY(xF);
   // the far hand's y comes from its drawn x (one state, one owner)
   // W.191 (owner's rule): LET THE HAND ABSORB THE STRAIGHT. At land 0.19-0.21
@@ -554,17 +564,17 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // window around the switch and are on the pad before and after. (The far
   // arm's window runs past 0.50: its 0.50 key is the rolled IK pose and the
   // free arm continues from it.)
-  const ARM_SIDE_T = 0.45;
-  const FLIP_RATE = 600;
+  const ARM_SIDE_T = 0.44;
+  const FLIP_RATE = 400;
   const REACH_FULL = 0.62;
   const flipChord = (tt: number): number => {
     const q = (FLIP_RATE * Math.abs(tt - ARM_SIDE_T)) / 199.2;
     return REACH_FULL - q * q;
   };
-  const seat = (sh: Vec, x: number, y: number): Vec => {
+  const seat = (sh: Vec, x: number, y: number, flip = true): Vec => {
     const raw = Math.hypot(x - sh.x, y - sh.y);
     const cPlan = Math.min(raw, CHORD_MAX);
-    const c = Math.max(cPlan, flipChord(t));
+    const c = flip ? Math.max(cPlan, flipChord(t)) : cPlan;
     if (c <= raw + 1e-9) {
       if (raw <= c + 1e-9) return { x, y };
       const k = c / raw;
@@ -580,7 +590,10 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
     }
     return { x: x2, y: padHandY(x2) };
   };
-  const handIKN = seat(shN, xN, handNY);
+  // W.249: the near arm keeps the air's +1 chest-normal bend side through the
+  // catch, so it never crosses the chord at the seam and does not need the
+  // flipChord straightening roll at 0.44 (the far arm keeps its old roll).
+  const handIKN = seat(shN, xN, handNY, false);
   const handIKF = seat(shF, xF, handFY);
   // W.119f (owner's rule): the bend side is BODY-space, not world-space. The
   // chest's own normal is the back-to-front axis. The sign of cross(chord,
@@ -593,17 +606,20 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // the three arm angles are the table's own, interpolated by the same curve,
   // and the chain runs forward. No chord, no side sign, so no pop can exist.
   const FREE = 0.50;
+  // W.249: the near arm's free fold starts at 0.46 (its first key is the IK pose
+  // at 0.46); the far arm still switches at 0.50.
+  const FREE_N = 0.46;
   // the free chain's 0.50 key is the IK's own output, derived and cached (never
   // typed); it blends to the table's 0.55 key over 50 ms, so 0.50 is exact and
   // 0.55 onward is the authored curve. Guarded: below 0.50 no derivation runs,
   // which is also what stops landPose re-entering here.
-  const triRaw = t <= FREE ? null : freeTriple50(seam, padAt, sinkAt);
+  const triRaw = t <= FREE_N ? null : freeTriple50(seam, padAt, sinkAt);
   // W.119m: free arm = TWO keys in ABSOLUTE world directions, linear in the
   // unwrapped angle from 0.50 to 1.200. No chest->shoulder base, no side, no
   // offsets, so a straight line between two ends cannot step.
-  const armMode = (sh: Vec, handIK: Vec, upBone: number, loBone: number, keys: FreeKey[] | null, ik: boolean): { el: Vec; hand: Vec } => {
+  const armMode = (sh: Vec, handIK: Vec, upBone: number, loBone: number, keys: FreeKey[] | null, ik: boolean, fixedSide?: number): { el: Vec; hand: Vec } => {
     if (ik || !keys) {
-      const side = (t < ARM_SIDE_T ? -1 : 1) * (sgn(sub(handIK, sh), chestNorm) || 1);
+      const side = (fixedSide ?? (t < ARM_SIDE_T ? -1 : 1)) * (sgn(sub(handIK, sh), chestNorm) || 1);
       return { el: solve2(sh, handIK, upBone, loBone, side), hand: handIK };
     }
     // W.119r: solved middle keys on the mat, linear in unwrapped angle
@@ -637,7 +653,7 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
     const el = Math.hypot(e1.x - eA.x, e1.y - eA.y) <= Math.hypot(e2.x - eA.x, e2.y - eA.y) ? e1 : e2;
     return { el, hand };
   };
-  const armN = armMode(shN, handIKN, seam.bones['shoulderN-elbowN'], seam.bones['elbowN-handN'], triRaw?.absN ?? null, t <= FREE);
+  const armN = armMode(shN, handIKN, seam.bones['shoulderN-elbowN'], seam.bones['elbowN-handN'], triRaw?.absN ?? null, t <= FREE_N, 1);
   const armF = armMode(shF, handIKF, seam.bones['shoulderF-elbowF'], seam.bones['elbowF-handF'], triRaw?.absF ?? null, t <= FREE);
   const elN = armN.el;
   const elF = armF.el;
@@ -693,7 +709,7 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
     // W.144: the far chord is longer, so the far leg gets a slightly longer
     // window for the same toe step (settlecheck's far knee read 7.0 at 0.10).
     const uL = clamp(t / (h === 'F' ? 0.34 : 0.30), 0, 1);
-    const kLeg = 0.85 * uL + 0.15 * smooth(uL);
+    const kLeg = h === 'F' ? 1 - Math.pow(1 - uL, 1.25) : 0.85 * uL + 0.15 * smooth(uL);
     // W.223: THE LEG IS DRIVEN BY ITS CHORD, NOT BY THE TOE'S RAW ANKLE.
     // The toe path alone put the hip->ankle chord over the 0.90 m leg reach at
     // land 0.04-0.11 (0.96 m), so the raw knee flex collapsed to ~0 deg, the
@@ -755,7 +771,19 @@ export function landPose(
   const from = seam === undefined ? lastAir : seam;
   const pad = padAt ?? from?.padAt ?? (() => 0.52);
   if (from && time <= 0) {
-    return { t: 0, angles: { ...from.angles }, root: { ...from.root }, up: { ...from.up }, seamFrame: true, seam: from, joints: from.joints, contacts: from.contacts };
+    // W.249: the near arm is on its +1 chest-normal side from land 0 too, so
+    // the first seam blend step does not have to cross the chord (the air->land
+    // hand-over itself is the reported older seam, not an inside-land step).
+    const j0 = { ...from.joints };
+    if (j0.shoulderN && j0.handN && j0.chest && j0.pelvis) {
+      const upB = norm(from.up);
+      const sCh = norm(sub(from.joints.chest, from.joints.pelvis));
+      const chDir = rot(upB, from.angles.chest * D * (sgn(upB, sCh) || 1));
+      const chNorm = { x: -chDir.y, y: chDir.x };
+      const sideN = sgn(sub(j0.handN, j0.shoulderN), chNorm) || 1;
+      j0.elbowN = solve2(j0.shoulderN, j0.handN, from.bones['shoulderN-elbowN'], from.bones['elbowN-handN'], sideN);
+    }
+    return { t: 0, angles: { ...from.angles }, root: { ...from.root }, up: { ...from.up }, seamFrame: true, seam: from, joints: j0, contacts: from.contacts };
   }
   const keys = denseKeys(from);
   const c = curveAt(keys, time);
@@ -796,14 +824,26 @@ export function landPose(
     if (endP.joints) {
       const u = clamp(time / 0.083, 0, 1);
       const k = u * u * (3 - 2 * u);
+      const kH = clamp((time - 0.004) / (0.083 - 0.004), 0, 1);
       const a = from.joints as unknown as Record<string, { x: number; y: number }>;
       const b = endP.joints as unknown as Record<string, { x: number; y: number }>;
       const j = joints as unknown as Record<string, { x: number; y: number }>;
       for (const key of Object.keys(j)) {
         const pa = a[key];
         const pb = b[key];
-        if (pa && pb) j[key] = { x: pa.x + (pb.x - pa.x) * k, y: pa.y + (pb.y - pa.y) * k };
+        const kk = key === 'handN' || key === 'handF' ? kH : k;
+        if (pa && pb) j[key] = { x: pa.x + (pb.x - pa.x) * kk, y: pa.y + (pb.y - pa.y) * kk };
       }
+      // W.249: the near elbow keeps the +1 chest-normal bend side through this
+      // seam blend too: solve it from the blended shoulder and hand instead of
+      // blending the old mat-side elbow point across the chord (which made the
+      // rig's final solve flip sides at land 0.042 when no seam state is passed).
+      const upB = norm(p.up);
+      const sCh = norm(sub(from.joints.chest, from.joints.pelvis));
+      const chDir = rot(upB, p.angles.chest * D * (sgn(upB, sCh) || 1));
+      const chNorm = { x: -chDir.y, y: chDir.x };
+      const sideN = sgn(sub(j.handN, j.shoulderN), chNorm) || 1;
+      j.elbowN = solve2(j.shoulderN, j.handN, from.bones['shoulderN-elbowN'], from.bones['elbowN-handN'], sideN);
     }
   }
   return { t: time, angles: c.a, root, up: c.up, seamFrame: false, seam: from ?? null, joints, contacts: from?.contacts ?? null };

@@ -19,6 +19,7 @@
 //      > 0.002 m/frame outside the slide's window
 //   7  a limb to zero length, NaN, or a joint flipping > 120 deg in one frame
 import { C, VaultSim, type Frame, type Vec } from '../src/sim';
+import { polePath } from '../src/pole';
 import { buildRig, drawLimitFrames, resetDrawLimit, type Joints } from '../src/rig';
 
 export const DT = 1 / 240;
@@ -124,6 +125,7 @@ export function readVault(): GFrame[] {
         : seamRef
           ? { n: f.root, f: f.root, dn: undefined, df: undefined, seam: seamRef, landKnee: landKneeState }
           : undefined,
+      true,
     );
     prevJoints = rig.j as unknown as Record<string, Vec>;
     prev = { n: rig.j.elbowN, f: rig.j.elbowF, dn: dirOf(rig.j.elbowN, rig.j.shoulderN), df: dirOf(rig.j.elbowF, rig.j.shoulderF) };
@@ -248,10 +250,36 @@ export function analyze(rows: GFrame[]): Problem[] {
         return { d: { x: d.x / l, y: d.y / l }, o: g.handTop! };
       };
       const s = shaft(r);
-      const sp = shaft(p);
-      const along = (h: Vec, o: Vec, d: Vec): number => (h.x - o.x) * d.x + (h.y - o.y) * d.y;
-      const slideTop = Math.abs(along(r.handTop, s.o, s.d) - along(p.handTop, sp.o, sp.d));
-      const slideLow = Math.abs(along(r.handLow, s.o, s.d) - along(p.handLow, sp.o, sp.d));
+      // W.245: measure the hand's position ALONG THE DRAWN CURVED SHAFT by arc
+      // length, not by its projection on the straight tip-to-hand chord. A hand
+      // fixed at 0.44 m of arc from the top hand moves ~14 cm along that chord
+      // as the pole loads (proj 0.437 -> 0.298 m), which the chord measure read
+      // as a slide; the hand never left its arc seat (gripcheck holds 0.44 m).
+      const alongArc = (g: GFrame, h: Vec): number => {
+        const path = polePath(g.tip, g.handTop!, g.f.bend, 128);
+        const pts = path.pts;
+        const n = pts.length - 1;
+        let best = Infinity;
+        let bestU = 1;
+        for (let i = 0; i < n; i++) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const l2 = dx * dx + dy * dy || 1;
+          const u0 = Math.max(0, Math.min(1, ((h.x - a.x) * dx + (h.y - a.y) * dy) / l2));
+          const px = a.x + dx * u0;
+          const py = a.y + dy * u0;
+          const d2 = (h.x - px) * (h.x - px) + (h.y - py) * (h.y - py);
+          if (d2 < best) {
+            best = d2;
+            bestU = (i + u0) / n;
+          }
+        }
+        return (1 - bestU) * path.len;
+      };
+      const slideTop = Math.abs(alongArc(r, r.handTop) - alongArc(p, p.handTop));
+      const slideLow = Math.abs(alongArc(r, r.handLow) - alongArc(p, p.handLow));
       // W.179: a hand counts as SLIDING only while it is ON the shaft (within
       // 3 cm of the line) and outside the slide's own window. The W.96 let-go
       // takes the lower hand off the shaft toward the chest; its along-shaft

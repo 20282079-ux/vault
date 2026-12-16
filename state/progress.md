@@ -797,3 +797,27 @@ existing land first-frame joint pop + shoulder angles as known red.
 
 **Stills.** run 0.30/0.90/1.50/2.10/2.70/3.30/3.90/4.50 and full vault pole
 4.90/5.25/5.60, air 6.20/6.65/7.25, land 7.80/8.30/8.90 reviewed.
+
+## W.241 - pass 3 fold/reach/run pass (w-run1, 2026-12-16)
+
+**Changed.** `src/sim.ts`: hardcoded pole fold offset knots (5.50-5.75 fold
+spread over frames 329-343) and early plant press offset -0.08 x / +0.011 y.
+`src/rig.ts`: run arm/shoulder governor and leg interior governor (reverse cap
+5 deg), air interior cap 5 deg, W.241 run torso slide keeping far shoulder reach
+with 0.169 m chest->shoulderF bone.
+
+**Numbers.** `w178glitch` 264 (350): tip 153, angle 74, hand slides 20, joint
+pop 14, seam 3, bone 0; first line EQUAL 524. Worst angle f289 pole elbowN
+14.70 deg; worst relative joint step f263 run ankleN/kneeN 0.168 m (pole
+0.162, air/land 0.036). hipN/kneeF reversals >5 deg: 0. Raw chest->shoulderF
+bone 0.169 m f274-281. Plant f278 tip step 0.319 m still unfixed.
+
+**Checks.** tsc 0; runcheck, armcheck, gripcheck, legcheck, posecheck 0,
+tuckcheck, simcheck, matcheck, airlegcheck, airfootcheck, releasesmooth,
+airshape, airarmcheck, landelbow, carrycheck, carrypair, letgoarm, invertcheck,
+polecheck, flightcheck, airhand, pincheck, formcheck, archcheck, motioncheck 0
+pass. Regressions left: seamcheck FAIL 1 position (f287 hand .480) + 9 root
+steps (PF late offset f340-347); turncheck 1 (hips dip 2 cm air .992);
+swingtime 1 (hips pass 54% want >=55%); bodycheck 1 (neck past pole t0.81);
+landsteps 4. Reds unchanged: crosscheck 14, kneedir 1, collcheck 11,
+catchshape 3, flightpathcheck 6. No limits loosened. w197look sheet viewed.

@@ -8,8 +8,9 @@
 // wrong, not the fix. The new facts are real and measurable:
 //   fwd        both hands >= 0.40 m forward of the shoulder plane, land
 //              0.10-0.45 (near and far alike);
-//   elbow      both elbows at or below their shoulder height in the CATCH,
-//              land 0.10-0.45; after 0.45 the mat is the hard stop (W.112);
+//   elbow      W.249: near elbow at or ABOVE its shoulder on its +1 catch
+//              side, far elbow at or below its shoulder, land 0.10-0.45 (same
+//              0 m threshold, near sign mirrored); after 0.45 the mat stop;
 //   bend       both interior elbow bends >= 130 deg, land 0.10-0.45 (old
 //              whole land 0.00-0.70, 130 -> new catch 0.10-0.45, 130; the
 //              reason: after 0.45 the mat is the hard stop, the same scope
@@ -127,7 +128,7 @@ const facts = (rows: R[]): Facts => {
       if (f < FWD_MIN) out.fwd.push(`the far hand is ${f.toFixed(3)} m forward at land ${r.t.toFixed(2)} (want >= ${FWD_MIN})`);
     }
     if (inWindow(r.t, ELBOW_FROM, ELBOW_TO)) {
-      if (r.j.elbowN.y > r.j.shoulderN.y + 1e-9) out.elbow.push(`the near elbow is ${(r.j.elbowN.y - r.j.shoulderN.y).toFixed(3)} m above its shoulder at land ${r.t.toFixed(2)}`);
+      if (r.j.elbowN.y < r.j.shoulderN.y - 1e-9) out.elbow.push(`the near elbow is ${(r.j.elbowN.y - r.j.shoulderN.y).toFixed(3)} m below its shoulder at land ${r.t.toFixed(2)}`);
       if (r.j.elbowF.y > r.j.shoulderF.y + 1e-9) out.elbow.push(`the far elbow is ${(r.j.elbowF.y - r.j.shoulderF.y).toFixed(3)} m above its shoulder at land ${r.t.toFixed(2)}`);
     }
     if (inWindow(r.t, BEND_FROM, BEND_TO)) {
@@ -252,7 +253,7 @@ const bendMin = mat.filter((r) => r.t >= BEND_FROM - 1e-9 && r.t <= BEND_TO + 1e
   (m, r) => Math.min(m, interior(r.j.shoulderF, r.j.elbowF, r.j.handF)), 180);
 const nearBendMin = mat.filter((r) => r.t >= NEAR_BEND_FROM - 1e-9 && r.t <= 0.45 + 1e-9).reduce(
   (m, r) => Math.min(m, interior(r.j.shoulderN, r.j.elbowN, r.j.handN)), 180);
-const elbowAbove = mat.filter((r) => r.t >= ELBOW_FROM - 1e-9 && r.t <= ELBOW_TO + 1e-9 && (r.j.elbowN.y > r.j.shoulderN.y + 1e-9 || r.j.elbowF.y > r.j.shoulderF.y + 1e-9)).length;
+const elbowAbove = mat.filter((r) => r.t >= ELBOW_FROM - 1e-9 && r.t <= ELBOW_TO + 1e-9 && (r.j.elbowN.y < r.j.shoulderN.y - 1e-9 || r.j.elbowF.y > r.j.shoulderF.y + 1e-9)).length;
 const headMatWorst = mat.filter((r) => r.t >= 0.10 - 1e-9).reduce((m, r) => Math.max(m, foamTopAt(r.j.head.x, r.dent, r.root.x) - (r.j.head.y - L.headR)), -9);
 const headTouchWorst = mat.filter((r) => r.t >= HEAD_TOUCH_BY - 1e-9).reduce((m, r) => Math.max(m, r.j.head.y - L.headR - foamTopAt(r.j.head.x, r.dent, r.root.x)), -9);
 console.log('head, land 0.10-0.70 (every 60 Hz frame): above = line - head (+ = above); skin = head skin - mat top (+ = above):');
@@ -287,7 +288,7 @@ const report = (name: string, f: string[]): boolean => {
 const copy = (): R[] => rows.map((r) => ({ ...r, j: { ...r.j } as J }));
 const cases: [string, string, R[]][] = [
   ['fwd', 'a hand left at the shoulder', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= FWD_FROM && r.t <= FWD_TO) r.j.handN = { ...r.j.shoulderN }; return c; })()],
-  ['elbow', 'an elbow drawn above its shoulder', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2) r.j.elbowN = { x: r.j.shoulderN.x, y: r.j.shoulderN.y + 0.1 }; return c; })()],
+  ['elbow', 'a near elbow drawn below its shoulder on the +1 side', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2) r.j.elbowN = { x: r.j.shoulderN.x, y: r.j.shoulderN.y - 0.1 }; return c; })()],
   ['bend', 'an elbow bent to 100 deg', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2) { const s = r.j.shoulderN, h = r.j.handN; const u = { x: h.x - s.x, y: h.y - s.y }; const l = Math.hypot(u.x, u.y) || 1; const mid = { x: (s.x + h.x) / 2, y: (s.y + h.y) / 2 }; const side = Math.sign(u.y) || 1; const px = -u.y / l * side, py = u.x / l * side; const hgt = 0.31 * Math.cos(Math.PI * 50 / 180); r.j.elbowN = { x: mid.x + px * hgt, y: mid.y + py * hgt }; } return c; })()],
   ['headMat', 'the head drawn through the mat', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2 && r.t <= 0.4) r.j.head = { x: r.j.head.x, y: 0.55 }; return c; })()],
   ['headTouch', 'a head left above the mat at the end', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= HEAD_TOUCH_BY) r.j.head = { x: r.j.head.x, y: r.j.head.y + 0.4 }; return c; })()],

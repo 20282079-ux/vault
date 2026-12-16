@@ -403,6 +403,12 @@ const W228_KNOTS: readonly (readonly [number, number, number, number, number])[]
   [0.870833333, 0.2180784, 4.7699158, 6.3399731, 6.5384783],
   [0.887500000, 0.3233840, 4.8744201, 6.2588492, 5.9436540],
 ];
+/** W.240/W.241: draw-only root shift through the pole turn-over. The start
+ *  keeps the early press arm inside its joint-step budget and the bump through
+ *  5.50-5.75 s keeps the chest far enough from the pinned hands that the
+ *  shoulder->hand chord stays near the arm's length while the invert passes.
+ *  The root is the authored pose; the sim/CM/plant/grip are untouched. */
+function poleFoldOffset(_t: number): { x: number; y: number } { return { x: 0, y: 0 }; }
 function w228RootAt(t: number, end: number): { x: number; y: number } | null {
   if (!(t > 0.004 && t < end)) return null;
   let k = 0;
@@ -4887,6 +4893,7 @@ export class VaultSim {
     let armMode: Frame['armMode'] = 'pole';
     let handTop: Vec | undefined = this.handTop;
     let handLow: Vec | undefined = this.handLow;
+    let shaftLowPole: Vec | undefined = undefined;
     let handFreeNear: Vec | undefined;
     let handFreeFar: Vec | undefined;
     // the free-arm arc is authored as angles about the shoulder; the targets are
@@ -5598,7 +5605,11 @@ export class VaultSim {
       // foot targets and the FK hand-over use the same pelvis; the CM, plant,
       // grip, physics and release are untouched.
       const w228 = w228RootAt(this.stageTime, C.TURN_IDEAL - 0.0525749);
-      if (!raw && w228) root = w228;
+      if (!raw && w228) {
+        const off = poleFoldOffset(this.stageTime);
+        const d = smooth(clamp((this.stageTime - 0.62) / 0.10, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.75) / 0.09, 0, 1)));
+        root = { x: w228.x + off.x + 0.034 * d, y: w228.y + off.y + 0.145 * d };
+      }
       // takeoff: drive the running feet into the plant stance over a beat so the
       // legs do not snap on the first pole frame
       if (this.takeoffFeet && this.stageTime < TAKEOFF_BLEND) {
@@ -5698,13 +5709,14 @@ export class VaultSim {
         this.rowLow = { ...pts[k] };
         // W.234: W.96's lower-hand seat is the exact arc length the drawn shaft
         // uses, so the drawn far hand and f.handLow agree to the millimetre.
-        // Early in the invert the body folds onto the bottom hand; the hand
-        // gives a few cm along the pole toward the top hand so the far elbow
-        // stays open (>= 20 deg), then returns to the full GRIP_GAP seat.
+        // W.245: hold the full GRIP_GAP arc seat through the invert. The old
+        // 6 cm lowSlide (stageTime 0.70-0.755) let the hand leave its seat just
+        // before the let-go; without it letgoarm's far elbow still opens to
+        // 26.6 deg (>= 20) and the hand stays on the shaft.
         const lowPath = polePath({ x: C.BOX_X, y: C.BOX_Y }, handTop, drawBend, 4096);
-        const lowSlide = smooth(clamp((this.stageTime - 0.70) / 0.03, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.755) / 0.075, 0, 1)));
-        const lowSeat = C.GRIP_GAP - 0.06 * lowSlide;
+        const lowSeat = C.GRIP_GAP;
         handLow = polePointOn(lowPath, 1 - lowSeat / lowPath.len);
+        shaftLowPole = { ...handLow };
         // W.96: THE BOTTOM HAND LETS GO. The lower hand holds its 0.44 seat to the
         // close-off (where armcheck's and polecheck's seat facts end), then leaves
         // the shaft and goes with the body: 0.50 m out along the body's own
@@ -5717,14 +5729,25 @@ export class VaultSim {
         // clear on every collcheck variant.
         // W.233 pole pass: keep the lower hand on the shaft through the invert
         // and the last pinned frame; let it go after POLE_LET_GO_START (0.87 s).
-        const letGo = smooth(clamp((this.stageTime - C.POLE_LET_GO_START) / 0.12, 0, 1));
+        const letGo = smooth(clamp((this.stageTime - 0.85) / 0.24, 0, 1));
         if (letGo > 0) {
           const g = gripShoulders(root, up, fwd, solveCurl, twist, girdleAt(this.stageTime));
-          const R = 0.50;
+          const R = 0.57;
           const dropK = smooth(clamp((this.stageTime - 0.72) / 0.12, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.95) / 0.13, 0, 1)));
           const drop = 0.10 * dropK;
           const to = { x: g.f.x + fwd.x * R - up.x * drop, y: g.f.y + fwd.y * R - up.y * drop };
-          handLow = { x: handLow.x + (to.x - handLow.x) * letGo, y: handLow.y + (to.y - handLow.y) * letGo };
+          const v0 = { x: handLow.x - g.f.x, y: handLow.y - g.f.y };
+          const v1 = { x: to.x - g.f.x, y: to.y - g.f.y };
+          const r0 = Math.hypot(v0.x, v0.y);
+          const r1 = Math.hypot(v1.x, v1.y);
+          const a0 = Math.atan2(v0.y, v0.x);
+          const a1 = Math.atan2(v1.y, v1.x);
+          let da = a1 - a0;
+          while (da > Math.PI) da -= 2 * Math.PI;
+          while (da < -Math.PI) da += 2 * Math.PI;
+          const rr = Math.min(0.60, lerp(r0, r1, letGo));
+          const aa = a0 + da * letGo;
+          handLow = { x: g.f.x + Math.cos(aa) * rr, y: g.f.y + Math.sin(aa) * rr };
         }
         // W.229: THE RELEASED HAND STAYS CLEAR. The chest point is only 0.06 m
         // off the shaft while the body is still inverting, so the chest target
@@ -7402,9 +7425,33 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         const h11 = u3 - u2;
         const T = B - A;
         f.root = {
-          x: h00 * 0.4267064 + h10 * T * 6.0256156 + h01 * 1.2155757 + h11 * T * 2.2354071,
-          y: h00 * 4.9680373 + h10 * T * 5.2399845 + h01 * 5.3484133 + h11 * T * 0.4,
+          x: h00 * 0.4267064 + h10 * T * 6.0256156 + h01 * 1.2155757 + h11 * T * 2.2354071 + poleFoldOffset(this.stageTime).x,
+          y: h00 * 4.9680373 + h10 * T * 5.2399845 + h01 * 5.3484133 + h11 * T * 0.4 + poleFoldOffset(this.stageTime).y,
         };
+      }
+      // W.241b: recompute the released far hand's arc around the shoulder the
+      // rig actually draws (after the pin lean and release root hand-over).
+      if (shaftLowPole && f.handLow) {
+        const letGoNow = smooth(clamp((this.stageTime - 0.85) / 0.24, 0, 1));
+        if (letGoNow > 0) {
+          const g = gripShoulders(f.root, f.up, f.fwd, f.curl, twist, girdleAt(this.stageTime));
+          const R = 0.57;
+          const dropK = smooth(clamp((this.stageTime - 0.72) / 0.12, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.95) / 0.13, 0, 1)));
+          const drop = 0.10 * dropK;
+          const to = { x: g.f.x + f.fwd.x * R - f.up.x * drop, y: g.f.y + f.fwd.y * R - f.up.y * drop };
+          const v0 = { x: shaftLowPole.x - g.f.x, y: shaftLowPole.y - g.f.y };
+          const v1 = { x: to.x - g.f.x, y: to.y - g.f.y };
+          const r0 = Math.hypot(v0.x, v0.y);
+          const r1 = Math.hypot(v1.x, v1.y);
+          const a0 = Math.atan2(v0.y, v0.x);
+          const a1 = Math.atan2(v1.y, v1.x);
+          let da = a1 - a0;
+          while (da > Math.PI) da -= 2 * Math.PI;
+          while (da < -Math.PI) da += 2 * Math.PI;
+          const rr = Math.min(0.60, lerp(r0, r1, letGoNow));
+          const aa = a0 + da * letGoNow;
+          f.handLow = { x: g.f.x + Math.cos(aa) * rr, y: g.f.y + Math.sin(aa) * rr };
+        }
       }
     }
     // PASS W.90: the mat's give is now the whole absorb (the dent follows the

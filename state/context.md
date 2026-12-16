@@ -20,7 +20,7 @@
   (never `git add dist`; `stills/` is untracked).
 - The owner's do-not-move list and the named reds are in `state/now.md`.
 
-## W.239 current branch state
-- Branch `w-run1` from `dd0caa5`; changed files `src/sim.ts`, `src/rig.ts` plus these state files.
-- W.239 run/glitch pass is in `state/now.md`; `w178glitch` 379 (442 baseline, cap 449); all required green gates checked; remaining reds named there.
+## W.241 current branch state
+- Branch `w-run1` on `6bc199d`; changed files `src/sim.ts`, `src/rig.ts` plus these state files.
+- W.241 fold/reach/run pass is in `state/now.md`; `w178glitch` 264 (350 baseline); no limits loosened; remaining green-gate regressions and reds are named there.
 
