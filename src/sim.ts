@@ -403,25 +403,22 @@ const W228_KNOTS: readonly (readonly [number, number, number, number, number])[]
   [0.870833333, 0.2180784, 4.7699158, 6.3399731, 6.5384783],
   [0.887500000, 0.3233840, 4.8744201, 6.2588492, 5.9436540],
 ];
-/** W.240/W.241/W.250: draw-only root offset through the pole turn-over.
+/** W.240/W.241/W.250/W.251/W.252: draw-only root offset through the pole turn-over.
  *  W.250 measured the farRel step at f328 as the shoulder/root term, not the
- *  arm: the pinned hand steps 0.081 m along the shaft while the root/chest
- *  moves the far shoulder 0.162 m. W.251 replaces the short pulse with one
- *  smooth curve over f326-f332 that keeps both far elbow and far hand steps
- *  under 0.06 m/frame and eases home well before the W.227 hand-over. The
- *  root is the authored pose; sim/CM/plant/grip are untouched. */
+ *  arm. W.251 replaced the short pulse with one smooth curve over f326-f332
+ *  that keeps both far elbow and far hand steps under 0.06 m/frame. W.252
+ *  carries the smooth curve through f333-f342 so the rest of the pole stage
+ *  also stays under 0.06 m/frame, and adds a small smooth y bump around
+ *  f311-f317 so the drawn far upper arm clears the trunk at f315. The root is
+ *  the authored pose; sim/CM/plant/grip are untouched. */
 function poleFoldOffset(t: number): { x: number; y: number } {
-  // W.251: one smooth draw-only root curve covers the whole far-step window
-  // f326-f332. Its per-frame increments cut both the far elbow and far hand
-  // relative steps under 0.06 m/frame while the curve drifts back/down 7.3 cm
-  // and eases home before W.227. All slopes are C1 and the offset is zero
-  // outside the pole swing (zero at the W.228 first knot and W.227 hand-over).
   const frameT = (f: number): number => 0.004166667 + (f - 286) / 60;
-  const T0 = frameT(296), T325 = frameT(325), T332 = frameT(332), T342 = frameT(342);
-  if (t <= T0 || t >= T342) return { x: 0, y: 0 };
+  const T0 = frameT(296), T325 = frameT(325), T332 = frameT(332), T342 = frameT(342), T227 = 0.947425;
+  if (t <= T0 || t >= T227) return { x: 0, y: 0 };
   const hermite = (ts: number[], vs: number[], u: number): number => {
     const n = ts.length;
-    if (u <= ts[0] || u >= ts[n - 1]) return 0;
+    if (u <= ts[0]) return vs[0];
+    if (u >= ts[n - 1]) return vs[n - 1];
     const slopes = (i: number): number => {
       if (i === 0 || i === n - 1) return 0;
       return (vs[i + 1] - vs[i - 1]) / (ts[i + 1] - ts[i - 1]);
@@ -438,7 +435,11 @@ function poleFoldOffset(t: number): { x: number; y: number } {
   if (t <= T325) {
     const u = (t - T0) / (T325 - T0);
     const s = u * u * (3 - 2 * u);
-    return { x: 0.036 * s, y: 0.063 * s };
+    // W.252: small smooth y bump peaking at 12 mm over f313-f317; it clears
+    // the f315 far upper arm from the trunk without moving pelvis/hands/grip.
+    const tsG = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map((i) => frameT(308 + i));
+    const ysG = [0, 0, 0, 0.001, 0.0025, 0.005, 0.008, 0.012, 0.012, 0.008, 0.004, 0.001, 0, 0, 0];
+    return { x: 0.036 * s, y: 0.063 * s + hermite(tsG, ysG, t) };
   }
   if (t <= T332) {
     const ts = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => frameT(325 + i));
@@ -446,14 +447,40 @@ function poleFoldOffset(t: number): { x: number; y: number } {
     const ys = [0.063, 0.0485, 0.0260, 0.0048, -0.0099, -0.0242, -0.0457, -0.0612];
     return { x: hermite(ts, xs, t), y: hermite(ts, ys, t) };
   }
-  // Post-window ease home (smoothstep, zero slope at both ends), plus a small
-  // smooth y dip over f337-f341 that keeps the drawn far-elbow angle off its
-  // W.178 pop threshold while the arm finishes extending.
-  const u = (t - T332) / (T342 - T332);
+  // W.252: continue the smooth drawn root through the rest of the pole stage
+  // and fade it to zero at the protected W.227 hand-over (T227), with the
+  // endpoint of the f332-f342 curve carrying smoothly into that fade.
+  const tsP = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => frameT(332 + i));
+  const xsP = [-0.0388, -0.04569, -0.06146, -0.0653, -0.06177, -0.05143, -0.05287, -0.05889, -0.05926, -0.03597, -0.01104];
+  const ysP = [-0.0612, -0.07194, -0.06945, -0.05979, -0.05343, -0.0471, -0.0434, -0.03431, -0.01953, -0.00835, -0.0023];
+  if (t <= T342) return { x: hermite(tsP, xsP, t), y: hermite(tsP, ysP, t) };
+  const u = (t - T342) / (T227 - T342);
   const s = 1 - u * u * (3 - 2 * u);
-  const tsB = [0, 1, 2, 3, 4, 5, 6].map((i) => frameT(336 + i));
-  const ysB = [0, -0.004, -0.010, -0.014, -0.011, -0.004, 0];
-  return { x: -0.0388 * s, y: -0.0612 * s + hermite(tsB, ysB, t) };
+  return { x: xsP[xsP.length - 1] * s, y: ysP[ysP.length - 1] * s };
+}
+// W.252: the drawn lower-hand let-go eases its travel slower through the
+// middle of the release so the far hand and elbow stay within 0.06 m/frame of
+// the far shoulder; the derivative profile is normalized and zero at both ends.
+const LET_GO_U = [0, 0.08, 0.25, 0.5, 0.65, 0.75, 0.82, 0.88, 0.92, 0.96, 1];
+const LET_GO_D = [0, 0.35, 0.95, 1.05, 1.05, 1.2, 1.4, 1.65, 0.4, 0.2, 0];
+const LET_GO_TOTAL = (() => {
+  let a = 0;
+  for (let i = 0; i < LET_GO_U.length - 1; i++) a += ((LET_GO_D[i] + LET_GO_D[i + 1]) / 2) * (LET_GO_U[i + 1] - LET_GO_U[i]);
+  return a;
+})();
+function letGoEase(u: number): number {
+  const x = Math.min(1, Math.max(0, u));
+  let a = 0;
+  for (let i = 0; i < LET_GO_U.length - 1; i++) {
+    const u0 = LET_GO_U[i], u1 = LET_GO_U[i + 1];
+    if (x <= u0) break;
+    const w = Math.min(x, u1) - u0;
+    const d0 = LET_GO_D[i], d1 = LET_GO_D[i + 1];
+    const dx = u1 - u0;
+    const slope = (d1 - d0) / dx;
+    a += d0 * w + 0.5 * slope * w * w;
+  }
+  return a / LET_GO_TOTAL;
 }
 function w228RootAt(t: number, end: number): { x: number; y: number } | null {
   if (!(t > 0.004 && t < end)) return null;
@@ -5775,7 +5802,7 @@ export class VaultSim {
         // clear on every collcheck variant.
         // W.233 pole pass: keep the lower hand on the shaft through the invert
         // and the last pinned frame; let it go after POLE_LET_GO_START (0.87 s).
-        const letGo = smooth(clamp((this.stageTime - 0.85) / 0.24, 0, 1));
+        const letGo = letGoEase(clamp((this.stageTime - 0.85) / 0.24, 0, 1));
         if (letGo > 0) {
           const g = gripShoulders(root, up, fwd, solveCurl, twist, girdleAt(this.stageTime));
           const R = 0.57;
@@ -7478,7 +7505,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       // W.241b: recompute the released far hand's arc around the shoulder the
       // rig actually draws (after the pin lean and release root hand-over).
       if (shaftLowPole && f.handLow) {
-        const letGoNow = smooth(clamp((this.stageTime - 0.85) / 0.24, 0, 1));
+        const letGoNow = letGoEase(clamp((this.stageTime - 0.85) / 0.24, 0, 1));
         if (letGoNow > 0) {
           const g = gripShoulders(f.root, f.up, f.fwd, f.curl, twist, girdleAt(this.stageTime));
           const R = 0.57;
