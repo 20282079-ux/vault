@@ -762,3 +762,38 @@ printed/rendered.
 - Green now: anklecheck, airarmcheck, airlegcheck (all three were red before this pass) and archcheck PASS 0 (was 5). simcheck ARC 0.092 -> 0.129.
 - Re-ran every other gate: unchanged and green. glitch 437 -> 443 (cap 449). crosscheck 21 -> 14. kneedir 1 (worse: -0.151 -> -0.165).
 - Next: air chat takes crosscheck's 14 + kneedir. Pole chat is on the carry/pole/chase (w-pole7).
+
+
+## W.239 — run mechanics and glitch pass (w-run1, 2026-12-16)
+
+**Changed.** `src/sim.ts`: restored protected carry point `0.30/0.28` (HEAD had
+drifted to `0.38/0.36`), `RUN_CARRY_SLIDE` `0.20 -> 0.14`, `RUN_CARRY_BOW`
+`0.16 -> 0.06`; smooth broad `SWING_THIGH`/`SWING_KNEE` keys; smooth swing-foot
+ankle interior in `gaitFoot`; pole ankle point ramp `(t - 0.12) / 0.84` (old
+swingP 0.45-0.90 / 0.45); dead `FOOT_PITCH`/`swingP` removed.
+`src/rig.ts`: run pelvis/hips/chest/head on authored `trunkUp`/`trunkFwd`, run
+shoulders blended to physics (`shPhys`); `runElbow` front vector keeps the near
+elbow forward and the far elbow crossing >= 0.03 m; run->pole seam foot walk;
+W.229 far-shoulder reach pull with measured `armcheck` reach 0.616 m; air arm
+elbow side starts from the pole hand-over side (`capAirArm`), upper-arm turn
+capped; air pre-lead W.171 rate cap skipped (`f.stage !== 'air'`) so motioncheck's
+persistent hand state no longer oscillates at 240 Hz; W.114 first land frame copy
+condition fixed to `<= 1/240 + 1e-9`.
+
+**Numbers.** `w178glitch` **442 -> 379** (cap 449): angle 226 -> 167, tip
+157 -> 156, joint 21 -> 21, hand slides 20 -> 20, bone length 15 -> 12, seam
+speed 2 -> 2, seam position 1 -> 1. Green: runcheck, carrycheck, carrypair,
+gripcheck, turncheck, seamcheck, tuckcheck, posecheck 0, invertcheck 0,
+swingtime 0, polecheck, armcheck, flightcheck, airhand, bodycheck 0, letgoarm,
+pincheck 0, bargap, motioncheck 0, formcheck 0, simcheck, archcheck,
+airarmcheck, airlegcheck, airfootcheck, tsc 0. Red unchanged: crosscheck 14,
+kneedir 1 (-0.165 m), collcheck 11, catchshape 3, flightpathcheck 6.
+
+**Tried and reverted.** Full air->land skeleton angle blend (0.22 s) fixed the
+first-frame elbow translation but broke catchshape near bend at land 0.10 and
+added angle pops (432 total); whole W.114 move after landPose raised posecheck
+landread shoulderF 12.6 deg/240 and caught the elbow branch snap. Left the
+existing land first-frame joint pop + shoulder angles as known red.
+
+**Stills.** run 0.30/0.90/1.50/2.10/2.70/3.30/3.90/4.50 and full vault pole
+4.90/5.25/5.60, air 6.20/6.65/7.25, land 7.80/8.30/8.90 reviewed.

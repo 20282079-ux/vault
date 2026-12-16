@@ -158,9 +158,9 @@ export const C = {
   // torso's edge, shaft 0.046 m clear at its nearest point, far elbow
   // 101.7-111.1, far hand 0.511 m from its shoulder, pair 0.380 m.
   RUN_CARRY_GAP: 0.38, // the carry's two-hand split along the shaft
-  RUN_CARRY_SLIDE: 0.20, // the whole pair slid down the shaft toward the butt
-  RUN_CARRY_X0: 0.38, // W.232: carry hand point ahead of the hip (W.231: 0.30; was 0.45)
-  RUN_CARRY_Y0: 0.36, // ... and above it (W.231: 0.28; was 0.45: the hip's front now)
+  RUN_CARRY_SLIDE: 0.14, // W.238: 0.10 cleared the trunk by 15 cm but left the far arm near straight; 0.14 still clears 11.6 cm and bends it // the whole pair slid down the shaft toward the butt
+  RUN_CARRY_X0: 0.30, // W.238 run pass: the protected hip-front carry point (W.232 had drifted to 0.38)
+  RUN_CARRY_Y0: 0.28, // ... and above it (W.232 had drifted to 0.36)
   RUN_CARRY_TILT: 32, // the carry's shaft angle, up-forward (was 30)
   /** W.185: the carried pole is DRAWN this far out from the body, a draw offset
    *  only (order 1); 7 mm is the owner's own ceiling. */
@@ -171,8 +171,8 @@ export const C = {
   /** W.185: the drawn shaft's direction may turn at most this much a 1/240 s
    *  frame (order 6). 0.25 deg was the owner's ceiling; a 4-frame ease. */
   POLE_DRAW_RATE: (0.25 * Math.PI) / 180,
-  RUN_DRAW_LEAN_START: 1.0, // W.231: drawn trunk lean at the first frame (deg)
-  RUN_DRAW_LEAN_END: 3.5, // ... and at the plant (deg)
+  RUN_DRAW_LEAN_START: 1.0, // drawn trunk lean at the first frame (deg)
+  RUN_DRAW_LEAN_END: 3.5, // ... and at the plant (deg: must match plantLean so the seam and catch hold)
   RUN_ARM_SWING: 0.055, // W.231: once-per-stride draw swing of the carry hand (m)
   RUN_ARM_PHASE: 0.88, // ... so the free/far arm swings opposite the near leg
   RUN_CARRY_ROLL: 0.12, // the per-stride roll, rad (was 0.5): 0.5 swung the
@@ -181,7 +181,7 @@ export const C = {
   // bow = the forward bow, riseMix = how much of smooth(lift) the rise takes,
   // backMix = the same for the hand's pull back over the hip. All are 0 at the
   // hip and 0 (bow) / 1 (rise, back) at the catch.
-  RUN_CARRY_BOW: 0.16, // the uppercut's forward bow, m
+  RUN_CARRY_BOW: 0.06, // W.238: 0.16 pushed the 0.44 m far seat beyond the far arm's reach during the lift
   RUN_CARRY_RISE_MIX: 0.10, // rise = (1-mix)*lift + mix*smooth(lift)
   // PASS W.176: the head's draw point in the pole stage (0 = the published
   // rig); the route-D steepening knob (32 = the published carried angle).
@@ -589,22 +589,22 @@ const PLANT_HIP_Y = 1.0015;
 // near hip height in front". The tail keys are unchanged, so the world-space
 // plant blend (u 0.70-1) still starts from the same unfolding leg.
 const SWING_THIGH: readonly [number, number][] = [
+  // W.238: the approach's swing curves are smooth, broad lobes. The old keys
+  // jumped 28 -> 64 -> 93 across 0.20 of the swing and then sat on a plateau,
+  // which drew a 30-40 deg knee/thigh pop at every fold and every late unfold.
   [0, -9],
-  // W.186: the recovery keys lifted (-13 -> -9, -3 -> +0.5) so the second
-  // stride's drawn recovery stops before its -20.5 toe-off (2a). The first try
-  // (-1.4) only reached -21.3; this is the same lift with the weight the blend
-  // actually gives it.
-  [0.06, 1.2],
-  [0.13, 0],
-  [0.22, 28],
-  [0.32, 64],
+  [0.07, 0],
+  [0.15, 14],
+  [0.24, 38],
+  [0.33, 68],
   [0.42, 93],
-  [0.52, 103],
-  [0.62, 87],
-  [0.72, 52],
-  [0.82, 33],
-  [0.9, 26],
-  [0.96, 24],
+  [0.50, 105],
+  [0.58, 102],
+  [0.66, 86],
+  [0.74, 62],
+  [0.82, 41],
+  [0.90, 29],
+  [0.96, 25],
   [1, 22],
 ].map(([u, d]) => [u, d * D2R] as [number, number]);
 // the knee flexion: toe-off near straight, the heel snapping to the buttock by
@@ -656,19 +656,26 @@ void LATE_Y;
 // shin 0.44 m behind) and a 140 deg peak (a 0.348 m heel). Now 95 at 0.10 and
 // 130 at 0.20 put the crossover at ~106, and 158 at 0.36-0.52 brings the heel in.
 const SWING_KNEE: readonly [number, number][] = [
+  // W.238: one smooth fold and one smooth unfold. The old curve held 74-80
+  // through the cross-over and then snapped 70 deg to 150 in 0.10 of the
+  // swing, and snapped the shin down again over the last 0.14 - the run's
+  // per-stride knee and ankle pops in w178glitch.
   [0, 18],
-  [0.10, 74],
-  [0.20, 80],
-  [0.30, 150],
-  [0.36, 158],
-  [0.44, 158],
-  [0.52, 152],
-  [0.64, 130],
-  [0.76, 104],
-  [0.86, 72],
-  [0.92, 45],
-  [0.96, 30],
-  [1, 8],
+  [0.07, 34],
+  [0.14, 56],
+  [0.22, 82],
+  [0.30, 110],
+  [0.38, 134],
+  [0.46, 150],
+  [0.54, 156],
+  [0.62, 153],
+  [0.70, 142],
+  [0.77, 126],
+  [0.83, 108],
+  [0.88, 90],
+  [0.92, 74],
+  [0.96, 60],
+  [1, 48],
 ].map(([u, d]) => [u, d * D2R] as [number, number]);
 
 /** the run's forward lean at a fraction of top speed (radians). PASS R: a
@@ -1660,16 +1667,6 @@ export const SHOE_SOLE = 0.059;
  *  plant stance; long enough that no foot has to whip across in a few frames */
 const TAKEOFF_BLEND = 0.18;
 
-/** foot pitch through the run swing: toed down at toe-off, hanging, toes up for
- *  the reach; flat (0) at both ends so the stance and the swing join cleanly */
-const FOOT_PITCH: [number, number][] = [
-  [0, -0.74],
-  [0.14, -0.60],
-  [0.55, -0.44],
-  [0.84, -0.10],
-  [0.94, -0.35],
-  [1, -0.52],
-];
 const STANCE_PITCH: [number, number][] = [
   [0, -0.52],
   [0.3, -0.03],
@@ -2544,20 +2541,6 @@ export class VaultSim {
     return Math.asin(clamp((minY - ankleY) / L.foot, -1, 1));
   }
 
-  /** world foot pitch through the swing (toe-off rolls down, the reach is toes up,
-   *  contact is flat) so the foot never snaps between the planted and shin poses */
-  private footPitch(u: number): number {
-    const keys = FOOT_PITCH;
-    for (let i = 1; i < keys.length; i++) {
-      if (u <= keys[i][0]) {
-        const [a, va] = keys[i - 1];
-        const [b, vb] = keys[i];
-        return lerp(va, vb, smooth(clamp((u - a) / (b - a), 0, 1)));
-      }
-    }
-    return 0;
-  }
-
   /** The rig's exact drawn hip joint for a leg at cycle fraction p, in world
    *  space. PASS W.53: the feet are now authored against the SAME hip the rig
    *  draws (root - 0.06 up, then +-hipHalf along the facing, then -0.02 up), so
@@ -2650,7 +2633,8 @@ export class VaultSim {
       const c = clamp((tx * sx + ty * sy) / (tl * sl), -1, 1);
       return { th: Math.atan2(tx, -ty), kn: Math.acos(c) };
     };
-    const toe = ikPose(this.runHipAt(cycle, stance, sg), { x: plantX, y: Math.max(LIMB.foot[0], stanceY(1)) });
+    const toeHip = this.runHipAt(cycle, stance, sg);
+    const toe = ikPose(toeHip, { x: plantX, y: Math.max(LIMB.foot[0], stanceY(1)) });
     // the pose leaves the toe-off pose over the first 6% of the swing
     const w0 = smooth(clamp(u / 0.20, 0, 1));
     const thA = lerp(toe.th, monoCubic(SWING_THIGH, u), w0);
@@ -2718,7 +2702,32 @@ export class VaultSim {
     }
     const ikLate = ik2(hip, ank, L.thigh, L.shin, chordBend(hip, ank, { x: fwd.x, y: fwd.y }), 0.24);
     const knee = { x: lerp(kneeA.x, ikLate.mid.x, wl), y: lerp(kneeA.y, ikLate.mid.y, wl) };
-    return { x: ank.x, y: ank.y, planted: false, ang: this.footAng(ank.y, this.footPitch(u)), knee, ankle: ank };
+    // W.238: the swing foot keeps a smooth ANKLE angle to the shin, so the
+    // interior ankle angle no longer snaps 10-20 deg a frame when the shin
+    // sweeps forward under a world-fixed toe. The two ends are pinned to the
+    // stance's own world foot pitch at toe-off and at the next contact, so the
+    // hand-over at both ends is exact.
+    const toeKnee = { x: toeHip.x + thighDir(toe.th).x * L.thigh, y: toeHip.y + thighDir(toe.th).y * L.thigh };
+    const toeAnkle = legAnkle(toeHip, toe.th, toe.kn, fwd, up);
+    const shin0 = { x: toeAnkle.x - toeKnee.x, y: toeAnkle.y - toeKnee.y };
+    const foot0 = this.footAng(toeAnkle.y, stancePitch(1));
+    const int0 = Math.PI + Math.atan2(shin0.y, shin0.x) - foot0;
+    // the contact end is measured on the NEXT stride's fixed strike geometry
+    // (not on the mid-swing IK, whose knee side can flicker while the ankle
+    // crosses under the hip)
+    const hip1 = this.runHipAt(cycle + 1, 0, sg);
+    const strike1 = { x: nextPlantX, y: plantY };
+    const knee1 = ik2(hip1, strike1, L.thigh, L.shin, chordBend(hip1, strike1, { x: fwd.x, y: fwd.y }), 0.24).mid;
+    const shin1 = { x: strike1.x - knee1.x, y: strike1.y - knee1.y };
+    const foot1 = this.footAng(strike1.y, stancePitch(0));
+    let int1 = Math.PI + Math.atan2(shin1.y, shin1.x) - foot1;
+    // keep the swing target on the same branch as the toe-off angle
+    while (int1 - int0 > Math.PI) int1 -= 2 * Math.PI;
+    while (int1 - int0 < -Math.PI) int1 += 2 * Math.PI;
+    const shinS = { x: ank.x - knee.x, y: ank.y - knee.y };
+    const intS = lerp(int0, int1, u) + 0.65 * Math.sin(Math.PI * u) ** 2;
+    const angS = Math.atan2(shinS.y, shinS.x) + Math.PI - intS;
+    return { x: ank.x, y: ank.y, planted: false, ang: this.footAng(ank.y, angS), knee, ankle: ank };
   }
 
   private updateRunGeometry(): void {
@@ -7652,7 +7661,6 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // attitude rather than the raw physics. The raw swing whips through its
     // last 30 deg in the final tenth, and following it moved a drawn toe 23 cm
     // in one frame while the drawn trunk was already latched at the invert.
-    const swingP = clamp((this.drawnPitch - 0.1) / (Math.PI - 0.1), 0, 1);
     // PASS P: no ball, no shoot. The owner's frame at 0.76 was the ball: knees
     // folded ~100 deg with the shins standing up out of the fold, the body flat
     // on its back in mid-air. The brief's standard is a LONG inverted body
@@ -7730,7 +7738,11 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // the toes line up with the shins as the legs come over the top, so the
     // pointed shoes lead up the pole through the vertical I (the reference
     // swing) and toward the pit at the crossing.
-    const point = smooth(clamp((swingP - 0.45) / 0.45, 0, 1));
+    // W.238: point the toes over a broad .48 s window through the up-swing. The
+    // old pitch-driven .45-.90 swingP band squeezed 98 deg of ankle into ~0.10 s
+    // around the inversion (25 deg a frame at f317-f320); the cap only turned
+    // the snap into a four-frame ramp. Time-keyed, it stays under 5 deg/frame.
+    const point = smooth(clamp((t - 0.12) / 0.84, 0, 1));
     // PASS W.79: THE FOOT FINISHES ITS POINT. The drawn ankle used to stop on
     // the SHOE_POINT stop (the 150 deg knee-ankle-toe) at 0.58 and park there
     // for the rest of the pole (the owner's 0.38 s on the limit). The foot now

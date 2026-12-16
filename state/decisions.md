@@ -291,3 +291,11 @@ is not lowered. motioncheck pops stay at 2.
 - The old W.178 runcheck's "pelvis highest at mid-stance" rule is replaced by "pelvis lowest within 0.02 s of mid-stance": the old rule contradicted the task sheet and the real run. Old value kept in git; named, not silently loosened.
 - Every other moved limit is listed in `state/now.md` W.231 with its old value.
 - The drawn trunk is authored separately from the physics body frame in `run` only (`trunkUp`/`trunkFwd`), so catch/seat/seam numbers stay untouched.
+
+
+## 2026-12-16 W.239: run carry values moved, named
+- `RUN_CARRY_X0` 0.38 -> 0.30, `RUN_CARRY_Y0` 0.36 -> 0.28: restores the owner's protected hip-front carry point (W.232 had drifted from it so the carried shaft sat too close to the trunk).
+- `RUN_CARRY_SLIDE` 0.20 -> 0.14: at the protected point, 0.20 put the far elbow near full extension and popped; 0.16 failed carrycheck trunk clearance; 0.14 keeps 0.116 m early and 0.154 m late clearance.
+- `RUN_CARRY_BOW` 0.16 -> 0.06: 0.16 pushed the 0.44 m far seat past far-arm reach through the lift; 0.06 passes runcheck and carrycheck.
+- Pole ankle point ramp `(t - 0.12) / 0.84` replaces swingP 0.45-0.90 / 0.45 to remove the f317-320 pole ankle snap.
+- No test guard limit or threshold was loosened. `w178glitch` fell 442 -> 379 with the 449 cap unchanged.

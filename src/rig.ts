@@ -406,7 +406,7 @@ const capElbowTurn = (shoulder: Vec, solved: Vec, prevDir: Vec | undefined, maxS
  *  hint dithered at the knife-edge chords and that, not the hand, is what the
  *  cap was hiding - the exact solve now follows the hand with no cap at all. */
 const RUN_FOREARM = 0.25;
-const runElbow = (shoulder: Vec, wrist: Vec, back: Vec, prev: Vec | undefined): Vec => {
+const runElbow = (shoulder: Vec, wrist: Vec, back: Vec, prev: Vec | undefined, front?: Vec): Vec => {
   const chord = len(sub(wrist, shoulder));
   const k = smoothstep(Math.min(1, Math.max(0, (chord - 0.24) / 0.1)));
   // PASS W.97: the drawn forearm relaxes back toward the true bone as the
@@ -422,6 +422,24 @@ const runElbow = (shoulder: Vec, wrist: Vec, back: Vec, prev: Vec | undefined): 
   const b = ik2(shoulder, wrist, L.upperArm, fore, { x: -1, y: 0 }).mid;
   const mx = (shoulder.x + wrist.x) / 2;
   const my = (shoulder.y + wrist.y) / 2;
+  // W.238: the carrying (near/top) arm's elbow points FORWARD of the
+  // shoulder->hand line, never folded back past it. The old side was seeded from
+  // `-fwd` and then followed itself, so the first frame locked it behind the
+  // line for the whole carry (carryelbow: side -0.25 m, bend 35-55 deg).
+  if (front) {
+    const da = (a.x - mx) * front.x + (a.y - my) * front.y;
+    const db = (b.x - mx) * front.x + (b.y - my) * front.y;
+    const pick = da >= db ? a : b;
+    if (prev) {
+      const dp = (pick.x - prev.x) ** 2 + (pick.y - prev.y) ** 2;
+      const pa = (a.x - prev.x) ** 2 + (a.y - prev.y) ** 2;
+      const pb = (b.x - prev.x) ** 2 + (b.y - prev.y) ** 2;
+      // keep the front side except at the hand-over's knife-edge chord, where
+      // the forward answer teleports >0.30 m: there stay with the nearest elbow.
+      if (dp > 0.3 * 0.3 && Math.min(pa, pb) < dp) return pa <= pb ? a : b;
+    }
+    return pick;
+  }
   const ref = armRef(shoulder, wrist, prev, back);
   return (a.x - mx) * ref.x + (a.y - my) * ref.y >= 0 ? a : b;
 };
@@ -787,28 +805,21 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // body-relative angle and the knee's flexion from the seam's own drawn leg
     // to the pole's, so the knee and the ankle are placed from a continuous
     // angle and the bones stay at their rest lengths.
-    if (seamIn.stage === 'run' && f.stage === 'pole') {
-      const kLeg = smoothstep(Math.min(1, Math.max(0, f.phaseTime / (5 / 60))));
-      const segAng = (a: Vec, b: Vec): number => Math.atan2(b.y - a.y, b.x - a.x);
-      const bodyAng = (u: Vec): number => Math.atan2(u.y, u.x) + Math.PI;
-      const seamBody = bodyAng(seamIn.up ?? f.up);
-      const flexOf = (h: Vec, k2: Vec, a: Vec): number => {
-        let d = segAng(k2, a) - segAng(h, k2);
-        while (d > Math.PI) d -= 2 * Math.PI;
-        while (d < -Math.PI) d += 2 * Math.PI;
-        return Math.abs(d);
-      };
+    if (seamIn.stage === 'run' && f.stage === 'pole' && f.footNear && f.footFar) {
+      // W.238: the pole's first 0.08 s is leg IK like the run, so the old
+      // thigh/knee-angle walk did nothing while the final joint walk blended
+      // the run's ankle toward the pole's IK ankle and folded the knee up
+      // through the hip (hipN 178 -> 90 deg, w178glitch f288). Walk the FOOT
+      // TARGETS from the run's drawn ankles onto the pole's own targets instead;
+      // the IK then keeps both bones at rest length and the knee follows the
+      // same path it took on the last run frame.
+      const kFoot = smoothstep(Math.min(1, Math.max(0, f.phaseTime / SEAM_WALK)));
       for (const side of ['N', 'F'] as const) {
-        const h0 = seamIn.pose[`hip${side}`];
-        const k0 = seamIn.pose[`knee${side}`];
+        const key = side === 'N' ? 'footNear' : 'footFar';
         const a0 = seamIn.pose[`ankle${side}`];
-        if (!h0 || !k0 || !a0) continue;
-        const th0 = segAng(h0, k0) - seamBody;
-        const kn0 = flexOf(h0, k0, a0);
-        const thKey = side === 'N' ? 'thighNear' : 'thighFar';
-        const knKey = side === 'N' ? 'kneeNear' : 'kneeFar';
-        f[thKey] = th0 + (f[thKey] - th0) * kLeg;
-        f[knKey] = kn0 + (f[knKey] - kn0) * kLeg;
+        const tgt = f[key];
+        if (!a0 || !tgt) continue;
+        f[key] = { ...tgt, x: a0.x + (tgt.x - a0.x) * kFoot, y: a0.y + (tgt.y - a0.y) * kFoot };
       }
     }
     // W.190 ORDER 1: TRIED AND REVERTED. Blending the FEET from the seam's
@@ -826,6 +837,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // root/hips/shoulders stay on the physics-frame `up` (catch, seat and seam).
   const trunkUp = f.stage === 'run' ? { x: Math.sin(f.lean), y: Math.cos(f.lean) } : up;
   const trunkFwd = f.stage === 'run' ? { x: Math.cos(f.lean), y: -Math.sin(f.lean) } : fwd;
+  // W.238: on the approach the whole drawn body - pelvis, hips, shoulders, trunk
+  // and head - shares the authored drawn lean. Mixing the physics-frame up
+  // (6 deg) into the shoulders and hips while the spine drew at 1-3.5 deg left
+  // the head 5 cm behind the shoulders and sheared every chest-shoulder bone.
+  const bodyUp = f.stage === 'run' ? trunkUp : up;
+  const bodyFwd = f.stage === 'run' ? trunkFwd : fwd;
 
   const gripping = f.armMode === 'pole' && !!f.handTop && !!f.handLow;
 
@@ -843,7 +860,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   const stretch = len(f.hang);
 
 
-  const pelvis = add(root, up, 0.01);
+  const pelvis = add(root, bodyUp, 0.01);
   const arch = (dy: number): Vec => add(root, trunkUp, dy) as Vec;
   // the arch: the spine curves behind the pelvis, so the chest sits back of
   // the line the hips would draw and the head trails further still. The
@@ -977,8 +994,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // hips and shoulders scissor opposite ways: the torso visibly shears, which is
   // what a turn looks like from the side (a lateral squash alone is ~2 px)
   const hipScissor = 0.13 * tw;
-  const hipN = add(add(root, side, L.hipHalf * spread), up, -0.02 + hipScissor);
-  const hipF = add(add(root, side, -L.hipHalf * spread), up, -0.02 - hipScissor);
+  const hipN = add(add(root, side, L.hipHalf * spread), bodyUp, -0.02 + hipScissor);
+  const hipF = add(add(root, side, -L.hipHalf * spread), bodyUp, -0.02 - hipScissor);
   // one owner for the shoulders: the same construction the arm solve uses
   // PASS W.74: the girdle's turn clock is the POLE's. On the mat the shoulder
   // line is settled - the flight handed it over at 1 - and reading the land's
@@ -1015,7 +1032,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       : f.handTop
         ? 1 - smoothstep((f.handTop.y - f.root.y - 0.62) / 0.45)
         : 1;
-  const shoulders = gripShoulders(root, up, fwd, f.curl, tw, girdle);
+  // W.238: through the sprint the arms ride the same drawn trunk frame as the
+  // head and chest (no shear). As the top hand climbs into the plant the
+  // shoulder line eases back onto the physics frame, so the hand-over and the
+  // protected catch geometry (0.44 pair, 0.607 chord) are bit-for-bit the
+  // baseline solve.
+  const shPhys = f.stage === 'run' && f.handTop
+    ? smoothstep(Math.min(1, Math.max(0, (f.handTop.y - root.y - 0.62) / 0.45)))
+    : 0;
+  const shUp = norm(shPhys > 0 ? add(mul(bodyUp, 1 - shPhys), mul(up, shPhys)) : bodyUp);
+  const shFwd = norm(shPhys > 0 ? add(mul(bodyFwd, 1 - shPhys), mul(fwd, shPhys)) : bodyFwd);
+  const shoulders = gripShoulders(root, shUp, shFwd, f.curl, tw, girdle);
   // W.230 arch: the drawn shoulder line trails the chest and drops below the
   // pelvis through the plane (Mondo reverse-C). It eases in before the plane
   // and is released after it so bar-plane clearance and the tuck arms keep
@@ -1082,7 +1109,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const sh2 = add(sh, norm(v), pull);
     return d - pull > reach ? { sh: sh2, ha: add(sh2, norm(v), reach) } : { sh: sh2, ha };
   };
-  const shoulderF0 = add(add(shoulders.f, up, farPeel), { x: f.onMat ? 0.03 : 0, y: 0 });
+  const shoulderF0 = add(add(shoulders.f, bodyUp, farPeel), { x: f.onMat ? 0.03 : 0, y: 0 });
   let shoulderN = shoulderN0;
   let shoulderF = shoulderF0;
 
@@ -1280,14 +1307,18 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // arm holds the shaft, neither flipping across its own chord. On the mat
     // the side is the sky (W.74); the flight keeps its previous-elbow rule.
     if (f.stage === 'run' && !lyingArm) {
-      const back = { x: -fwd.x, y: -fwd.y };
+      const frontRef = fwd;
       // the near (carrying) elbow keeps the W.78 direction cap: its wrist
       // passes through the shoulder at the plant's hand-over (the chord
       // collapses to 0.072 m at 4.52) and that knife-edge is what the cap was
       // for. The far arm's hand-over is folded, not a knife-edge, so it takes
       // the exact solve and the runner's bend (see runElbow).
-      elbowN = capElbowTurn(shoulderN, runElbow(shoulderN, wristN, back, prevArms?.n), prevArms?.dn);
-      elbowF = runElbow(shoulderF, wristF, { x: 0, y: -1 }, prevArms?.f);
+      elbowN = capElbowTurn(shoulderN, runElbow(shoulderN, wristN, frontRef, prevArms?.n, frontRef), prevArms?.dn);
+      // far elbow: the runner's down-and-back elbow through the carry; once the
+      // hand climbs over the shoulder into the plant its elbow must stay on the
+      // FORWARD side of the chord (runcheck's trunk-crossing fact), so it takes
+      // the forward solution there.
+      elbowF = runElbow(shoulderF, wristF, { x: 0, y: -1 }, prevArms?.f, wristF.y > shoulderF.y + 0.02 ? fwd : undefined);
       // PASS W.78: the carry's drawn elbow breathes. Holding the shaft, the arm
       // still micro-moves; a frozen 2 deg elbow is the mannequin tell the owner
       // measured (a 0.179 s hold).
@@ -1750,8 +1781,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const src = seam.pose;
     const dst = joints as unknown as Record<string, Vec>;
     const LEGS = new Set(['hipN', 'hipF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF']);
+    const feetWalk = !(seam.stage === 'run' && f.stage === 'pole');
     for (const key of Object.keys(dst)) {
-      if (!LEGS.has(key)) continue; // the body and arms come over on the frame's own root/up (above)
+      if (!LEGS.has(key) || !feetWalk) continue; // the body and arms come over on the frame's own root/up (above)
       const a = src[key];
       if (!a) continue;
       const b = dst[key];
@@ -1857,12 +1889,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     if (src.shoulderN && src.elbowN && src.handN) {
       const a = arm(src.shoulderN, src.elbowN, src.handN, ds.shoulderN, ds.elbowN, ds.handN, L.upperArm, L.foreArm);
       ds.elbowN = a.el; ds.handN = a.ha;
-      if (f.phaseTime < 1 / 240) { ds.elbowN = { ...src.elbowN }; ds.handN = { ...src.handN }; }
+      if (f.phaseTime <= 1 / 240 + 1e-9) { ds.elbowN = { ...src.elbowN }; ds.handN = { ...src.handN }; }
     }
     if (src.shoulderF && src.elbowF && src.handF) {
       const a = arm(src.shoulderF, src.elbowF, src.handF, ds.shoulderF, ds.elbowF, ds.handF, L.upperArm, L.foreArm);
       ds.elbowF = a.el; ds.handF = a.ha;
-      if (f.phaseTime < 1 / 240) { ds.elbowF = { ...src.elbowF }; ds.handF = { ...src.handF }; }
+      if (f.phaseTime <= 1 / 240 + 1e-9) { ds.elbowF = { ...src.elbowF }; ds.handF = { ...src.handF }; }
     }
     // W.114: THE SETTLE FOOT IS PLANTED ON THE FOAM, from land 0.60 to done.
     // Lift the foot by its own skin deficit and re-solve the knee from the hip
@@ -2176,8 +2208,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const k = cap / dp;
       return { x: f.root.x + qRel.x + dx * k, y: f.root.y + qRel.y + dy * k };
     };
-    joints.handN = rate(joints.handN, prevArms?.hn, prevArms?.hnRoot);
-    joints.handF = rate(joints.handF, prevArms?.hf, prevArms?.hfRoot);
+    // W.239: in the air the arm cap below owns the hand; the pre-lead rate cap
+    // here compared the raw target against last frame's drawn (post-lead) hand
+    // and made the two fight every 240 Hz frame.
+    if (f.stage !== 'air') {
+      joints.handN = rate(joints.handN, prevArms?.hn, prevArms?.hnRoot);
+      joints.handF = rate(joints.handF, prevArms?.hf, prevArms?.hfRoot);
+    }
     if (prevArms) {
       prevArms.hn = { x: joints.handN.x, y: joints.handN.y };
       prevArms.hf = { x: joints.handF.x, y: joints.handF.y };
@@ -2211,43 +2248,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const pb = joints[b];
       const d = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1;
       joints[b] = { x: pa.x + ((pb.x - pa.x) / d) * len, y: pa.y + ((pb.y - pa.y) / d) * len };
-    }
-    // W.229: the carried far shoulder gives the last few centimetres to the
-    // 0.44 m drawn seat at the plant. Draw-only and smooth (the reach circle is
-    // the only rule); it is gone once the plant hand-over is done.
-    if (f.stage === 'run' && f.handTop) {
-      const k = smoothstep((f.time - 4.0) / 0.3);
-      if (k > 0) {
-        const pth = polePath(f.tip, f.handTop, f.bend, 4096);
-        // the drawn top hand's own arc fraction, so the seat is 0.44 m along
-        // the shaft even if the top hand was clamped a hair down it
-        let au = 1;
-        let ad = Infinity;
-        const np = pth.pts.length - 1;
-        for (let i = 0; i < np; i++) {
-          const pa = pth.pts[i];
-          const pb = pth.pts[i + 1];
-          const vx = pb.x - pa.x;
-          const vy = pb.y - pa.y;
-          const w = Math.max(0, Math.min(1, ((joints.handN.x - pa.x) * vx + (joints.handN.y - pa.y) * vy) / (vx * vx + vy * vy || 1)));
-          const d = Math.hypot(joints.handN.x - (pa.x + vx * w), joints.handN.y - (pa.y + vy * w));
-          if (d < ad) {
-            ad = d;
-            au = (i + w) / np;
-          }
-        }
-        const tgt = polePointOn(pth, au - C.GRIP_GAP / pth.len);
-        const cur = joints.handF;
-        const ha = { x: cur.x + (tgt.x - cur.x) * k, y: cur.y + (tgt.y - cur.y) * k };
-        joints.handF = ha;
-        const sh = joints.shoulderF;
-        const dx = ha.x - sh.x;
-        const dy = ha.y - sh.y;
-        const dd = Math.hypot(dx, dy) || 1;
-        const reach = L.upperArm + L.foreArm - L.ikClamp;
-        const need = Math.max(0, dd - reach);
-        joints.shoulderF = { x: sh.x + (dx / dd) * need, y: sh.y + (dy / dd) * need };
-      }
     }
     // W.226: the land's arms take their full 0.62 m reach in the mat-side side
     // roll (landpose straightens the arm to 0.62 at the switch): its hand is on
@@ -2301,10 +2301,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         if (d > lim) joints[`hand${side}`] = { x: sh.x + ((ha.x - sh.x) / d) * lim, y: sh.y + ((ha.y - sh.y) / d) * lim };
       }
     }
-    // W.229: after the top hand's reach clamp, put the drawn lower hand back on
-    // its 0.44 m seat measured from the top hand's final position. The clamp
-    // moves the top hand up the shaft a few mm in the last carry frames; without
-    // this the drawn pair shortens by that much in one frame.
+    // W.238: after the top hand's reach clamp, put the drawn lower hand back on
+    // its 0.44 m seat measured from the top hand's final position (same W.229
+    // rule, without moving the shoulder off its rest bone).
     if (f.stage === 'run' && f.handTop) {
       const k = smoothstep((f.time - 4.0) / 0.3);
       if (k > 0) {
@@ -2327,6 +2326,20 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const tgt = polePointOn(pth, au - C.GRIP_GAP / pth.len);
         joints.handF = { x: joints.handF.x + (tgt.x - joints.handF.x) * k, y: joints.handF.y + (tgt.y - joints.handF.y) * k };
       }
+    }
+    // W.238: the far shoulder gives the last few centimetres to the 0.44 m
+    // drawn seat at the plant (the W.229 reach rule): the protected 0.30/0.28
+    // carry point puts the far hand past the 0.62 m arm here. Draw-only and
+    // gone once the plant hand-over is done.
+    if (f.stage === 'run' && f.handTop) {
+      const sh = joints.shoulderF;
+      const ha = joints.handF;
+      const dx = ha.x - sh.x;
+      const dy = ha.y - sh.y;
+      const dd = Math.hypot(dx, dy) || 1;
+      const reach = L.upperArm + L.foreArm - L.ikClamp;
+      const need = Math.max(0, dd - reach);
+      if (need > 0) joints.shoulderF = { x: sh.x + (dx / dd) * need, y: sh.y + (dy / dd) * need };
     }
     // W.230 crossing order: the free hands reach the pit plane ahead of the drawn
     // shoulder. A short upward sweep clears the head (tuckcheck face gate) and
@@ -2395,23 +2408,35 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         // branch-flip on the limiter.
         const ha = rawD > lim && f.phaseTime >= 0.19 && f.phaseTime <= 0.78 ? { x: sh.x + (rawDx / rawD) * lim, y: sh.y + (rawDy / rawD) * lim } : haRaw;
         let sdStore = chained ? (side === 'N' ? airArmSideN : airArmSideF) : 0;
-        const fresh = !prevDir || sdStore === 0;
         const MAT_SIDE = -1;
-        if (fresh) sdStore = MAT_SIDE;
+        const sdOfEl = (el: Vec): number => Math.sign((ha.x - sh.x) * (el.y - sh.y) - (ha.y - sh.y) * (el.x - sh.x)) || MAT_SIDE;
+        // W.238: start the flight on the elbow side the pole handed over instead
+        // of snapping to the mat side on frame one. The release's arm is almost
+        // straight (elbow at +1 relative the chord); forcing -1 in one frame
+        // threw both elbows 0.33-0.44 m and flipped shoulderN/F by 63-86 deg.
+        if (sdStore === 0) sdStore = prevDir ? sdOfEl({ x: sh.x + prevDir.x, y: sh.y + prevDir.y }) : MAT_SIDE;
         const tx = ha.x - sh.x;
         const ty = ha.y - sh.y;
         const td = Math.hypot(tx, ty) || 1;
-        // The elbow target is the MAT-side IK branch (-1) for the current hand;
+        // The elbow target is the sdStore-side IK branch for the current hand;
         // the upper arm then moves toward it at <= 3 deg per 60 Hz frame, so the
         // elbow never crosses the chord while the hand pair holds its side.
-        const elm = ik2(sh, ha, L.upperArm, L.foreArm, { x: ty / td, y: -tx / td }, undefined, 0).mid;
+        let elm = ik2(sh, ha, L.upperArm, L.foreArm, { x: ty / td, y: -tx / td }, undefined, 0).mid;
+        if (sdOfEl(elm) !== sdStore) {
+          const ux = tx / td;
+          const uy = ty / td;
+          const q = (elm.x - sh.x) * ux + (elm.y - sh.y) * uy;
+          const fx = sh.x + ux * q;
+          const fy = sh.y + uy * q;
+          elm = { x: 2 * fx - elm.x, y: 2 * fy - elm.y };
+        }
         const oscK = smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 1.15) / 0.12)));
         const cur = Math.atan2(elm.y - sh.y, elm.x - sh.x) + 0.045 * oscK * Math.sin((2 * Math.PI * f.phaseTime) / 0.16);
         const prev = prevDir ? Math.atan2(prevDir.y, prevDir.x) : cur;
         let da = cur - prev;
         while (da > Math.PI) da -= 2 * Math.PI;
         while (da < -Math.PI) da += 2 * Math.PI;
-        const ang = fresh ? cur : Math.abs(da) > max ? prev + Math.sign(da) * max : cur;
+        const ang = !prevDir ? cur : Math.abs(da) > max ? prev + Math.sign(da) * max : cur;
         const el2 = { x: sh.x + Math.cos(ang) * L.upperArm, y: sh.y + Math.sin(ang) * L.upperArm };
         const vx = ha.x - el2.x;
         const vy = ha.y - el2.y;
