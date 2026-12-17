@@ -1574,13 +1574,15 @@ function drawGovern(j: Record<string, Vec>, f: Frame): { tilt: number; lag: numb
   // the renderer frame turn by tilt; the upper arms trail by only `lag` (the
   // W.113 cap allows 3 deg/frame of upper-arm turn, and the baseline arm is
   // already turning 2.15 deg/frame), while the forearms take up the rest of
-  // the reach so the hands stay folded at the chest. Zero at f402 and f436;
-  // only the 60 Hz governor reaches this point.
+  // the reach so the hands stay folded at the chest. Zero at f402; W.267
+  // extends the same tilt past f436 so the torso keeps falling back to the
+  // untouched f454 seam instead of holding at 62 deg (see below). Only the
+  // 60 Hz governor reaches this point.
   let outTilt = 0;
   let outLag = 0;
   if (f.stage === 'air') {
     const fr = Math.round(f.time * 60 - 1);
-    if (fr >= 402 && fr <= 436) {
+    if (fr >= 402 && fr <= 454) {
       const P = 36;
       // W.113 cap headroom: start arm lag with 0.72 deg on f404 (baseline arm
       // step 2.20 near / 2.15 far) and 0.80 deg/frame after (baseline 2.15);
@@ -1590,13 +1592,25 @@ function drawGovern(j: Record<string, Vec>, f: Frame): { tilt: number; lag: numb
       if (fr >= 404 && fr <= 419) {
         const deg = fr === 404 ? 0.72 : 0.72 + 0.80 * (fr - 404);
         outLag = (-deg * Math.PI) / 180;
-      } else if (fr > 419) {
+      } else if (fr > 419 && fr <= 436) {
         outLag = ((-12.72 * Math.PI) / 180) * ((436 - fr) / 17);
       }
       let tiltDeg = 0;
       if (fr >= 404 && fr <= 406) tiltDeg = fr === 404 ? 0.72 : 0.72 + 0.80 * (fr - 404);
       else if (fr > 406 && fr <= 419) tiltDeg = 2.32 + ((P - 2.32) * (fr - 406)) / 13;
-      else if (fr > 419) tiltDeg = (P * (436 - fr)) / 17;
+      else if (fr > 419 && fr <= 453) {
+        // W.267: W.263 held the drawn torso at 62 deg from f419 to f436 while
+        // the legs were straight, so the late air read as a seated pike. Let
+        // the torso keep falling back from f419 (62 deg) to the raw f454
+        // landing attitude (16.53 deg) with an ease-out curve: the back keeps
+        // reclining through f436-f444 instead of freezing, then rejoins the
+        // untouched f454 seam pose. Only the 60 Hz drawn chain reaches here.
+        const RAW_T = [59.42, 57.27, 55.12, 52.96, 50.81, 48.65, 46.46, 44.07, 41.52, 38.84, 36.04, 33.17, 30.26, 27.34, 24.45, 21.66, 19.00, 16.53];
+        const rawT = fr <= 436 ? 62 + (36 * (436 - fr)) / 17 : RAW_T[fr - 437];
+        const u = (fr - 419) / 35;
+        const wantT = 16.53 + (62 - 16.53) * Math.pow(1 - u, 1.6);
+        tiltDeg = rawT - wantT;
+      }
       outTilt = (-tiltDeg * Math.PI) / 180;
     }
   }
@@ -4397,6 +4411,47 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       } else {
         joints.elbowF = el;
         joints.handF = ha;
+      }
+    }
+  }
+  // W.267: open the folded late-air arms as the torso falls back. With the
+  // arms clasped at the chin through f409-f444 the reclined body read like a
+  // sit-up; keep the upper arms on their own chain and un-fold each forearm
+  // about its elbow (near +70 deg f412-f454, far +30 deg f412-f452, never past
+  // 148 deg interior). The far arm stays open while the near returns so the
+  // two hands keep their >0.10 m gap, and both end on the untouched f454 seam
+  // pose. Elbows and shoulders do not move here.
+  if (prevArms && f.stage === 'air' && (airTilt !== 0 || airLag !== 0)) {
+    const fr = Math.round(f.time * 60 - 1);
+    if (fr >= 412 && fr <= 454) {
+      const sm = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
+      const wAt = (s: number, pk: number, hold: number, e: number): number => {
+        if (fr <= s || fr >= e) return 0;
+        if (fr < pk) return sm((fr - s) / (pk - s));
+        if (fr <= hold) return 1;
+        return 1 - sm((fr - hold) / (e - hold));
+      };
+      const wN = wAt(412, 428, 434, 454);
+      const wF = wAt(412, 436, 444, 452);
+      if (wN > 0 || wF > 0) {
+        const D = Math.PI / 180;
+        for (const side of ['N', 'F'] as const) {
+          const w = side === 'N' ? wN : wF;
+          if (w <= 0) continue;
+          const sh = joints[`shoulder${side}` as 'shoulderN'];
+          const el = joints[`elbow${side}` as 'elbowN'];
+          const ha = joints[`hand${side}` as 'handN'];
+          const a1 = Math.atan2(sh.y - el.y, sh.x - el.x);
+          const a2 = Math.atan2(ha.y - el.y, ha.x - el.x);
+          const rel = wrapPi(a2 - a1);
+          const cur = Math.abs(rel);
+          const sgn = Math.sign(rel) || 1;
+          const add = (side === 'N' ? 70 : 30) * D * w;
+          const want = Math.min(148 * D, cur + add);
+          const an = a1 + sgn * want;
+          const len = Math.hypot(ha.x - el.x, ha.y - el.y);
+          joints[`hand${side}` as 'handN'] = { x: el.x + Math.cos(an) * len, y: el.y + Math.sin(an) * len };
+        }
       }
     }
   }
