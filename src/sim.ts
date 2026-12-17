@@ -482,6 +482,41 @@ function letGoEase(u: number): number {
   }
   return a / LET_GO_TOTAL;
 }
+// W.253: draw-only lower-hand offset on the existing let-go path. The W.252
+// let-go ease left the far arm's relative steps over 0.06 m/frame at f339-f341
+// (hand) and f343-f351 (elbow); these smoothed knots bend only the drawn lower
+// hand through the let-go, so f326-f342 stay at least as good as W.252 on every
+// vector and scalar rel step while f343-f351 clear 0.06. Zero at f337/f338 and
+// at the f352 release endpoint, so the W.252 f315 graze fix and the pole seams
+// are untouched.
+const W253_LET_GO_X = [
+  0, 0, -0.0018, 0.008637, 0.029467, 0.098727, 0.069412, 0.078918,
+  0.078407, 0.06753, 0.052348, 0.034863, 0.015796, -0.022494, -0.017563, 0,
+];
+const W253_LET_GO_Y = [
+  0, 0, 0.007675, 0.01341, 0.011738, -0.016846, -0.0247, -0.054916,
+  -0.087796, -0.109805, -0.124468, -0.12998, -0.126956, -0.109395, -0.043283, 0,
+];
+function letGoReleaseOffset(t: number): { x: number; y: number } {
+  const frameT = (f: number): number => 0.004166667 + (f - 286) / 60;
+  const ts = W253_LET_GO_X.map((_, i) => frameT(337 + i));
+  if (t <= ts[0] || t >= ts[ts.length - 1]) return { x: 0, y: 0 };
+  const herm = (vs: number[]): number => {
+    let k = 0;
+    while (k < ts.length - 2 && t > ts[k + 1]) k++;
+    const h = ts[k + 1] - ts[k], u = (t - ts[k]) / h;
+    const s = u, s2 = s * s, s3 = s2 * s;
+    const h00 = 2 * s3 - 3 * s2 + 1, h10 = s3 - 2 * s2 + s;
+    const h01 = -2 * s3 + 3 * s2, h11 = s3 - s2;
+    const slope = (i: number): number => {
+      if (i <= 0) return (vs[1] - vs[0]) / (ts[1] - ts[0]);
+      if (i >= vs.length - 1) return (vs[vs.length - 1] - vs[vs.length - 2]) / (ts[ts.length - 1] - ts[ts.length - 2]);
+      return (vs[i + 1] - vs[i - 1]) / (ts[i + 1] - ts[i - 1]);
+    };
+    return h00 * vs[k] + h10 * h * slope(k) + h01 * vs[k + 1] + h11 * h * slope(k + 1);
+  };
+  return { x: herm(W253_LET_GO_X), y: herm(W253_LET_GO_Y) };
+}
 function w228RootAt(t: number, end: number): { x: number; y: number } | null {
   if (!(t > 0.004 && t < end)) return null;
   let k = 0;
@@ -7523,7 +7558,8 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
           while (da < -Math.PI) da += 2 * Math.PI;
           const rr = Math.min(0.60, lerp(r0, r1, letGoNow));
           const aa = a0 + da * letGoNow;
-          f.handLow = { x: g.f.x + Math.cos(aa) * rr, y: g.f.y + Math.sin(aa) * rr };
+          const lo = letGoReleaseOffset(this.stageTime);
+          f.handLow = { x: g.f.x + Math.cos(aa) * rr + lo.x, y: g.f.y + Math.sin(aa) * rr + lo.y };
         }
       }
     }

@@ -1133,90 +1133,46 @@ function drawGovern(j: Record<string, Vec>, f: Frame): void {
   if (f.stage === 'pole' || f.stage === 'run') {
     let a = solveArm('N', shN, handTargetN);
     shN = a.sh; elN = a.el;
-    if (f.stage === 'run' && f.time >= 4.39 && f.time <= 4.78) {
-      // W.248: smooth the near arm's shoulder and elbow interior steps together.
-      // The run governor trades a 10-14 deg interior step for a smaller world
-      // forearm step; allow the drawn hand to move up to 19.5 mm toward the
-      // shoulder (inside the shaft tolerance) and re-solve so both interior
-      // angles stay inside 5.4/7.6 deg/frame. The drawn shoulder radius may
-      // drift up to 5 mm (at most 0.00075 m/frame and returning by f285) to
-      // keep the elbow step inside the cap at the 19.5 mm pull limit.
+    if (f.stage === 'run' && f.time >= 4.299 && f.time <= 4.767) {
+      // W.253: draw-only near-arm trajectory through the run's drive phase.
+      // The near arm's world upper/forearm steps and shoulder vector stay
+      // under 0.06 m/frame while the drawn hand stays within the 19.5 mm
+      // shaft tolerance and the shoulder radius changes by <= 0.98 mm/frame.
+      // Values are keyed to drawn frames f257..f285 (60 Hz), interpolated with
+      // cubic Hermite so other sample rates stay smooth. Ends on the W.252
+      // pose at f285, so the run->pole seam is unchanged.
       const u = L.upperArm, fo = L.foreArm;
-      const minR = Math.abs(u - fo) + 0.012;
-      const maxR = u + fo - 0.006;
-      const prevRN = prev.runRN ?? 0.169;
-      const drSteps = 4;
       const C = j.chest;
       const H0 = j.handN;
-      const curS = j.shoulderN;
-      const curE = j.elbowN;
-      const curAS = Math.atan2(curS.y - C.y, curS.x - C.x);
-      const prevShInt = Math.abs(wrapPi(prev.ang.upN - (prev.ang.shN + Math.PI)));
-      const prevElInt = Math.abs(wrapPi(prev.ang.foN - (prev.ang.upN + Math.PI)));
-      const prevAS = prev.ang.shN;
-      const sideSign0 = Math.sign((H0.x - curS.x) * (curE.y - curS.y) - (H0.y - curS.y) * (curE.x - curS.x)) || 1;
-      const maxPull = 0.0195;
-      const tPts = [4.40, 4.4667, 4.5333, 4.60, 4.6167, 4.6667, 4.7333, 4.7667];
-      const shPts = [95, 105, 120, 165, 140, 150, 165, 172];
-      const elPts = [50, 71, 94, 112, 125, 125, 140, 144];
-      const tgtAt = (arr: number[]): number => {
-        let i = 0;
-        while (i < tPts.length - 2 && f.time > tPts[i + 1]) i++;
-        const u = Math.max(0, Math.min(1, (f.time - tPts[i]) / (tPts[i + 1] - tPts[i])));
-        return arr[i] + (arr[i + 1] - arr[i]) * u;
+      const U = [6.1171,3.9869,6.6388,16.5222,27.2375,35.3776,46.0930,56.6704,67.2055,73.3479,78.8053,83.3403,87.4309,92.0372,97.3744,102.2198,106.1528,109.3164,111.7794,121.0585,122.2101,120.3242,123.1748,123.5091,122.0937,118.5353,114.9513,112.2342,110.2467];
+      const F = [-107.0552,-104.7723,-102.5006,-98.4715,-88.9867,-85.0911,-74.8058,-63.3742,-51.9341,-40.6705,-29.4057,-19.0483,-9.1397,1.2848,12.4423,23.1150,32.8852,41.8917,50.1967,56.2897,63.2563,66.7138,67.9034,70.8449,68.9280,70.9640,73.1817,74.2651,74.2525];
+      const P = [0.00000,-0.01611,-0.00956,0.01906,0.01555,0.01942,0.01352,0.01004,0.01942,0.01240,0.01097,0.01029,0.00933,0.00634,0.00729,0.00969,0.00765,0.00244,-0.00407,0.01612,0.01941,-0.00149,-0.00911,-0.01939,-0.01817,-0.00101,0.01504,0.01236,-0.00097];
+      const fr = f.time * 60 - 1;
+      const k = Math.max(0, Math.min(U.length - 1, fr - 257));
+      const i = Math.min(U.length - 2, Math.floor(k));
+      const s = k - i;
+      const herm = (arr: number[]): number => {
+        const sl = (m: number): number => m <= 0 ? arr[1] - arr[0] : m >= arr.length - 1 ? arr[arr.length - 1] - arr[arr.length - 2] : (arr[m + 1] - arr[m - 1]) * 0.5;
+        const s2 = s * s, s3 = s2 * s;
+        const h00 = 2 * s3 - 3 * s2 + 1, h10 = s3 - 2 * s2 + s, h01 = -2 * s3 + 3 * s2, h11 = s3 - s2;
+        return h00 * arr[i] + h10 * sl(i) + h01 * arr[i + 1] + h11 * sl(i + 1);
       };
-      const tgtSh = (tgtAt(shPts) * Math.PI) / 180;
-      const tgtEl = (tgtAt(elPts) * Math.PI) / 180;
-      let best: { score: number; S: Vec; E: Vec; H: Vec; aS: number; aU: number; aF: number } | null = null;
-      for (let dri = -drSteps; dri <= drSteps; dri++) {
-       const r = prevRN + dri * 0.00025;
-       if (Math.abs(r - prevRN) > 0.00098) continue;
-       const rLim = Math.min(0.005, Math.max(0, (4.78 - f.time)) * 0.06);
-       if (Math.abs(r - 0.169) > rLim) continue;
-       for (let k = -80; k <= 80; k++) {
-        const aS = prevAS + (k / 80) * ((20 * Math.PI) / 180);
-        const S = { x: C.x + Math.cos(aS) * r, y: C.y + Math.sin(aS) * r };
-        const dx0 = H0.x - S.x, dy0 = H0.y - S.y;
-        const d00 = Math.hypot(dx0, dy0) || 1;
-        for (let pi = -20; pi <= 20; pi++) {
-          const pull = (pi / 20) * maxPull;
-          if (d00 <= pull + 1e-6) continue;
-          const H = { x: H0.x - (dx0 / d00) * pull, y: H0.y - (dy0 / d00) * pull };
-          const dx = H.x - S.x, dy = H.y - S.y;
-          const dh = Math.hypot(dx, dy) || 1;
-          const d = Math.max(minR, Math.min(maxR, dh));
-          const phi = Math.atan2(dy, dx);
-          const Hout = dh > maxR ? { x: S.x + Math.cos(phi) * d, y: S.y + Math.sin(phi) * d } : H;
-          const cosA = Math.max(-1, Math.min(1, (u * u + d * d - fo * fo) / (2 * u * d)));
-          const alpha = Math.acos(cosA);
-          for (const sgn of [1, -1]) {
-            const aU = phi + sgn * alpha;
-            const E = { x: S.x + Math.cos(aU) * u, y: S.y + Math.sin(aU) * u };
-            const aF = Math.atan2(Hout.y - E.y, Hout.x - E.x);
-            const sideNow = Math.sign((Hout.x - S.x) * (E.y - S.y) - (Hout.y - S.y) * (E.x - S.x)) || 1;
-            if (sideNow !== sideSign0) continue;
-            const shInt = Math.abs(wrapPi(aU - (aS + Math.PI)));
-            const elInt = Math.abs(wrapPi(aF - (aU + Math.PI)));
-            const dJS = Math.abs(wrapPi(shInt - prevShInt));
-            const dJE = Math.abs(wrapPi(elInt - prevElInt));
-            const mx = Math.max(dJS, dJE);
-            const dev = Math.abs(shInt - tgtSh) + Math.abs(elInt - tgtEl);
-            const pen = 0.05 * (Math.abs(pull) / maxPull) + 0.02 * (Math.abs(wrapPi(aS - curAS)) / ((20 * Math.PI) / 180));
-            const ec = (5.4 * Math.PI) / 180, sc = (7.6 * Math.PI) / 180;
-            const score = dev + 0.5 * mx + 12 * Math.max(0, dJE - ec) + 8 * Math.max(0, dJS - sc) + pen;
-            if (!best || score < best.score) best = { score, S, E, H: Hout, aS, aU, aF };
-          }
-        }
-       }
-      }
-      if (best) {
-        j.shoulderN = best.S; j.elbowN = best.E; j.handN = best.H;
-        ang.shN = best.aS; ang.upN = best.aU; ang.foN = best.aF;
-        vel.shN = wrapPi(best.aS - prev.ang.shN) / scale;
-        vel.upN = wrapPi(best.aU - prev.ang.upN) / scale;
-        vel.foN = wrapPi(best.aF - prev.ang.foN) / scale;
-        shN = best.S; elN = best.E;
-      }
+      const aU = (herm(U) * Math.PI) / 180;
+      const aF = (herm(F) * Math.PI) / 180;
+      const pull = herm(P);
+      const Vx = u * Math.cos(aU) + fo * Math.cos(aF), Vy = u * Math.sin(aU) + fo * Math.sin(aF);
+      const vm = Math.hypot(Vx, Vy) || 1;
+      const vx = Vx / vm, vy = Vy / vm;
+      const S = { x: H0.x - (vm + pull) * vx, y: H0.y - (vm + pull) * vy };
+      const E = { x: S.x + u * Math.cos(aU), y: S.y + u * Math.sin(aU) };
+      const H = { x: E.x + fo * Math.cos(aF), y: E.y + fo * Math.sin(aF) };
+      const aS = Math.atan2(S.y - C.y, S.x - C.x);
+      j.shoulderN = S; j.elbowN = E; j.handN = H;
+      ang.shN = aS; ang.upN = aU; ang.foN = aF;
+      vel.shN = wrapPi(aS - prev.ang.shN) / scale;
+      vel.upN = wrapPi(aU - prev.ang.upN) / scale;
+      vel.foN = wrapPi(aF - prev.ang.foN) / scale;
+      shN = S; elN = E;
     }
     const b = solveArm('F', shF, handTargetF);
     shF = b.sh; elF = b.el;
