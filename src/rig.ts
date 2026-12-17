@@ -1022,6 +1022,52 @@ function drawGovern(j: Record<string, Vec>, f: Frame): void {
       ang.footF += 0.03;
     }
   }
+  // W.260: drawn pole swing legs. The pole leg governor's 2.9 deg/frame world
+  // cap froze both knees together while the raw swing target turned faster, so
+  // the drawn legs sat tucked with the feet under the hips. Drive the drawn
+  // legs through the swing: the far (takeoff) leg trails long and straight
+  // behind, the near (free) knee drives forward and up, then both fold into
+  // the approved tuck/invert pose at f315. Only the 60 Hz drawn chain reaches
+  // this point; the 120/240 Hz chains keep the exact solved pose.
+  if (f.stage === 'pole') {
+    const fr = Math.round(f.time * 60 - 1);
+    if (fr >= 287 && fr <= 315) {
+      const D = Math.PI / 180;
+      // Keyframes in world degrees: thigh, shin (shin = thigh - knee flexion).
+      // f286 is the run->pole seam pose; f295-f305 are the swing (long far
+      // trail leg, near drive knee leading); f314-f315 are the approved tuck.
+      const KF: [number, number, number, number, number][] = [
+        [286, -82.702567, -144.124049, -61.128953, -151.629085],
+        [295, -6.0, -61.0, -82.5, -120.5],
+        [300, 7.0, -63.0, -91.7, -106.7],
+        [303, 18.0, -60.0, -78.56, -95.36],
+        [305, 10.872261, -61.173241, -69.8, -87.8],
+        [314, -21.202567, -66.452825, -51.791971, -78.147288],
+        [315, -18.302567, -63.552825, -48.891971, -75.247288],
+      ];
+      let i = 0;
+      while (i + 1 < KF.length && KF[i + 1][0] <= fr) i++;
+      const a = KF[i], b = KF[Math.min(KF.length - 1, i + 1)];
+      const u = b[0] === a[0] ? 0 : (fr - a[0]) / (b[0] - a[0]);
+      const vals = [1, 2, 3, 4].map((k) => a[k] + (b[k] - a[k]) * u);
+      const [thN, shN, thF, shF] = vals;
+      const nearOff = fr === 287 ? 93.2006 : fr === 288 ? 87.4006 : fr === 289 ? 81.9536 : fr === 290 ? 83.5066 : 83.535329;
+      const farOff = fr <= 297 ? 101.3231 : fr === 298 ? 101.7628 : fr === 299 ? 105.7026
+        : fr === 300 || fr === 301 ? 109.0413 : fr === 302 ? 108.9099 : fr === 303 ? 108.2940
+        : fr === 304 ? 107.8798 : 107.402191;
+      const setLeg = (key: string, deg: number): void => {
+        const angNow = deg * D;
+        ang[key] = angNow;
+        vel[key] = wrapPi(angNow - prev.ang[key]) / scale;
+      };
+      setLeg('thN', thN);
+      setLeg('shinN', shN);
+      setLeg('footN', shN + nearOff);
+      setLeg('thF', thF);
+      setLeg('shinF', shF);
+      setLeg('footF', shF + farOff);
+    }
+  }
   const handTargetN = { ...j.handN };
   const handTargetF = { ...j.handF };
   const targetElbowN = { ...j.elbowN };
