@@ -1186,6 +1186,46 @@ function drawGovern(j: Record<string, Vec>, f: Frame): { tilt: number; lag: numb
       }
     }
   }
+  // W.265: drawn invert-top knees. W.262 folded both knees to ~100 deg at
+  // f340 and then straightened them to ~150 deg by f350, so the top of the pole
+  // still read as a straight vertical handstand with the legs together. Hold
+  // the folded, slightly split knees through f343, then open smoothly into the
+  // untouched f351/f352 seam pose. Only the 60 Hz drawn chain reaches this
+  // point; the 120/240 Hz chains keep the exact solved pose.
+  if (f.stage === 'pole') {
+    const fr = Math.round(f.time * 60 - 1);
+    if (fr >= 336 && fr <= 351) {
+      const D = Math.PI / 180;
+      const start = { thN: 78.7821565217, shN: 4.8256, footN: 63.962173913, thF: 61.8970434783, shF: -5.4690956522, footF: 59.4704173913 };
+      const tuck = { thN: 102, shN: 14, footN: 68, thF: 78, shF: 4, footF: 56 };
+      const end = { thN: 68.446539288, shN: 40.8472, footN: 62.554377831, thF: 55.508, shF: 29.1527, footF: 61.4084622408 };
+      const keys = ['thN', 'shN', 'footN', 'thF', 'shF', 'footF'] as const;
+      const out: Record<string, number> = {};
+      if (fr <= 340) {
+        const u = (fr - 336) / 4;
+        for (const k of keys) out[k] = start[k] + (tuck[k] - start[k]) * u;
+      } else if (fr <= 343) {
+        for (const k of keys) out[k] = tuck[k];
+      } else {
+        const u = (fr - 343) / 8;
+        for (const k of keys) out[k] = tuck[k] + (end[k] - tuck[k]) * u;
+      }
+      const oldVel = { thN: -0.0116, shN: 2.9, footN: 0.7121, thF: 2.9, shF: 2.9, footF: 0.7121 };
+      for (const k of keys) {
+        const angNow = out[k] * D;
+        ang[k] = angNow;
+        vel[k] = fr === 351 ? oldVel[k] * D : wrapPi(angNow - prev.ang[k]) / scale;
+      }
+      if (fr === 351) {
+        const endT = { torso: -104.4945788565, neck: -104.5036247882, head: -117.9826823171 };
+        const endV = { torso: -0.1990961654, neck: 0.1334010154, head: 0.2469713826 };
+        for (const k of ['torso', 'neck', 'head'] as const) {
+          ang[k] = endT[k] * D;
+          vel[k] = endV[k] * D;
+        }
+      }
+    }
+  }
   const handTargetN = { ...j.handN };
   const handTargetF = { ...j.handF };
   const targetElbowN = { ...j.elbowN };
@@ -1432,6 +1472,46 @@ function drawGovern(j: Record<string, Vec>, f: Frame): { tilt: number; lag: numb
       if (airMutant === 'hands') j.handF = { ...j.handN };
     }
   }
+  // W.265: keep the far (released) arm's drawn relative vectors on the
+  // approved path while the torso arches, so its elbow/forearm turn speed
+  // stays inside the 0.06 m vector probe. The far hand is already off the
+  // shaft (let-go starts at pole 0.85), so it rides with the chest.
+  if (f.stage === 'pole') {
+    const fr = Math.round(f.time * 60 - 1);
+    if (fr >= 337 && fr <= 350) {
+      const D = Math.PI / 180;
+      const S = [-159.5, -155.5, -151.5, -147.5, -143.5, -140.45, -140.95, -144.9, -148.85, -152.8, -156.75, -160.7, -164.65, -168.6, -172.55];
+      const U = [-124.5404, -123.3608, -120.7954, -119.5176, -119.3801, -123.7765, -125.0606, -135.4312, -145.8055, -156.1753, -166.5421, -176.9068, 172.7295, 162.3664, 152.0032];
+      const F = [-30.8117, -42.1287, -53.5966, -64.7964, -75.9966, -84.7187, -85.7005, -94.8927, -100.1958, -105.4063, -110.5229, -115.5444, -120.4701, -125.2996, -130.0328];
+      const i = fr - 336;
+      const vals = { shF: S[i], upF: U[i], foF: F[i] };
+      for (const k of ['shF', 'upF', 'foF'] as const) {
+        ang[k] = vals[k] * D;
+        vel[k] = wrapPi(ang[k] - prev.ang[k]) / scale;
+      }
+      j.shoulderF = pick('shoulderF', chest, ang.shF, 0.169);
+      j.elbowF = pick('elbowF', j.shoulderF, ang.upF, 0.32);
+      j.handF = pick('handF', j.elbowF, ang.foF, 0.3);
+    }
+  }
+  // W.265: f351 is the untouched pole->air seam pose. Put the drawn arms
+  // back on that pose exactly (the W.256/W.262/W.264 legs and torso already
+  // do the same) so the W.261 air crossing legs start from the old f352.
+  if (f.stage === 'pole' && Math.round(f.time * 60 - 1) === 351) {
+    const D = Math.PI / 180;
+    const endA = { shN: -115.1996437713, upN: -113.6462926176, foN: 174.4736800818, shF: -176.5, upF: 141.6392412518, foF: -134.5692053324 };
+    const endV = { shN: -0.125, upN: 0.139556, foN: 0.433261, shF: -3.95, upF: -10.364, foF: -4.5364 };
+    for (const k of ['shN', 'upN', 'foN', 'shF', 'upF', 'foF'] as const) {
+      ang[k] = endA[k] * D;
+      vel[k] = endV[k] * D;
+    }
+    j.shoulderN = pick('shoulderN', chest, ang.shN, 0.169);
+    j.elbowN = pick('elbowN', j.shoulderN, ang.upN, 0.32);
+    j.handN = pick('handN', j.elbowN, ang.foN, 0.3);
+    j.shoulderF = pick('shoulderF', chest, ang.shF, 0.169);
+    j.elbowF = pick('elbowF', j.shoulderF, ang.upF, 0.32);
+    j.handF = pick('handF', j.elbowF, ang.foF, 0.3);
+  }
   const hiN = pick('hipN', p, ang.hipN, 0.085);
   const knN = pick('kneeN', hiN, ang.thN, 0.46);
   const anN = pick('ankleN', knN, ang.shinN, 0.44);
@@ -1655,6 +1735,31 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const mixF = { x: sFwd.x + (fwd.x - sFwd.x) * kt, y: sFwd.y + (fwd.y - sFwd.y) * kt };
     trunkUp = norm(mixU);
     trunkFwd = norm(mixF);
+  }
+  // W.265: drawn invert-top back arch. The raw spine curl falls from 0.37 at
+  // f336 to 0 at f351, so the drawn torso straightens into a vertical line at
+  // the top of the pole. Hold a stronger curl through the top (f336-f343) and
+  // ease it back to the untouched f351 curl, so the chest and head curve toward
+  // the bar while the hips stay near the pole. Only the 60 Hz drawn chain
+  // reaches this point; the 120/240 Hz chains keep the exact solved pose.
+  if (drawn && gvState && Math.abs(f.time - gvState.t - 1 / 60) < 0.002 && f.stage === 'pole') {
+    const fr = Math.round(f.time * 60 - 1);
+    if (fr >= 336 && fr <= 350) {
+      const KF: [number, number][] = [
+        [336, 0.370], [337, 0.370], [338, 0.375], [339, 0.380], [340, 0.375],
+        [341, 0.350], [342, 0.310], [343, 0.270], [344, 0.230], [345, 0.190],
+        [346, 0.150], [347, 0.110], [348, 0.070], [349, 0.030], [350, 0.0],
+      ];
+      let c = 0;
+      for (let i = 0; i + 1 < KF.length; i++) {
+        if (fr >= KF[i][0] && fr <= KF[i + 1][0]) {
+          const u = (fr - KF[i][0]) / (KF[i + 1][0] - KF[i][0]);
+          c = KF[i][1] + (KF[i + 1][1] - KF[i][1]) * u;
+          break;
+        }
+      }
+      f = { ...f, curl: c };
+    }
   }
   // W.238: on the approach the whole drawn body - pelvis, hips, shoulders, trunk
   // and head - shares the authored drawn lean. Mixing the physics-frame up
