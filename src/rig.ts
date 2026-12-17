@@ -1111,6 +1111,43 @@ function drawGovern(j: Record<string, Vec>, f: Frame): void {
       }
     }
   }
+  // W.262: drawn invert/extension legs. The 60 Hz pole legs kept one fixed
+  // half-bent shape from f317 to f346 (near knee ~135 deg interior, far ~154;
+  // drawn angles held constant while the pair swung up) with the ankles 0.44 m
+  // apart and below the pelvis at f336. The Mondo reference at the top of the
+  // pole has both knees folded about 90 deg with the feet up together above
+  // the hips. Fold both knees deep through the invert (f317-f340, world-angle
+  // keys at <=5.6 deg/frame so the hip/knee pops stay clear), then open
+  // smoothly into the existing f350 pose so the W.260 tuck, the f351-f352
+  // seam and the W.261 air crossing legs are untouched. Only the 60 Hz drawn
+  // chain reaches this point; the 120/240 Hz chains keep the exact solved pose.
+  if (f.stage === 'pole') {
+    const fr = Math.round(f.time * 60 - 1);
+    if (fr >= 317 && fr <= 350) {
+      const D = Math.PI / 180;
+      // World-degree keys: old f317 pose, folded tuck at f340, old f350 pose.
+      const base = { thN: -12.5026, shinN: -57.7528, footN: 25.7825, thF: -43.092, shinF: -69.4473, footF: 37.9549 };
+      const tuck = { thN: 98, shinN: 18, footN: 72, thF: 84, shinF: 8, footF: 64 };
+      const end350 = { thN: 68.4466, shinN: 37.9472, footN: 61.3238, thF: 52.608, shinF: 26.2527, footF: 60.1779 };
+      // Old f350 per-frame velocity (degrees) so the f351 governor lands on the
+      // untouched old pose (f351-f352 stay identical).
+      const oldVel = { thN: -0.0116, shinN: 2.9, footN: 0.7121, thF: 2.9, shinF: 2.9, footF: 0.7121 };
+      const keys = ['thN', 'shinN', 'footN', 'thF', 'shinF', 'footF'] as const;
+      const out: Record<string, number> = {};
+      if (fr <= 340) {
+        const u = (fr - 317) / 23;
+        for (const k of keys) out[k] = base[k] + (tuck[k] - base[k]) * u;
+      } else {
+        const u = (fr - 340) / 10;
+        for (const k of keys) out[k] = tuck[k] + (end350[k] - tuck[k]) * u;
+      }
+      for (const k of keys) {
+        const angNow = out[k] * D;
+        ang[k] = angNow;
+        vel[k] = fr === 350 ? oldVel[k] * D : wrapPi(angNow - prev.ang[k]) / scale;
+      }
+    }
+  }
   const handTargetN = { ...j.handN };
   const handTargetF = { ...j.handF };
   const targetElbowN = { ...j.elbowN };
