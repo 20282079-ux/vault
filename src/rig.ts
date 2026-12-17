@@ -1068,6 +1068,49 @@ function drawGovern(j: Record<string, Vec>, f: Frame): void {
       setLeg('footF', shF + farOff);
     }
   }
+  // W.261: drawn air crossing legs. The 60 Hz air legs used to rotate as one
+  // straight pair (knees ~160 deg interior, ankles together) from the release
+  // to f396. Drive them through the clearance: the far (lead) knee drives up
+  // and bent over the bar, the near (trail) leg folds behind/under with its
+  // foot trailing, both knees stay bent through the crossing, then the split
+  // closes smoothly into the existing f419 pose so the W.259 arms and the
+  // f420-f454 landing walk are untouched. Only the 60 Hz drawn chain reaches
+  // this point; the 120/240 Hz chains keep the exact solved pose.
+  if (f.stage === 'air') {
+    const fr = Math.round(f.time * 60 - 1);
+    if (fr >= 353 && fr <= 419) {
+      const D = Math.PI / 180;
+      let upA = Math.atan2(f.up.y, f.up.x) / D;
+      while (upA > -100) upA -= 360;
+      // f352 is the pole->air seam pose, in body-up-relative degrees.
+      const base = { thN: 173.4636, shinN: 145.8643, footN: 167.5715, thF: 160.5251, shinF: 134.1698, footF: 166.4256 };
+      // Split: near (trail) thigh 100, knee folded 140; far (lead) thigh 70,
+      // knee bent 95; both shins hang down/forward under the knees and the
+      // trail foot trails 0.3 m behind the lead foot. The thigh offsets use
+      // their +360 values so the ramp never unwinds the long way round.
+      const split = { thN: 235.8, shinN: 95.8, footN: 115.8, thF: 205.8, shinF: 110.8, footF: 135.8 };
+      const keys = ['thN', 'shinN', 'footN', 'thF', 'shinF', 'footF'] as const;
+      const out: Record<string, number> = {};
+      if (fr <= 396) {
+        // Ramp in over f352-f376 (linear so the hip/knee angle steps stay under
+        // 6 deg/frame), hold the split through f396.
+        const u = Math.max(0, Math.min(1, (fr - 352) / 24));
+        for (const k of keys) out[k] = upA + base[k] + (split[k] - base[k]) * u;
+      } else {
+        // Close the split into the existing f419 pose (linear: knee interior
+        // straightens 119 deg over 23 frames = 5.2 deg/frame, under the pop cap).
+        const u = Math.max(0, Math.min(1, (fr - 396) / 23));
+        const at396 = { thN: -221.9164 + 235.8, shinN: -221.9164 + 95.8, footN: -221.9164 + 115.8, thF: -221.9164 + 205.8, shinF: -221.9164 + 110.8, footF: -221.9164 + 135.8 };
+        const end419 = { thN: -145.0965394402, shinN: -165.6528250000, footN: -156.4323949764, thF: -152.9912048251, shinF: -172.3472880000, footF: -157.4610715922 };
+        for (const k of keys) out[k] = at396[k] + (end419[k] - at396[k]) * u;
+      }
+      for (const k of keys) {
+        const angNow = out[k] * D;
+        ang[k] = angNow;
+        vel[k] = fr === 419 ? 0 : wrapPi(angNow - prev.ang[k]) / scale;
+      }
+    }
+  }
   const handTargetN = { ...j.handN };
   const handTargetF = { ...j.handF };
   const targetElbowN = { ...j.elbowN };
