@@ -217,6 +217,8 @@ export interface Rig {
   /** W.178: the extra waist bow through the fold, along the arch's side (m) */
   spineBow: number;
   gripping: boolean;
+  /** W.263: the drawn late-air torso tilt (rad) applied about the pelvis. */
+  airTilt?: number;
 }
 
 const add = (a: Vec, b: Vec, s = 1): Vec => ({ x: a.x + b.x * s, y: a.y + b.y * s });
@@ -742,6 +744,10 @@ type GovState = {
   runRN?: number;
 };
 let gvState: GovState | null = null;
+/** W.263: last drawn frame's un-tilted arm state (what the W.259 solver would
+ *  have produced with no late-air changes) and the output elbows the caller saw,
+ *  so the next frame's solver gets the exact un-tilted previous arms back. */
+let airPrevChain: { n: Vec; f: Vec; dn: Vec; df: Vec; outN: Vec; outF: Vec } | null = null;
 /** W.244: the air's last drawn pose, kept for the landing near-arm walk when a caller passes the seam only on the first land frame. */
 let airLateStart: {
   t: number;
@@ -767,7 +773,7 @@ const wrapPi = (a: number): number => {
   while (a < -Math.PI) a += 2 * Math.PI;
   return a;
 };
-function drawGovern(j: Record<string, Vec>, f: Frame): void {
+function drawGovern(j: Record<string, Vec>, f: Frame): { tilt: number; lag: number } {
   const t = f.time;
   const prev = gvState;
   const fresh = !prev || t < prev.t - 1e-9 || t - prev.t > 0.5;
@@ -782,7 +788,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame): void {
     const vel: Record<string, number> = {};
     for (const b of GOV_BONES) vel[b.key] = 0;
     gvState = { t, stage: f.stage, ang, vel, sideN: 0, sideF: 0, runInt: {} };
-    return;
+    return { tilt: 0, lag: 0 };
   }
   const dt = Math.max(0, t - prev.t);
   // The governor owns the DRAWN 60 Hz frame. At the simulation's finer cadences
@@ -816,7 +822,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame): void {
     const runPos: Record<string, Vec> = {};
     for (const key of ['kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF'] as const) runPos[key] = { ...j[key] };
     gvState = { t, stage: f.stage, ang, vel, sideN: prev.sideN, sideF: prev.sideF, runInt: prev.runInt, runPos };
-    return;
+    return { tilt: 0, lag: 0 };
   }
   const scale = Math.min(2, Math.max(0.02, dt * 60));
   const seamFrame = prev.stage !== f.stage;
@@ -1403,7 +1409,41 @@ function drawGovern(j: Record<string, Vec>, f: Frame): void {
   const anF = pick('ankleF', knF, ang.shinF, 0.44);
   pick('toeF', anF, ang.footF, 0.21);
   j.spine = { x: p.x + (chest.x - p.x) * 0.5, y: p.y + (chest.y - p.y) * 0.5 };
+  // W.263: late-air torso attitude. The drawn 60 Hz chain pitches the upper
+  // body from the near-upright f420 pose (torso 104 deg from horizontal, head
+  // 0.71 m above the pelvis) toward the falling-back line the W.255 air chain
+  // reaches later. Rotation about the pelvis: chest, neck, head, shoulders and
+  // the renderer frame turn by tilt; the upper arms trail by only `lag` (the
+  // W.113 cap allows 3 deg/frame of upper-arm turn, and the baseline arm is
+  // already turning 2.15 deg/frame), while the forearms take up the rest of
+  // the reach so the hands stay folded at the chest. Zero at f402 and f436;
+  // only the 60 Hz governor reaches this point.
+  let outTilt = 0;
+  let outLag = 0;
+  if (f.stage === 'air') {
+    const fr = Math.round(f.time * 60 - 1);
+    if (fr >= 402 && fr <= 436) {
+      const P = 36;
+      // W.113 cap headroom: start arm lag with 0.72 deg on f404 (baseline arm
+      // step 2.20 near / 2.15 far) and 0.80 deg/frame after (baseline 2.15);
+      // return is +0.748 deg/f (counter to the baseline turn). Peak lag -12.72
+      // deg at f419. f403 is unchanged; f404-406 the torso tilt equals the arm
+      // lag (rigid early), so no elbow-angle step lands on the fast W.259 bend.
+      if (fr >= 404 && fr <= 419) {
+        const deg = fr === 404 ? 0.72 : 0.72 + 0.80 * (fr - 404);
+        outLag = (-deg * Math.PI) / 180;
+      } else if (fr > 419) {
+        outLag = ((-12.72 * Math.PI) / 180) * ((436 - fr) / 17);
+      }
+      let tiltDeg = 0;
+      if (fr >= 404 && fr <= 406) tiltDeg = fr === 404 ? 0.72 : 0.72 + 0.80 * (fr - 404);
+      else if (fr > 406 && fr <= 419) tiltDeg = 2.32 + ((P - 2.32) * (fr - 406)) / 13;
+      else if (fr > 419) tiltDeg = (P * (436 - fr)) / 17;
+      outTilt = (-tiltDeg * Math.PI) / 180;
+    }
+  }
   gvState = { t, stage: f.stage, ang, vel, sideN: gvState?.sideN ?? 0, sideF: gvState?.sideF ?? 0, runInt: gvState?.runInt, runRN: Math.hypot(j.shoulderN.x - j.chest.x, j.shoulderN.y - j.chest.y) };
+  return { tilt: outTilt, lag: outLag };
 }
 
 export function drawLimitFrames(): number {
@@ -1416,6 +1456,7 @@ export function resetDrawLimit(): void {
   gvState = null;
   landNearOff = null;
   airLateStart = null;
+  airPrevChain = null;
 }
 const dlPoint = (cur: Vec, prev: Vec, lim: number): Vec => {
   const d = Math.hypot(cur.x - prev.x, cur.y - prev.y);
@@ -1470,6 +1511,22 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     landKnee?: { t: number; prevN: number | null; prevF: number | null; kneeN: number; kneeF: number };
     /** W.168: how many times the cap state advanced (must be once a frame). */
     landAdvance?: number }, drawn = !!prevArms): Rig {
+  // W.263: the caller's prev arms come from the last DRAWN pose, where the
+  // late-air change moved the shoulders/upper arms. If the caller's elbows
+  // match that drawn output, hand the arm solver back the exact un-tilted arm
+  // state it would have had, so the W.259 chain and the frames after the
+  // window stay identical to the un-tilted chain.
+  if (
+    prevArms &&
+    airPrevChain &&
+    Math.hypot(prevArms.n.x - airPrevChain.outN.x, prevArms.n.y - airPrevChain.outN.y) < 1e-6 &&
+    Math.hypot(prevArms.f.x - airPrevChain.outF.x, prevArms.f.y - airPrevChain.outF.y) < 1e-6
+  ) {
+    prevArms.n = { ...airPrevChain.n };
+    prevArms.f = { ...airPrevChain.f };
+    if (prevArms.dn) prevArms.dn = { ...airPrevChain.dn };
+    if (prevArms.df) prevArms.df = { ...airPrevChain.df };
+  }
   // W.94: at a stage seam the BODY comes over as a body. Blending the drawn
   // joints one by one would stretch the arm's bones (the elbow solve belongs to
   // the shoulder it was solved from); blending the frame's own root/up/fwd/curl
@@ -2440,7 +2497,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // and must not inherit the look, so it gets the plain body angle. On the mat
   // the vaulter lifts their head to look back down the body toward the runway,
   // so the landing faces the way they came in instead of staring at the sky.
-  const bodyAng = Math.atan2(up.x, up.y);
+  let bodyAng = Math.atan2(up.x, up.y);
   const look = f.onMat ? -0.95 * smoothstep((f.phaseTime - 0.12) / 0.42) : 0;
   // PASS W.77: THE HEAD TURNS ON ITS NECK. The drawn head was welded to the
   // trunk for the whole pole stage (its angle was the body's own up-angle), so
@@ -2457,7 +2514,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   const useTurn = f.stage === 'pole';
   const headTurn = useTurn ? (f.headPitch ?? 0) + C.RUN_POLE_HEAD_TURN * headK : 0;
   const shoulderLine = Math.atan2(shoulderN.x - pelvis.x, shoulderN.y - pelvis.y);
-  const headAng = useTurn ? shoulderLine + headTurn : (f.stage === 'run' ? -0.02 : bodyAng) + look;
+  let headAng = useTurn ? shoulderLine + headTurn : (f.stage === 'run' ? -0.02 : bodyAng) + look;
 
   // W.174: THE CROSSING'S HEAD NEVER LEADS. At the bar crossing (air ~0.23, the
   // six frames around crossing 6.133) the arch left the head 0.045 m BELOW the
@@ -4048,7 +4105,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     }
   }
   airKneeGuard();
-  if (prevArms) drawGovern(joints as unknown as Record<string, Vec>, f);
+  const airDraw = prevArms ? drawGovern(joints as unknown as Record<string, Vec>, f) : { tilt: 0, lag: 0 };
+  const airTilt = airDraw.tilt;
+  const airLag = airDraw.lag;
   if (f.stage !== 'air') airLateStart = null;
   if (prevArms && f.stage === 'air') {
     const s = joints.shoulderN, e = joints.elbowN, h = joints.handN;
@@ -4104,6 +4163,70 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       regAir[k] = { x: q.x + (wMoved ? wdx : 0), y: q.y + (wMoved ? wdy : 0) };
     }
   }
+  // W.263: turn the drawn upper body (chest/spine/neck/head/shoulders and the
+  // renderer's body frame) about the pelvis by airTilt. The upper arms follow
+  // only by airLag, within the W.113 3 deg/frame cap; the forearms turn to the
+  // torso-rigid hand points (clamped to their own bone length), so the hands
+  // stay folded at the chest. Legs, hips and pelvis are untouched.
+  const baseArm = {
+    sn: { ...joints.shoulderN },
+    sf: { ...joints.shoulderF },
+    n: { ...joints.elbowN },
+    f: { ...joints.elbowF },
+    hn: { ...joints.handN },
+    hf: { ...joints.handF },
+  };
+  if (airTilt !== 0 || airLag !== 0) {
+    const p0 = joints.pelvis;
+    const spin = (q: Vec, a: number): Vec => {
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const dx = q.x - p0.x, dy = q.y - p0.y;
+      return { x: p0.x + dx * ca - dy * sa, y: p0.y + dx * sa + dy * ca };
+    };
+    if (airTilt !== 0) {
+      for (const k of ['chest', 'spine', 'neck', 'head', 'shoulderN', 'shoulderF'] as const) joints[k] = spin(joints[k], airTilt);
+      const ca = Math.cos(airTilt), sa = Math.sin(airTilt);
+      trunkUp = { x: trunkUp.x * ca - trunkUp.y * sa, y: trunkUp.x * sa + trunkUp.y * ca };
+      trunkFwd = { x: trunkFwd.x * ca - trunkFwd.y * sa, y: trunkFwd.x * sa + trunkFwd.y * ca };
+      bodyAng += airTilt;
+      headAng += airTilt;
+    }
+    const cl = Math.cos(airLag), sl = Math.sin(airLag);
+    for (const side of ['N', 'F'] as const) {
+      const sh = side === 'N' ? baseArm.sn : baseArm.sf;
+      const el0 = side === 'N' ? baseArm.n : baseArm.f;
+      const ha0 = side === 'N' ? baseArm.hn : baseArm.hf;
+      const sh1 = side === 'N' ? joints.shoulderN : joints.shoulderF;
+      const ux = el0.x - sh.x, uy = el0.y - sh.y;
+      const el: Vec = { x: sh1.x + ux * cl - uy * sl, y: sh1.y + ux * sl + uy * cl };
+      const tgt = spin(ha0, airTilt);
+      const foreLen = Math.hypot(ha0.x - el0.x, ha0.y - el0.y);
+      const tvx = tgt.x - el.x, tvy = tgt.y - el.y;
+      const tl = Math.hypot(tvx, tvy) || 1;
+      const ha: Vec = { x: el.x + (tvx / tl) * foreLen, y: el.y + (tvy / tl) * foreLen };
+      if (side === 'N') {
+        joints.elbowN = el;
+        joints.handN = ha;
+      } else {
+        joints.elbowF = el;
+        joints.handF = ha;
+      }
+    }
+  }
+  if (prevArms) {
+    const od = (a: Vec, b: Vec): Vec => {
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      return { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
+    };
+    airPrevChain = {
+      n: { ...baseArm.n },
+      f: { ...baseArm.f },
+      dn: od(baseArm.sn, baseArm.n),
+      df: od(baseArm.sf, baseArm.f),
+      outN: { ...joints.elbowN },
+      outF: { ...joints.elbowF },
+    };
+  }
   // W.240: the air legs are held inside their own interior-angle governor.
   return {
     j: joints,
@@ -4118,5 +4241,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     gripping,
     curl: f.curl,
     spineBow: foldBow,
+    airTilt,
   };
 }

@@ -919,10 +919,10 @@ export class Renderer {
     // at f315).
     if (f.stage === 'pole') {
       this.drawArm(f, rig, last);
-      this.drawHair(f);
+      this.drawHair(f, rig);
       this.drawHead(f, rig, true);
     } else {
-      this.drawHair(f);
+      this.drawHair(f, rig);
       this.drawHead(f, rig, true);
       this.drawArm(f, rig, last);
     }
@@ -1105,10 +1105,21 @@ export class Renderer {
 
   /** Ponytail: tapered strokes along the verlet chain the sim integrates, so the
    *  hair has real follow-through and gravity instead of being drawn on. */
-  private drawHair(f: Frame): void {
+  private drawHair(f: Frame, rig: Rig): void {
     const pts = f.hair;
     if (!pts || pts.length < 3) return;
     const ctx = this.ctx;
+    // W.263: when the drawn late-air torso turns about the pelvis, carry the
+    // ponytail anchor with the nape (translate the whole chain, keep its hang).
+    let hx = 0, hy = 0;
+    const tilt = rig.airTilt ?? 0;
+    if (tilt !== 0) {
+      const p = rig.j.pelvis;
+      const dx = pts[0].x - p.x, dy = pts[0].y - p.y;
+      const ca = Math.cos(tilt), sa = Math.sin(tilt);
+      hx = p.x + dx * ca - dy * sa - pts[0].x;
+      hy = p.y + dx * sa + dy * ca - pts[0].y;
+    }
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -1117,14 +1128,14 @@ export class Renderer {
       ctx.strokeStyle = i === 1 ? this.pair(true, PAL.hair, PAL.hairFar) : shade(this.pair(true, PAL.hair, PAL.hairFar), -0.06 - 0.1 * t);
       ctx.lineWidth = this.px(0.085 * (1 - t * 0.45));
       ctx.beginPath();
-      ctx.moveTo(this.sx(pts[i - 1].x), this.sy(pts[i - 1].y));
-      ctx.lineTo(this.sx(pts[i].x), this.sy(pts[i].y));
+      ctx.moveTo(this.sx(pts[i - 1].x + hx), this.sy(pts[i - 1].y + hy));
+      ctx.lineTo(this.sx(pts[i].x + hx), this.sy(pts[i].y + hy));
       ctx.stroke();
     }
     // tie at the base of the tail
     ctx.fillStyle = 'rgba(219,86,86,0.9)';
     ctx.beginPath();
-    ctx.arc(this.sx(pts[0].x), this.sy(pts[0].y), Math.max(1.2, this.px(0.026)), 0, Math.PI * 2);
+    ctx.arc(this.sx(pts[0].x + hx), this.sy(pts[0].y + hy), Math.max(1.2, this.px(0.026)), 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
