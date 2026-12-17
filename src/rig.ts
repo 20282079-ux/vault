@@ -2349,6 +2349,20 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     }
   }
 
+  // W.255: in the drawn over-the-bar reverse C the head stays on the spine's
+  // line (the world +0.077 m skull offset and the W174 shoulder-line snap
+  // would otherwise leave the chord ~33 deg off the trunk at a 150 deg roll).
+  // Keep the chord's authored length and its -9.6 deg trail from the trunk.
+  if (f.stage === 'air' && f.planeHead && f.planeHead > 0) {
+    const wh = Math.max(0, Math.min(1, f.planeHead));
+    const hx = head.x - neck.x, hy = head.y - neck.y;
+    const hr = Math.hypot(hx, hy) || 1e-6;
+    const hc = Math.cos((-9.6 * Math.PI) / 180), hs = Math.sin((-9.6 * Math.PI) / 180);
+    const tx = (up.x * hc + fwd.x * hs) * hr;
+    const ty = (up.y * hc + fwd.y * hs) * hr;
+    head = { x: head.x + (neck.x + tx - head.x) * wh, y: head.y + (neck.y + ty - head.y) * wh };
+  }
+
   const joints = {
     pelvis,
     chest,
@@ -2593,6 +2607,43 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   if (f.landPose && (f.stage === 'land' || f.stage === 'done') && f.landPose.joints) {
     const p = f.landPose.joints;
     for (const k of Object.keys(p) as (keyof Joints)[]) joints[k] = { x: p[k].x, y: p[k].y };
+    // W.255: DRAWN landing finish (after the landPose copy; landpose.ts is
+    // untouched). The head meets the foam by land 0.70: an additional -19.8 deg
+    // roll about the neck, linear from 0.16 to 0.69 s (about 0.62 deg a 60 Hz
+    // frame on top of the pose's own roll, so the neck stays under 3 deg/frame).
+    // The hands open away from the head as the landing settles: from 0.85 to
+    // 0.95 s each drawn hand eases to the rest spot 0.40 m ahead of its
+    // shoulder's x on the same foam height, re-solved with the arm's own
+    // 0.32/0.30 m bones and the current elbow side.
+    const lt = f.stage === 'done' ? 1.15 : f.phaseTime;
+    if (lt > 0.16) {
+      const kh = Math.max(0, Math.min(1, (lt - 0.16) / 0.53));
+      const a = (-19.8 * Math.PI / 180) * kh;
+      const hx = joints.head.x - joints.neck.x;
+      const hy = joints.head.y - joints.neck.y;
+      joints.head = {
+        x: joints.neck.x + hx * Math.cos(a) - hy * Math.sin(a),
+        y: joints.neck.y + hx * Math.sin(a) + hy * Math.cos(a),
+      };
+    }
+    if (lt > 0.85) {
+      const u = Math.min(1, Math.max(0, (lt - 0.85) / 0.10));
+      for (const side of ['N', 'F'] as const) {
+        const sh = joints[`shoulder${side}` as 'shoulderN'];
+        const el0 = joints[`elbow${side}` as 'elbowN'];
+        const ha0 = joints[`hand${side}` as 'handN'];
+        const restX = sh.x + 0.40;
+        const h = { x: ha0.x + (restX - ha0.x) * u, y: ha0.y };
+        const chx = h.x - sh.x, chy = h.y - sh.y;
+        const cl = Math.hypot(chx, chy) || 1;
+        const nx = -chy / cl, ny = chx / cl;
+        const mx = sh.x + chx * 0.5, my = sh.y + chy * 0.5;
+        const sgn = (el0.x - mx) * nx + (el0.y - my) * ny >= 0 ? 1 : -1;
+        const ik = ik2(sh, h, L.upperArm, L.foreArm, { x: nx * sgn, y: ny * sgn });
+        joints[`elbow${side}` as 'elbowN'] = ik.mid;
+        joints[`hand${side}` as 'handN'] = ik.end;
+      }
+    }
   }
   // W.223: the W.100b rig mutant runs AFTER the land pose's copy above (it used
   // to sit before it, so the pose overwrote the mirrored knees and the mutant

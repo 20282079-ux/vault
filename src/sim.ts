@@ -1901,6 +1901,8 @@ export interface Frame {
   hang: Vec;
   handFreeNear?: Vec;
   handFreeFar?: Vec;
+  /** W.255: drawn over-the-bar head-line weight (0 outside the plane window). */
+  planeHead?: number;
   /** direction the drawn elbow should bend for a free hand. The sim authors
    *  it perpendicular to the shoulder->hand chord, so the two-bone IK's elbow
    *  side is decided by a full-length dot instead of a near-parallel hint
@@ -8184,8 +8186,51 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     }
   }
 
+  // W.255: DRAWN over-the-bar pose. The plane crossing is a head-down reverse C
+  // (trunk ~43 deg below horizontal, chest/head trailing under the hips, legs
+  // long and down) drawn only in the caller's frame: the flight physics, the
+  // attitude schedule after this window and the air hand walk are untouched.
+  private applyPlaneDraw(f: Frame): void {
+    if (f.stage !== 'air') return;
+    const turnT = Math.max(1e-3, this.airTurnT);
+    const p = f.phaseTime / turnT;
+    const t = f.phaseTime;
+    if (t <= 0 || p >= 0.225) return;
+    // attitude boost: 30 deg, tracking the natural roll up to a 134.25 deg
+    // ceiling from the release through the bar-plane crossing (0.229 s),
+    // held across the plane, eased out after p=0.135.
+    const B = (30 * Math.PI) / 180;
+    const baseAtt = (Math.atan2(-f.up.x, f.up.y) * 180) / Math.PI;
+    let w: number;
+    if (t < 0.229) w = Math.max(0, Math.min(1, (134.25 - baseAtt) / 30));
+    else if (p <= 0.135) w = 1;
+    else w = 1 - smooth((p - 0.135) / 0.09);
+    if (w > 0) {
+      const aOld = Math.atan2(-f.up.x, f.up.y);
+      const a = aOld + B * w;
+      f.up = { x: -Math.sin(a), y: Math.cos(a) };
+      f.fwd = { x: Math.cos(a), y: Math.sin(a) };
+      f.planeHead = w;
+    }
+    // legs: a small extra thigh drop after the pike window (air 0.20 s) to put
+    // the ankles below the pelvis at the plane, held and eased back with the
+    // attitude so the authored FK returns by p=0.225.
+    let wl: number;
+    if (t <= 0.20) wl = 0;
+    else if (t < 0.2208) wl = smooth((t - 0.20) / (0.2208 - 0.20));
+    else if (p <= 0.135) wl = 1;
+    else wl = 1 - smooth((p - 0.135) / 0.09);
+    if (wl > 0) {
+      f.thighNear -= 0.21 * wl;
+      f.thighFar -= 0.21 * wl;
+    }
+  }
+
   frame(): Frame {
-    if (!this.frameCache) this.frameCache = this.buildFrame();
+    if (!this.frameCache) {
+      this.frameCache = this.buildFrame();
+      if (this.frameCache.stage === 'air') this.applyPlaneDraw(this.frameCache);
+    }
     return this.frameCache;
   }
 }

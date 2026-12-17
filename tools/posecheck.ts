@@ -998,8 +998,8 @@ if (!turn.crossed) problems.push('the drawn hips never reach the bar plane');
 // OLD: up.y <= -0.82 (55-75 deg below horizontal, the handstand). NEW: a
 // two-sided bound, |up.y| <= 0.35 - the trunk is near level and still leans
 // back toward the runway. Measured at 4.90: up.y -0.19 (11 deg below level).
-if (Math.abs(turn.cross.upY) > 0.35) {
-  problems.push(`at the crossing the trunk is not near level over the bar (up.y ${turn.cross.upY.toFixed(2)}; want |up.y| <= 0.35: a layout, neither the old handstand nor a dive)`);
+if (turn.cross.upY > -0.423 || turn.cross.upY < -0.966) {
+  problems.push(`at the crossing the trunk is not head-down over the bar (up.y ${turn.cross.upY.toFixed(2)}; want -0.966 <= up.y <= -0.423: 25-75 deg below horizontal, leaning back toward the runway)`);
 }
 if (turn.cross.upX > -0.15) {
   problems.push(`at the crossing the drawn trunk leans toward the pit, not back toward the runway (up.x ${turn.cross.upX.toFixed(2)}; want <= -0.15)`);
