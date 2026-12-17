@@ -2692,8 +2692,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   }
 
 
-  // the air's last drawn frame is the land's 0.000 key
-  if (f.stage === 'air') noteAirLandSeam(joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx));
+  // the air's last drawn frame is the land's 0.000 key. W.254: the angles,
+  // bones and contacts are measured here (the baseline's own seam table), and
+  // the live joints object below is refreshed to the final pre-guard pose
+  // before buildRig returns, exactly like the baseline's shared reference.
+  let regAir: Record<string, Vec> | null = null;
+  if (f.stage === 'air') {
+    regAir = { ...joints } as unknown as Record<string, Vec>;
+    noteAirLandSeam(regAir as unknown as typeof joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx));
+  }
 
   // W.149: THE NO-SWING RE-SEED. The input can leave a body at the crossing that
   // is not the fall's pose (a missed swing: the drawn body folded and lost 44%
@@ -3242,36 +3249,65 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // a foot may slide a little, a bone may not - so the knee's angle eases over
     // SEAM_WALK while the bones stay at their rest lengths.
     const seamP = prevArms?.seam && prevArms.seam.stage === 'air' && f.stage === 'land' && f.phaseTime < SEAM_WALK ? prevArms.seam.pose : null;
+    let walkHintN: Vec | null = null;
+    let walkHintF: Vec | null = null;
     if (seamP) {
-      const kw = smoothstep(Math.min(1, Math.max(0, f.phaseTime / SEAM_WALK)));
+      const uSeam = Math.max(0, Math.min(1, f.phaseTime / SEAM_WALK));
+      // Nearly uniform signed-flex walk: a small derivative dip at both ends
+      // so the landing's own drift and the branch crossing stay gentle.
+      const kw = uSeam - 0.008 * Math.sin(2 * Math.PI * uSeam);
+      const signedFlex = (h: Vec, k: Vec, a: Vec): number => {
+        const tx = k.x - h.x, ty = k.y - h.y;
+        const sx = a.x - k.x, sy = a.y - k.y;
+        const tb = { x: tx * fwd.x + ty * fwd.y, y: tx * up.x + ty * up.y };
+        const sb = { x: sx * fwd.x + sy * fwd.y, y: sx * up.x + sy * up.y };
+        return -Math.atan2(tb.x * sb.y - tb.y * sb.x, tb.x * sb.x + tb.y * sb.y);
+      };
       for (const side of ['N', 'F'] as const) {
         const hp0 = seamP[`hip${side}`];
         const kn0 = seamP[`knee${side}`];
         const an0 = seamP[`ankle${side}`];
         if (!hp0 || !kn0 || !an0) continue;
-        const inter = (h: Vec, k: Vec, a: Vec): number => {
-          const u = norm(sub(h, k));
-          const v = norm(sub(a, k));
-          return Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y)));
-        };
-        const flex0 = Math.PI - inter(hp0, kn0, an0);
         const hp = joints[`hip${side}`];
-        const flex1 = Math.PI - inter(hp, joints[`knee${side}`], joints[`ankle${side}`]);
-        const flex = flex0 + (flex1 - flex0) * kw;
-        const d = Math.sqrt(L.thigh * L.thigh + L.shin * L.shin + 2 * L.thigh * L.shin * Math.cos(flex));
-        const dir = norm(sub(joints[`ankle${side}`], hp));
-        joints[`ankle${side}`] = { x: hp.x + dir.x * d, y: hp.y + dir.y * d };
-        const an2 = joints[`ankle${side}`];
+        const knLand = joints[`knee${side}`];
+        const anLand = joints[`ankle${side}`];
+        // W.254: the air's last knee and the landing's knee can sit on opposite
+        // sides of the hip-ankle chord. Walk the SIGNED flexion through straight
+        // (k = 0) so the knee crosses the chord near-straight instead of
+        // mirror-flipping in one frame when the seam window ends.
+        const k0 = signedFlex(hp0, kn0, an0);
+        const k1 = signedFlex(hp, knLand, anLand);
+        const k = k0 + (k1 - k0) * kw;
+        const d = Math.sqrt(L.thigh * L.thigh + L.shin * L.shin + 2 * L.thigh * L.shin * Math.cos(k));
+        let dir = norm(sub(anLand, hp));
+        // Carry the shoe's chord through the seam with a gentle swing: a
+        // little early so the foot does not stall near straight, and a little
+        // late so the knee does not stall against the landing's own turn.
+        const swAng = 0.04 * Math.exp(-(((uSeam - 0.82) / 0.14) ** 2)) * (1 - uSeam)
+          + 0.03 * Math.exp(-(((uSeam - 0.12) / 0.10) ** 2)) * Math.sin(Math.PI * uSeam) ** 2;
+        {
+          const cs = Math.cos(swAng), sn = Math.sin(swAng);
+          dir = { x: dir.x * cs - dir.y * sn, y: dir.x * sn + dir.y * cs };
+        }
+        const an2 = { x: hp.x + dir.x * d, y: hp.y + dir.y * d };
+        joints[`ankle${side}`] = an2;
         const to = joints[`toe${side}`];
-        const td = Math.hypot(to.x - an2.x, to.y - an2.y) || 1;
-        joints[`toe${side}`] = { x: an2.x + ((to.x - an2.x) / td) * 0.21, y: an2.y + ((to.y - an2.y) / td) * 0.21 };
+        // W.254: carry the shoe with the ankle instead of re-aiming from the
+        // moved ankle to the old toe (which rotated the foot when the chord
+        // length changed during the signed branch walk).
+        joints[`toe${side}`] = { x: to.x + (an2.x - anLand.x), y: to.y + (an2.y - anLand.y) };
+        const ca = Math.max(-1, Math.min(1, (L.thigh * L.thigh + d * d - L.shin * L.shin) / (2 * L.thigh * d)));
+        const alpha = Math.acos(ca) * (k >= 0 ? 1 : -1);
+        const aC = Math.atan2(an2.y - hp.y, an2.x - hp.x);
+        const hintK = { x: hp.x + Math.cos(aC + alpha) * L.thigh, y: hp.y + Math.sin(aC + alpha) * L.thigh };
+        if (side === 'N') walkHintN = hintK; else walkHintF = hintK;
       }
     }
     // W.183: through the land's seam walk the SEAM's own knee is the side hint,
     // so the shin keeps the air's side instead of flipping to the mat's (the
     // flexion already matches; the 0.27 m step was a mirrored joint, not a bend).
-    const hintN0 = seamP?.kneeN ?? joints.kneeN;
-    const hintF0 = seamP?.kneeF ?? joints.kneeF;
+    const hintN0 = walkHintN ?? seamP?.kneeN ?? joints.kneeN;
+    const hintF0 = walkHintF ?? seamP?.kneeF ?? joints.kneeF;
     // W.196: THE SIM'S KNEE IS THE ONLY WRITER FOR THE RUN'S NEAR LEG. This
     // solve is the last writer in the rig and it replaced the handed-over knee
     // with the IK's (the drawn knee at 4.6667 was the IK's, not legKneeNear).
@@ -3439,9 +3475,144 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
     }
   }
+  const airKneeGuard = (): void => {
+  // W.254: keep the drawn air knee on the +fwd side of its hip-ankle chord.
+  // The authored late fold lands its knee on the chest-normal branch (behind
+  // +fwd when the chest faces the mat); redraw that branch on the +fwd side,
+  // which is continuous through the straight pose. To leave the sim's contact
+  // trigger untouched, the redrawn leg never puts a knee/ankle/toe capsule end
+  // below the lowest unchanged capsule end of the same frame. Earlier in the
+  // fall the ankle sits above the hip in the body frame, so the bent knee can
+  // project behind the chord; rotate the whole leg about its hip by the
+  // smallest angle that restores the required side. Bone lengths and knee
+  // flexion stay exact except the late fold's cap described above.
+  if (f.stage !== 'air') return;
+  {
+    const F = f.fwd, U = f.up;
+    const MIN_SIDE = -0.004;
+    const wrapPi2 = (a: number): number => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+    // Lowest capsule end among the body parts this guard does not redraw.
+    let lowFixed = Infinity;
+    const lowAt = (p: Vec, r: number): void => { lowFixed = Math.min(lowFixed, p.y - r); };
+    lowAt(joints.pelvis, LIMB.torso[0]);
+    lowAt(joints.neck, LIMB.torso[1]);
+    lowAt(joints.neck, LIMB.neck[0]);
+    lowAt(joints.head, LIMB.neck[1]);
+    lowAt(joints.head, LIMB.head);
+    lowAt(joints.pelvis, LIMB.torso[0]);
+    for (const side of ['N', 'F'] as const) {
+      lowAt(joints[`shoulder${side}`], LIMB.upperArm[0]);
+      lowAt(joints[`elbow${side}`], LIMB.upperArm[1]);
+      lowAt(joints[`elbow${side}`], LIMB.foreArm[0]);
+      lowAt(joints[`hand${side}`], LIMB.foreArm[1]);
+      lowAt(joints[`hand${side}`], LIMB.hand);
+      lowAt(joints[`hip${side}`], LIMB.thigh[0]);
+    }
+    const lowTarget = lowFixed + 0.0005;
+    for (const side of ['N', 'F'] as const) {
+      const H = joints[`hip${side}` as 'hipN'];
+      const K = joints[`knee${side}` as 'kneeN'];
+      const A = joints[`ankle${side}` as 'ankleN'];
+      const Tj = joints[`toe${side}` as 'toeN'];
+      if (!H || !K || !A || !Tj) continue;
+      const vx = A.x - H.x, vy = A.y - H.y;
+      const l2 = vx * vx + vy * vy || 1;
+      const tt = ((K.x - H.x) * vx + (K.y - H.y) * vy) / l2;
+      let Ox = K.x - (H.x + vx * tt), Oy = K.y - (H.y + vy * tt);
+      let sideNow = Ox * F.x + Oy * F.y;
+      // Signed flexion in the body frame, same convention as tools/kneedir.ts.
+      const tx = K.x - H.x, ty = K.y - H.y;
+      const sx = A.x - K.x, sy = A.y - K.y;
+      const tb = { x: tx * F.x + ty * F.y, y: tx * U.x + ty * U.y };
+      const sb = { x: sx * F.x + sy * F.y, y: sx * U.x + sy * U.y };
+      const kSigned = -Math.atan2(tb.x * sb.y - tb.y * sb.x, tb.x * sb.x + tb.y * sb.y);
+      if (kSigned < 0 && sideNow < 0) {
+        const c0 = Math.sqrt(l2);
+        const ux = vx / c0, uy = vy / c0;
+        const Ob = Math.hypot(Ox, Oy);
+        const nx0 = Ob > 1e-9 ? -Ox / Ob : -uy;
+        const ny0 = Ob > 1e-9 ? -Oy / Ob : ux;
+        const fdx = Tj.x - A.x, fdy = Tj.y - A.y;
+        const fdl = Math.hypot(fdx, fdy) || 1;
+        const fux = fdx / fdl, fuy = fdy / fdl;
+        const tL = L.thigh, sL = L.shin;
+        const geom = (fle: number): { Km: Vec; Am: Vec; Tm: Vec; ok: boolean } => {
+          const c = Math.sqrt(tL * tL + sL * sL + 2 * tL * sL * Math.cos(fle));
+          const aa = (tL * tL + c * c - sL * sL) / (2 * c);
+          const hh = Math.sqrt(Math.max(0, tL * tL - aa * aa));
+          const Km = { x: H.x + ux * aa + nx0 * hh, y: H.y + uy * aa + ny0 * hh };
+          const Am = { x: H.x + ux * c, y: H.y + uy * c };
+          const Tm = { x: Am.x + fux * 0.21, y: Am.y + fuy * 0.21 };
+          const ok = Km.y - Math.max(LIMB.thigh[1], LIMB.shin[0]) >= lowTarget &&
+            Am.y - Math.max(LIMB.shin[1], LIMB.foot[0]) >= lowTarget &&
+            Tm.y - LIMB.foot[1] >= lowTarget;
+          return { Km, Am, Tm, ok };
+        };
+        const flexFull = Math.abs(kSigned);
+        // Ease the late +fwd fold down to a near-straight landing hand-over:
+        // the landing's own fold takes over through the seam walk.
+        const lateCap = drawn
+          ? 0.075 + (0.58 - 0.075) * Math.max(0, Math.min(1, (1.65 - f.phaseTime) / 0.12))
+          : 0.58;
+        const flexWanted = Math.min(flexFull, lateCap);
+        let g = geom(flexWanted);
+        if (!g.ok) {
+          let lo = 0, hi = flexWanted;
+          const g0 = geom(0);
+          if (g0.ok) {
+            for (let it = 0; it < 28; it++) {
+              const mid = (lo + hi) / 2;
+              if (geom(mid).ok) lo = mid; else hi = mid;
+            }
+            g = geom(lo);
+          } else g = g0;
+        }
+        joints[`knee${side}` as 'kneeN'] = g.Km;
+        joints[`ankle${side}` as 'ankleN'] = g.Am;
+        joints[`toe${side}` as 'toeN'] = g.Tm;
+        const vx2 = g.Am.x - H.x, vy2 = g.Am.y - H.y;
+        const l22 = vx2 * vx2 + vy2 * vy2 || 1;
+        const tt2 = ((g.Km.x - H.x) * vx2 + (g.Km.y - H.y) * vy2) / l22;
+        Ox = g.Km.x - (H.x + vx2 * tt2); Oy = g.Km.y - (H.y + vy2 * tt2);
+        sideNow = Ox * F.x + Oy * F.y;
+      }
+      if (sideNow >= MIN_SIDE) continue;
+      const Loff = Math.hypot(Ox, Oy);
+      if (Loff <= Math.abs(MIN_SIDE) + 1e-9) continue;
+      const beta = Math.acos(Math.max(-1, Math.min(1, MIN_SIDE / Loff)));
+      const alpha = Math.atan2(Ox * U.x + Oy * U.y, sideNow);
+      const d1 = wrapPi2(beta - alpha), d2 = wrapPi2(-beta - alpha);
+      const dA = Math.abs(d1) <= Math.abs(d2) ? d1 : d2;
+      const ca = Math.cos(dA), sa = Math.sin(dA);
+      const rotAbout = (p: Vec): Vec => {
+        const dx = p.x - H.x, dy = p.y - H.y;
+        return { x: H.x + dx * ca - dy * sa, y: H.y + dx * sa + dy * ca };
+      };
+      const Kcur = joints[`knee${side}` as 'kneeN'];
+      const Acur = joints[`ankle${side}` as 'ankleN'];
+      const Tcur = joints[`toe${side}` as 'toeN'];
+      joints[`knee${side}` as 'kneeN'] = rotAbout(Kcur);
+      joints[`ankle${side}` as 'ankleN'] = rotAbout(Acur);
+      joints[`toe${side}` as 'toeN'] = rotAbout(Tcur);
+    }
+  }
+  };
+
   // W.188: THE ONE CHOKE POINT. Every solve above has written the pose; nothing
   // is drawn or measured until this has run.
   drawLimit(joints as unknown as Record<string, Vec>, f, drawn);
+  // W.254: keep the baseline final pose for the landing's 0.000 key before the
+  // air knee guard redraws the fall; the guard then runs before the 60 Hz
+  // governor so the drawn frames smooth its target instead of being overwritten.
+  let regBase: Record<string, Vec> | null = null;
+  if (f.stage === 'air' && regAir) {
+    regBase = {};
+    for (const k of Object.keys(joints) as (keyof Joints)[]) {
+      const q = joints[k];
+      if (q) regBase[k as string] = { x: q.x, y: q.y };
+    }
+  }
+  airKneeGuard();
   if (prevArms) drawGovern(joints as unknown as Record<string, Vec>, f);
   // W.250: AIR -> LAND DRAWN ROOT HANDOVER. The sim's contact trigger, land
   // anchor and landPose are untouched; only the drawn flight body eases along
@@ -3450,6 +3621,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // pre-seam air frames decelerate instead of stopping dead. The clearance fade
   // removes the offset before the skin reaches the mat, so the 240 Hz seamwalk
   // contact poses (ideal, late, weak, default plant) hand over with no offset.
+  let wdx = 0, wdy = 0, wMoved = false;
   if (drawn && f.stage === 'air') {
     const t = f.phaseTime;
     const T0 = 1.4958333, T1 = 1.6291667, T4 = 1.7125, H = 1 / 60;
@@ -3468,10 +3640,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
     }
     const clr = Math.max(0, Math.min(1, (f.root.y - 1.010) / (1.038 - 1.010)));
-    const dx = sv * clr * 0.4166547, dy = sv * clr * -0.9090648;
+    wdx = sv * clr * 0.4166547; wdy = sv * clr * -0.9090648;
+    wMoved = true;
     for (const k of Object.keys(joints) as (keyof Joints)[]) {
       const q = joints[k];
-      if (q && typeof q.x === 'number') joints[k] = { x: q.x + dx, y: q.y + dy };
+      if (q && typeof q.x === 'number') joints[k] = { x: q.x + wdx, y: q.y + wdy };
+    }
+  }
+  if (f.stage === 'air' && regAir && regBase) {
+    for (const k of Object.keys(regBase)) {
+      const q = regBase[k];
+      regAir[k] = { x: q.x + (wMoved ? wdx : 0), y: q.y + (wMoved ? wdy : 0) };
     }
   }
   // W.240: the air legs are held inside their own interior-angle governor.
