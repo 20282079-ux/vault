@@ -1512,6 +1512,52 @@ function drawGovern(j: Record<string, Vec>, f: Frame): { tilt: number; lag: numb
     j.elbowF = pick('elbowF', j.shoulderF, ang.upF, 0.32);
     j.handF = pick('handF', j.elbowF, ang.foF, 0.3);
   }
+  // W.266: drawn pole top-arm opening from the swing into the invert top.
+  // Through the swing the top grip is close to the chest (chest-to-hand
+  // 0.19-0.31 m at f322-f332), so the near arm folds to a tight 48-66 deg
+  // elbow and the athlete reads as a pull-up ball; at the top the near arm
+  // stays folded at ~94-109 deg while Mondo's top arm is long. Turn the near
+  // shoulder about the chest to the side away from the grip and re-solve its
+  // elbow to the same pole hand: the top arm opens 10-24 deg without moving
+  // the hand or the pole. The 28 deg shoulder offset rises to f331, holds to
+  // f343, and is zero at f316 and f351, so both ends stay on approved poses.
+  let openBase: { shN: number; upN: number; foN: number; vshN: number; vupN: number; vfoN: number } | null = null;
+  if (f.stage === 'pole') {
+    const fr = Math.round(f.time * 60 - 1);
+    if (fr > 316 && fr < 351) {
+      openBase = { shN: ang.shN, upN: ang.upN, foN: ang.foN, vshN: vel.shN, vupN: vel.upN, vfoN: vel.foN };
+      const D = Math.PI / 180;
+      const psi = 28 * (fr <= 331 ? Math.sin((Math.PI / 2) * (fr - 316) / 15) : fr <= 343 ? 1 : 0.5 * (1 + Math.cos(Math.PI * (fr - 343) / 8))) * D;
+      const C = j.chest;
+      const S0 = j.shoulderN;
+      const H = j.handN;
+      const ps = Math.atan2(S0.y - C.y, S0.x - C.x);
+      const ph = Math.atan2(H.y - C.y, H.x - C.x);
+      const dA = wrapPi(ph + Math.PI - ps);
+      const aS = ps + Math.sign(dA || 1) * psi;
+      const S = { x: C.x + Math.cos(aS) * 0.169, y: C.y + Math.sin(aS) * 0.169 };
+      const dx = H.x - S.x;
+      const dy = H.y - S.y;
+      const d = Math.hypot(dx, dy);
+      const aa = (0.32 * 0.32 - 0.30 * 0.30 + d * d) / (2 * d);
+      const hh = Math.sqrt(Math.max(0, 0.32 * 0.32 - aa * aa));
+      const mx = S.x + (dx * aa) / d;
+      const my = S.y + (dy * aa) / d;
+      const e1 = { x: mx - (dy * hh) / d, y: my + (dx * hh) / d };
+      const e2 = { x: mx + (dy * hh) / d, y: my - (dx * hh) / d };
+      const oldSide = Math.sign((H.x - S0.x) * (j.elbowN.y - S0.y) - (H.y - S0.y) * (j.elbowN.x - S0.x)) || 1;
+      const side1 = Math.sign((H.x - S.x) * (e1.y - S.y) - (H.y - S.y) * (e1.x - S.x)) || 1;
+      const E = side1 === oldSide ? e1 : e2;
+      j.shoulderN = S;
+      j.elbowN = E;
+      ang.shN = aS;
+      ang.upN = Math.atan2(E.y - S.y, E.x - S.x);
+      ang.foN = Math.atan2(H.y - E.y, H.x - E.x);
+      vel.shN = wrapPi(ang.shN - prev.ang.shN) / scale;
+      vel.upN = wrapPi(ang.upN - prev.ang.upN) / scale;
+      vel.foN = wrapPi(ang.foN - prev.ang.foN) / scale;
+    }
+  }
   const hiN = pick('hipN', p, ang.hipN, 0.085);
   const knN = pick('kneeN', hiN, ang.thN, 0.46);
   const anN = pick('ankleN', knN, ang.shinN, 0.44);
@@ -1555,6 +1601,10 @@ function drawGovern(j: Record<string, Vec>, f: Frame): { tilt: number; lag: numb
     }
   }
   gvState = { t, stage: f.stage, ang, vel, sideN: gvState?.sideN ?? 0, sideF: gvState?.sideF ?? 0, runInt: gvState?.runInt, runRN: Math.hypot(j.shoulderN.x - j.chest.x, j.shoulderN.y - j.chest.y) };
+  if (openBase) {
+    ang.shN = openBase.shN; ang.upN = openBase.upN; ang.foN = openBase.foN;
+    vel.shN = openBase.vshN; vel.upN = openBase.vupN; vel.foN = openBase.vfoN;
+  }
   return { tilt: outTilt, lag: outLag };
 }
 
