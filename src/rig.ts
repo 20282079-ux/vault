@@ -1074,6 +1074,38 @@ function drawGovern(j: Record<string, Vec>, f: Frame): { tilt: number; lag: numb
       setLeg('footF', shF + farOff);
     }
   }
+  // W.264: drawn plant/takeoff legs. The last run stride drew both knees folded
+  // under the hips (near takeoff knee ~136 deg, far drive knee ~60 deg with the
+  // thigh below horizontal), so the plant read as a vertical hop with tucked
+  // legs. Drive the drawn 60 Hz legs through the plant: the near takeoff leg
+  // extends down/back with the toe still on the ground, the far drive knee
+  // lifts forward/up with the shin hanging down, then both fold smoothly back
+  // into the untouched f285/f286 seam pose. Only the 60 Hz drawn chain reaches
+  // this point; the 120/240 Hz chains keep the exact solved pose.
+  if (f.stage === 'run') {
+    const fr = Math.round(f.time * 60 - 1);
+    if (fr >= 269 && fr <= 285) {
+      const D = Math.PI / 180;
+      // World-degree keys: [frame, thN, shN, footN, thF, shF, footF].
+      // f268 and f285 are the untouched boundary poses.
+      const KF: [number, number, number, number, number, number, number][] = [
+        [268, -42.06787957, -157.18213469, -54.24557783, -97.20268976, -157.28568073, -37.50028155],
+        [277, -96.0, -128.0, -18.0, -10.0, -106.0, -24.0],
+        [279, -98.0, -126.0, -17.0, -6.0, -102.0, -24.0],
+        [285, -82.70256659, -144.12404851, -45.12343421, -61.12895302, -151.62908549, -50.30599367],
+      ];
+      let i = 0;
+      while (i + 1 < KF.length && KF[i + 1][0] <= fr) i++;
+      const a = KF[i], b = KF[Math.min(KF.length - 1, i + 1)];
+      const u = b[0] === a[0] ? 0 : (fr - a[0]) / (b[0] - a[0]);
+      const keys = ['thN', 'shinN', 'footN', 'thF', 'shinF', 'footF'] as const;
+      for (let k = 0; k < keys.length; k++) {
+        const angNow = (a[k + 1] + (b[k + 1] - a[k + 1]) * u) * D;
+        ang[keys[k]] = angNow;
+        vel[keys[k]] = wrapPi(angNow - prev.ang[keys[k]]) / scale;
+      }
+    }
+  }
   // W.261: drawn air crossing legs. The 60 Hz air legs used to rotate as one
   // straight pair (knees ~160 deg interior, ankles together) from the release
   // to f396. Drive them through the clearance: the far (lead) knee drives up
