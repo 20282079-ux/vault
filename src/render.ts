@@ -912,9 +912,20 @@ export class Renderer {
     this.drawTorso(f, rig);
     this.drawLeg(f, rig, last);
     this.drawShorts(rig, last);
-    this.drawHair(f);
-    this.drawHead(f, rig, true);
-    this.drawArm(f, rig, last);
+    // W.258: in the pole stage the head is on the runway side of the pole
+    // (bodycheck), so the near hand/forearm on the shaft passes behind it.
+    // Draw the near arm first there; otherwise the hand covers the face through
+    // the rockback (f310-351, forearm-head 0.003 m at f332, hand-head 0.020 m
+    // at f315).
+    if (f.stage === 'pole') {
+      this.drawArm(f, rig, last);
+      this.drawHair(f);
+      this.drawHead(f, rig, true);
+    } else {
+      this.drawHair(f);
+      this.drawHead(f, rig, true);
+      this.drawArm(f, rig, last);
+    }
     ctx.restore();
     void ex;
   }
