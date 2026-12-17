@@ -831,7 +831,9 @@ function drawGovern(j: Record<string, Vec>, f: Frame): void {
       }
       const want = wrapPi(targetAng[b.key] - prev.ang[b.key]);
       const legBone = b.key === 'hipN' || b.key === 'thN' || b.key === 'shinN' || b.key === 'footN' || b.key === 'hipF' || b.key === 'thF' || b.key === 'shinF' || b.key === 'footF';
-      const cap = (f.stage === 'pole' && legBone ? 2.9 : ((b.key === 'neck' || b.key === 'head') ? 3.5 : 6.5)) * (Math.PI / 180);
+      // W.257: the drawn landing neck/head cap is 2.8 deg per 60 Hz frame, so
+      // the early head roll stays under the 3 deg neck rule; the other stages stay at 3.5.
+      const cap = (f.stage === 'pole' && legBone ? 2.9 : ((b.key === 'neck' || b.key === 'head') ? ((f.stage === 'land' || f.stage === 'done') ? 2.8 : 3.5) : 6.5)) * (Math.PI / 180);
       const accel = 3.5 * (Math.PI / 180);
       let wantStep = want / scale;
       if (wantStep > cap) wantStep = cap;

@@ -166,7 +166,10 @@ const facts = (rows: R[]): Facts => {
     }
   }
   // the neck's turn, sampled on the 60 Hz drawn frames (the owner's 3 deg rule)
-  const land60 = mat.filter((r) => Math.abs(r.t - Math.round(r.t * 60) / 60) <= 1e-6);
+  // W.257: readLand(4, true) already returns one row per drawn 60 Hz frame. Its
+  // land clock starts one 1/240 s step into the stage, so the t values are
+  // (1 + 4k)/240 and an exact 1/60 multiple filter selected zero rows.
+  const land60 = mat;
   const neckAng = (r: R): number => Math.atan2(r.j.head.y - r.j.neck.y, r.j.head.x - r.j.neck.x);
   for (let i = 1; i < land60.length; i++) {
     let d = neckAng(land60[i]) - neckAng(land60[i - 1]);
@@ -260,7 +263,6 @@ console.log('head, land 0.10-0.70 (every 60 Hz frame): above = line - head (+ = 
 console.log('  land   above m   skin-above m   head y   line y   neck deg');
 for (const r of mat) {
   if (r.t < 0.10 - 1e-9 || r.t > 0.70 + 1e-9) continue;
-  if (Math.abs(r.t - Math.round(r.t * 60) / 60) > 1e-6) continue;
   const line = (r.j.shoulderN.y + r.j.shoulderF.y) / 2;
   const matTop = foamTopAt(r.j.head.x, r.dent, r.root.x);
   const neckDeg = (Math.atan2(r.j.head.y - r.j.neck.y, r.j.head.x - r.j.neck.x) * 180) / Math.PI;
@@ -292,8 +294,24 @@ const cases: [string, string, R[]][] = [
   ['bend', 'an elbow bent to 100 deg', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2) { const s = r.j.shoulderN, h = r.j.handN; const u = { x: h.x - s.x, y: h.y - s.y }; const l = Math.hypot(u.x, u.y) || 1; const mid = { x: (s.x + h.x) / 2, y: (s.y + h.y) / 2 }; const side = Math.sign(u.y) || 1; const px = -u.y / l * side, py = u.x / l * side; const hgt = 0.31 * Math.cos(Math.PI * 50 / 180); r.j.elbowN = { x: mid.x + px * hgt, y: mid.y + py * hgt }; } return c; })()],
   ['headMat', 'the head drawn through the mat', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2 && r.t <= 0.4) r.j.head = { x: r.j.head.x, y: 0.55 }; return c; })()],
   ['headTouch', 'a head left above the mat at the end', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= HEAD_TOUCH_BY) r.j.head = { x: r.j.head.x, y: r.j.head.y + 0.4 }; return c; })()],
-  ['headAbove', 'a head below the line before it touches', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && Math.abs(r.t - 0.1) < 1e-6) r.j.head = { x: r.j.head.x, y: (r.j.shoulderN.y + r.j.shoulderF.y) / 2 - 0.05 }; return c; })()],
-  ['neckStep', 'a 20 deg neck turn in one frame', (() => { const c = copy(); const r = c.find((q) => q.stage === 'land' && Math.abs(q.t - 0.3) < 1e-6); if (r) { const a = 20 * Math.PI / 180; const dx = r.j.head.x - r.j.neck.x, dy = r.j.head.y - r.j.neck.y; r.j.head = { x: r.j.neck.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.j.neck.y + dx * Math.sin(a) + dy * Math.cos(a) }; } return c; })()],
+  // W.257: hit the first real drawn land frame in the headAbove window.
+  ['headAbove', 'a head below the line before it touches', (() => {
+    const c = copy();
+    const r = c.find((q) => q.stage === 'land' && q.t >= 0.1 - 1e-9 && q.t <= 0.16 + 1e-9);
+    if (!r) throw new Error('headAbove witness: no drawn land frame in 0.10-0.16');
+    r.j.head = { x: r.j.head.x, y: (r.j.shoulderN.y + r.j.shoulderF.y) / 2 - 0.05 };
+    return c;
+  })()],
+  // W.257: hit the first real drawn land frame in the 0.2-0.4 neck window.
+  ['neckStep', 'a 20 deg neck turn in one frame', (() => {
+    const c = copy();
+    const r = c.find((q) => q.stage === 'land' && q.t >= 0.2 - 1e-9 && q.t <= 0.4 + 1e-9);
+    if (!r) throw new Error('neckStep witness: no drawn land frame in 0.2-0.4');
+    const a = 20 * Math.PI / 180;
+    const dx = r.j.head.x - r.j.neck.x, dy = r.j.head.y - r.j.neck.y;
+    r.j.head = { x: r.j.neck.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.j.neck.y + dx * Math.sin(a) + dy * Math.cos(a) };
+    return c;
+  })()],
   ['head', 'a hand drawn onto the head', (() => { const c = copy(); for (const r of c) if (r.stage === 'air' && r.t >= HEAD_FROM) r.j.handN = { ...r.j.head }; return c; })()],
   // W.118: the witness is drawn FORWARD of the chest so the forearm's crossing
   // is inside the chest->+0.5 trunk segment (the old one crossed at its endpoint
