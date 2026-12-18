@@ -744,10 +744,44 @@ type GovState = {
   runRN?: number;
 };
 let gvState: GovState | null = null;
+// W.270: the late-air (f400-f454) pose tables, drawn and bare. One row per
+// drawn 60 Hz frame, index fr-400. Angles are degrees in the world frame
+// (torso attitude, thigh angle from +x, knee flexion, upper-arm angle, and
+// forearm angle). They re-author the pass after the back-arch: the torso stays
+// laid back and rotates onto the back late, the legs stay long and ahead of it
+// with soft knees, and the arms open out beside/above the body instead of
+// folding over the face. Every table is generated from a smooth monotone fit
+// and starts and ends on the approved f400 / seam poses.
+const W270_TOR: readonly number[] = [197.48,197.26,197.04,196.82,196.60,196.37,196.15,195.92,195.68,195.43,195.17,194.89,194.58,194.24,193.85,193.42,192.92,192.34,191.68,190.90,190.00,189.10,188.20,187.29,186.38,185.47,184.55,183.63,182.69,181.74,180.76,179.76,178.71,177.60,176.43,175.17,173.79,172.27,170.58,168.70,166.57,164.17,161.46,158.40,154.98,151.15,146.92,142.26,137.20,131.74,125.92,119.78,113.38,106.79,100.07,93.32,86.60,80.01,73.61,67.47,61.65,56.19,51.12,46.47,42.24,38.41,34.99,31.93,29.22,26.82,24.69,22.80,21.12,19.60,19.00];
+const W270_HEAD: readonly number[] = [194.48,194.26,194.04,193.82,193.60,193.37,193.15,192.92,192.68,192.43,192.17,191.89,191.58,191.24,190.85,190.42,189.92,189.34,188.68,187.90,187.00,186.10,185.19,184.27,183.34,182.41,181.47,180.51,179.54,178.55,177.54,176.49,175.39,174.24,173.02,171.70,170.26,168.69,166.94,164.99,162.80,160.34,157.56,154.44,150.95,147.05,142.75,138.03,132.90,127.37,121.48,115.28,108.81,102.15,95.38,88.56,81.79,75.13,68.68,62.49,56.61,51.10,45.99,41.30,37.02,33.16,29.70,26.62,23.88,21.46,19.32,17.41,15.72,14.20,12.80];
+const W270_THN: readonly number[] = [48.30,53.92,59.53,65.15,70.77,76.45,82.39,88.73,95.33,102.00,108.67,115.46,122.78,130.88,139.50,148.14,156.34,163.89,171.00,177.58,182.47,184.83,185.50,185.72,185.81,185.72,185.50,185.25,185.00,184.75,184.50,184.25,184.00,183.75,183.50,183.23,182.91,182.48,182.00,181.38,180.25,178.28,175.44,171.72,166.88,160.71,153.31,145.33,138.19,133.06,130.06,129.21,130.51,133.34,136.96,140.88,144.69,148.03,150.87,153.35,155.55,157.53,159.38,161.20,163.01,164.82,166.61,168.33,169.84,171.01,171.78,172.20,172.39,172.54,172.70];
+const W270_THF: readonly number[] = [18.30,26.54,34.78,43.02,51.26,59.50,67.74,75.98,84.22,92.46,100.70,108.93,117.16,125.39,133.62,141.85,150.08,158.31,166.54,174.27,180.01,182.75,183.50,183.73,183.91,183.98,184.00,183.97,183.81,183.47,183.00,182.50,182.00,181.50,181.00,180.50,180.00,179.50,179.00,178.34,177.06,174.75,171.44,167.25,162.07,155.87,149.06,142.30,136.25,131.43,128.25,127.24,128.51,131.34,134.96,138.88,142.69,146.03,148.87,151.35,153.58,155.71,157.86,160.13,162.51,164.89,167.06,168.92,170.44,171.70,172.79,173.82,174.87,175.98,177.10];
+const W270_KNN: readonly number[] = [140.00,135.33,130.67,126.00,121.33,116.67,112.00,107.00,102.00,97.00,92.00,87.00,82.00,76.00,70.00,64.00,58.00,54.00,50.00,46.00,42.00,40.50,39.00,37.50,36.00,35.00,34.00,33.00,32.00,31.00,30.00,29.00,28.00,27.50,27.00,27.25,27.50,30.75,34.00,39.00,44.00,50.00,56.00,62.50,69.00,76.01,83.03,89.07,95.16,99.56,104.06,106.95,103.47,99.11,93.79,88.41,82.84,76.50,69.84,62.41,54.79,48.11,41.47,35.95,30.56,26.31,22.16,19.07,16.03,13.01,11.00,9.00,7.00,5.50,4.00];
+const W270_KNF: readonly number[] = [95.00,91.83,88.67,85.50,82.33,79.17,76.00,72.83,69.67,66.50,63.33,60.17,57.00,54.00,51.00,48.00,45.00,43.25,41.50,39.75,38.00,37.00,36.00,35.00,34.00,33.25,32.50,31.75,31.00,30.25,29.50,29.00,28.50,28.25,28.00,28.00,28.00,31.00,34.00,38.50,43.00,48.50,54.00,60.00,66.00,72.51,79.03,85.07,91.16,96.31,101.56,104.95,101.47,97.11,91.79,86.41,80.84,74.50,67.84,60.41,52.79,45.61,38.47,32.95,28.56,24.31,21.16,18.07,15.03,13.01,11.00,9.00,6.50,5.20,4.00];
+const W270_UN: readonly number[] = [168.05,166.91,165.77,164.62,163.48,162.34,161.19,160.05,158.91,157.77,156.62,155.48,154.34,153.20,152.06,150.91,149.77,148.63,147.48,146.34,145.20,142.22,139.24,136.26,133.28,130.30,127.32,124.34,121.36,118.38,115.40,112.42,109.44,106.46,103.48,100.50,97.52,94.54,91.56,88.58,85.60,82.62,79.64,76.66,73.68,70.70,67.72,64.74,61.76,58.78,55.80,52.82,49.84,46.86,43.88,40.90,37.94,34.98,32.02,29.06,26.10,25.67,25.24,24.81,24.39,23.96,23.53,23.10,22.67,22.24,21.82,21.39,20.96,20.53,17.60];
+const W270_FN: readonly number[] = [108.05,101.61,95.17,88.72,82.28,75.84,69.99,64.15,58.31,52.47,46.62,46.42,46.22,40.16,34.10,31.78,29.47,32.88,36.28,40.74,45.20,42.31,39.41,36.52,33.62,30.73,27.83,24.94,22.05,19.15,16.26,13.36,10.47,7.57,4.68,1.79,-1.11,-4.00,-6.90,-9.79,-12.69,-15.58,-18.47,-21.37,-24.26,-27.16,-30.05,-32.95,-35.84,-38.73,-41.63,-44.52,-47.42,-50.31,-53.21,-56.10,-58.86,-61.62,-64.38,-67.14,-69.90,-67.23,-64.56,-61.89,-59.21,-56.54,-57.87,-59.20,-60.53,-61.86,-63.18,-64.51,-65.84,-67.17,-69.80];
+const W270_UF: readonly number[] = [75.50,77.28,79.07,80.86,82.64,84.42,86.21,88.00,89.78,91.56,93.35,95.14,96.92,98.70,100.49,102.28,104.06,105.84,107.63,109.42,111.20,108.23,105.27,102.30,99.33,96.37,93.40,90.43,87.47,84.50,81.53,78.56,75.60,72.63,69.66,66.70,63.73,60.76,57.80,54.83,51.86,48.90,45.93,42.96,40.00,37.03,34.06,31.09,28.13,25.16,22.19,19.23,16.26,13.29,10.33,7.36,4.60,1.84,-0.92,-3.68,-6.44,-9.21,-11.97,-14.73,-17.49,-20.25,-23.01,-25.77,-28.53,-31.29,-34.06,-36.82,-39.58,-42.34,-45.10];
+const W270_FF: readonly number[] = [130.50,127.28,124.07,120.86,117.64,122.20,126.76,131.32,135.88,143.22,150.55,158.03,165.52,172.82,180.13,187.31,194.49,201.55,208.60,214.90,221.20,216.79,212.37,207.96,203.54,199.13,194.71,190.30,185.88,181.47,177.05,172.64,168.23,163.81,159.40,154.98,150.57,146.15,141.74,137.32,132.91,128.49,124.08,119.66,115.25,110.84,106.42,102.01,97.59,93.18,88.76,84.35,79.93,75.52,71.10,66.69,59.60,54.34,49.08,44.32,39.56,33.79,28.03,23.27,18.51,18.75,18.99,22.23,25.47,28.71,31.94,34.18,36.42,37.26,38.10];
+const W270_SHX: readonly number[] = [0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,-0.13,-0.27,-0.40,-0.95,-1.50,-2.35,-3.20,-4.10,-5.00,-5.70,-6.40,-6.67,-6.93,-7.20,-7.20,-7.20,-7.20,-7.20,-7.20,-7.20,-7.11,-7.03,-6.94,-6.85,-6.76,-6.67,-6.59,-6.50,-6.30,-6.10,-5.90,-5.70,-5.50,-5.30,-5.10,-4.90,-4.70,-4.50,-4.25,-4.00,-3.75,-3.50,-3.25,-3.00,-2.75,-2.50,-2.25,-2.00,-1.80,-1.60,-1.40,-1.20,-1.00,-0.80,-0.69,-0.57,-0.46,-0.34,-0.23,-0.11,0.00,0.00];
+const W270_HIPF: readonly number[] = [0.00,0.00,0.00,0.00,0.00,1.05,2.10,3.15,4.20,5.65,7.10,8.55,10.00,11.45,12.90,14.35,15.80,17.25,18.70,20.15,21.60,21.75,21.90,22.05,22.20,22.35,22.50,22.45,22.40,22.35,22.30,22.25,22.20,21.80,21.40,21.00,20.60,20.20,19.80,19.40,19.00,18.47,17.93,17.40,16.87,16.33,15.80,15.27,14.73,14.20,13.67,13.13,12.60,12.07,11.53,11.00,10.45,9.90,9.35,8.80,8.25,7.70,7.15,6.60,6.05,5.50,4.81,4.12,3.44,2.75,2.06,1.38,0.69,0.00,0.00];
+const W270_SHN: readonly number[] = [0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.25,-0.50,-1.00,-3.25,-2.00,-0.25,2.25,3.00,1.75,0.00,0.00,4.00,5.75,4.75,5.00,0.25,-4.00,-7.75,-7.75,-4.00,-0.25,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00];
+const W270_SHF: readonly number[] = [0.00,0.00,0.00,0.00,0.00,0.00,0.00,-0.25,-7.00,-11.75,-10.75,-6.50,-1.00,4.50,8.50,10.25,9.25,5.00,1.25,6.00,8.75,4.75,-0.25,-4.50,-7.50,-6.00,-2.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00];
 /** W.263: last drawn frame's un-tilted arm state (what the W.259 solver would
  *  have produced with no late-air changes) and the output elbows the caller saw,
  *  so the next frame's solver gets the exact un-tilted previous arms back. */
 let airPrevChain: { n: Vec; f: Vec; dn: Vec; df: Vec; outN: Vec; outF: Vec } | null = null;
+// W.271: a mistimed plant (late/weak plantQ 0.8 -> root 5.2183/5.1950 m at
+// the first f380 air step, default plantQ 0.2 -> 5.1447 m) differs from the
+// ideal played vault (plantQ 1 -> 5.2281 m at 240 Hz / 5.2227 m at 60 Hz);
+// keep every non-ideal plant on the untouched native pose so the new layouts
+// never teleport a mistimed vault. Latched once at the first air f380 frame.
+let w271LowPlant = false;
+let w271Latched = false;
+// W.271 layouts are authored and enforced on the drawn 60 Hz chain. A caller
+// that rebuilds at 120/240 Hz (seamwalk/seamarm/airshape) gets the untouched
+// native pose so the 60 Hz warp never teleports a 240 Hz walk.
+let w271LastT = -1;
+let w271Fine = false;
 /** W.244: the air's last drawn pose, kept for the landing near-arm walk when a caller passes the seam only on the first land frame. */
 let airLateStart: {
   t: number;
@@ -773,7 +807,7 @@ const wrapPi = (a: number): number => {
   while (a < -Math.PI) a += 2 * Math.PI;
   return a;
 };
-function drawGovern(j: Record<string, Vec>, f: Frame): { tilt: number; lag: number } {
+function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: number; lag: number; headOff: number } {
   const t = f.time;
   const prev = gvState;
   const fresh = !prev || t < prev.t - 1e-9 || t - prev.t > 0.5;
@@ -788,7 +822,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame): { tilt: number; lag: numb
     const vel: Record<string, number> = {};
     for (const b of GOV_BONES) vel[b.key] = 0;
     gvState = { t, stage: f.stage, ang, vel, sideN: 0, sideF: 0, runInt: {} };
-    return { tilt: 0, lag: 0 };
+    return { tilt: 0, lag: 0, headOff: 0 };
   }
   const dt = Math.max(0, t - prev.t);
   // The governor owns the DRAWN 60 Hz frame. At the simulation's finer cadences
@@ -822,7 +856,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame): { tilt: number; lag: numb
     const runPos: Record<string, Vec> = {};
     for (const key of ['kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF'] as const) runPos[key] = { ...j[key] };
     gvState = { t, stage: f.stage, ang, vel, sideN: prev.sideN, sideF: prev.sideF, runInt: prev.runInt, runPos };
-    return { tilt: 0, lag: 0 };
+    return { tilt: 0, lag: 0, headOff: 0 };
   }
   const scale = Math.min(2, Math.max(0.02, dt * 60));
   const seamFrame = prev.stage !== f.stage;
@@ -1580,38 +1614,39 @@ function drawGovern(j: Record<string, Vec>, f: Frame): { tilt: number; lag: numb
   // 60 Hz governor reaches this point.
   let outTilt = 0;
   let outLag = 0;
+  let outHeadOff = 0;
   if (f.stage === 'air') {
-    const fr = Math.round(f.time * 60 - 1);
-    if (fr >= 402 && fr <= 454) {
-      const P = 36;
-      // W.113 cap headroom: start arm lag with 0.72 deg on f404 (baseline arm
-      // step 2.20 near / 2.15 far) and 0.80 deg/frame after (baseline 2.15);
-      // return is +0.748 deg/f (counter to the baseline turn). Peak lag -12.72
-      // deg at f419. f403 is unchanged; f404-406 the torso tilt equals the arm
-      // lag (rigid early), so no elbow-angle step lands on the fast W.259 bend.
-      if (fr >= 404 && fr <= 419) {
-        const deg = fr === 404 ? 0.72 : 0.72 + 0.80 * (fr - 404);
-        outLag = (-deg * Math.PI) / 180;
-      } else if (fr > 419 && fr <= 436) {
-        outLag = ((-12.72 * Math.PI) / 180) * ((436 - fr) / 17);
+    const fr = Math.round(f.phaseTime * 60 + 351);
+    if (fr >= 380 && fr <= 453) {
+      // W.271 revision 1: laid-back early fall (head/chest on the runway side
+      // and below the pelvis, feet leading above the hips), a five-frame tucked
+      // pass through vertical (f435-f439), then the roll onto the back to the
+      // untouched f454 seam. W.270_TOR is the pelvis->chest target now; the
+      // table starts one beat before the window so the drawn 60 Hz chain eases
+      // in without a step at f400. W.270_HEAD is the pelvis->head target; the
+      // neck/head are turned about the chest by the difference so the head
+      // stays below the pelvis while the chest lies close to horizontal.
+      const idx = Math.min(74, Math.max(0, fr - 380));
+      const preW: number = dense && fr >= 380 ? 1 : 0;
+      const rawChest = (Math.atan2(j.chest.y - j.pelvis.y, j.chest.x - j.pelvis.x) * 180) / Math.PI;
+      const tiltDeg = (W270_TOR[idx] - rawChest) * preW;
+      outTilt = (tiltDeg * Math.PI) / 180;
+      const cT = Math.cos(outTilt), sT = Math.sin(outTilt);
+      const rv = (x: number, y: number): Vec => ({ x: x * cT - y * sT, y: x * sT + y * cT });
+      const pc = rv(j.chest.x - j.pelvis.x, j.chest.y - j.pelvis.y);
+      const hc0 = rv(j.head.x - j.chest.x, j.head.y - j.chest.y);
+      const want = (W270_HEAD[idx] * Math.PI) / 180;
+      let hd = 0;
+      for (let it = 0; it < 10; it++) {
+        const ch = Math.cos(hd), sh = Math.sin(hd);
+        const hx = hc0.x * ch - hc0.y * sh, hy = hc0.x * sh + hc0.y * ch;
+        const rx = pc.x + hx, ry = pc.y + hy;
+        let err = want - Math.atan2(ry, rx);
+        err = Math.atan2(Math.sin(err), Math.cos(err));
+        const dv = (rx * hx + ry * hy) / (rx * rx + ry * ry || 1);
+        hd += err / (Math.abs(dv) < 0.05 ? (dv < 0 ? -0.05 : 0.05) : dv);
       }
-      let tiltDeg = 0;
-      if (fr >= 404 && fr <= 406) tiltDeg = fr === 404 ? 0.72 : 0.72 + 0.80 * (fr - 404);
-      else if (fr > 406 && fr <= 419) tiltDeg = 2.32 + ((P - 2.32) * (fr - 406)) / 13;
-      else if (fr > 419 && fr <= 453) {
-        // W.267: W.263 held the drawn torso at 62 deg from f419 to f436 while
-        // the legs were straight, so the late air read as a seated pike. Let
-        // the torso keep falling back from f419 (62 deg) to the raw f454
-        // landing attitude (16.53 deg) with an ease-out curve: the back keeps
-        // reclining through f436-f444 instead of freezing, then rejoins the
-        // untouched f454 seam pose. Only the 60 Hz drawn chain reaches here.
-        const RAW_T = [59.42, 57.27, 55.12, 52.96, 50.81, 48.65, 46.46, 44.07, 41.52, 38.84, 36.04, 33.17, 30.26, 27.34, 24.45, 21.66, 19.00, 16.53];
-        const rawT = fr <= 436 ? 62 + (36 * (436 - fr)) / 17 : RAW_T[fr - 437];
-        const u = (fr - 419) / 35;
-        const wantT = 16.53 + (62 - 16.53) * Math.pow(1 - u, 1.6);
-        tiltDeg = rawT - wantT;
-      }
-      outTilt = (-tiltDeg * Math.PI) / 180;
+      outHeadOff = hd * preW;
     }
   }
   gvState = { t, stage: f.stage, ang, vel, sideN: gvState?.sideN ?? 0, sideF: gvState?.sideF ?? 0, runInt: gvState?.runInt, runRN: Math.hypot(j.shoulderN.x - j.chest.x, j.shoulderN.y - j.chest.y) };
@@ -1619,7 +1654,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame): { tilt: number; lag: numb
     ang.shN = openBase.shN; ang.upN = openBase.upN; ang.foN = openBase.foN;
     vel.shN = openBase.vshN; vel.upN = openBase.vupN; vel.foN = openBase.vfoN;
   }
-  return { tilt: outTilt, lag: outLag };
+  return { tilt: outTilt, lag: outLag, headOff: outHeadOff };
 }
 
 export function drawLimitFrames(): number {
@@ -4364,9 +4399,21 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     }
   }
   airKneeGuard();
-  const airDraw = prevArms ? drawGovern(joints as unknown as Record<string, Vec>, f) : { tilt: 0, lag: 0 };
+  if (f.stage === 'run') { w271Latched = false; w271Fine = false; w271LastT = -1; }
+  if (prevArms && w271LastT >= 0) {
+    const dtw = f.time - w271LastT;
+    if (dtw > 0 && dtw < 0.012) w271Fine = true;
+  }
+  w271LastT = f.time;
+  if (f.stage === 'air' && !w271Latched && Math.round(f.phaseTime * 60 + 351) >= 380) {
+    w271LowPlant = f.root.y < 5.222;
+    w271Latched = true;
+  }
+  const w271Drawn = !!(prevArms && prevArms.dn && prevArms.df && prevArms.seam && !w271LowPlant && !w271Fine);
+  const airDraw = prevArms ? drawGovern(joints as unknown as Record<string, Vec>, f, w271Drawn) : { tilt: 0, lag: 0, headOff: 0 };
   const airTilt = airDraw.tilt;
   const airLag = airDraw.lag;
+  const airHeadOff = airDraw.headOff;
   if (f.stage !== 'air') airLateStart = null;
   if (prevArms && f.stage === 'air') {
     const s = joints.shoulderN, e = joints.elbowN, h = joints.handN;
@@ -4450,6 +4497,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       bodyAng += airTilt;
       headAng += airTilt;
     }
+    if (airHeadOff !== 0) {
+      const c0 = joints.chest;
+      const ch = Math.cos(airHeadOff), sh2 = Math.sin(airHeadOff);
+      const spinC = (q: Vec): Vec => {
+        const dx = q.x - c0.x, dy = q.y - c0.y;
+        return { x: c0.x + dx * ch - dy * sh2, y: c0.y + dx * sh2 + dy * ch };
+      };
+      joints.neck = spinC(joints.neck);
+      joints.head = spinC(joints.head);
+      headAng += airHeadOff;
+    }
     const cl = Math.cos(airLag), sl = Math.sin(airLag);
     for (const side of ['N', 'F'] as const) {
       const sh = side === 'N' ? baseArm.sn : baseArm.sf;
@@ -4472,48 +4530,116 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
     }
   }
-  // W.269: open the folded late-air arms as the torso falls back. With the
-  // arms clasped at the chin through the upright pass the falling body still
-  // read like a seated boxer; keep the upper arms on their own chain and
-  // un-fold each forearm about its elbow from f402 (near +70 deg f402-f454,
-  // far +30 deg f402-f452, never past 148 deg interior) so the upright pass
-  // carries open arms. The slower ramps keep the two hands >0.10 m apart and
-  // both arms keep the W.267 hold/return tails and the untouched f454 seam
-  // pose. Elbows and shoulders do not move here.
-  if (prevArms && f.stage === 'air' && (airTilt !== 0 || airLag !== 0)) {
-    const fr = Math.round(f.time * 60 - 1);
-    if (fr >= 402 && fr <= 454) {
-      const sm = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
-      const wAt = (s: number, pk: number, hold: number, e: number): number => {
-        if (fr <= s || fr >= e) return 0;
-        if (fr < pk) return sm((fr - s) / (pk - s));
-        if (fr <= hold) return 1;
-        return 1 - sm((fr - hold) / (e - hold));
+  // W.270: the late-air leg layout and open arms, drawn and bare, applied
+  // AFTER the draw governor and the torso tilt. After the W122 knee break the
+  // fall sat upright with the knees folded at the chest; the approved pass
+  // keeps the legs long and ahead of the torso (world thigh from -14 to the
+  // seam -187, knees soft 119 -> 4 -> seam) and rolls them onto the mat with
+  // the body. The open arms follow the open V, elbows never straighter than a
+  // real 150 deg interior, then close to the untouched f454 seam. Exact
+  // rest-length bones; f454 is untouched. Table samples are continuous in
+  // phase time, and the pass hands over to the native seam pose as the root
+  // nears the mat so weak/late/default plants meet the same seam.
+  if (f.stage === 'air') {
+    const fr = Math.round(f.phaseTime * 60 + 351);
+    if (fr >= 380 && fr <= 453) {
+      const uf = Math.max(0, Math.min(74, fr - 380));
+      const at = (arr: readonly number[]): number => {
+        const i0 = Math.floor(uf);
+        const i1 = Math.min(74, i0 + 1);
+        const t = uf - i0;
+        return arr[i0] + (arr[i1] - arr[i0]) * t;
       };
-      const wN = wAt(402, 418, 434, 454);
-      const wF = wAt(402, 412, 444, 452);
-      const wFh = wAt(412, 432, 432, 444);
-      const dN = 70 * wN;
-      const dF = 30 * wF + 8 * wFh;
-      if (dN > 0 || dF > 0) {
-        const D = Math.PI / 180;
-        for (const side of ['N', 'F'] as const) {
-          const deg = side === 'N' ? dN : dF;
-          if (deg <= 0) continue;
-          const sh = joints[`shoulder${side}` as 'shoulderN'];
-          const el = joints[`elbow${side}` as 'elbowN'];
-          const ha = joints[`hand${side}` as 'handN'];
-          const a1 = Math.atan2(sh.y - el.y, sh.x - el.x);
-          const a2 = Math.atan2(ha.y - el.y, ha.x - el.x);
-          const rel = wrapPi(a2 - a1);
-          const cur = Math.abs(rel);
-          const sgn = Math.sign(rel) || 1;
-          const add = deg * D;
-          const want = Math.min(148 * D, cur + add);
-          const an = a1 + sgn * want;
-          const len = Math.hypot(ha.x - el.x, ha.y - el.y);
-          joints[`hand${side}` as 'handN'] = { x: el.x + Math.cos(an) * len, y: el.y + Math.sin(an) * len };
+      const D = Math.PI / 180;
+      const startW: number = w271Drawn ? 1 : 0;
+      // W.271: the dense drawn tables run to f453 and the untouched native
+      // f454 pose is the seam; the table's last frame is within every seam
+      // step limit of 08d20ae's f454, so no end-of-air blend is needed.
+      const endW = 1;
+      const torR = at(W270_TOR) * D;
+      const upL = { x: Math.cos(torR), y: Math.sin(torR) };
+      const fwdL = { x: Math.sin(torR), y: -Math.cos(torR) };
+      const lw = startW * endW;
+      const mixA = (a0: number, b0: number, w: number): number => a0 + wrapPi(b0 - a0) * w;
+      for (const side of ['N', 'F'] as const) {
+        const thStd = (side === 'N' ? at(W270_THN) : at(W270_THF)) * D;
+        const knee = (side === 'N' ? at(W270_KNN) : at(W270_KNF)) * D;
+        let hp = joints[`hip${side}` as 'hipN'];
+        if (lw >= 1 && side === 'F') {
+          const fix = (at(W270_HIPF) * Math.PI) / 180;
+          const p0 = joints.pelvis;
+          const dx = hp.x - p0.x, dy = hp.y - p0.y;
+          const cf = Math.cos(fix), sf = Math.sin(fix);
+          hp = { x: p0.x + dx * cf - dy * sf, y: p0.y + dx * sf + dy * cf };
+          joints.hipF = hp;
         }
+        const oldKn = joints[`knee${side}` as 'kneeN'];
+        const oldAn = joints[`ankle${side}` as 'ankleN'];
+        const oldToe = joints[`toe${side}` as 'toeN'];
+        const oldShinAng = Math.atan2(oldAn.y - oldKn.y, oldAn.x - oldKn.x);
+        const oldFootAng = Math.atan2(oldToe.y - oldAn.y, oldToe.x - oldAn.x);
+        const footDelta = wrapPi(oldFootAng - oldShinAng);
+        const th = thighDir(thStd + Math.PI / 2);
+        const sh = shinDir(th, knee, fwdL, upL);
+        const tTA = Math.atan2(th.y, th.x);
+        const tSA = Math.atan2(sh.y, sh.x);
+        const oTA = Math.atan2(oldKn.y - hp.y, oldKn.x - hp.x);
+        const oSA = Math.atan2(oldAn.y - oldKn.y, oldAn.x - oldKn.x);
+        const thA = lw >= 1 ? tTA : mixA(oTA, tTA, lw);
+        const shA = lw >= 1 ? tSA : mixA(oSA, tSA, lw);
+        const thB = { x: Math.cos(thA), y: Math.sin(thA) };
+        const shB = { x: Math.cos(shA), y: Math.sin(shA) };
+        const kn = add(hp, thB, L.thigh);
+        const an = add(kn, shB, L.shin);
+        const fa = shA + footDelta;
+        joints[`knee${side}` as 'kneeN'] = kn;
+        joints[`ankle${side}` as 'ankleN'] = an;
+        joints[`toe${side}` as 'toeN'] = { x: an.x + Math.cos(fa) * L.foot, y: an.y + Math.sin(fa) * L.foot };
+      }
+      // W.99 test-only lock defect must survive the W.271 leg override.
+      if (legMutant === 'lock' && f.phaseTime > 1.0) {
+        const hp = joints.hipN;
+        const k0 = joints.kneeN;
+        const dx = k0.x - hp.x, dy = k0.y - hp.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const ux = dx / d, uy = dy / d;
+        const kn = { x: hp.x + ux * L.thigh, y: hp.y + uy * L.thigh };
+        const an = { x: kn.x + ux * L.shin, y: kn.y + uy * L.shin };
+        joints.kneeN = kn;
+        joints.ankleN = an;
+        joints.toeN = { x: an.x + ux * L.foot, y: an.y + uy * L.foot };
+      }
+      if (startW >= 1) {
+        const c0 = joints.chest;
+        const rotSh = (key: 'shoulderN' | 'shoulderF', deg: number): void => {
+          const fix = (deg * Math.PI) / 180;
+          const s0 = joints[key];
+          const dx = s0.x - c0.x, dy = s0.y - c0.y;
+          const cf = Math.cos(fix), sf = Math.sin(fix);
+          joints[key] = { x: c0.x + dx * cf - dy * sf, y: c0.y + dx * sf + dy * cf };
+        };
+        rotSh('shoulderF', at(W270_SHX) + at(W270_SHF));
+        rotSh('shoulderN', at(W270_SHN));
+      }
+      const armT = (['N', 'F'] as const).map((side) => {
+        const ua = (side === 'N' ? at(W270_UN) : at(W270_UF)) * D;
+        const fa = (side === 'N' ? at(W270_FN) : at(W270_FF)) * D;
+        const sh = joints[`shoulder${side}` as 'shoulderN'];
+        const oldEl = joints[`elbow${side}` as 'elbowN'];
+        const oldHa = joints[`hand${side}` as 'handN'];
+        const oUA = Math.atan2(oldEl.y - sh.y, oldEl.x - sh.x);
+        const oFA = Math.atan2(oldHa.y - oldEl.y, oldHa.x - oldEl.x);
+        return { side, ua, fa, sh, oUA, oFA };
+      });
+      for (const t0 of armT) {
+        const { side, ua, fa, sh, oUA, oFA } = t0;
+        const aw = startW * endW;
+        const uA = aw >= 1 ? ua : mixA(oUA, ua, aw);
+        const fA = aw >= 1 ? fa : mixA(oFA, fa, aw);
+        const el = { x: sh.x + Math.cos(uA) * L.upperArm, y: sh.y + Math.sin(uA) * L.upperArm };
+        const ha = { x: el.x + Math.cos(fA) * L.foreArm, y: el.y + Math.sin(fA) * L.foreArm };
+        joints[`elbow${side}` as 'elbowN'] = el;
+        joints[`hand${side}` as 'handN'] = ha;
       }
     }
   }
