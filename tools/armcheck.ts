@@ -7,7 +7,7 @@
 // shoulder on its hand's reach circle (buildRig's `seat`), and this tool is the
 // guard for it.
 //
-// The facts, on the game's 1/240 s and through the RENDERER'S OWN CHAIN (the
+// The facts, on the game's 60 Hz drawn rows (one row per tick, sim.tickDraw) through the RENDERER'S OWN CHAIN (the
 // previous elbow and the previous elbow direction, `{n,f,dn,df}` - a bare
 // buildRig(f) invents its own elbow side on the flight frames):
 //
@@ -28,7 +28,7 @@
 // 4 cm over-reach in the flight, an elbow bent past its stop) plus a run and a
 // land over-reach, so every reach fact has teeth of its own.
 import { VaultSim, C } from '../src/sim';
-import { buildRig, L, PRESS_ANGLE_STOP } from '../src/rig';
+import { buildRig, L, PRESS_ANGLE_STOP, resetDrawLimit } from '../src/rig';
 import { polePoint } from '../src/pole';
 
 type Vec = { x: number; y: number };
@@ -82,6 +82,8 @@ type Run = {
 const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, plantQ: number): Run => {
   const sim = new VaultSim();
   sim.reset();
+  resetDrawLimit();
+  sim.tickDraw = true;
   sim.runQ = runQ;
   sim.plantQ = plantQ;
   sim.onStrideCycle = null;
@@ -94,7 +96,12 @@ const runOnce = (label: string, swingAt: number, turnAt: number, runQ: number, p
   const gripU: number[] = [];
   let swung = false;
   let turned = false;
+  let lastTick = -1;
   const probe = (): void => {
+    // W.274: the canonical 60 Hz tick row only (one row per tick)
+    const tk = Math.floor(sim.time * 60 + 1e-6);
+    if (tk < 1 || tk === lastTick) return;
+    lastTick = tk;
     const f = sim.frame();
     if (f.stage === 'run' && prevStage !== 'run') prev = undefined;
     prevStage = f.stage;
@@ -192,7 +199,7 @@ const worstIn = (run: Run, st: string): Row | null => {
 };
 
 console.log('=== PASS W.92: THE ARMS, EVERY DRAWN FRAME OF EVERY STAGE ===');
-console.log(`  arm limit ${arms.toFixed(3)} m (upper ${L.upperArm} + fore ${L.foreArm}); drawn through the renderer's {n,f,dn,df} chain at 1/240 s`);
+console.log(`  arm limit ${arms.toFixed(3)} m (upper ${L.upperArm} + fore ${L.foreArm}); drawn through the renderer's {n,f,dn,df} chain at 60 Hz (one row per tick)`);
 console.log('  attempt        ' + STAGES.map((s) => s.padStart(22)).join(''));
 for (const r of runs) {
   const cells = STAGES.map((s) => {
@@ -270,7 +277,7 @@ const MUTS: { key: string; label: string; run: (rs: Run[]) => void }[] = [
     run: (rs) => {
       for (const r of rs) {
         const w = worstIn(r, 'pole');
-        if (w) bump(w, 0.05);
+        if (w) bump(w, 0.05 - w.over);
       }
     },
   },
@@ -280,7 +287,7 @@ const MUTS: { key: string; label: string; run: (rs: Run[]) => void }[] = [
     run: (rs) => {
       for (const r of rs) {
         const w = worstIn(r, 'air');
-        if (w) bump(w, 0.04);
+        if (w) bump(w, 0.04 - w.over);
       }
     },
   },
@@ -290,7 +297,7 @@ const MUTS: { key: string; label: string; run: (rs: Run[]) => void }[] = [
     run: (rs) => {
       for (const r of rs) {
         const w = worstIn(r, 'run');
-        if (w) bump(w, 0.05);
+        if (w) bump(w, 0.05 - w.over);
       }
     },
   },
@@ -300,7 +307,7 @@ const MUTS: { key: string; label: string; run: (rs: Run[]) => void }[] = [
     run: (rs) => {
       for (const r of rs) {
         const w = worstIn(r, 'land');
-        if (w) bump(w, 0.05);
+        if (w) bump(w, 0.05 - w.over);
       }
     },
   },

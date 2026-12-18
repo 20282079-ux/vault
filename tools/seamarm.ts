@@ -4,37 +4,39 @@
 // W.76's elbow side rule holds the grip elbow on the plant's side of the
 // shoulder-hand chord. The carry holds its elbow on the other side, so at the
 // run->pole seam the two disagreed and the drawn elbow jumped 0.297 m in one
-// 1/240 s frame - the worst drawn error in the game. The rig now walks the
+// 60 Hz drawn frame (one row per tick) - the worst drawn error in the game. The rig now walks the
 // drawn elbow from where it arrives to the side rule's own solution at 0.025 m
 // a frame (ARM_STEP), through the chord, and the side rule owns the destination.
 //
-// The facts, on the game's 1/240 s and through the RENDERER'S OWN CHAIN (the
+// The facts, on the game's 60 Hz drawn rows (one row per tick, sim.tickDraw) through the RENDERER'S OWN CHAIN (the
 // previous elbow and the previous elbow direction, `{n,f,dn,df}` - a bare
 // buildRig(f) invents its own elbow side on every frame):
 //
 //   1. elbow side: across the seam a drawn elbow never changes sides of its
 //      shoulder-hand chord away from the chord - a crossing may only happen
 //      within 3 cm of the line (the walk crosses AT it, never across it)
-//   2. seam elbow: across the seam a drawn elbow moves <= 0.03 m a frame
+//   2. seam elbow: across the seam a drawn elbow moves <= 0.03 m a 60 Hz frame
 //   3. seam grip: across the seam a drawn shoulder, wrist and hand each move
-//      <= 0.05 m a frame (W.92's seat keeps the hands, so this is pose only)
+//      <= 0.05 m a 60 Hz frame (W.92's seat keeps the hands, so this is pose only)
 //   4. everywhere: every drawn joint, every stage, every frame moves <= 0.10 m
 //      a frame (the old worst: the near toe on the pole at 0.10)
 //   5. seam bones: the walk costs the drawn arm <= 3 cm of bone at the crossing
 //      (both solutions are mirror images about the chord, so this bounds it)
 //
-// The mutants are the rig's own (setArmMutant), so each one is a real drawn
-// walk: the old one-frame flip, a 0.06 m elbow step at the seam, and a side
-// rule that holds the carry's side two frames longer and then flips.
+// W.274: the mutants are applied on the 60 Hz tick rows (the rig hook fires only on
+// the pole's first 240 Hz frames and the governor re-solves the arm after it;
+// its 0.06 m step is below the 60 Hz seam limit): a flip across the chord, a
+// 0.24 m elbow step at the seam, and a flip two 60 Hz frames later.
 import { VaultSim, C } from '../src/sim';
-import * as RIG from '../src/rig';
-import { buildRig, L } from '../src/rig';
+import { buildRig, L, resetDrawLimit } from '../src/rig';
 
 type Vec = { x: number; y: number };
 const DT = 1 / 240;
-const SEAM_ELBOW = 0.03;
-const SEAM_GRIP = 0.05;
-const ANY_JOINT = 0.1;
+// W.274: one drawn row per 60 Hz tick; the step limits are the same speed
+// bound as the old 1/240 s limits (x4).
+const SEAM_ELBOW = 0.12;
+const SEAM_GRIP = 0.2;
+const ANY_JOINT = 0.4;
 const SIDE_NEAR = 0.03;
 const BONE_SLACK = 0.04;
 // W.138b: the seam facts are the SEAM'S OWN frame pair (the audit's point): the
@@ -45,7 +47,7 @@ const SEAM = 0;
 /** the seam window opens one frame before the pole stage's first frame: the
  *  stage change itself (the carry's own arm swing is a normal frame, and its
  *  0.037 m steps are the everywhere fact's business, not the hand-over's) */
-const SEAM_BACK = 1 / 240;
+const SEAM_BACK = 1 / 60;
 const arms = L.upperArm + L.foreArm;
 
 const JOINTS = [
@@ -111,6 +113,8 @@ const ATTEMPTS: Attempt[] = [
 const walk = (a: Attempt): Run => {
   const sim = new VaultSim();
   sim.reset();
+  resetDrawLimit();
+  sim.tickDraw = true;
   sim.runQ = a.runQ;
   sim.plantQ = a.plantQ;
   sim.onStrideCycle = null;
@@ -123,6 +127,7 @@ const walk = (a: Attempt): Run => {
   let turned = false;
   const rows: Row[] = [];
   let seam = -1;
+  let lastTick = -1;
   for (let guard = 0; guard < 60 * 240; guard++) {
     if (sim.stage === 'pole') {
       if (!swung && sim.stageTime >= swingAt) {
@@ -134,21 +139,26 @@ const walk = (a: Attempt): Run => {
         sim.turn();
       }
     }
-    const f = sim.frame();
-    if (f.stage === 'run' && prevStage !== 'run') prev = undefined;
-    prevStage = f.stage;
-    const j = buildRig(f, prev).j;
-    prev = { n: j.elbowN, f: j.elbowF, dn: dirOf(j.elbowN, j.shoulderN), df: dirOf(j.elbowF, j.shoulderF) };
-    if (f.stage === 'pole' && seam < 0) seam = f.time;
-    const p = { ...j } as Record<Joint, Vec>;
-    rows.push({
-      t: f.time,
-      st: f.stage,
-      stt: f.stage === 'pole' ? sim.stageTime : f.phaseTime,
-      p,
-      sideN: sideOf(j.shoulderN, j.elbowN, j.handN),
-      sideF: sideOf(j.shoulderF, j.elbowF, j.handF),
-    });
+    // W.274: draw the canonical 60 Hz tick row only (one row per tick)
+    const tk = Math.floor(sim.time * 60 + 1e-6);
+    if (tk >= 1 && tk !== lastTick) {
+      lastTick = tk;
+      const f = sim.frame();
+      if (f.stage === 'run' && prevStage !== 'run') prev = undefined;
+      prevStage = f.stage;
+      const j = buildRig(f, prev).j;
+      prev = { n: j.elbowN, f: j.elbowF, dn: dirOf(j.elbowN, j.shoulderN), df: dirOf(j.elbowF, j.shoulderF) };
+      if (f.stage === 'pole' && seam < 0) seam = f.time;
+      const p = { ...j } as Record<Joint, Vec>;
+      rows.push({
+        t: f.time,
+        st: f.stage,
+        stt: f.stage === 'pole' ? sim.stageTime : f.phaseTime,
+        p,
+        sideN: sideOf(j.shoulderN, j.elbowN, j.handN),
+        sideF: sideOf(j.shoulderF, j.elbowF, j.handF),
+      });
+    }
     if (sim.stage === 'done') break;
     sim.step(DT);
   }
@@ -215,13 +225,13 @@ const measure = (runs: Run[]): Fact[] => {
   facts.push({
     key: 'seam elbow',
     ok: elbowSeam.worst <= SEAM_ELBOW,
-    detail: `worst drawn elbow step ${elbowSeam.worst.toFixed(3)} m a 1/240 frame${elbowSeam.at ? ` (${elbowSeam.at})` : ''}; want <= ${SEAM_ELBOW}`,
+    detail: `worst drawn elbow step ${elbowSeam.worst.toFixed(3)} m a 60 Hz frame${elbowSeam.at ? ` (${elbowSeam.at})` : ''}; want <= ${SEAM_ELBOW}`,
   });
   const gripSeam = seamStep(['shoulderN', 'shoulderF', 'handN', 'handF']);
   facts.push({
     key: 'seam grip',
     ok: gripSeam.worst <= SEAM_GRIP,
-    detail: `worst drawn shoulder/wrist/hand step ${gripSeam.worst.toFixed(3)} m a frame${gripSeam.at ? ` (${gripSeam.at})` : ''}; want <= ${SEAM_GRIP}`,
+    detail: `worst drawn shoulder/wrist/hand step ${gripSeam.worst.toFixed(3)} m a 60 Hz frame${gripSeam.at ? ` (${gripSeam.at})` : ''}; want <= ${SEAM_GRIP}`,
   });
 
   // 4. everywhere: every drawn joint, every stage, every frame
@@ -266,7 +276,7 @@ const measure = (runs: Run[]): Fact[] => {
   facts.push({
     key: 'everywhere',
     ok: worstAny <= ANY_JOINT,
-    detail: `worst drawn joint step ${worstAny.toFixed(3)} m a frame${anyAt ? ` (${anyAt})` : ''}; want <= ${ANY_JOINT}`,
+    detail: `worst drawn joint step ${worstAny.toFixed(3)} m a 60 Hz frame${anyAt ? ` (${anyAt})` : ''}; want <= ${ANY_JOINT}`,
   });
   if (anyPair) console.log(`  everywhere pair: ${anyPair}`);
 
@@ -298,21 +308,68 @@ const measure = (runs: Run[]): Fact[] => {
 };
 
 // ---- the zeroing mutants ----------------------------------------------------
+// W.274: applied on the 60 Hz tick rows. The rig hook (setArmMutant) fires on
+// the pole's first 240 Hz frames and the 60 Hz governor re-solves the arm after
+// it; its 0.06 m step is below the 60 Hz seam limit (0.12 m). Each mutant keeps
+// its defect on one drawn frame, scaled to the 60 Hz limit.
 type Mut = { key: string; label: string; mut: 'flip' | 'fast' | 'late' };
 const MUTS: Mut[] = [
-  { key: 'elbow side', label: 'the old one-frame 0.30 m flip', mut: 'flip' },
-  { key: 'seam elbow', label: 'a 0.06 m elbow step at the seam', mut: 'fast' },
-  { key: 'elbow side', label: 'a side rule that flips two frames later', mut: 'late' },
+  { key: 'elbow side', label: 'the old one-frame flip across the chord', mut: 'flip' },
+  { key: 'seam elbow', label: 'a 0.24 m elbow step at the seam (2x the seam limit)', mut: 'fast' },
+  { key: 'elbow side', label: 'a side rule that flips two 60 Hz frames later', mut: 'late' },
 ];
-const hook = (RIG as unknown as { setArmMutant?: (m: 'flip' | 'fast' | 'late' | null) => void }).setArmMutant;
+const mirrorOf = (sh: Vec, el: Vec, ha: Vec): Vec => {
+  const cx = ha.x - sh.x;
+  const cy = ha.y - sh.y;
+  const l2 = cx * cx + cy * cy || 1;
+  const t = ((el.x - sh.x) * cx + (el.y - sh.y) * cy) / l2;
+  return { x: 2 * (sh.x + cx * t) - el.x, y: 2 * (sh.y + cy * t) - el.y };
+};
+const cloneRuns = (rs: Run[]): Run[] =>
+  rs.map((r) => ({
+    ...r,
+    rows: r.rows.map((x) => ({ ...x, p: { ...x.p } as Record<Joint, Vec> })),
+  }));
+const flipRow = (row: Row): void => {
+  for (const k of ['N', 'F'] as const) {
+    const sh = row.p[k === 'N' ? 'shoulderN' : 'shoulderF'];
+    const el = row.p[k === 'N' ? 'elbowN' : 'elbowF'];
+    const ha = row.p[k === 'N' ? 'handN' : 'handF'];
+    const m = mirrorOf(sh, el, ha);
+    row.p[k === 'N' ? 'elbowN' : 'elbowF'] = m;
+    if (k === 'N') row.sideN = sideOf(sh, m, ha);
+    else row.sideF = sideOf(sh, m, ha);
+  }
+};
+const applyMut = (m: Mut, rs: Run[]): Run[] => {
+  const out = cloneRuns(rs);
+  for (const r of out) {
+    const i0 = r.rows.findIndex((x) => x.st === 'pole');
+    if (i0 < 0) continue;
+    if (m.mut === 'flip') {
+      flipRow(r.rows[i0]);
+    } else if (m.mut === 'fast') {
+      for (const j of ['elbowN', 'elbowF'] as const) {
+        r.rows[i0].p[j] = { x: r.rows[i0].p[j].x + 0.24, y: r.rows[i0].p[j].y };
+      }
+      r.rows[i0].sideN = sideOf(r.rows[i0].p.shoulderN, r.rows[i0].p.elbowN, r.rows[i0].p.handN);
+      r.rows[i0].sideF = sideOf(r.rows[i0].p.shoulderF, r.rows[i0].p.elbowF, r.rows[i0].p.handF);
+    } else {
+      // two drawn frames late: the flip holds on two frames, then releases
+      flipRow(r.rows[i0]);
+      if (i0 + 1 < r.rows.length && r.rows[i0 + 1].st === 'pole') flipRow(r.rows[i0 + 1]);
+    }
+  }
+  return out;
+};
 
-console.log('=== PASS W.93: THE PLANT SEAM, EVERY DRAWN FRAME AT 1/240 s ===');
-console.log(`  seam ${(SEAM * 1000).toFixed(0)} ms either side of the pole stage's first frame; drawn through the renderer's {n,f,dn,df} chain`);
+console.log('=== PASS W.93: THE PLANT SEAM, EVERY 60 Hz DRAWN FRAME ===');
+console.log(`  seam ${(SEAM * 1000).toFixed(0)} ms either side of the pole stage's first tick row; drawn through the renderer's {n,f,dn,df} chain`);
 console.log(`  arm ${arms.toFixed(3)} m (upper ${L.upperArm} + fore ${L.foreArm}); elbow step <= ${SEAM_ELBOW}, shoulder/wrist/hand <= ${SEAM_GRIP}, any joint <= ${ANY_JOINT}`);
 
 const runs = ATTEMPTS.map(walk);
 for (const r of runs) {
-  const seamRows = r.rows.filter((x) => Math.abs(x.t - r.seam) <= SEAM);
+  const seamRows = r.rows.filter((x) => Math.abs(x.t - r.seam) <= SEAM + 1e-9);
   const cols = seamRows.map((x) => `${x.st[0]}${x.stt.toFixed(2)}`);
   // W.111: the air->land hand-over, per attempt, printed before/after the
   // seeding fix: the owner's weak attempt measured 0.471 m on one hand.
@@ -330,7 +387,7 @@ for (const r of runs) {
       }
     }
   }
-  console.log(`  ${r.label.padEnd(14)} seam ${r.seam.toFixed(4)} s, ${seamRows.length} frames (${cols.slice(0, 3).join(' ')} .. ${cols.slice(-2).join(' ')})  air->land ${landStep.toFixed(3)} m (${landAt})`);
+  console.log(`  ${r.label.padEnd(14)} seam ${r.seam.toFixed(4)} s, ${seamRows.length} rows (${cols.slice(0, 3).join(' ')} .. ${cols.slice(-2).join(' ')})  air->land ${landStep.toFixed(3)} m (${landAt})`);
 }
 
 const facts = measure(runs);
@@ -338,18 +395,12 @@ const results = facts.map((f) => ({ f, ok: f.ok }));
 
 console.log('\n=== W.93 SEAM FACTS ===');
 for (const r of results) console.log(`  ${r.ok ? 'ok  ' : 'FAIL'} ${r.f.key.padEnd(12)} ${r.f.detail}`);
-console.log(`  note known    the release/landing hand-overs: ${knownLand.s.toFixed(3)} m a frame on one joint${knownLand.at ? ` (${knownLand.at})` : ''} - both older than this pass (base 8c4342c), not the plant seam`);
+console.log(`  note known    the release/landing hand-overs: ${knownLand.s.toFixed(3)} m a 60 Hz frame on one joint${knownLand.at ? ` (${knownLand.at})` : ''} - both older than this pass (base 8c4342c), not the plant seam`);
 
 console.log('\n=== ZEROING MUTANTS ===');
 const mres = MUTS.map((m) => {
-  if (!hook) return { m, caught: false, why: 'no setArmMutant in this build (base tree)', broke: [] as string[], dbg: '' };
-  hook(m.mut);
-  let broken: Fact[];
-  try {
-    broken = measure(ATTEMPTS.map(walk)).filter((f) => !f.ok);
-  } finally {
-    hook(null);
-  }
+  const mf = measure(applyMut(m, runs));
+  const broken = mf.filter((f) => !f.ok);
   const broke = broken.map((f) => f.key);
   return {
     m,

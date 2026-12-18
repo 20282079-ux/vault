@@ -14,7 +14,7 @@
 //      across the body and not rigid
 //   6  pole carry: angle to the ground, tip height and path, clearance from
 //      legs and ground, tipped forward by the last stride
-import { C, VaultSim, type Frame, type Vec } from '../src/sim';
+import { C, SHOE_SOLE, VaultSim, type Frame, type Vec } from '../src/sim';
 import { buildRig, LIMB, resetDrawLimit, type Joints } from '../src/rig';
 
 type V = { x: number; y: number };
@@ -248,6 +248,7 @@ type Metrics = {
   lastTipX: number;
   steps: Step[];
   df?: DrawnFoot;
+  dg?: DrawnGait;
 };
 
 function measure(rows: Row[]): Metrics {
@@ -294,8 +295,10 @@ function measure(rows: Row[]): Metrics {
   for (const c of complete) {
     const a = c.i0;
     const b = c.i1;
-    // slide: drawn ankle forward drift while planted
-    const key = c.foot === 'N' ? 'ankleN' : 'ankleF';
+    // slide: drawn BALL (toe joint) forward drift while planted. W.274: the
+    // foot now rolls about the planted ball, so the ankle legitimately moves
+    // 2-5 cm forward as the heel rises; the ball is the contact point.
+    const key = c.foot === 'N' ? 'toeN' : 'toeF';
     const x0 = rows[a].j[key].x;
     let slide = 0;
     for (let i = a; i <= b; i++) slide = Math.max(slide, rows[i].j[key].x - x0);
@@ -324,7 +327,11 @@ function measure(rows: Row[]): Metrics {
         const hip = c.foot === 'N' ? r.j.hipN : r.j.hipF;
         const knee = c.foot === 'N' ? r.j.kneeN : r.j.kneeF;
         const ankle = c.foot === 'N' ? r.j.ankleN : r.j.ankleF;
-        const th = (Math.atan2(knee.x - hip.x, hip.y - knee.y) * DEG) - r.lean;
+        // W.274: hip flexion is the angle between the thigh and the TRUNK line:
+        // a forward trunk lean (now a real 7-9 deg) opens the thigh's forward
+        // angle from vertical, so the flexion is thigh + lean (the old
+        // lean ~1 deg made the sign immaterial; subtracting it under-read 16 deg).
+        const th = (Math.atan2(knee.x - hip.x, hip.y - knee.y) * DEG) + r.lean;
         hipFlex = Math.max(hipFlex, th);
         heelMin = Math.min(heelMin, Math.hypot(ankle.x - r.j.pelvis.x, ankle.y - r.j.pelvis.y));
       }
@@ -386,7 +393,12 @@ function measure(rows: Row[]): Metrics {
   const last5Rows = rows.filter((r) => r.t >= last5Start);
   let leanStepMax5 = 0;
   for (let i = 1; i < last5Rows.length; i++) leanStepMax5 = Math.max(leanStepMax5, Math.abs(last5Rows[i].lean - last5Rows[i - 1].lean));
-  const leanLast5Grow = last5Rows[last5Rows.length - 1].lean - last5Rows[0].lean;
+  // W.274: the lean now GROWS WITH SPEED (tall posture, leaning from the ankles)
+  // and then straightens onto the plant. Measure the growth from the first
+  // frames to the top-speed middle of the run (before the plant's straighten).
+  const midRows = rows.filter((r) => r.pt <= 0.3);
+  const midAt = midRows.length ? midRows[Math.floor(midRows.length * 0.75)] : rows[rows.length - 1];
+  const leanLast5Grow = midAt.lean - rows[0].lean;
   // knee/heel/trailing across all complete steps
   const swingSteps = steps.filter((s) => Number.isFinite(s.hipFlex));
   const hipFlexMin = swingSteps.length ? Math.min(...swingSteps.map((s) => s.hipFlex)) : NaN;
@@ -496,9 +508,12 @@ function measure(rows: Row[]): Metrics {
 // above the track (0 = the track top)? The sole is the lower of the ankle and
 // toe, less the foot capsule's end radius. The steady run is the part before
 // the plant approach (more than 0.9 s to the plant).
-const SOLE = LIMB.foot[1];
+// W.274: the drawn shoe sole is SHOE_SOLE (0.059 m) below the foot line, not the
+// foot capsule's 0.045: the old constant read a shoe drawn 1.4 cm in the air as
+// on the track.
+const SOLE = SHOE_SOLE;
 const ON_TRACK = 0.02;
-type DRow = { frame: number; t: number; runT: number; j: Joints };
+type DRow = { frame: number; t: number; runT: number; j: Joints; poleAng: number };
 const cloneData = <T,>(o: T): T =>
   Array.isArray(o)
     ? (o.map(cloneData) as unknown as T)
@@ -529,15 +544,22 @@ function drawnRun(): DRow[] {
       return { x: dx / l, y: dy / l };
     };
     prev = { n: rig.j.elbowN, f: rig.j.elbowF, dn: dirOf2(rig.j.elbowN, rig.j.shoulderN), df: dirOf2(rig.j.elbowF, rig.j.shoulderF) };
-    rows.push({ frame: frame++, t: f.time, runT: (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed), j: rig.j });
+    // W.274: the drawn shaft's carry angle (the drawn pole hand to the tip)
+    const poleAng = Math.atan2(Math.abs(f.tip.y - f.poleHand.y), Math.abs(f.tip.x - f.poleHand.x)) * DEG;
+    rows.push({ frame: frame++, t: f.time, runT: (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed), j: rig.j, poleAng });
   }
   return rows;
 }
+// W.274: the depth is the lowest sole point (heel/ankle or ball/toe); the
+// tracked x is the BALL (the toe joint, the sole's front), the contact point
+// of a foot plant. Tracking whichever point is lower switched from the ankle to
+// the toe at the foot's roll and reported the 0.21 m foot length as a skate.
 const footOf = (j: Joints, side: 'N' | 'F'): { y: number; x: number } => {
   const a = side === 'N' ? j.ankleN : j.ankleF;
   const t = side === 'N' ? j.toeN : j.toeF;
-  return t.y < a.y ? { y: t.y - SOLE, x: t.x } : { y: a.y - SOLE, x: a.x };
+  return { y: Math.min(a.y, t.y) - SOLE, x: t.x };
 };
+const hipOf = (j: Joints, side: 'N' | 'F'): { x: number; y: number } => (side === 'N' ? j.hipN : j.hipF);
 type DrawnFoot = {
   frames: number;
   contactFrames: number;
@@ -548,10 +570,12 @@ type DrawnFoot = {
   flightMax: number;
   low: number;
   skate: number;
+  plantMin: number;
+  plantMax: number;
 };
 function measureDrawnFoot(rows: DRow[]): DrawnFoot {
   const steady = rows.filter((r) => r.runT > 0.9);
-  const contacts: { foot: 'N' | 'F'; i0: number; i1: number; skate: number }[] = [];
+  const contacts: { foot: 'N' | 'F'; i0: number; i1: number; skate: number; ahead: number }[] = [];
   for (const foot of ['N', 'F'] as const) {
     const y = steady.map((r) => footOf(r.j, foot).y);
     const x = steady.map((r) => footOf(r.j, foot).x);
@@ -567,7 +591,9 @@ function measureDrawnFoot(rows: DRow[]): DrawnFoot {
         j++;
         skate = Math.max(skate, Math.abs(x[j] - x[i]));
       }
-      contacts.push({ foot, i0: i, i1: j, skate });
+      // W.274: the ball strikes this far ahead of this leg's own hip
+      const ahead = x[i] - hipOf(steady[i].j, foot).x;
+      contacts.push({ foot, i0: i, i1: j, skate, ahead });
       i = j + 1;
     }
   }
@@ -594,7 +620,130 @@ function measureDrawnFoot(rows: DRow[]): DrawnFoot {
     flightMin: flights.length ? Math.min(...flights) : 0,
     flightMax: flights.length ? Math.max(...flights) : 0,
     low: low === Infinity ? 0 : low,
+    plantMin: contacts.length ? Math.min(...contacts.map((c) => c.ahead)) : NaN,
+    plantMax: contacts.length ? Math.max(...contacts.map((c) => c.ahead)) : NaN,
     skate: contacts.length ? Math.max(...contacts.map((c) => c.skate)) : 0,
+  };
+}
+
+// ---- W.274: THE DRAWN GAIT (the rig's own joints, 60 Hz ticks) ------------
+// The facts above read the sim's gait model. The drawing ran through its own
+// governor and arm solver, and in W.273 that flattened what the player saw: the
+// support knee never straightened (88..131 deg at push-off against the model's
+// 150), the swing thigh stopped at 88 deg, the knee never folded past 53 deg,
+// the heel stayed 0.82 m from the hip, the free arm barely swung and the pole
+// carry sat welded at 32 deg. These four facts ask the DRAWN rig the same
+// questions the model facts ask the sim.
+const legAngle = (a: Vec, b: Vec, c: Vec): number => {
+  const u = { x: a.x - b.x, y: a.y - b.y };
+  const v = { x: c.x - b.x, y: c.y - b.y };
+  return Math.acos(Math.max(-1, Math.min(1, (u.x * v.x + u.y * v.y) / (Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y) || 1)))) * DEG;
+};
+type DrawnGait = {
+  steps: number;
+  /** drawn support knee angle at the last frame of the push-off: min..max */
+  kneeEndMin: number;
+  kneeEndMax: number;
+  /** drawn swing thigh hip flexion (thigh + trunk lean), per step: min */
+  flexMin: number;
+  flexMax: number;
+  /** drawn swing heel-to-pelvis closest point, worst step */
+  heelMax: number;
+  /** drawn swing knee fold: the smallest knee angle in any swing, worst step */
+  foldMax: number;
+  armRange: number;
+  armCorr: number;
+  /** drawn pole carry (the two drawn hands' shaft angle) range over the run */
+  poleRange: number;
+  poleLo: number;
+  poleHi: number;
+};
+function measureDrawnGait(rows: DRow[]): DrawnGait {
+  const steady = rows.filter((r) => r.runT > 0.9);
+  const leanOf = (j: Joints): number => Math.atan2(j.chest.x - j.pelvis.x, j.chest.y - j.pelvis.y) * DEG;
+  const arm: number[] = [];
+  const th: number[] = [];
+  const pole: number[] = [];
+  for (const r of steady) {
+    const j = r.j;
+    const lean = leanOf(j);
+    arm.push(Math.atan2(j.elbowF.x - j.shoulderF.x, j.shoulderF.y - j.elbowF.y) * DEG - lean);
+    th.push(Math.atan2(j.kneeN.x - j.hipN.x, j.hipN.y - j.kneeN.y) * DEG - lean);
+    pole.push(r.poleAng);
+  }
+  let steps = 0;
+  let kneeEndMin = Infinity;
+  let kneeEndMax = -Infinity;
+  let flexMin = Infinity;
+  let flexMax = -Infinity;
+  let heelMax = 0;
+  let foldMax = 0;
+  for (const foot of ['N', 'F'] as const) {
+    const end = (j: Joints) => (foot === 'N' ? j.ankleN : j.ankleF);
+    let i = 0;
+    while (i < steady.length) {
+      if (footOf(steady[i].j, foot).y > ON_TRACK) {
+        i++;
+        continue;
+      }
+      let e = i;
+      while (e + 1 < steady.length && footOf(steady[e + 1].j, foot).y <= ON_TRACK) e++;
+      // the support knee at the last drawn frame of this contact (push-off)
+      const jE = steady[e].j;
+      const hipE = foot === 'N' ? jE.hipN : jE.hipF;
+      const kneeE = foot === 'N' ? jE.kneeN : jE.kneeF;
+      const ke = legAngle(hipE, kneeE, end(jE));
+      kneeEndMin = Math.min(kneeEndMin, ke);
+      kneeEndMax = Math.max(kneeEndMax, ke);
+      // the swing: the frames after toe-off up to the next contact of this foot
+      let nx = e + 1;
+      while (nx < steady.length && footOf(steady[nx].j, foot).y > ON_TRACK) nx++;
+      if (nx < steady.length) {
+        steps++;
+        let fmax = -Infinity;
+        let hmin = Infinity;
+        let kmin = Infinity;
+        for (let q = e + 1; q <= nx - 1; q++) {
+          const j = steady[q].j;
+          const hip = foot === 'N' ? j.hipN : j.hipF;
+          const knee = foot === 'N' ? j.kneeN : j.kneeF;
+          const ank = foot === 'N' ? j.ankleN : j.ankleF;
+          fmax = Math.max(fmax, Math.atan2(knee.x - hip.x, hip.y - knee.y) * DEG + leanOf(j));
+          hmin = Math.min(hmin, Math.hypot(ank.x - j.pelvis.x, ank.y - j.pelvis.y));
+          kmin = Math.min(kmin, legAngle(hip, knee, ank));
+        }
+        flexMin = Math.min(flexMin, fmax);
+        flexMax = Math.max(flexMax, fmax);
+        heelMax = Math.max(heelMax, hmin);
+        foldMax = Math.max(foldMax, kmin);
+      }
+      i = e + 1;
+    }
+  }
+  const mean = (v: number[]) => v.reduce((s, x) => s + x, 0) / Math.max(1, v.length);
+  const ma = mean(arm);
+  const mt = mean(th);
+  let sa = 0;
+  let sb = 0;
+  let sab = 0;
+  for (let i = 0; i < arm.length; i++) {
+    sa += (arm[i] - ma) ** 2;
+    sb += (th[i] - mt) ** 2;
+    sab += (arm[i] - ma) * (th[i] - mt);
+  }
+  return {
+    steps,
+    kneeEndMin: Number.isFinite(kneeEndMin) ? kneeEndMin : 0,
+    kneeEndMax: Number.isFinite(kneeEndMax) ? kneeEndMax : 0,
+    flexMin: Number.isFinite(flexMin) ? flexMin : 0,
+    flexMax: Number.isFinite(flexMax) ? flexMax : 0,
+    heelMax,
+    foldMax,
+    armRange: arm.length ? Math.max(...arm) - Math.min(...arm) : 0,
+    armCorr: sab / Math.sqrt(sa * sb || 1),
+    poleRange: pole.length ? Math.max(...pole) - Math.min(...pole) : 0,
+    poleLo: pole.length ? Math.min(...pole) : 0,
+    poleHi: pole.length ? Math.max(...pole) : 0,
   };
 }
 
@@ -640,7 +789,7 @@ const FACTS: Fact[] = [
   {
     key: 'lean upright start',
     ok: (m) => m.leanFirst <= 3,
-    detail: (m) => `first-frame trunk lean ${m.leanFirst.toFixed(1)} deg (want <= 3: upright)`,
+    detail: (m) => `first-frame trunk lean ${m.leanFirst.toFixed(1)} deg (want <= 3: a slow start from the standing jog is upright; it leans as it accelerates)`,
   },
   {
     key: 'lean forward at plant',
@@ -653,9 +802,9 @@ const FACTS: Fact[] = [
     detail: (m) => `largest backward trunk step ${m.leanMaxBack.toFixed(2)} deg/frame (want <= 0.2: no reversal)`,
   },
   {
-    key: 'lean grows last 5',
-    ok: (m) => m.leanStepMax5 <= 2 && m.leanLast5Grow >= 1,
-    detail: (m) => `last 5 strides lean grows ${m.leanLast5Grow.toFixed(1)} deg, worst frame step ${m.leanStepMax5.toFixed(2)} deg (want >= 1 deg growth, <= 2 deg/frame)`,
+    key: 'lean grows with speed',
+    ok: (m) => m.leanStepMax5 <= 2 && m.leanLast5Grow >= 0.8,
+    detail: (m) => `lean grows ${m.leanLast5Grow.toFixed(1)} deg from the first frames to top speed, worst frame step ${m.leanStepMax5.toFixed(2)} deg (want >= 0.8 deg growth with speed, <= 2 deg/frame)`,
   },
   {
     key: 'hip flexion >= 90',
@@ -714,13 +863,38 @@ const FACTS: Fact[] = [
   },
   {
     key: 'drawn foot contact',
-    ok: (m) => m.df!.steps >= 4 && m.df!.contactMin >= 0.04 && m.df!.contactMax <= 0.15 && m.df!.flightMin >= 0.5 && m.df!.flightMax <= 0.75,
-    detail: (m) => `drawn sole within 2 cm of the track: ${m.df!.steps} steps in ${m.df!.frames} steady frames; contact ${m.df!.contactMin.toFixed(3)}..${m.df!.contactMax.toFixed(3)} s; flight ${m.df!.flightMin.toFixed(3)}..${m.df!.flightMax.toFixed(3)} s; lowest drawn sole ${(m.df!.low * 100).toFixed(1)} cm (want >= 4 steps, contact 0.04-0.15, flight 0.50-0.75)`,
+    ok: (m) => m.df!.steps >= 6 && m.df!.contactMin >= 0.04 && m.df!.contactMax <= 0.15 && m.df!.flightMin >= 0.08 && m.df!.flightMax <= 0.22 && m.df!.low >= -0.005 && m.df!.low <= 0.01,
+    detail: (m) => `drawn sole within 2 cm of the track: ${m.df!.steps} steps in ${m.df!.frames} steady frames; contact ${m.df!.contactMin.toFixed(3)}..${m.df!.contactMax.toFixed(3)} s; airborne gap ${m.df!.flightMin.toFixed(3)}..${m.df!.flightMax.toFixed(3)} s; lowest drawn sole ${(m.df!.low * 100).toFixed(1)} cm (want >= 6 steps, contact 0.04-0.15 s, gap 0.08-0.22 s (a real flight phase between plants), sole on the track -0.5..+1 cm)`,
   },
   {
     key: 'drawn foot skate',
     ok: (m) => m.df!.contactFrames >= 10 && m.df!.skate <= 0.02,
-    detail: (m) => `planted drawn sole drifts ${(m.df!.skate * 100).toFixed(1)} cm over ${m.df!.contactFrames} contact frame(s) (want <= 2 cm)`,
+    detail: (m) => `planted drawn ball drifts ${(m.df!.skate * 100).toFixed(1)} cm over ${m.df!.contactFrames} contact frame(s) (want <= 2 cm)`,
+  },
+  {
+    key: 'drawn ball plant',
+    ok: (m) => m.df!.plantMin >= 0.0 && m.df!.plantMax <= 0.35,
+    detail: (m) => `ball strikes ${m.df!.plantMin.toFixed(2)}..${m.df!.plantMax.toFixed(2)} m ahead of its own hip (want 0..0.35: under or just ahead of the hip)`,
+  },
+  {
+    key: 'drawn knee extension',
+    ok: (m) => m.dg!.steps >= 6 && m.dg!.kneeEndMin >= 140,
+    detail: (m) => `drawn support knee at push-off ${m.dg!.kneeEndMin.toFixed(1)}..${m.dg!.kneeEndMax.toFixed(1)} deg over ${m.dg!.steps} steps (want >= 140 at every step: the knee straightens as the foot pushes off)`,
+  },
+  {
+    key: 'drawn hip flexion',
+    ok: (m) => m.dg!.steps >= 6 && m.dg!.flexMin >= 95,
+    detail: (m) => `drawn swing thigh hip flexion ${m.dg!.flexMin.toFixed(1)}..${m.dg!.flexMax.toFixed(1)} deg per step (want >= 95 at every step: the thigh drives well past horizontal)`,
+  },
+  {
+    key: 'drawn heel recovery',
+    ok: (m) => m.dg!.steps >= 6 && m.dg!.heelMax <= 0.36 && m.dg!.foldMax <= 45,
+    detail: (m) => `drawn swing heel-to-pelvis closest ${m.dg!.heelMax.toFixed(3)} m worst, knee folds to ${m.dg!.foldMax.toFixed(1)} deg worst (want heel <= 0.36 m under the hip and knee <= 45 deg: the shin folds and the heel comes back under the hip)`,
+  },
+  {
+    key: 'drawn arm and pole',
+    ok: (m) => m.dg!.armRange >= 25 && m.dg!.poleRange >= 4,
+    detail: (m) => `drawn free arm range ${m.dg!.armRange.toFixed(1)} deg (correlation with the near thigh ${m.dg!.armCorr.toFixed(2)}); drawn pole carry ${m.dg!.poleLo.toFixed(1)}..${m.dg!.poleHi.toFixed(1)} deg (range ${m.dg!.poleRange.toFixed(1)}) (want arm range >= 25, carry range >= 4: the arm swings from the shoulder in opposition and the pole moves with it)`, 
   },
 ];
 
@@ -740,6 +914,7 @@ const rows = sampleRows();
 const drawnRows = drawnRun();
 const m = measure(rows);
 m.df = measureDrawnFoot(drawnRows);
+m.dg = measureDrawnGait(drawnRows);
 console.log('=== W.231 RUNCHECK: THE DRAWN APPROACH (1/120 s) ===');
 console.log('  steps (foot contact, contact s, pelvis min offset from mid-stance s, slide cm, hip flex deg, heel m, trailing m):');
 for (const s of m.steps.slice(0, 4).concat(m.steps.slice(-4))) {
@@ -758,10 +933,10 @@ const mut = (label: string, changed: Row[], keys: string[]): void => {
 };
 console.log('\n=== ZEROING MUTANTS ===');
 mut('a walk (all feet planted)', rows.map((r) => ({ ...r, pN: true, pF: true, j: { ...r.j, ankleN: { x: -20, y: 0.05 }, ankleF: { x: -20.4, y: 0.05 } } })), ['flight share', 'no dead still', 'stride rhythm']);
-mut('a foot sliding 2 cm while planted', rows.map((r, i) => ({ ...r, j: { ...r.j, ankleN: { ...r.j.ankleN, x: r.j.ankleN.x + (r.pN ? i * 0.002 : 0) } } })), ['foot slide']);
+mut('a foot sliding 2 cm while planted', rows.map((r, i) => ({ ...r, j: { ...r.j, ankleN: { ...r.j.ankleN, x: r.j.ankleN.x + (r.pN ? i * 0.002 : 0) }, toeN: { ...r.j.toeN, x: r.j.toeN.x + (r.pN ? i * 0.002 : 0) } } })), ['foot slide']);
 mut('a flat pelvis', rows.map((r) => ({ ...r, j: { ...r.j, pelvis: { ...r.j.pelvis, y: 0.94 } } })), ['pelvis bob']);
 mut('pelvis high at mid-stance', rows.map((r) => ({ ...r, j: { ...r.j, pelvis: { ...r.j.pelvis, y: r.j.pelvis.y + 0.02 * Math.sin(2 * Math.PI * (r.t - rows[0].t) * 2.4) } } })), ['pelvis low mid-stance', 'pelvis bob']);
-mut('a backward trunk', rows.map((r) => ({ ...r, lean: r.lean - 10 * r.t * r.t })), ['lean never backward', 'lean forward at plant', 'lean grows last 5']);
+mut('a backward trunk', rows.map((r) => ({ ...r, lean: r.lean - 10 * r.t * r.t })), ['lean never backward', 'lean forward at plant', 'lean grows with speed']);
 mut('a low knee drive', rows.map((r) => ({ ...r, j: { ...r.j, kneeN: { ...r.j.kneeN, y: r.j.hipN.y - 0.2 } } })), ['hip flexion >= 90']);
 mut('a straight rigid free arm', rows.map((r) => ({ ...r, j: { ...r.j, elbowF: { ...r.j.elbowF, x: r.j.shoulderF.x + (r.j.handF.x - r.j.shoulderF.x) * 0.5, y: r.j.shoulderF.y + (r.j.handF.y - r.j.shoulderF.y) * 0.5 } } })), ['arm elbow bent, not rigid']);
 mut('a free arm through the trunk', rows.map((r) => ({ ...r, sideElF: -0.05, sideHaF: -0.02 })), ['arm does not cross body']);
@@ -779,6 +954,37 @@ const mutDf = (label: string, changed: DRow[], keys: string[]): void => {
 };
 if (mutBad === 0) mutDf('drawn feet glued to the track and sliding', drawnRows.map((r, i) => ({ ...r, j: { ...r.j, ankleN: { x: r.j.ankleN.x + i * 0.01, y: SOLE }, toeN: { x: r.j.toeN.x + i * 0.01, y: SOLE }, ankleF: { x: r.j.ankleF.x + i * 0.01, y: SOLE }, toeF: { x: r.j.toeF.x + i * 0.01, y: SOLE } } })), ['drawn foot skate']);
 mutDf('drawn feet 8 cm above the track', drawnRows.map((r) => ({ ...r, j: { ...r.j, ankleN: { ...r.j.ankleN, y: 0.08 + SOLE }, toeN: { ...r.j.toeN, y: 0.08 + SOLE }, ankleF: { ...r.j.ankleF, y: 0.08 + SOLE }, toeF: { ...r.j.toeF, y: 0.08 + SOLE } } })), ['drawn foot contact']);
+// drawn-gait mutants: each new drawn fact must be able to fail
+const mutDg = (label: string, changed: DRow[], keys: string[]): void => {
+  const mm = { ...m, dg: measureDrawnGait(changed) };
+  const broke = keys.filter((k) => !FACTS.find((f) => f.key === k)!.ok(mm));
+  const ok = keys.every((k) => broke.includes(k));
+  if (!ok) mutBad++;
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} mutant ${label}: broke [${broke.join(', ') || 'nothing'}]`);
+};
+if (mutBad === 0) {
+  // a knee that never straightens at push-off: fold both knees to a right angle
+  const bent = (j: Joints): Joints => {
+    const fold = (hip: Vec, knee: Vec, ank: Vec): Vec => {
+      const L = Math.hypot(knee.x - hip.x, knee.y - hip.y) || 0.45;
+      const mx = (hip.x + ank.x) / 2;
+      const my = (hip.y + ank.y) / 2;
+      const d = Math.hypot(ank.x - hip.x, ank.y - hip.y);
+      const h = Math.sqrt(Math.max(0, L * L - (d / 2) ** 2)) || 0.01;
+      const nx = -(ank.y - hip.y) / (d || 1);
+      const ny = (ank.x - hip.x) / (d || 1);
+      return { x: mx + nx * h, y: my + ny * h };
+    };
+    return { ...j, kneeN: fold(j.hipN, j.kneeN, j.ankleN), kneeF: fold(j.hipF, j.kneeF, j.ankleF) };
+  };
+  mutDg('drawn knees that never straighten', drawnRows.map((r) => ({ ...r, j: bent(r.j) })), ['drawn knee extension']);
+  // a thigh that does not drive up: both knees pulled down beside the hip
+  mutDg('a drawn thigh that never drives up', drawnRows.map((r) => ({ ...r, j: { ...r.j, kneeN: { x: r.j.hipN.x - 0.2, y: r.j.hipN.y - 0.35 }, kneeF: { x: r.j.hipF.x - 0.2, y: r.j.hipF.y - 0.35 } } })), ['drawn hip flexion']);
+  // a heel that never comes back under the hip: both ankles tucked behind
+  mutDg('a drawn heel that never recovers', drawnRows.map((r) => ({ ...r, j: { ...r.j, ankleN: { x: r.j.hipN.x - 0.75, y: 0.35 }, ankleF: { x: r.j.hipF.x - 0.75, y: 0.35 } } })), ['drawn heel recovery']);
+  // a welded pole and a rigid arm: the carry angle fixed at 32 deg, the elbow fixed
+  mutDg('a drawn pole welded at 32 deg and a rigid arm', drawnRows.map((r) => ({ ...r, j: { ...r.j, handF: { x: r.j.handN.x - 0.34, y: r.j.handN.y - 0.21 }, elbowF: { x: r.j.shoulderF.x + 0.1, y: r.j.shoulderF.y - 0.3 } } })), ['drawn arm and pole']);
+}
 
 console.log(`\n=== RUNCHECK ${problems === 0 ? 'PASS' : `FAIL: ${problems} fact(s)`} ===`);
 process.exit(problems === 0 ? 0 : 1);

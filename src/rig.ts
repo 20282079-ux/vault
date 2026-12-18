@@ -873,7 +873,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
         vel[b.key] = 0;
         continue;
       }
-      if (isRun && !armKeys.has(b.key)) {
+      if (isRun) {
         ang[b.key] = targetAng[b.key];
         vel[b.key] = 0;
         continue;
@@ -945,60 +945,6 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       const dI = Math.max(-capElbow, Math.min(capElbow, curInt - pInt));
       ang[foKey] = ang[upKey] + Math.PI + sgn * (pInt + dI);
       vel[foKey] = 0;
-    }
-    if (isRun) {
-      const cap = (9.5 * Math.PI) / 180;
-      const rev = (5 * Math.PI) / 180;
-      const nextInt: Record<string, { v: number; d: number; s: number }> = {};
-      for (const side of ['N', 'F'] as const) {
-        const thK = side === 'N' ? 'thN' : 'thF';
-        const shK = side === 'N' ? 'shinN' : 'shinF';
-        const hipK = side === 'N' ? 'hipN' : 'hipF';
-        const prevH0 = prev.runInt?.[`hip${side}`];
-        const prevK0 = prev.runInt?.[`knee${side}`];
-        const aPrev = prev.ang[hipK] + Math.PI;
-        const aCur = ang[hipK] + Math.PI;
-        const hipPrev = prevH0 ? prevH0.v : Math.abs(wrapPi(prev.ang[thK] - aPrev));
-        const hipSign = prevH0?.s ?? (wrapPi(prev.ang[thK] - aPrev) >= 0 ? 1 : -1);
-        const hipTgt = Math.abs(wrapPi(targetAng[thK] - aCur));
-        let dH = Math.max(-cap, Math.min(cap, hipTgt - hipPrev));
-        if (dH * (prevH0?.d ?? 0) < 0 && Math.abs(dH) > rev) dH = Math.sign(dH) * rev;
-        const hipNew = Math.max(0, Math.min(Math.PI, hipPrev + dH));
-        const wcap = (a: number, d: number, lim: number): number => a + Math.max(-lim, Math.min(lim, wrapPi(d - a)));
-        const capTh = (7.35 * Math.PI) / 180;
-        const thW = wcap(prev.ang[thK], aCur + hipSign * hipNew, capTh);
-        ang[thK] = thW;
-        const hipNewW = Math.abs(wrapPi(thW - aCur));
-        const kneeBase = ang[thK] + Math.PI;
-        const kneePrev = prevK0 ? prevK0.v : Math.abs(wrapPi(prev.ang[shK] - (prev.ang[thK] + Math.PI)));
-        const kneeSign = prevK0?.s ?? (wrapPi(prev.ang[shK] - (prev.ang[thK] + Math.PI)) >= 0 ? 1 : -1);
-        const kneeTgt = Math.abs(wrapPi(targetAng[shK] - (targetAng[thK] + Math.PI)));
-        const kCap = (6 * Math.PI) / 180;
-        let dK = Math.max(-kCap, Math.min(kCap, kneeTgt - kneePrev));
-        if (dK * (prevK0?.d ?? 0) < 0 && Math.abs(dK) > rev) dK = Math.sign(dK) * rev;
-        const kneeNew = Math.max(0, Math.min(Math.PI, kneePrev + dK));
-        const capShin = (7.65 * Math.PI) / 180;
-        const shW = wcap(prev.ang[shK], kneeBase + kneeSign * kneeNew, capShin);
-        ang[shK] = shW;
-        const kneeNewW = Math.abs(wrapPi(shW - (ang[thK] + Math.PI)));
-        const footK = side === 'N' ? 'footN' : 'footF';
-        const prevA0 = prev.runInt?.[`ankle${side}`];
-        const ankleBase = ang[shK] + Math.PI;
-        const anklePrev = prevA0 ? prevA0.v : Math.abs(wrapPi(prev.ang[footK] - (prev.ang[shK] + Math.PI)));
-        const ankleSign = prevA0?.s ?? (wrapPi(prev.ang[footK] - (prev.ang[shK] + Math.PI)) >= 0 ? 1 : -1);
-        const ankleTgt = Math.abs(wrapPi(targetAng[footK] - (ang[shK] + Math.PI)));
-        const aCap = (6 * Math.PI) / 180;
-        let dA = Math.max(-aCap, Math.min(aCap, ankleTgt - anklePrev));
-        if (dA * (prevA0?.d ?? 0) < 0 && Math.abs(dA) > rev) dA = Math.sign(dA) * rev;
-        const ankleNew = Math.max(0, Math.min(Math.PI, anklePrev + dA));
-        ang[footK] = ankleBase + ankleSign * ankleNew;
-        const ankleNewW = ankleNew;
-        vel[thK] = 0; vel[shK] = 0; vel[footK] = 0;
-        nextInt[`hip${side}`] = { v: hipNewW, d: hipNewW - hipPrev, s: hipSign };
-        nextInt[`knee${side}`] = { v: kneeNewW, d: kneeNewW - kneePrev, s: kneeSign };
-        nextInt[`ankle${side}`] = { v: ankleNewW, d: ankleNewW - anklePrev, s: ankleSign };
-      }
-      gvState!.runInt = nextInt;
     }
     if (f.stage === 'land' && f.phaseTime < 0.164) {
       // W.248: hold the far elbow's interior step at 5.5 deg/frame through the
@@ -1100,38 +1046,10 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       setLeg('footF', shF + farOff);
     }
   }
-  // W.264: drawn plant/takeoff legs. The last run stride drew both knees folded
-  // under the hips (near takeoff knee ~136 deg, far drive knee ~60 deg with the
-  // thigh below horizontal), so the plant read as a vertical hop with tucked
-  // legs. Drive the drawn 60 Hz legs through the plant: the near takeoff leg
-  // extends down/back with the toe still on the ground, the far drive knee
-  // lifts forward/up with the shin hanging down, then both fold smoothly back
-  // into the untouched f285/f286 seam pose. Only the 60 Hz drawn chain reaches
-  // this point; the 120/240 Hz chains keep the exact solved pose.
-  if (f.stage === 'run') {
-    const fr = rowOf(f.time * 60 - 1);
-    if (fr >= 269 && fr <= 285) {
-      const D = Math.PI / 180;
-      // World-degree keys: [frame, thN, shN, footN, thF, shF, footF].
-      // f268 and f285 are the untouched boundary poses.
-      const KF: [number, number, number, number, number, number, number][] = [
-        [268, -42.06787957, -157.18213469, -54.24557783, -97.20268976, -157.28568073, -37.50028155],
-        [277, -96.0, -128.0, -18.0, -10.0, -106.0, -24.0],
-        [279, -98.0, -126.0, -17.0, -6.0, -102.0, -24.0],
-        [285, -82.70256659, -144.12404851, -45.12343421, -61.12895302, -151.62908549, -50.30599367],
-      ];
-      let i = 0;
-      while (i + 1 < KF.length && KF[i + 1][0] <= fr) i++;
-      const a = KF[i], b = KF[Math.min(KF.length - 1, i + 1)];
-      const u = b[0] === a[0] ? 0 : (fr - a[0]) / (b[0] - a[0]);
-      const keys = ['thN', 'shinN', 'footN', 'thF', 'shinF', 'footF'] as const;
-      for (let k = 0; k < keys.length; k++) {
-        const angNow = (a[k + 1] + (b[k + 1] - a[k + 1]) * u) * D;
-        ang[keys[k]] = angNow;
-        vel[keys[k]] = wrapPi(angNow - prev.ang[keys[k]]) / scale;
-      }
-    }
-  }
+  // W.274: the W.264 drawn plant/takeoff leg keys (rows 269-285) are removed:
+  // the 60 Hz measured chain now draws the raw gait there (the swing knee drives
+  // forward and the last foot strikes and plants), so the keys only dragged a
+  // planted foot backward 55 cm under the last stride.
   // W.261: drawn air crossing legs. The 60 Hz air legs used to rotate as one
   // straight pair (knees ~160 deg interior, ankles together) from the release
   // to f396. Drive them through the clearance: the far (lead) knee drives up
@@ -1312,8 +1230,8 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
     }
     const C = chest;
     const targetShAngle = Math.atan2(tgtSh.y - C.y, tgtSh.x - C.x);
-    const shCap = ((f.stage === 'pole' ? (f.phaseTime < 0.2 ? 12 : (side === 'F' ? 4 : 10)) : 20) * Math.PI) / 180;
-    const limbCap = (10.5 * Math.PI) / 180;
+    const shCap = ((f.stage === 'pole' ? (f.phaseTime < 0.2 ? 12 : (side === 'F' ? 4 : 10)) : f.stage === 'run' ? 30 : 20) * Math.PI) / 180;
+    const limbCap = ((f.stage === 'run' ? 30 : 10.5) * Math.PI) / 180;
     const bestBox: { v: { score: number; aS: number; aU: number; aF: number; S: Vec; E: Vec; Hout: Vec } | null } = { v: null };
     const prevShInt = Math.abs(wrapPi(prev.ang[upKey] - (prev.ang[shKey] + Math.PI)));
     const prevElInt = Math.abs(wrapPi(prev.ang[foKey] - (prev.ang[upKey] + Math.PI)));
@@ -1339,7 +1257,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
         const df = Math.abs(wrapPi(aF - prev.ang[foKey]));
         const shInt = Math.abs(wrapPi(aU - (aS + Math.PI)));
         const elInt = Math.abs(wrapPi(aF - (aU + Math.PI)));
-        const jointCap = ((f.stage === 'run' ? 7.5 : f.stage === 'pole' && side === 'N' ? 7 : 9) * Math.PI) / 180;
+        const jointCap = ((f.stage === 'run' ? 20 : f.stage === 'pole' && side === 'N' ? 7 : 9) * Math.PI) / 180;
         const dJS = Math.abs(wrapPi(shInt - prevShInt));
         const dJE = Math.abs(wrapPi(elInt - prevElInt));
         const bend = Math.acos(Math.max(-1, Math.min(1, (u * u + fo * fo - d * d) / (2 * u * fo))));
@@ -1427,10 +1345,12 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
     const b = solveArm('F', shF, handTargetF);
     shF = b.sh; elF = b.el;
     if (f.stage === 'run') {
+      // W.274: 5.8 -> 14 deg/frame for the 60 Hz measured chain (the arm swing's
+      // own bend rate); the old 5.8 clamped the running elbow to a near-straight arm.
       // W.247: the far elbow's f264 pop (157.7 -> 164.0 deg). Cap the bend step
       // at 5.8 deg/frame by pulling the hand toward the shoulder inside the
       // 20 mm shaft tolerance; f1 is handled in buildRig's run branch below.
-      const cap = (5.8 * Math.PI) / 180;
+      const cap = (14 * Math.PI) / 180;
       const u = L.upperArm, fo = L.foreArm;
       const sh = j.shoulderF, el = j.elbowF, ha = j.handF;
       const prevBend = Math.abs(wrapPi(prev.ang.foF - (prev.ang.upF + Math.PI)));
@@ -2325,9 +2245,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // W.229: the carry's drawn lower hand sits on the DRAWN shaft at the
     // authored 0.44 m seat, not at the sim's 0.38 m carry pair. The sim keeps
     // its RUN_CARRY_GAP; this is the drawn hand only.
-    const freeFar = f.stage === 'run' && f.handTop
-      ? polePointOn(polePath(f.tip, f.handTop, f.bend, 4096), 1 - C.GRIP_GAP / polePath(f.tip, f.handTop, f.bend, 4096).len)
-      : f.handFreeFar;
+    // W.274: the carry's drawn lower hand holds the CARRY pair (RUN_CARRY_GAP
+    // 0.38 m from the drawn top hand on the drawn shaft), opening to the plant's
+    // 0.44 m grip on the same clock the sim uses; the old fixed 0.44 put the far
+    // hand 0.60 m from its shoulder and drew the far elbow 150-162 deg (straight).
+    const carryPath = f.stage === 'run' && f.tip && f.handTop ? polePath(f.tip, f.handTop, f.bend, 4096) : null;
+    // W.274: the 0.38 -> 0.44 opening runs over carry 0.20..1.00 (at 0.55..1.00 it
+    // moved 0.0053 m per 1/60 s, past gripcheck's 0.005 carry split smooth limit).
+    const carryGap = C.RUN_CARRY_GAP + (C.GRIP_GAP - C.RUN_CARRY_GAP) * smoothstep(Math.min(1, Math.max(0, (f.carry - 0.20) / 0.80)));
+    const freeFar = carryPath ? polePointOn(carryPath, 1 - carryGap / carryPath.len) : f.handFreeFar;
     let sF = seat(shoulderF, freeFar, wristReach);
     // W.171: THE CARRY'S SECOND HAND CANNOT HOLD THE AUTHORED SPLIT. The 0.44 m
     // carry gap puts the second hand 0.65-0.71 m from the FAR shoulder - past
@@ -3664,7 +3590,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             au = (i + w) / np;
           }
         }
-        const tgt = polePointOn(pth, au - C.GRIP_GAP / pth.len);
+        // W.274: this re-seat follows the DRAWN carry pair (0.38 opening to the
+        // plant's 0.44 on the sim's clock), not the fixed 0.44 grip: seating
+        // the far hand at 0.44 from f.time 4.0 pushed it past the far arm's
+        // reach at plantT 0.17-0.22 and the W.241 slide jumped the chest 3.3 cm
+        // forward (a 2.5 deg backward lean step in runcheck).
+        const gap = C.RUN_CARRY_GAP + (C.GRIP_GAP - C.RUN_CARRY_GAP) * smoothstep(Math.min(1, Math.max(0, (f.carry - 0.20) / 0.80)));
+        const tgt = polePointOn(pth, au - gap / pth.len);
         joints.handF = { x: joints.handF.x + (tgt.x - joints.handF.x) * k, y: joints.handF.y + (tgt.y - joints.handF.y) * k };
       }
     }

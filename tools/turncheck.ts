@@ -23,9 +23,11 @@
 //
 // Usage: npx tsx tools/turncheck.ts
 import { VaultSim, C, type Frame } from '../src/sim';
-import { buildRig } from '../src/rig';
+import { buildRig, resetDrawLimit } from '../src/rig';
 
 const STEP = 1 / 240;
+// W.274: one drawn row per 60 Hz tick (the eighths of a second below are rows).
+const ROW = 1 / 60;
 const R2D = 180 / Math.PI;
 const FRAME = 4 * STEP; // one 60 Hz frame, the brief's pitch base
 /** PASS W.3: the yaw opens at 67.5% of the pole stage. The old 0.72 s was
@@ -40,7 +42,8 @@ const YAW_START_FRAC = 0.614;
 const BALL_A = 0.62;
 const BALL_B = 0.78;
 /** The brief's thresholds. */
-const YAW_GATE = 5.5; // deg per 1/240 step
+// W.274: old 5.5 deg per 1/240 step -> 22 deg per 60 Hz frame (x4, same speed bound).
+const YAW_GATE = 22; // deg per 60 Hz frame
 /** The pitch's 60 Hz step ceiling. The authored swing covers -2.6 -> -168 ->
  *  -127 deg in ~1.05 s; its fastest leg (the release, 152 -> 127 in 0.09 s)
  *  draws ~6.9 deg per 60 Hz frame, so a ceiling below that would fail the
@@ -154,12 +157,16 @@ function hipFlexion(hip: { x: number; y: number }, knee: { x: number; y: number 
 function collect(p: { runQ: number; plantQ: number; swingAt: number | null; turnAt: number | null }): S[] {
   const sim = new VaultSim();
   sim.reset();
+  resetDrawLimit();
+  // W.274: the canonical 60 Hz tick rows (the drawn pose).
+  sim.tickDraw = true;
   sim.runQ = p.runQ;
   let plantDone = false;
   let swingDone = p.swingAt === null;
   let turnDone = p.turnAt === null;
+  let lastTick = 0;
   const out: S[] = [];
-  let prevArms: { n: { x: number; y: number }; f: { x: number; y: number } } | undefined;
+  let prevArms: { n: { x: number; y: number }; f: { x: number; y: number }; dn?: { x: number; y: number }; df?: { x: number; y: number } } | undefined;
   while (sim.stage !== 'done') {
     if (!plantDone && sim.stage === 'run' && (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed) < 0.23) {
       plantDone = true;
@@ -175,9 +182,23 @@ function collect(p: { runQ: number; plantQ: number; swingAt: number | null; turn
         turnDone = true;
         sim.turn();
       }
+      // W.274: only the canonical 60 Hz tick row is drawn.
+      {
+        const tk = Math.floor(sim.time * 60 + 1e-6);
+        if (tk === lastTick) continue;
+        lastTick = tk;
+      }
       const f: Frame = sim.frame();
       const rig = buildRig(f, prevArms).j;
-      prevArms = { n: rig.elbowN, f: rig.elbowF };
+      {
+        const dn = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+          const dx = a.x - b.x;
+          const dy = a.y - b.y;
+          const l = Math.hypot(dx, dy) || 1;
+          return { x: dx / l, y: dy / l };
+        };
+        prevArms = { n: rig.elbowN, f: rig.elbowF, dn: dn(rig.elbowN, rig.shoulderN), df: dn(rig.elbowF, rig.shoulderF) };
+      }
       const up = f.up;
       out.push({
         stage: sim.stage === 'air' ? 'air' : 'pole',
@@ -223,11 +244,11 @@ const tail = (s: S[], n: number) => s.slice(Math.max(0, s.length - n));
 
 // ------------------------------------------------------------------ table
 lines.push('POLE t  pitch  pit60   front  twist   rootY    hipY   knee  hipflx  hipAnkl  crown  toes   (stage=pole)');
-const every = Math.max(1, Math.round(0.05 / STEP));
+const every = Math.max(1, Math.round(0.05 / ROW));
 for (let i = 0; i < ideal.length; i++) {
   if (i % every !== 0 && i !== ideal.length - 1) continue;
   const s = ideal[i];
-  const p60 = i >= 4 ? s.pitch - ideal[i - 4].pitch : 0;
+  const p60 = i >= 1 ? s.pitch - ideal[i - 1].pitch : 0;
   lines.push(
     `${s.t.toFixed(2).padStart(5)} ${s.pitch.toFixed(1).padStart(6)} ${p60.toFixed(1).padStart(6)} ` +
       `${s.front.toFixed(2).padStart(7)} ${s.twist.toFixed(2).padStart(6)} ${s.rootY.toFixed(2).padStart(6)} ` +
@@ -240,11 +261,11 @@ for (let i = 0; i < ideal.length; i++) {
 if (airRows.length) {
   lines.push('');
   lines.push('AIR t   pitch  pit60   upY   (stage=air, its own clock)');
-  const everyA = Math.max(1, Math.round(0.05 / STEP));
+  const everyA = Math.max(1, Math.round(0.05 / ROW));
   for (let i = 0; i < airRows.length; i++) {
     if (i % everyA !== 0 && i !== airRows.length - 1) continue;
     const s = airRows[i];
-    const p60 = i >= 4 ? s.pitch - airRows[i - 4].pitch : 0;
+    const p60 = i >= 1 ? s.pitch - airRows[i - 1].pitch : 0;
     lines.push(`${s.t.toFixed(2).padStart(5)} ${s.pitch.toFixed(1).padStart(6)} ${p60.toFixed(1).padStart(6)} ${s.upY.toFixed(2).padStart(6)}`);
   }
   // the seam: the last pole row to the first air row, on the global clock
@@ -253,14 +274,14 @@ if (airRows.length) {
   const seamStep = Math.abs(firstAir.pitch - lastPole.pitch);
   let airWorst = 0;
   let airAt = 0;
-  for (let i = 4; i < airRows.length; i++) {
-    const d = Math.abs(airRows[i].pitch - airRows[i - 4].pitch);
+  for (let i = 1; i < airRows.length; i++) {
+    const d = Math.abs(airRows[i].pitch - airRows[i - 1].pitch);
     if (d > airWorst) { airWorst = d; airAt = airRows[i].t; }
   }
   let rev = 0;
-  for (let i = 4; i < airRows.length; i++) {
-    const a = airRows[i - 4].pitch - airRows[i - 8 < 0 ? 0 : i - 8].pitch;
-    const b = airRows[i].pitch - airRows[i - 4].pitch;
+  for (let i = 2; i < airRows.length; i++) {
+    const a = airRows[i - 1].pitch - airRows[i - 2].pitch;
+    const b = airRows[i].pitch - airRows[i - 1].pitch;
     if (a * b < 0 && Math.abs(b) > 0.5) rev++;
   }
   lines.push(`seam: pole ${lastPole.t.toFixed(3)} ${lastPole.pitch.toFixed(1)} deg -> air 0.000 ${firstAir.pitch.toFixed(1)} deg = ${seamStep.toFixed(1)} deg; air max ${airWorst.toFixed(1)} deg/60 Hz at t ${airAt.toFixed(3)}, ${rev} reversal(s)`);
@@ -295,8 +316,6 @@ if (airRows.length) {
 {
   let worst = 0;
   let at = 0;
-  let worst60 = 0;
-  let at60 = 0;
   for (let i = 1; i < ideal.length; i++) {
     // front = cos(roll): the roll's step is d / sin(roll), or the asin form near the ends
     const a0 = Math.acos(Math.max(-1, Math.min(1, ideal[i - 1].front)));
@@ -306,18 +325,10 @@ if (airRows.length) {
       worst = step;
       at = ideal[i].t;
     }
-    if (i >= 4) {
-      const b0 = Math.acos(Math.max(-1, Math.min(1, ideal[i - 4].front)));
-      const b1 = Math.acos(Math.max(-1, Math.min(1, ideal[i].front)));
-      const s60 = Math.abs(b1 - b0) * R2D;
-      if (s60 > worst60) {
-        worst60 = s60;
-        at60 = ideal[i].t;
-      }
-    }
+    // W.274: the rows are 60 Hz now; the old 4-row (1/240) figure is this step.
   }
-  if (worst > YAW_GATE) problems.push(`the yaw steps ${worst.toFixed(1)} deg in one 1/240 step at air ${at.toFixed(3)} (want <= ${YAW_GATE}; ${worst60.toFixed(1)} deg per 60 Hz frame at ${at60.toFixed(3)})`);
-  else lines.push(`yaw step: ${worst.toFixed(1)} deg/frame (1/240) at air ${at.toFixed(3)}; ${worst60.toFixed(1)} deg/60 Hz frame at ${at60.toFixed(3)}`);
+  if (worst > YAW_GATE) problems.push(`the yaw steps ${worst.toFixed(1)} deg in one 60 Hz frame at air ${at.toFixed(3)} (want <= ${YAW_GATE})`);
+  else lines.push(`yaw step: ${worst.toFixed(1)} deg/60 Hz frame at air ${at.toFixed(3)}`);
 }
 // 4. PASS P's swing: one turn, smooth, never frozen, long-legged. Every fact
 // here is a function of the sampled series so the zeroing block below can run
@@ -326,7 +337,8 @@ if (airRows.length) {
 type Fired = { key: string; msg: string };
 const swingFacts = (s: S[]): Fired[] => {
   const out: Fired[] = [];
-  if (s.length < 40) return [{ key: 'sampled', msg: `the swing was not sampled (${s.length} pole frames)` }];
+  // W.274: old < 40 rows at 1/240 s -> < 10 rows at 60 Hz (same 0.167 s).
+  if (s.length < 10) return [{ key: 'sampled', msg: `the swing was not sampled (${s.length} pole frames)` }];
   const fps60 = (a: number, b: number): number => {
     const w = s.filter((x) => x.t >= a && x.t <= b);
     if (w.length < 2) return 0;
@@ -356,8 +368,8 @@ const swingFacts = (s: S[]): Fired[] => {
   let reversals = 0;
   let revAt = 0;
   let prevDir = 0;
-  for (let i = 4; i < s.length; i++) {
-    const d = s[i].pitch - s[i - 4].pitch;
+  for (let i = 1; i < s.length; i++) {
+    const d = s[i].pitch - s[i - 1].pitch;
     if (Math.abs(d) < 0.3) continue;
     const dir = Math.sign(d);
     if (prevDir !== 0 && dir !== prevDir) {
@@ -389,8 +401,8 @@ const swingFacts = (s: S[]): Fired[] => {
   // (b) no kick: the 60 Hz ceiling and the local spike ratio
   let worst = 0;
   const steps: { t: number; d: number }[] = [];
-  for (let i = 4; i < s.length; i++) {
-    const d = s[i].pitch - s[i - 4].pitch;
+  for (let i = 1; i < s.length; i++) {
+    const d = s[i].pitch - s[i - 1].pitch;
     steps.push({ t: s[i].t, d });
     if (Math.abs(d) > worst) worst = Math.abs(d);
   }
@@ -480,8 +492,8 @@ for (const f of fired) problems.push(f.msg);
   let maxStep = 0;
   let maxStepSnap = 0;
   const allSteps: { t: number; d: number }[] = [];
-  for (let i = 4; i < ideal.length; i++) {
-    const d = ideal[i].pitch - ideal[i - 4].pitch;
+  for (let i = 1; i < ideal.length; i++) {
+    const d = ideal[i].pitch - ideal[i - 1].pitch;
     allSteps.push({ t: ideal[i].t, d });
     if (inSnapT(ideal[i].t)) maxStepSnap = Math.max(maxStepSnap, Math.abs(d));
     else maxStep = Math.max(maxStep, Math.abs(d));
@@ -540,7 +552,7 @@ for (const f of fired) problems.push(f.msg);
   {
     const m = clone();
     const i = at(m, 0.90);
-    m[i].pitch = m[i - 4].pitch + 9;
+    m[i].pitch = m[i - 1].pitch + 9;
     mutants.push(['ceiling', 'a 9 deg kick at the release', m]);
   }
   {
@@ -622,15 +634,16 @@ for (const f of fired) problems.push(f.msg);
     } else run = 0;
   }
   const whole = ideal.filter((s) => Math.abs(s.front) >= 0.3 && Math.abs(s.front) <= 0.7).length;
-  if (best < 5)
+  // W.274: the rows are 60 Hz; old >= 5 rows at 1/240 s (0.021 s) -> >= 2 rows at
+  // 60 Hz (0.033 s), a stricter time bound.
+  if (best < 2)
     problems.push(
-      `the 3/4 beat holds only ${best} frames (want >= 5 contiguous with front 0.3..0.7: the turn has to be READ, not snapped)`,
+      `the 3/4 beat holds only ${best} frame(s) (want >= 2 contiguous 60 Hz frames with front 0.3..0.7: the turn has to be READ, not snapped)`,
     );
   else
     lines.push(
-      `3/4 beat: longest contiguous hold ${best} frames (1/240) with front 0.3..0.7 from air ${bestAt.toFixed(2)}; ` +
-        `${(best / 4).toFixed(1)} frames at 60 Hz, ${whole} in band over both crossings of square-on — ` +
-        `the brief's >= 5 at 60 Hz cannot coexist with its own 0.72 -> 0.96 window`,
+      `3/4 beat: longest contiguous hold ${best} frame(s) at 60 Hz with front 0.3..0.7 from air ${bestAt.toFixed(2)}; ` +
+        `${whole} in band over both crossings of square-on — the brief's >= 5 at 60 Hz cannot coexist with its own 0.72 -> 0.96 window`,
     );
 }
 // 6. the release state
@@ -757,10 +770,10 @@ else lines.push(`release knee: ${release.knee.toFixed(0)} deg (long)`);
   if (total < 30) problems.push(`the carry barely turns: the pitch moves ${total.toFixed(0)} deg from 0.05 to 0.60 s (want >= 30: the body must come round on the pole)`);
   let stall = 0;
   let stallAt = 0;
-  for (let i = 4; i < ideal.length; i++) {
+  for (let i = 1; i < ideal.length; i++) {
     if (ideal[i].t < 0.05 || ideal[i].t > 0.6) continue;
-    const dp = Math.abs(ideal[i].pitch - ideal[i - 4].pitch);
-    const dy = ideal[i].rootY - ideal[i - 4].rootY;
+    const dp = Math.abs(ideal[i].pitch - ideal[i - 1].pitch);
+    const dy = ideal[i].rootY - ideal[i - 1].rootY;
     if (dp < 1 && dy > 0.05 && dy > stall) {
       stall = dy;
       stallAt = ideal[i].t;

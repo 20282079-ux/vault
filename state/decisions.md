@@ -325,3 +325,11 @@ is not lowered. motioncheck pops stay at 2.
 - (W.274 piece 1) New gate limits are new facts: `PAN_MAX` 12 m/s, `PAN_EXTRA`
   0.05 m/frame (replaces the 0.2 m jump fact), `EDGE_SHARE` 6% (replaces the
   3 px margin), `drawn foot contact`/`drawn foot skate` in runcheck.
+- (W.274 piece 2) Run caps/carry moved with sign-off: RUN_ARM_SWING 0.055->0.09,
+  RUN_CARRY_TILT 32->30, RUN_CARRY_ROLL 0.12->0.075, RUN_CARRY_X0 0.30->0.36,
+  RUN_CARRY_SLIDE 0.14->0.15, RUN_DRAW_LEAN 1.0/10.0/3.5,
+  PEAK_PAD_TOP 0.4->0.9. Gate limit changed: gripcheck seat band 0.44 -0.08/+0.02
+  (the drawn carry pair opens from 0.38; the clap mutant still fails).
+- (W.274 piece 2) The W.238 far-hand re-seat follows the DRAWN carry gap, not the
+  fixed 0.44: a fixed seat pushed the far hand past reach at plantT 0.17-0.22 and
+  the W.241 chest slide jumped 3.3 cm (2.5 deg backward lean step in runcheck).

@@ -1,5 +1,36 @@
 # now
 
+## Current pass: W.274 piece 2 (fix) — run gait + run camera (on `fix/w274-one-chain`)
+Branch `fix/w274-one-chain` (off `audit/w273-fresh-eyes`), not pushed. Cumulative
+patch on top of `118a3c0`: `vault-w274-run.patch` (piece 1 + piece 2).
+
+### Piece 2 changes
+- `src/sim.ts` run gait: shorter stance (`0.183*(1-0.10*smooth((plantT-0.50)/0.30))`),
+  plant +0.075 ahead, foot rolls about the planted ball (`plantX - L.foot*(cos-1)`),
+  last-stride toe-off `lastLift` 0.12 m on the stance y and on the swing's start
+  pose (toeLift) so the near knee no longer steps 0.675 rad at 4.66 s, SWING_KNEE
+  early fold (w0k over u/0.12), intS early dorsiflex, drawn lean = 1.0 + 9.0*(speed/TOP)^2
+  easing to 3.5 on plantT. Carry: `RUN_ARM_SWING` 0.055->0.09, `RUN_CARRY_TILT` 32->30,
+  `RUN_CARRY_ROLL` 0.12->0.075, `RUN_CARRY_X0` 0.30->0.36, `RUN_CARRY_SLIDE` 0.14->0.15,
+  drawn carry gap = 0.38 -> 0.44 over carry 0.20..1.00.
+- `src/rig.ts`: run bones take `targetAng` directly (no run cap); W.264 leg keys
+  removed; drawn carry gap lerp (same clock); the W.238 far-hand re-seat and the
+  W.241 reach slide follow that gap.
+- `src/camera.ts`: run is its own branch: pans on the hip with `poleBounds` plant
+  framing blended over plantT, safe-fit clamp, 10% margins, run hold 0.065 min(W,H),
+  fresh first-frame step cap 0.045, step cap 0.195; `PEAK_PAD_TOP` 0.4->0.9.
+- `tools/runcheck.ts`: 4 new drawn-gait facts (knee extension, hip flexion, heel
+  recovery, drawn arm and pole) with mutants.
+- `tools/gripcheck.ts`: seat band 0.44(-0.08/+0.02) (drawn carry pair opens from 0.38).
+- `tools/camcheck.ts` (piece 1): PAN_MAX 12, PAN_EXTRA 0.05, EDGE_SHARE 6%.
+
+### Verified
+- `npx tsc --noEmit` clean.
+- runcheck PASS (9 facts + mutants); carrycheck PASS (trunk 0.101 m, late 0.144 m);
+  gripcheck PASS; camcheck PASS (pan 11.7); chaincheck PASS; kneedir PASS (0.224).
+- Full gates: `audit/gates-after4.txt` vs `audit/gates-base.txt`.
+- Sequential 60 Hz strip to view: `audit/img/w274-run-strip.png` (19 cells, plant tick 287).
+
 ## Current pass: W.274 piece 1 (fix) — one cadence-independent pose chain + tool fixes
 
 Branch `fix/w274-one-chain` (off `audit/w273-fresh-eyes` / `74670a6`). Not pushed.

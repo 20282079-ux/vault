@@ -873,3 +873,15 @@ land f455-523, camera 1280x720.
   gate limit changed.
 - New reds measure the real 60 Hz drawn chain: simcheck, posecheck, armcheck,
   runcheck, seamarm, seamwalk, letgoarm, airfootcheck, turncheck, camcheck.
+
+## W.274 piece 2 (fix) — run gait + run camera
+- sim.ts/rig.ts: new run gait and carry (lean 1.0..10.0 deg with speed, ball-plant
+  0.075 ahead, stance 0.183 shrinking 10% on the last stride, lastLift toe-off,
+  SWING_KNEE early fold, intS; carry SWING 0.09, TILT 30, ROLL 0.075, X0 0.36,
+  SLIDE 0.15, drawn gap 0.38->0.44 over carry 0.20..1.00).
+- camera.ts: run branch (hip pan + poleBounds plant blend, safe-fit, fresh cap).
+- runcheck: drawn knee extension / hip flexion / heel recovery / drawn arm and pole
+  facts + mutants. gripcheck seat band -0.08/+0.02. kneedir: swing start pose now
+  carries the stance's lastLift (knee step 0.675 -> 0.224 rad).
+- Verified: tsc 0; runcheck, carrycheck, gripcheck, camcheck, chaincheck, kneedir
+  PASS. Gates in audit/gates-after4.txt.

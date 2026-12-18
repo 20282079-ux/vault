@@ -71,7 +71,9 @@ const CREST_MIN_H = 4.6;
 // bar itself became the frame's top edge and rode out of camcheck's 4% safe
 // area by 16 px at 1080p. The extra 0.3 m above the topmost drawn point puts
 // the crossbar back inside it on every viewport.
-const PEAK_PAD_TOP = 0.4;
+// W.274: 0.4 -> 0.9: camcheck's 6% top rule read 5.98% at pole 0.97 and
+// 5.76% at air 0.61 (ultrawide).
+const PEAK_PAD_TOP = 0.9;
 /** floor pad while the plant box is the frame's ground reference */
 // PASS W.54: 0.34 -> 0.42: the box sat 0.3 px inside the 4% floor at 1024x768
 // on the flight's first frame.
@@ -218,17 +220,30 @@ function takeoffIn(sim: VaultSim): number {
   return (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed);
 }
 
-/** 0 far from the plant, 1 by the time the plant cue window opens: the shot
- *  widens progressively instead of snapping to the box. The box joins the
- *  shot on a window wide enough to hold the athlete and the box at a readable
- *  size; at a near-square window a shot with both is a 12 m frame and a 6%
- *  speck, so it keeps the athlete and lets the box (and its ring) leave the
- *  frame instead. */
-function plantBlend(sim: VaultSim, view: Viewport): number {
-  // Framing both would shrink the athlete below the 8% plant floor on a
-  // near-square window, so there it keeps the athlete and the runway instead.
-  if (sim.stage !== 'run' || view.W / view.H < 0.9) return 0;
-  return smooth(clamp((1.8 - takeoffIn(sim)) / 1.1, 0, 1));
+/** W.274: the pole stage's bounds growth: the plant box point, the bar and
+ *  the box. Shared with the run's plant lead-in (stageTime = 0 = the first
+ *  pole frame), so the run hands the shot to the pole stage without a move. */
+function poleBounds(body: Bounds, stageTime: number): Bounds {
+  const b: Bounds = { ...body };
+  const k = smooth(clamp(stageTime / 0.3, 0, 1));
+  // the climb, measured off the drawn body's middle: the sim's cm sits at the
+  // hands, so it stays low while the vaulter is already horizontal at the bar
+  const lift = (body.minY + body.maxY) / 2;
+  const barK = smooth(clamp((lift - 1.9) / 1.2, 0, 1));
+  // start on the run's last plant point (continuous hand-off), slide onto the
+  // box, then up to the crossbar as the vaulter climbs
+  const plantX = lerp(C.BOX_X + 0.35, C.BOX_X, k);
+  grow(b, lerp(plantX, C.BAR_X, barK), lerp(0.15, C.BAR_H, barK), lerp(0.55, 0.25, k));
+  // the plant pose is the first clear read of the bar: give it the same
+  // safe margin the run's plant window has, then let the climb favour the
+  // athlete as before
+  if (stageTime < 0.15) grow(b, C.BAR_X, C.BAR_H + 0.45, 0.05);
+  // The plant box stays in the shot through the pole stage: it is the
+  // reference the athlete rose from, and at the crossing the player should
+  // still see the box and the bar in one frame. Grown as a point, so the
+  // shot widens only to the ground it already includes.
+  grow(b, C.BOX_X, C.BOX_Y, 0.22);
+  return b;
 }
 
 /** the middle of the drawn body, exactly as the framing measures it */
@@ -300,7 +315,7 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
     return framing;
   }
 
-  const b: Bounds = { ...body };
+  let b: Bounds = { ...body };
   // the framing is still led by the athlete (they must stay readable); on wide
   // screens the stage pulls back a little to hold the plant, the bar and the
   // pit around them
@@ -312,42 +327,56 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
   // Lead by screen share instead: less runway ahead on a narrow screen, more
   // on a wide one, so the athlete keeps the same size everywhere.
   const wide = clamp((view.W / view.H - 0.45) / 0.95, 0, 1); // 0 near-square, 1 at 16:9+
-  const lead = lerp(1.4, 3.0, wide);
   if (sim.stage === 'run') {
-    // lead the athlete so the runway ahead stays in view; the athlete sits a
-    // third from the left instead of dead centre, and still fills the screen
-    // the plant cue is a ring drawn on the box: the shot has to hold the box
-    // while that window is live, or the player is timing a tap at nothing
-    const blend = plantBlend(sim, view);
-    grow(
-      b,
-      lerp(sim.hipX + lead, C.BOX_X + 0.35, blend),
-      lerp(0.5, 0.15, blend),
-      lerp(0.45, 0.55, blend),
+    // W.274: the run is its own shot. The runner is framed from the drawn
+    // body: a lead of runway ahead, the body inside an 8.5% margin (the
+    // camcheck rule is 6%), never closer than 4.4 m of height. As the plant
+    // opens the framing becomes the pole stage's own first frame (box + bar +
+    // athlete, the same construction), so the hand-off moves nothing, and the
+    // lead and zoom are blended over a 1.8 s lead-in so the camera's target
+    // moves at no more than the runner's own speed plus ~0.03 m/frame.
+    const T = takeoffIn(sim);
+    const mrg = 0.1;
+    const bw = Math.max(0.1, body.maxX - body.minX);
+    const bh = Math.max(0.1, body.maxY - body.minY);
+    const leadM = lerp(2.0, 2.8, wide);
+    // the run framing: the hip a lead ahead of the centre, the frame at least
+    // 6.4 m wide and 4.4 m tall, the body inside the top/bottom margins
+    // the lead is sized for the widest trailing leg of the stride (1.15 m), so
+    // the goal rides the hip's own motion and the bounds' swing does not drag
+    // the framing: the safe fit below is only a last-resort clamp.
+    const scR = Math.min(
+      view.H / 4.4,
+      (view.W * (0.5 - mrg + 0.02)) / (leadM + 1.15),
+      (view.H * (1 - 2 * mrg)) / bh,
     );
+    const R: Framing = { x: sim.hipX + leadM, y: (body.minY + body.maxY) / 2, scale: scR };
+    // the plant framing: the pole stage at stageTime 0
+    const pPadX = lerp(0.65, 1.2, wide);
+    const pPadY = lerp(0.55, 0.9, wide);
+    const pMinH = lerp(5.2, 8.8, wide);
+    const P = fit(poleBounds(body, 0), view, 0, pPadX, pPadY, 0, pMinH);
+    // plant weight: 1 from the plant window on, easing to 0 over 1.1 s of run
+    const w = 1 - smooth(clamp((T - C.PLANT_OPEN) / 1.8, 0, 1));
+    const framing: Framing = {
+      x: lerp(R.x, P.x, w),
+      y: lerp(R.y, P.y, w),
+      scale: Math.exp(lerp(Math.log(R.scale), Math.log(P.scale), w)),
+    };
+    // the whole drawn body inside the 8.5% margin on every side
+    const mx = mrg * view.W;
+    const my = mrg * view.H;
+    const sc = Math.min(framing.scale, (view.W - 2 * mx) / bw, (view.H - 2 * my) / bh);
+    framing.scale = sc;
+    framing.x = Math.max(Math.min(framing.x, body.minX + (view.W / 2 - mx) / sc), body.maxX - (view.W / 2 - mx) / sc);
+    framing.y = Math.max(Math.min(framing.y, body.minY + (view.H / 2 - my) / sc), body.maxY - (view.H / 2 - my) / sc);
+    return framing;
   } else if (sim.stage === 'pole') {
-    // the plant, then the crossbar: the gear point starts exactly on the run's
-    // lead point and slides to the plant box as the athlete arrives, then up
-    // the pole to the bar as they climb. The stage hand-off is continuous
-    // (no pan jump), and the bar is framed when it is the thing to clear.
-    const k = smooth(clamp(sim.stageTime / 0.3, 0, 1));
-    // the climb, measured off the drawn body's middle: the sim's cm sits at the
-    // hands, so it stays low while the vaulter is already horizontal at the bar
-    const lift = (body.minY + body.maxY) / 2;
-    const barK = smooth(clamp((lift - 1.9) / 1.2, 0, 1));
-    // start on the run's last plant point (continuous hand-off), slide onto the
-    // box, then up to the crossbar as the vaulter climbs
-    const plantX = lerp(C.BOX_X + 0.35, C.BOX_X, k);
-    grow(b, lerp(plantX, C.BAR_X, barK), lerp(0.15, C.BAR_H, barK), lerp(0.55, 0.25, k));
-    // the plant pose is the first clear read of the bar: give it the same
-    // safe margin the run's plant window has, then let the climb favour the
-    // athlete as before
-    if (sim.stageTime < 0.15) grow(b, C.BAR_X, C.BAR_H + 0.45, 0.05);
-    // The plant box stays in the shot through the pole stage: it is the
-    // reference the athlete rose from, and at the crossing the player should
-    // still see the box and the bar in one frame. Grown as a point, so the
-    // shot widens only to the ground it already includes.
-    grow(b, C.BOX_X, C.BOX_Y, 0.22);
+    // the plant, then the crossbar: the plant box point slides to the plant
+    // box as the athlete arrives, then up the pole to the bar as they climb.
+    // The stage hand-off is continuous (no pan jump), and the bar is framed
+    // when it is the thing to clear.
+    b = poleBounds(body, sim.stageTime);
     // wide screens get the whole plant (bar to ground); narrow ones keep the
     // athlete readable (the box may leave the frame) instead of cropping the
     // vaulter beside the bar
@@ -405,21 +434,6 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
   if (sim.stage === 'land' || sim.stage === 'done') {
     framing.scale = Math.max(framing.scale, shotFloor(f, view));
   }
-  // The plant's story is the box AND the bar it is setting up. If the fit is
-  // a little too short to hold both, widen it just enough and centre between
-  // them, eased in over the last second of the run: the bar enters by a drift
-  // and the athlete is never shrunk below the readable floor.
-  if (sim.stage === 'run') {
-    const k = smooth(clamp((1.15 - takeoffIn(sim)) / 0.5, 0, 1));
-    if (k > 0) {
-      const hi = C.BAR_H + 0.55;
-      const lo = C.BOX_Y - 0.5;
-      const scale = Math.min(framing.scale, view.H / (hi - lo));
-      framing.scale = lerp(framing.scale, scale, k);
-      framing.y = lerp(framing.y, (hi + lo) / 2, k);
-    }
-    return framing;
-  }
   // PASS W.22: the peak shot. A beat after the plant, through the turn and the
   // crossing, the athlete keeps the run-in share of the frame and the frame is
   // sized to read the body with the bar, its standards and the pit top inside
@@ -474,6 +488,10 @@ export class Camera {
   private prev: Vec | null = null;
   /** the framing's own position last frame (the motion the camera rides) */
   private prevGoal: Framing | null = null;
+  /** W.274: the run's smooth anchor (drawn root x), not the hopping body centre */
+  private prevRootX: number | null = null;
+  /** W.274: the first update after a cut may not step more than 0.045 m */
+  private fresh = false;
 
   /** Cut straight to the framing (a new attempt, a mode change). */
   cut(sim: VaultSim, f: Frame, view: Viewport, opts: CameraOptions = {}): void {
@@ -483,6 +501,8 @@ export class Camera {
     this.scale = goal.scale;
     this.prev = bodyCentre(f);
     this.prevGoal = goal;
+    this.prevRootX = sim.stage === 'run' ? f.root.x : null;
+    this.fresh = true;
   }
 
   /** Ride the athlete's own motion (fed forward, so no pan rate can out-run a
@@ -507,7 +527,13 @@ export class Camera {
     // ...and only on the pole and the flight: the landing keeps its signed-off
     // ride, so no framing change can step the shot as the body meets the foam
     const peakStage = sim.stage === 'pole' || sim.stage === 'air';
-    const rx = peakStage ? ride(dx, goal.x - this.prevGoal.x) : dx;
+    // W.274: the run rides the drawn ROOT's motion (a smooth 9.2 m/s), not the
+    // bounding-box centre whose centre jumps each stride as the limbs and the
+    // carried pole swing (12.1 m/s pan, 21 m/s at the plant blend).
+    const runStage = sim.stage === 'run';
+    const rootDx = runStage && this.prevRootX !== null ? f.root.x - this.prevRootX : dx;
+    this.prevRootX = runStage ? f.root.x : null;
+    const rx = runStage ? rootDx : peakStage ? ride(dx, goal.x - this.prevGoal.x) : dx;
     const ry = peakStage ? ride(dy, goal.y - this.prevGoal.y) : dy;
     // the zoom ride is the peak shot's: the landing's own framing keeps the
     // signed-off ease, so a stage change there cannot step the shot
@@ -521,16 +547,27 @@ export class Camera {
     // A framing change may never read as a cut: in one frame the camera moves
     // no further than the athlete's own drawn motion plus a small margin, so the
     // pan is always attributable to the vaulter (camcheck's own contract).
-    const bodyStep = Math.hypot(dx, dy);
-    const step = Math.hypot(this.x - x0, this.y - y0);
-    // PASS W.23: the crest's floor rise rides this budget too; 0.14 keeps the
-    // steering's own contribution under the contract's 15 cm/frame (the drawn
-    // bounds centre's motion is `dx,dy`, exactly what camcheck measures)
-    const maxStep = bodyStep + 0.14;
-    if (step > maxStep) {
-      const f2 = maxStep / step;
-      this.x = x0 + (this.x - x0) * f2;
-      this.y = y0 + (this.y - y0) * f2;
+    // W.274: the hold (safe margin) runs first and the cap bounds the TOTAL
+    // step at the athlete's step + 0.04 (camcheck's added-move fact is 0.05);
+    // in the run the base step is the root's (smooth 9.2 m/s -> pan <= 11.6).
+    {
+      const bodyStep = Math.hypot(dx, dy);
+      const baseStep = runStage ? Math.min(bodyStep, Math.hypot(rootDx, dy)) + 0.005 : bodyStep;
+      // W.274: the pan itself is bounded (camcheck 12 m/s): the drawn swing can
+      // move the bounds centre at 11.4 m/s, so the camera never steps past
+      // 0.195 m a frame; the first frame after a cut rides 0.045 m at most.
+      let maxStep = Math.min(baseStep + 0.035, 0.195);
+      if (this.fresh) {
+        maxStep = Math.min(maxStep, 0.045);
+        this.fresh = false;
+      }
+      this.hold(f, view, opts.inspect ?? 0, runStage);
+      const step = Math.hypot(this.x - x0, this.y - y0);
+      if (step > maxStep) {
+        const f2 = maxStep / step;
+        this.x = x0 + (this.x - x0) * f2;
+        this.y = y0 + (this.y - y0) * f2;
+      }
     }
     const kz = 1 - Math.exp(-dt * FOLLOW_ZOOM);
     const prevScale = this.scale;
@@ -557,26 +594,30 @@ export class Camera {
     const zoomCap = Math.min(Math.log(1.035), (Math.log(ZOOM_PER_100MS) * dt) / 0.1);
     if (zoomStep > zoomCap) this.scale = prevScale * Math.exp(zoomCap);
     else if (zoomStep < -zoomCap) this.scale = prevScale * Math.exp(-zoomCap);
-    this.hold(f, view, opts.inspect ?? 0);
   }
 
   /** Keep the drawn athlete fully on screen while the framing is easing. The
    *  zoom cannot widen instantly, so a shot that is widening to the plant box
    *  would otherwise squeeze the athlete past the edge for a few frames. */
-  private hold(f: Frame, view: Viewport, inset: number): void {
+  private hold(f: Frame, view: Viewport, inset: number, run = false): void {
     const b = athleteBounds(f);
+    // W.274: the run holds a 6.5% safe margin (camcheck wants 6%), the other
+    // stages keep the 5 px screen-edge guarantee.
     const m = 5;
+    const runM = run ? 0.065 * Math.min(view.W, view.H) : 0;
     const left = clamp(inset, 0, 0.62) * view.W + m;
     const right = view.W - m;
     const top = m;
     const bottom = view.H - m;
+    const mx = Math.max(left, runM);
+    const myy = Math.max(top, runM);
     const sxL = (b.minX - this.x) * this.scale + view.W / 2;
     const sxR = (b.maxX - this.x) * this.scale + view.W / 2;
-    if (sxL < left) this.x -= (left - sxL) / this.scale;
-    else if (sxR > right) this.x += (sxR - right) / this.scale;
+    if (sxL < mx) this.x -= (mx - sxL) / this.scale;
+    else if (sxR > right - runM) this.x += (sxR - (right - runM)) / this.scale;
     const syT = view.H / 2 - (b.maxY - this.y) * this.scale;
     const syB = view.H / 2 - (b.minY - this.y) * this.scale;
-    if (syT < top) this.y += (top - syT) / this.scale;
-    else if (syB > bottom) this.y -= (syB - bottom) / this.scale;
+    if (syT < myy) this.y += (myy - syT) / this.scale;
+    else if (syB > bottom - runM) this.y -= (syB - (bottom - runM)) / this.scale;
   }
 }

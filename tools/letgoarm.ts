@@ -11,7 +11,7 @@
 // to 77 by the release. The hand stays exactly on W.96's seat path - only the
 // elbow's reach moves.
 //
-// The facts, on the game's 1/240 s and through the RENDERER'S OWN CHAIN
+// The facts, on the game's 60 Hz drawn rows (one row per tick, sim.tickDraw) through the RENDERER'S OWN CHAIN
 // (`{n,f,dn,df}` - a bare buildRig(f) invents its own elbow side and has no
 // history), from the let-go's first frame (pole 0.73) to the release:
 //
@@ -20,7 +20,7 @@
 //   2. side: the drawn far elbow stays on the plant's side of its
 //      shoulder-hand chord - the side it has on the frame before the let-go -
 //      for the whole window, so a constant wrong side is caught too
-//   3. steps: the drawn far elbow, hand and shoulder <= 0.10 m a frame
+//   3. steps: the drawn far elbow, hand and shoulder <= 0.10 m a 60 Hz frame
 //      (seamarm's own anywhere limit; the hand's 0.051 m is W.96's seat path)
 //   4. seat: the drawn far hand stays 0.000 m on W.96's seat path (the frame's
 //      own handLow)
@@ -29,8 +29,7 @@
 // defect): the arm locked straight, the elbow mirrored across the chord, a
 // 0.12 m elbow step, and the hand 0.02 m off its seat.
 import { VaultSim, C } from '../src/sim';
-import * as RIG from '../src/rig';
-import { buildRig } from '../src/rig';
+import { buildRig, resetDrawLimit, L } from '../src/rig';
 
 type Vec = { x: number; y: number };
 const DT = 1 / 240;
@@ -38,7 +37,9 @@ const DT = 1 / 240;
 const LET_GO = 0.73;
 const BEND_MIN = 20;
 const BEND_MAX = 170;
-const JOINT_STEP = 0.1;
+// W.274: one drawn row per 60 Hz tick; the step limit is the same speed bound
+// as the old 1/240 s limit (x4).
+const JOINT_STEP = 0.4;
 const SEAT = 0.0005;
 
 const sub = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y });
@@ -95,6 +96,8 @@ type Chain = { n: Vec; f: Vec; dn?: Vec; df?: Vec };
 const walk = (a: Attempt): Run => {
   const sim = new VaultSim();
   sim.reset();
+  resetDrawLimit();
+  sim.tickDraw = true;
   sim.runQ = a.runQ;
   sim.plantQ = a.plantQ;
   sim.onStrideCycle = null;
@@ -106,6 +109,7 @@ const walk = (a: Attempt): Run => {
   let turned = false;
   let refSide = NaN;
   const rows: Row[] = [];
+  let lastTick = -1;
   for (let guard = 0; guard < 60 * 240; guard++) {
     if (sim.stage === 'pole') {
       if (!swung && sim.stageTime >= swingAt) {
@@ -117,25 +121,30 @@ const walk = (a: Attempt): Run => {
         sim.turn();
       }
     }
-    const f = sim.frame();
-    const j = buildRig(f, prev).j;
-    prev = { n: j.elbowN, f: j.elbowF, dn: dirOf(j.elbowN, j.shoulderN), df: dirOf(j.elbowF, j.shoulderF) };
-    if (f.stage === 'pole' && f.phaseTime < LET_GO) {
-      // the plant's side: the side of the last frame BEFORE the let-go
-      refSide = sideOf(j.shoulderF, j.elbowF, j.handF);
-    }
-    if (f.stage === 'pole' && f.phaseTime >= LET_GO && f.handLow) {
-      rows.push({
-        t: f.time,
-        st: f.stage,
-        stt: f.phaseTime,
-        sh: { ...j.shoulderF },
-        el: { ...j.elbowF },
-        ha: { ...j.handF },
-        seat: { ...f.handLow },
-        side: sideOf(j.shoulderF, j.elbowF, j.handF),
-        interior: interiorOf(j.shoulderF, j.elbowF, j.handF),
-      });
+    // W.274: draw the canonical 60 Hz tick row only (one row per tick)
+    const tk = Math.floor(sim.time * 60 + 1e-6);
+    if (tk >= 1 && tk !== lastTick) {
+      lastTick = tk;
+      const f = sim.frame();
+      const j = buildRig(f, prev).j;
+      prev = { n: j.elbowN, f: j.elbowF, dn: dirOf(j.elbowN, j.shoulderN), df: dirOf(j.elbowF, j.shoulderF) };
+      if (f.stage === 'pole' && f.phaseTime < LET_GO) {
+        // the plant's side: the side of the last frame BEFORE the let-go
+        refSide = sideOf(j.shoulderF, j.elbowF, j.handF);
+      }
+      if (f.stage === 'pole' && f.phaseTime >= LET_GO && f.handLow) {
+        rows.push({
+          t: f.time,
+          st: f.stage,
+          stt: f.phaseTime,
+          sh: { ...j.shoulderF },
+          el: { ...j.elbowF },
+          ha: { ...j.handF },
+          seat: { ...f.handLow },
+          side: sideOf(j.shoulderF, j.elbowF, j.handF),
+          interior: interiorOf(j.shoulderF, j.elbowF, j.handF),
+        });
+      }
     }
     if (sim.stage === 'done') break;
     sim.step(DT);
@@ -219,7 +228,7 @@ const measure = (runs: Run[]): Fact[] => {
   facts.push({
     key: 'steps',
     ok: worstElbow <= JOINT_STEP && worstGrip <= JOINT_STEP,
-    detail: `worst drawn far elbow step ${worstElbow.toFixed(3)} m a frame (${worstElbowAt}); hand/shoulder ${worstGrip.toFixed(3)} m (${worstGripAt}); want <= ${JOINT_STEP}`,
+    detail: `worst drawn far elbow step ${worstElbow.toFixed(3)} m a 60 Hz frame (${worstElbowAt}); hand/shoulder ${worstGrip.toFixed(3)} m (${worstGripAt}); want <= ${JOINT_STEP}`,
   });
 
   // 4. the hand stays on W.96's seat path
@@ -244,16 +253,45 @@ const measure = (runs: Run[]): Fact[] => {
 };
 
 // ---- the mutants ------------------------------------------------------------
+// W.274: applied on the 60 Hz tick rows. The rig hook (setLetGoMutant) is
+// overwritten by the 60 Hz governor's own arm solve, and its 0.12 m step is
+// below the 60 Hz step limit (0.4 m). Each mutant keeps its defect on the tick
+// rows, sized for the 60 Hz limits.
 type Mut = { key: string; label: string; m: 'lock' | 'flip' | 'step' | 'hand' };
 const MUTS: Mut[] = [
   { key: 'bend', label: 'the arm locked straight (interior 180)', m: 'lock' },
   { key: 'side', label: 'the elbow mirrored across its chord', m: 'flip' },
-  { key: 'steps', label: 'a 0.12 m elbow step', m: 'step' },
+  { key: 'steps', label: 'a 0.48 m elbow step in one 60 Hz frame', m: 'step' },
   { key: 'seat', label: 'the hand 0.02 m off its seat', m: 'hand' },
 ];
-const hook = (RIG as unknown as { setLetGoMutant?: (m: 'lock' | 'flip' | 'step' | 'hand' | null) => void }).setLetGoMutant;
+const cloneRuns = (rs: Run[]): Run[] => rs.map((r) => ({ ...r, rows: r.rows.map((x) => ({ ...x, sh: { ...x.sh }, el: { ...x.el }, ha: { ...x.ha }, seat: { ...x.seat } })) }));
+const applyMut = (m: Mut, rs: Run[]): Run[] => {
+  const out = cloneRuns(rs);
+  for (const r of out) {
+    for (let i = 0; i < r.rows.length; i++) {
+      const row = r.rows[i];
+      if (m.m === 'lock') {
+        const ux = row.ha.x - row.sh.x, uy = row.ha.y - row.sh.y;
+        const l = Math.hypot(ux, uy) || 1;
+        row.el = { x: row.sh.x + (ux / l) * L.upperArm, y: row.sh.y + (uy / l) * L.upperArm };
+      } else if (m.m === 'flip') {
+        const cx = row.ha.x - row.sh.x, cy = row.ha.y - row.sh.y;
+        const l2 = cx * cx + cy * cy || 1;
+        const t = ((row.el.x - row.sh.x) * cx + (row.el.y - row.sh.y) * cy) / l2;
+        row.el = { x: 2 * (row.sh.x + cx * t) - row.el.x, y: 2 * (row.sh.y + cy * t) - row.el.y };
+      } else if (m.m === 'step') {
+        if (i === 3) row.el = { x: row.el.x + 0.48, y: row.el.y };
+      } else if (m.m === 'hand') {
+        row.ha = { x: row.ha.x, y: row.ha.y + 0.02 };
+      }
+      row.side = sideOf(row.sh, row.el, row.ha);
+      row.interior = interiorOf(row.sh, row.el, row.ha);
+    }
+  }
+  return out;
+};
 
-console.log('=== PASS W.98: THE DRAWN BOTTOM ARM AFTER THE LET-GO, EVERY 1/240 s FRAME ===');
+console.log('=== PASS W.98: THE DRAWN BOTTOM ARM AFTER THE LET-GO, EVERY 60 Hz DRAWN FRAME ===');
 console.log(`  window: pole ${LET_GO} (the let-go's first frame) to the release; drawn through the renderer's {n,f,dn,df} chain`);
 
 const runs = ATTEMPTS.map(walk);
@@ -261,7 +299,7 @@ for (const r of runs) {
   const first = r.rows[0];
   const last = r.rows[r.rows.length - 1];
   console.log(
-    `  ${r.label.padEnd(14)} ${r.rows.length} frames, pole ${first ? first.stt.toFixed(3) : '-'}..${last ? last.stt.toFixed(3) : '-'}; ` +
+    `  ${r.label.padEnd(14)} ${r.rows.length} rows, pole ${first ? first.stt.toFixed(3) : '-'}..${last ? last.stt.toFixed(3) : '-'}; ` +
       `interior ${Math.min(...r.rows.map((x) => x.interior)).toFixed(1)}..${Math.max(...r.rows.map((x) => x.interior)).toFixed(1)} deg`,
   );
 }
@@ -272,14 +310,8 @@ for (const f of facts) console.log(`  ${f.ok ? 'ok  ' : 'FAIL'} ${f.key.padEnd(6
 
 console.log('\n=== ZEROING MUTANTS ===');
 const mres = MUTS.map((m) => {
-  if (!hook) return { m, caught: false, why: 'no setLetGoMutant in this build (base tree)', broke: [] as string[], dbg: '' };
-  hook(m.m);
-  let broken: Fact[];
-  try {
-    broken = measure(ATTEMPTS.map(walk)).filter((f) => !f.ok);
-  } finally {
-    hook?.(null);
-  }
+  const mf = measure(applyMut(m, runs));
+  const broken = mf.filter((f) => !f.ok);
   const broke = broken.map((f) => f.key);
   return {
     m,
@@ -294,6 +326,7 @@ for (const r of mres) {
   console.log(`  ${r.caught ? 'caught ' : 'ESCAPED'} ${r.m.label}${r.why ? `  (${r.why})` : ''}${other.length ? `  [also breaks: ${other.join(', ')}]` : ''}`);
   if (r.dbg) console.log(`          ${r.dbg}`);
 }
+console.log('');
 
 const problems = [
   ...facts.filter((f) => !f.ok).map((f) => `${f.key}: ${f.detail}`),

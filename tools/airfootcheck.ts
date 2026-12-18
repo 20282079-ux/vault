@@ -10,7 +10,7 @@
 // drawn rig, the seam walk) and fails on:
 //   apart  the drawn ankle separation is above 0.30 m on any air frame
 //          (release to the mat);
-//   step   a drawn ankle moves more than 0.10 m in one 240 Hz frame of the
+//   step   a drawn ankle moves more than 0.10 m in one 60 Hz drawn frame of the
 //          air (the release's frame from the pole included);
 //   above  the far ankle is drawn more than 0.12 m above the near one in the
 //          fall (air <= 1.9 s). The last 0.36 s are the landing's own fold,
@@ -22,11 +22,13 @@
 //
 //   npx tsx tools/airfootcheck.ts
 import { VaultSim, C } from '../src/sim';
-import { buildRig, setLegMutant, type LegMutant } from '../src/rig';
+import { buildRig, resetDrawLimit, setLegMutant, type LegMutant } from '../src/rig';
 
 const DT = 1 / 240;
 const SEP_MAX = 0.3;
-const STEP_MAX = 0.1;
+// W.274: one drawn row per 60 Hz tick; the step limit is the same speed bound
+// as the old 1/240 s limit (x4).
+const STEP_MAX = 0.4;
 // PASS W.122: 0.02 -> 0.12. The fall's knees now break 72 near / 64 far, and
 // an 8 deg difference between two 0.44 m shins draws the far foot about 0.06 m
 // lower. The fact is still "the pair is one body coming down" - a scissor is
@@ -45,6 +47,8 @@ const dist = (a: V, b: V): number => Math.hypot(a.x - b.x, a.y - b.y);
 const walk = (mut: LegMutant | null): R[] => {
   const sim = new VaultSim();
   sim.reset();
+  resetDrawLimit();
+  sim.tickDraw = true;
   sim.runQ = 1;
   sim.plantQ = 1;
   let swing = false;
@@ -56,6 +60,7 @@ const walk = (mut: LegMutant | null): R[] => {
   let seamRef: { stage: string; pose: Record<string, V>; root?: V; up?: V; fwd?: V; curl?: number } | undefined;
   const rows: R[] = [];
   let prevAnk: { n: V; f: V } | undefined;
+  let lastTick = -1;
   setLegMutant(mut);
   while (sim.time < 18) {
     if (sim.stage === 'pole') {
@@ -70,6 +75,10 @@ const walk = (mut: LegMutant | null): R[] => {
     }
     sim.step(DT);
     if (sim.stage === 'done') break;
+    // W.274: draw the canonical 60 Hz tick row only (one row per tick)
+    const tkn = Math.floor(sim.time * 60 + 1e-6);
+    if (tkn === lastTick) continue;
+    lastTick = tkn;
     const fr = sim.frame();
     if (prevStage !== undefined && prevStage !== fr.stage && prevJoints && prevFrame) {
       seamRef = { stage: prevStage, pose: prevJoints, root: prevFrame.root, up: prevFrame.up, fwd: prevFrame.fwd, curl: prevFrame.curl };
@@ -108,7 +117,7 @@ const farAbove = Math.max(...fallRows.map((r) => r.ankF.y - r.ankN.y));
 const atFar = fallRows.find((r) => r.ankF.y - r.ankN.y === farAbove)!;
 
 const line = (name: string, r: R): string =>
-  `${name.padEnd(14)} air ${r.t.toFixed(3)} s   ankles ${r.sep.toFixed(3)} m apart   step ${r.step.toFixed(3)} m`;
+  `${name.padEnd(14)} air ${r.t.toFixed(3)} s   ankles ${r.sep.toFixed(3)} m apart   step ${r.step.toFixed(3)} m (60 Hz)`;
 
 console.log('W.101 the drawn ankles through the fall (release -> mat):');
 console.log(line('release', rows[0]));
@@ -118,11 +127,11 @@ console.log(line('last air', last));
 console.log(`worst          ${maxSep.toFixed(3)} m apart at air ${atSep.t.toFixed(3)} s`);
 console.log(`worst step     ${maxStep.toFixed(3)} m in one frame at air ${atStep.t.toFixed(3)} s`);
 console.log(`far-above      air ${atFar.t.toFixed(3)} s   far ankle ${farAbove.toFixed(3)} m ${farAbove >= 0 ? 'above' : 'below'} the near (fall <= ${FALL_END} s)`);
-console.log(`frames         ${rows.length} air frames at ${DT.toFixed(4)} s`);
+console.log(`frames         ${rows.length} air drawn rows at 60 Hz`);
 
 const bad: string[] = [];
 if (maxSep > SEP_MAX + 1e-9) bad.push(`the drawn ankles are ${maxSep.toFixed(3)} m apart at air ${atSep.t.toFixed(3)} s (limit ${SEP_MAX} m)`);
-if (maxStep > STEP_MAX + 1e-9) bad.push(`a drawn ankle steps ${maxStep.toFixed(3)} m in one frame at air ${atStep.t.toFixed(3)} s (limit ${STEP_MAX} m)`);
+if (maxStep > STEP_MAX + 1e-9) bad.push(`a drawn ankle steps ${maxStep.toFixed(3)} m in one 60 Hz frame at air ${atStep.t.toFixed(3)} s (limit ${STEP_MAX} m)`);
 if (farAbove > FAR_MAX + 1e-9) bad.push(`the far ankle is ${farAbove.toFixed(3)} m above the near at air ${atFar.t.toFixed(3)} s (fall window, limit ${FAR_MAX} m)`);
 
 let failed = 0;
@@ -150,6 +159,6 @@ if (bad.length || failed) {
 } else {
   console.log();
   console.log(
-    `=== AIRFOOTCHECK PASS: the drawn ankles stay at or under ${SEP_MAX} m apart on every air frame (release to the mat), no drawn ankle steps above ${STEP_MAX} m a frame, the far ankle stays at or below the near one through the fall (air <= ${FALL_END} s), and a splayed far leg and a lifted far foot both go red ===`,
+    `=== AIRFOOTCHECK PASS: the drawn ankles stay at or under ${SEP_MAX} m apart on every air frame (release to the mat), no drawn ankle steps above ${STEP_MAX} m a 60 Hz frame, the far ankle stays at or below the near one through the fall (air <= ${FALL_END} s), and a splayed far leg and a lifted far foot both go red ===`,
   );
 }

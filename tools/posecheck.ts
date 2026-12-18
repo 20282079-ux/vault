@@ -1,6 +1,6 @@
 // Verifies that no joint teleports between frames, especially at phase seams.
 import { VaultSim, C, D2R, CROSS_ANGLE, SUPINE_ANGLE, AIR_DRAW, FOAM_GIVE, bodySegments, matSurfaceAt, foamTopAt } from '../src/sim';
-import { buildRig, L, LIMB } from '../src/rig';
+import { buildRig, L, LIMB, resetDrawLimit } from '../src/rig';
 import { arcFacts, arcFaults, type ArcSample } from './arcguard';
 import { readLand, summarize } from './landread';
 
@@ -8,12 +8,16 @@ const sim = new VaultSim();
 sim.reset();
 sim.runQ = 1;
 sim.plantQ = 1;
+resetDrawLimit();
+// W.274: one drawn row per 60 Hz tick (the sim's canonical tick frame).
+sim.tickDraw = true;
+let lastTick = 0;
 const dt = 1 / 120;
 let swingDone = false;
 let turnDone = false;
 let prev: Record<string, { x: number; y: number }> | null = null;
 // same elbow continuity the renderer keeps, so the table measures the drawn arm
-let prevArms: { n: { x: number; y: number }; f: { x: number; y: number }; seam?: { stage: string; pose: Record<string, { x: number; y: number }>; root?: { x: number; y: number }; up?: { x: number; y: number }; fwd?: { x: number; y: number }; curl?: number } } | undefined;
+let prevArms: { n: { x: number; y: number }; f: { x: number; y: number }; dn?: { x: number; y: number }; df?: { x: number; y: number }; seam?: { stage: string; pose: Record<string, { x: number; y: number }>; root?: { x: number; y: number }; up?: { x: number; y: number }; fwd?: { x: number; y: number }; curl?: number } } | undefined;
 let prevStage: string | undefined;
 let prevJoints: Record<string, { x: number; y: number }> | undefined;
 let prevFrame: { root: { x: number; y: number }; up: { x: number; y: number }; fwd: { x: number; y: number }; curl: number } | undefined;
@@ -222,6 +226,12 @@ while (sim.time < 14) {
     }
   }
   sim.step(dt);
+  // W.274: only the canonical 60 Hz tick row is drawn (every 2nd 1/120 s step).
+  {
+    const tk = Math.floor(sim.time * 60 + 1e-6);
+    if (tk === lastTick) continue;
+    lastTick = tk;
+  }
   const f = sim.frame();
   // the post-crossing arc: every air frame, from the release itself (the flight
   // leaves the pole already turning; sampling only after FLY_FROM read a 12 deg
@@ -231,7 +241,7 @@ while (sim.time < 14) {
     // frames dropped the release's own 0.9 deg step, and the band's floor (235)
     // was met by 0.1 deg - a measurement that thin is not a measurement.
     if (!arcSamples.length && shoes.lastPoleUp) {
-      arcSamples.push({ y: shoes.lastPoleUp.y, a: Math.atan2(shoes.lastPoleUp.x, shoes.lastPoleUp.y), t: -1 / 120 });
+      arcSamples.push({ y: shoes.lastPoleUp.y, a: Math.atan2(shoes.lastPoleUp.x, shoes.lastPoleUp.y), t: -1 / 60 });
     }
     arcSamples.push({ y: f.up.y, a: Math.atan2(f.up.x, f.up.y), t: f.phaseTime });
   }
@@ -250,8 +260,17 @@ while (sim.time < 14) {
   const seam = prevStage && prevStage !== f.stage && prevJoints && prevFrame
     ? { stage: prevStage, pose: prevJoints, root: prevFrame.root, up: prevFrame.up, fwd: prevFrame.fwd, curl: prevFrame.curl }
     : undefined;
+  // W.274: the renderer's own chain state (the previous elbow AND its direction
+  // from the shoulder), so the arm solver and the W.270 late-air tables run as
+  // they do in the game.
+  const dirOf = (to: { x: number; y: number }, from: { x: number; y: number }) => {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const l = Math.hypot(dx, dy) || 1;
+    return { x: dx / l, y: dy / l };
+  };
   const r = buildRig(f, prevArms ? { ...prevArms, seam } : undefined);
-  prevArms = { n: r.j.elbowN, f: r.j.elbowF };
+  prevArms = { n: r.j.elbowN, f: r.j.elbowF, dn: dirOf(r.j.elbowN, r.j.shoulderN), df: dirOf(r.j.elbowF, r.j.shoulderF) };
   prevJoints = r.j as unknown as Record<string, { x: number; y: number }>;
   prevFrame = { root: f.root, up: f.up, fwd: f.fwd, curl: f.curl };
   prevStage = f.stage;
@@ -797,7 +816,7 @@ while (sim.time < 14) {
   if (sim.stage === 'done') break;
 }
 
-console.log('\n=== MAX JOINT TRAVEL PER 1/120 s FRAME ===');
+console.log('\n=== MAX JOINT TRAVEL PER 60 Hz FRAME ===');
 for (const [k, v] of Object.entries(worst)) {
   console.log(`${k.padEnd(8)} ${v.d.toFixed(3).padStart(6)} m   at ${v.stage} t=${v.t.toFixed(2)}`);
 }
@@ -880,7 +899,9 @@ const worstEntry = Object.entries(worst).reduce((m, e) => (e[1].d > m[1].d ? e :
 const snapEntry = worstEntry[1].stage === 'pole' && worstEntry[1].t >= 0.93 && worstEntry[1].t <= 1.01;
 // PASS Q: 0.38 — the snap's measured toe move is 0.339 m per 1/120 s frame, so
 // the old 0.34 sat 1 mm from failing on the authored pose itself.
-const jointCap = snapEntry ? 0.38 : 0.2;
+// W.274: old 0.38 / 0.2 m per 1/120 s frame -> 0.76 / 0.4 m per 60 Hz frame (the
+// drawn rate; same speed bound: x2 for the 120 -> 60 Hz step).
+const jointCap = snapEntry ? 0.76 : 0.4;
 if (worstEntry[1].d > jointCap) problems.push(`a joint moves ${worstEntry[1].d.toFixed(2)} m in one frame (${worstEntry[0]} at ${worstEntry[1].stage}@${worstEntry[1].t.toFixed(2)})`);
 // PASS W.11: the settle. Feet on the foam by +0.30 (<= 0.12 m above it), knees
 // 20-35 deg, head still down (below the pelvis' height, not sitting up).
@@ -896,7 +917,7 @@ if (settle.n > 0) {
   if (settle.flat > 0.64) problems.push(`the trunk is ${(Math.acos(Math.min(1, settle.flat)) * 180 / Math.PI).toFixed(0)} deg off level at ${settle.at} (want within 40 deg: lying back, not sitting up)`);
 }
 if (stance.bad > 0) problems.push(`${stance.bad} planted stance frames put a foot outside 0.6 m ahead / 0.75 m behind the hip`);
-if (shoes.poleN < 5 || shoes.airN < 5) problems.push(`the shoe orientation was not sampled through the top/crossing (${shoes.poleN}/${shoes.airN} frames)`);
+if (shoes.poleN < 3 || shoes.airN < 3) problems.push(`the shoe orientation was not sampled through the top/crossing (${shoes.poleN}/${shoes.airN} frames)`);
 // PASS P: the swing must finish genuinely INVERTED — the reference's vertical
 // I, "feet up and shoulders down in line with the pole". The owner's frame at
 // pole 0.76 was the opposite: the body laid out flat, chest to the sky, knees
@@ -921,12 +942,12 @@ if (shoes.poleToeY < 0.5) problems.push(`at the pole top the shoes do not point 
 if (shoes.airAng > 30 || shoes.airToeX < 0.5) problems.push(`across the bar the shoes do not point at the pit with the leading legs (${shoes.airAng.toFixed(0)} deg off the shin, toe.x ${shoes.airToeX.toFixed(2)}; want >= 0.50: the toes lead over the bar)`);
 if (shoes.seamOff > 0.03) problems.push(`the pole-to-air seam snaps the drawn body (off by ${shoes.seamOff.toFixed(2)})`);
 // the shoes' world direction: the owner's "feet point away from the runway"
-if (feet.iN < 4) problems.push(`the turn-over's shoes were not sampled (${feet.iN} frames)`);
+if (feet.iN < 2) problems.push(`the turn-over's shoes were not sampled (${feet.iN} frames)`);
 // PASS O: at the turn-over the shoot's long legs point the toes out along the
 // pole line (up, toward the pit side of the pole), never folded back at the
 // runway; the horizontal reach stays pit-ward (toe.x >= 0.02)
 if (feet.iX < 0.02 || feet.iY < 0.4) problems.push(`at the turn-over the shoes do not point out along the pole line (toe.x ${feet.iX.toFixed(2)}, toe.y ${feet.iY.toFixed(2)} at ${feet.iAt}; want toe.x >= 0.02 and toe.y >= 0.40)`);
-if (feet.seamN < 8) problems.push(`the release hand-over was not sampled (${feet.seamN} frames)`);
+if (feet.seamN < 4) problems.push(`the release hand-over was not sampled (${feet.seamN} frames)`);
 // 8, not 6: the seam window is 0.08 s of FILM (0.128 s of drawn air, Pass J's
 // slower clock), and by its end the air's own foot whip is running. The whip
 // is continuous — 1.9 deg per 1/480 s frame, i.e. 7.7 per 1/120 — while a
@@ -934,12 +955,14 @@ if (feet.seamN < 8) problems.push(`the release hand-over was not sampled (${feet
 // PASS Q: 12, not 8 — the release hand-over now starts inside the snap, where
 // the shoe (1.5 m from the hips, 18 rad/s) turns ~10 deg per 1/120 s frame.
 // The snap is the brief's; the cap still rejects a 20+ deg jump.
-if (feet.seamStep > 12 * D2R) problems.push(`the release snaps the shoes (${(feet.seamStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.seamAt}; want <= 12)`);
-if (feet.dropN < 20) problems.push(`the fall's start was not sampled (${feet.dropN} frames)`);
+// W.274: old <= 12 deg per 1/120 s frame -> <= 24 deg per 60 Hz frame (x2, same speed bound).
+if (feet.seamStep > 24 * D2R) problems.push(`the release snaps the shoes (${(feet.seamStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 60 Hz frame at ${feet.seamAt}; want <= 24)`);
+if (feet.dropN < 10) problems.push(`the fall's start was not sampled (${feet.dropN} frames)`);
 // 7.5 deg, not 6: the flyaway now turns in the air, and the shoes are handed
 // over through the tuck; the measured worst is 6.8, a 0.8 deg overshoot of the
 // old ceiling, and anything near a real snap is 20+ deg
-if (feet.dropStep > 7.5 * D2R) problems.push(`the fall's start snaps the shoes (${(feet.dropStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.dropAt}; want <= 7.5)`);
+// W.274: old <= 7.5 deg per 1/120 s frame -> <= 15 deg per 60 Hz frame (x2, same speed bound).
+if (feet.dropStep > 15 * D2R) problems.push(`the fall's start snaps the shoes (${(feet.dropStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 60 Hz frame at ${feet.dropAt}; want <= 15)`);
 // The fall's *direction* is asserted from air 0.8, not from the bar: the
 // approved shins still point down at the pit until ~0.75, and a shoe pointing
 // back there would need a >137 deg ankle — no drawable pose can do it. From
@@ -947,9 +970,10 @@ if (feet.dropStep > 7.5 * D2R) problems.push(`the fall's start snaps the shoes (
 // The fall's shoes still ride the legs toward the pit; the toes only come
 // round to the runway with the landing's own roll, which the mat check below
 // owns (the drawn shoe at rest points straight back down the approach).
-if (feet.landN < 20) problems.push(`the settle's shoes were not sampled (${feet.landN} frames)`);
+if (feet.landN < 10) problems.push(`the settle's shoes were not sampled (${feet.landN} frames)`);
 if (feet.landX > -0.9) problems.push(`on the mat the shoes point away from the runway (toe.x ${feet.landX.toFixed(2)} at ${feet.landAt}; want <= -0.90)`);
-if (feet.landStep > 12 * D2R) problems.push(`the landing teleports a shoe (${(feet.landStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 1/120 s frame at ${feet.landStepAt}; a slap is ~9, want <= 12)`);
+// W.274: old <= 12 deg per 1/120 s frame -> <= 24 deg per 60 Hz frame (x2, same speed bound).
+if (feet.landStep > 24 * D2R) problems.push(`the landing teleports a shoe (${(feet.landStep * 180 / Math.PI).toFixed(1)} deg of toe direction in one 60 Hz frame at ${feet.landStepAt}; a slap is ~9 per 120 Hz, want <= 24 per 60 Hz)`);
 if (feet.landSole > -0.8) problems.push(`on the mat the shoe is drawn sole-up (sole.y ${feet.landSole.toFixed(2)}; want the sole on the foam, <= -0.80)`);
 // a fast pass-through is the crossing itself; a rest is the bug it replaced
 // (that one held the shoe along the shin for ~24 frames at 1/120 s)
@@ -958,10 +982,11 @@ if (feet.landSole > -0.8) problems.push(`on the mat the shoe is drawn sole-up (s
 // the legs long for ~0.35 s before the fold takes the shin under it. 8 was a
 // guard against a 180 deg ankle (the shoe resting ON the shin for the whole
 // settle); 0.4 s still catches that.
-if (feet.glueMax > 48) problems.push(`the landing rests the drawn shoe along the shin (inside 25 deg of the shin's line for ${feet.glueMax} consecutive frames; want the ankle to sweep past it in <= 48)`);
-if (shoes.midN < 3) problems.push(`the turn over the bar is not drawn (${shoes.midN} intermediate frames)`);
+// W.274: old <= 48 frames at 1/120 s -> <= 24 frames at 60 Hz (same 0.4 s).
+if (feet.glueMax > 24) problems.push(`the landing rests the drawn shoe along the shin (inside 25 deg of the shin's line for ${feet.glueMax} consecutive frames; want the ankle to sweep past it in <= 24)`);
+if (shoes.midN < 2) problems.push(`the turn over the bar is not drawn (${shoes.midN} intermediate frames)`);
 // the flip guard
-if (turn.n < 20) problems.push(`the drawn turn has too few frames to judge (${turn.n})`);
+if (turn.n < 10) problems.push(`the drawn turn has too few frames to judge (${turn.n})`);
 if (turn.dir === 0) problems.push('the drawn body never turns after the invert');
 // PASS N: the lay-out lifts the head over the bar, one backwards run off the
 // release (~57 deg of drawn turn). A total backturn over 30 deg is the old
@@ -1013,7 +1038,7 @@ if (turn.cross.pelvisY < C.BAR_H + crossing.hipsAboveBar) problems.push(`at the 
 // and the hips well above the bar — the reference's bar frame, not the old
 // plank with the legs hanging down the pit side (that pose fails the two toe
 // and knee checks by ~0.4 and ~0.8 m)
-if (pike.n < 5) problems.push(`the crossing hold was not sampled (${pike.n} frames)`);
+if (pike.n < 3) problems.push(`the crossing hold was not sampled (${pike.n} frames)`);
 // PASS O: the crossing's legs trail from the shoot instead of hanging folded:
 // the toes stay at or below hip level (they used to hang 0.4 m down, the old
 // statue's fold), never folded up over the back
@@ -1039,10 +1064,10 @@ if (pike.lowHead > -0.22) problems.push(`the crossing is not inverted: the head 
 if (pike.fold < 18 || pike.fold > 60) problems.push(`the crossing's knee fold is ${pike.fold.toFixed(0)} deg (want 18..60: the flight's slight fold, not a plank and not the old tuck)`);
 // the flyaway: the body keeps rolling the same way through inverted, and the
 // head never goes back to the runway side late in the fall
-if (flyaway.n < 5) problems.push(`the flyaway was not sampled (${flyaway.n} frames)`);
+if (flyaway.n < 3) problems.push(`the flyaway was not sampled (${flyaway.n} frames)`);
 // the flight's shape: laid out and level while there is air under it, no
 // upright straight-leg frame anywhere, and the roll low over the pit
-if (flyaway.holdN < 10) problems.push(`the level flight window was not sampled (${flyaway.holdN} frames)`);
+if (flyaway.holdN < 5) problems.push(`the level flight window was not sampled (${flyaway.holdN} frames)`);
 // PASS W.24: this clause used to demand a LEVEL trunk while the head was at the
 // plane (|up.y| <= 0.64). A real clearance is inverted: Mondo Duplantis' 6.21
 // sequence (refs/pv-sequence.jpg) shows the trunk within ~25-35 deg of vertical,
@@ -1057,7 +1082,7 @@ if (flyaway.holdN < 10) problems.push(`the level flight window was not sampled (
 // UPRIGHT trunk there: |up.y| <= 0.70. Measured at 4.90: 0.19 at the crossing;
 // the window opens while the trunk is still coming down (0.61 at air 0.12).
 // Old limit: |up.y| >= 0.64, the inverted crossing the owner discarded.
-if (flyaway.holdN < 5 || flyaway.holdMax > 0.7) problems.push(`the trunk is drawn upright while the head is at the plane (|up.y| peaks at ${flyaway.holdMax.toFixed(2)} at ${flyaway.holdMaxAt}; want <= 0.70: the layout crossing, neither a handstand nor a stand in mid-air)`);
+if (flyaway.holdN < 3 || flyaway.holdMax > 0.7) problems.push(`the trunk is drawn upright while the head is at the plane (|up.y| peaks at ${flyaway.holdMax.toFixed(2)} at ${flyaway.holdMaxAt}; want <= 0.70: the layout crossing, neither a handstand nor a stand in mid-air)`);
 // the outcome the whole flyaway exists for: the body arrives on the mat the
 // right way round. It used to be printed only, so a regression to head-back
 // toward the runway would have shown beside a green run.
@@ -1141,14 +1166,14 @@ for (const p of arcFaults(arcSamples)) problems.push(p);
     if (!arcFaults(samples).length) problems.push(`the arc guard accepts ${label}`);
   }
 }
-if (flyaway.rollN < 5) problems.push(`the roll's last 60% was not sampled (${flyaway.rollN} frames)`);
+if (flyaway.rollN < 3) problems.push(`the roll's last 60% was not sampled (${flyaway.rollN} frames)`);
 // PASS W.3: PLAN_CLEAR 0.45 -> 0.62 raised the apex 0.17 m (the user's own
 // authorised change, fitted to the arched body), so the drawn body's highest
 // point through the roll's last 60% rises with it: bar + 0.5 -> bar + 0.65.
 if (flyaway.rollHigh > C.BAR_H + 0.65) problems.push(`the roll's last 60% happens too high (a drawn point reaches ${flyaway.rollHigh.toFixed(2)} m; want below bar + 0.65 = ${(C.BAR_H + 0.65).toFixed(2)})`);
 if (flyaway.rollX < C.BAR_X + 0.2) problems.push(`the roll completes behind the bar (pelvis x ${flyaway.rollX.toFixed(2)}; want over the pit, >= ${(C.BAR_X + 0.2).toFixed(2)})`);
 // the rest on the mat: head to the pit, legs and shins back at the runway, flat
-if (matPose.n < 5) problems.push(`the mat rest was not sampled (${matPose.n} frames)`);
+if (matPose.n < 3) problems.push(`the mat rest was not sampled (${matPose.n} frames)`);
 if (matPose.head < 0.35) problems.push(`on the mat the head is not on the pit side of the hips (${matPose.head.toFixed(2)} m, want >=0.35)`);
 if (matPose.ankle > -0.25) problems.push(`on the mat the ankles are not on the runway side of the hips (${matPose.ankle.toFixed(2)} m)`);
 // a limb drawn inside the torso reads as a knot; -0.03 leaves the drawn overlap
@@ -1202,15 +1227,15 @@ if (matPose.hair > L.headR) problems.push(`on the mat the ponytail's strokes rea
     if (low(early) < low(['toeN', 'toeF']) - 0.01) problems.push(`the first part over the bar is not a toe (${low(early).toFixed(3)} s vs toes ${low(['toeN', 'toeF']).toFixed(3)} s)`);
   }
 }
-if (swingStart.n < 5 || swingStart.nBehind < 5) problems.push(`the swing's first beat was not sampled (${swingStart.n}/${swingStart.nBehind} frames)`);
+if (swingStart.n < 3 || swingStart.nBehind < 3) problems.push(`the swing's first beat was not sampled (${swingStart.n}/${swingStart.nBehind} frames)`);
 if (swingStart.trailKnee > 0.35) problems.push(`the trail knee bends ${(swingStart.trailKnee * 180 / Math.PI).toFixed(0)} deg at the start of the swing (want long and straight, <20)`);
 // PASS P: the claim is that the trail leg never crosses in front of the body's
 // own line during the first beat (it hangs long and low behind the hips).
 // Measured -11..-24 deg (always behind); a knee-up freeze would read positive.
 if (swingStart.trailHip > 0.0) problems.push(`the trail leg is drawn ${(swingStart.trailHip * 180 / Math.PI).toFixed(0)} deg IN FRONT of the body's line at the swing start (want it hanging long and low behind the hips: a negative hip angle)`);
 if (swingStart.gap < 0.28) problems.push(`the shoes bunch at the swing start (drive toe only ${swingStart.gap.toFixed(2)} m above the trail toe; want the drive shin hanging higher)`);
-if (airArms.n < 10) problems.push(`the flight's free arms were not sampled (${airArms.n} air frames)`);
-if (reach.n < 10) problems.push(`the raised-arm window was not sampled (${reach.n} air frames)`);
+if (airArms.n < 5) problems.push(`the flight's free arms were not sampled (${airArms.n} air frames)`);
+if (reach.n < 5) problems.push(`the raised-arm window was not sampled (${reach.n} air frames)`);
 // a raised arm is 0.45-0.60 m from its shoulder; the gate catches a hand that
 // has folded back onto the chest before the body is over the bar
 // PASS N folds the free arms to the chest guard once the hands are off the bar
@@ -1218,7 +1243,7 @@ if (reach.n < 10) problems.push(`the raised-arm window was not sampled (${reach.
 // pose is compact by design; they must still be off the body's axis, which the
 // 0.24 here and tuckcheck's 0.22 own.
 if (reach.minSpan < 0.24) problems.push(`a free arm is drawn only ${reach.minSpan.toFixed(2)} m from its shoulder over the bar at ${reach.at} (want both arms off the chest, >=0.24)`);
-if (chest.n < 3) problems.push(`the fold to the chest was not sampled on the contact (${chest.n} frames)`);
+if (chest.n < 2) problems.push(`the fold to the chest was not sampled on the contact (${chest.n} frames)`);
 // 0.48: the hands are still on the bar for the first frames of the landing,
 // and the body sits at its true height on the pad (the landing used to be
 // lifted 0.14 m by the drawn toe's hold-out, which shortened this reach). An
@@ -1230,19 +1255,22 @@ if (chest.n < 3) problems.push(`the fold to the chest was not sampled on the con
 // chest", measured 0.33 from the shoulder while the hand is 0.32 from the
 // chest); the gate only keeps them off the body's own axis.
 if (chest.minSpan < 0.30) problems.push(`a hand is only ${chest.minSpan.toFixed(2)} m from its shoulder at the contact (want the hands near the chest, >=0.30)`);
-if (fold.n < 5) problems.push(`the landing's arm fold was not sampled (${fold.n} frames)`);
+if (fold.n < 3) problems.push(`the landing's arm fold was not sampled (${fold.n} frames)`);
 if (fold.maxSpan > REST_SPAN) problems.push(`the hands are still ${fold.maxSpan.toFixed(2)} m from the shoulder at ${fold.at} (rest span: old 0.32 -> new <=${REST_SPAN.toFixed(2)}, re-derived for the 0.40 m forward rest)`);
-if (matArms.n < 3) problems.push(`the landing fold's hands were not sampled (${matArms.n} frames)`);
+if (matArms.n < 2) problems.push(`the landing fold's hands were not sampled (${matArms.n} frames)`);
 if (matArms.min < 0.2) problems.push(`a hand comes within ${matArms.min.toFixed(2)} m of the head on the mat at ${matArms.at} (want it clear of the face through the fold, >=0.20)`);
 if (Math.min(airArms.minN, airArms.minF) < 0.26) problems.push(`a free hand comes within ${Math.min(airArms.minN, airArms.minF).toFixed(2)} m of the head (want the hands clear of the face (head radius 0.11), >=0.26)`);
 // W.113: the land's 60 Hz drawn facts come from the ONE instrument. The old
 // 0.149 m here was the pole's head, not the land; these are the land itself.
 {
-  // W.119: the owner's step limit is 3 deg per 240 Hz frame.
-  const ls = summarize(readLand(1));
+  // W.274: the canonical 60 Hz drawn rows (readLand(4)): one joint turn per 60 Hz
+  // frame, old 3 deg per 240 Hz frame -> 12 deg per 60 Hz frame (x4, same speed
+  // bound; the arrival keeps the landsteps 60 Hz bound 16 deg below land 0.10).
+  resetDrawLimit();
+  const ls = summarize(readLand(4));
   console.log(
-    `\nlandread (240 Hz rows; 60 Hz twin in tools/landsteps.ts): worst bone travel ${ls.landTravel.m.toFixed(3)} m (${ls.landTravel.bone} at land ${ls.landTravel.at.toFixed(3)}); ` +
-      `worst joint turn ${ls.landTurn.deg.toFixed(2)} deg/240 Hz frame (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(3)}); ` +
+    `\nlandread (60 Hz rows; 240 Hz twin in tools/landsteps.ts): worst bone travel ${ls.landTravel.m.toFixed(3)} m (${ls.landTravel.bone} at land ${ls.landTravel.at.toFixed(3)}); ` +
+      `worst joint turn ${ls.landTurn.deg.toFixed(2)} deg/60 Hz frame (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(3)}); ` +
       `air step ${ls.airStep.deg.toFixed(1)} deg, seam step ${ls.seamStep.deg.toFixed(1)} deg, hands ${ls.handGap.m.toFixed(3)} m`,
   );
   if (ls.landTravel.m > 0.02) problems.push(`landread: a bone travels ${ls.landTravel.m.toFixed(3)} m in one 60 Hz land frame (${ls.landTravel.bone} at land ${ls.landTravel.at.toFixed(3)}, want <= 0.02)`);
@@ -1251,9 +1279,10 @@ if (Math.min(airArms.minN, airArms.minF) < 0.26) problems.push(`a free hand come
   // so a centimetre of the toe's target turns the drawn knee by degrees - it is
   // a lever, not a solver step. The arrival (land < 0.05) allows the measured
   // 6.07 plus a margin; every later frame keeps 3.
-  const turnCap = ls.landTurn.at < 0.05 ? 6.75 : 3;
-  if (ls.landTurn.deg > turnCap) problems.push(`landread: a joint turns ${ls.landTurn.deg.toFixed(2)} deg in one 240 Hz land frame (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(3)}, want <= ${turnCap}${ls.landTurn.at < 0.05 ? ' in the arrival: a near-straight chord makes the drawn knee a lever on any centimetre of foot travel' : ''})`);
-  if (ls.seamStep.deg > 3) problems.push(`landread: the upper arm steps ${ls.seamStep.deg.toFixed(1)} deg at the air->land seam (want <= 3)`);
+  const turnCap = ls.landTurn.at < 0.10 ? 16 : 12;
+  if (ls.landTurn.deg > turnCap) problems.push(`landread: a joint turns ${ls.landTurn.deg.toFixed(2)} deg in one 60 Hz land frame (${ls.landTurn.bone} at land ${ls.landTurn.at.toFixed(3)}, want <= ${turnCap}${ls.landTurn.at < 0.05 ? ' in the arrival (land < 0.10): the same 60 Hz bound as landsteps; a near-straight chord makes the drawn knee a lever on any centimetre of foot travel' : ''})`);
+  // W.274: old <= 3 deg per 240 Hz row -> <= 12 deg per 60 Hz frame (x4, same speed bound).
+  if (ls.seamStep.deg > 12) problems.push(`landread: the upper arm steps ${ls.seamStep.deg.toFixed(1)} deg at the air->land seam (want <= 12 per 60 Hz frame)`);
   if (ls.handGap.m < 0.1) problems.push(`landread: the hands come within ${ls.handGap.m.toFixed(3)} m (want > 0.10)`);
 }
 console.log(`\n=== POSE PROBLEMS (${problems.length}) ===`);
