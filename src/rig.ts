@@ -4472,16 +4472,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
     }
   }
-  // W.267: open the folded late-air arms as the torso falls back. With the
-  // arms clasped at the chin through f409-f444 the reclined body read like a
-  // sit-up; keep the upper arms on their own chain and un-fold each forearm
-  // about its elbow (near +70 deg f412-f454, far +30 deg f412-f452, never past
-  // 148 deg interior). The far arm stays open while the near returns so the
-  // two hands keep their >0.10 m gap, and both end on the untouched f454 seam
+  // W.269: open the folded late-air arms as the torso falls back. With the
+  // arms clasped at the chin through the upright pass the falling body still
+  // read like a seated boxer; keep the upper arms on their own chain and
+  // un-fold each forearm about its elbow from f402 (near +70 deg f402-f454,
+  // far +30 deg f402-f452, never past 148 deg interior) so the upright pass
+  // carries open arms. The slower ramps keep the two hands >0.10 m apart and
+  // both arms keep the W.267 hold/return tails and the untouched f454 seam
   // pose. Elbows and shoulders do not move here.
   if (prevArms && f.stage === 'air' && (airTilt !== 0 || airLag !== 0)) {
     const fr = Math.round(f.time * 60 - 1);
-    if (fr >= 412 && fr <= 454) {
+    if (fr >= 402 && fr <= 454) {
       const sm = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
       const wAt = (s: number, pk: number, hold: number, e: number): number => {
         if (fr <= s || fr >= e) return 0;
@@ -4489,13 +4490,16 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         if (fr <= hold) return 1;
         return 1 - sm((fr - hold) / (e - hold));
       };
-      const wN = wAt(412, 428, 434, 454);
-      const wF = wAt(412, 436, 444, 452);
-      if (wN > 0 || wF > 0) {
+      const wN = wAt(402, 418, 434, 454);
+      const wF = wAt(402, 412, 444, 452);
+      const wFh = wAt(412, 432, 432, 444);
+      const dN = 70 * wN;
+      const dF = 30 * wF + 8 * wFh;
+      if (dN > 0 || dF > 0) {
         const D = Math.PI / 180;
         for (const side of ['N', 'F'] as const) {
-          const w = side === 'N' ? wN : wF;
-          if (w <= 0) continue;
+          const deg = side === 'N' ? dN : dF;
+          if (deg <= 0) continue;
           const sh = joints[`shoulder${side}` as 'shoulderN'];
           const el = joints[`elbow${side}` as 'elbowN'];
           const ha = joints[`hand${side}` as 'handN'];
@@ -4504,7 +4508,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const rel = wrapPi(a2 - a1);
           const cur = Math.abs(rel);
           const sgn = Math.sign(rel) || 1;
-          const add = (side === 'N' ? 70 : 30) * D * w;
+          const add = deg * D;
           const want = Math.min(148 * D, cur + add);
           const an = a1 + sgn * want;
           const len = Math.hypot(ha.x - el.x, ha.y - el.y);
