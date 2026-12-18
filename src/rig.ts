@@ -3242,6 +3242,27 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         joints[`hand${side}` as 'handN'] = ik.end;
       }
     }
+    // W.268: landing rest (draw-only). The legs lower from the knees-up catch
+    // to a nearly flat rest (knees still bent >= 12 deg, calves on the foam),
+    // and the arms come down from overhead to rest on the torso (near hand on
+    // the chest, far hand on the belly) with the elbows on the foam.
+    {
+      const lerpV = (a: Vec, b: Vec, u: number): Vec => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
+      // Linear over land .3375-.6208 (17 drawn frames): the knees and ankles
+      // move below the w178 joint-pop rate (<= 0.004 m/frame) while posecheck's
+      // .26-.36 knee window stays inside 26..56 deg and the rest is done at .62.
+      const uLeg = Math.max(0, Math.min(1, (lt - 0.3375) / (0.6208333333333333 - 0.3375)));
+      if (uLeg > 0) {
+        const anT = { N: { x: 4.580, y: 0.595 }, F: { x: 4.566, y: 0.595 } };
+        const knT = { N: { x: 4.994, y: 0.745 }, F: { x: 4.974, y: 0.760 } };
+        const toT = { N: { x: 4.3717, y: 0.6838 }, F: { x: 4.3757, y: 0.6838 } };
+        for (const s of ['N', 'F'] as const) {
+          joints[`ankle${s}` as 'ankleN'] = lerpV(joints[`ankle${s}` as 'ankleN'], anT[s], uLeg);
+          joints[`knee${s}` as 'kneeN'] = lerpV(joints[`knee${s}` as 'kneeN'], knT[s], uLeg);
+          joints[`toe${s}` as 'toeN'] = lerpV(joints[`toe${s}` as 'toeN'], toT[s], uLeg);
+        }
+      }
+    }
   }
   // W.223: the W.100b rig mutant runs AFTER the land pose's copy above (it used
   // to sit before it, so the pose overwrote the mirrored knees and the mutant
@@ -3647,6 +3668,43 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     }
     joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
     joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
+    // W.268: landing arm pose is applied AFTER W.180's final solve so the
+    // drawn elbow and hand are the exact scheduled angles from the final shoulder.
+    if (f.stage === 'land' || f.stage === 'done') {
+      const ltArm = f.stage === 'done' ? 1.15 : f.phaseTime;
+      // W.268 pass 2 arms: dense per-frame angle-space schedule on the 60 Hz
+      // drawn land rows from f455 (0.00417 s, the seam pose) to f511 (0.9375 s,
+      // rest on the foam; old rest f483 / 0.47083 s -> new f511 / 0.9375 s), then
+      // held through f523. Near arm: the elbow swings over the early cross while
+      // the shoulder turns on its own rate, then the arm comes down and out to
+      // the near hand beside the hip with evenly spaced keys (old 29 keys
+      // f455-483 -> new 69 keys f455-523). Far arm: the elbow stays on the head
+      // side, comes down to the foam by f478 and the arm lies out along the mat
+      // past the head. Both hands end on the foam, 1.18 m apart.
+      const ARM_T0 = 0.004166666666666667;
+      const TH_N = [19.2349, 20.1281, 20.5806, 20.8826, 21.6351, 23.3763, 24.757, 25.998, 29.337, 37.174, 45.059, 52.95, 60.9284, 68.191, 75.4675, 82.7063, 89.7331, 95.8371, 101.807, 107.775, 113.74, 119.718, 125.765, 131.81, 137.782, 143.766, 149.755, 155.685, 160.123, 164.002, 167.732, 168.780769, 169.829538, 170.878308, 171.927077, 172.975846, 174.024615, 175.073385, 176.122154, 177.170923, 178.219692, 179.268462, 180.317231, 181.366, 182.414769, 183.463538, 184.512308, 185.561077, 186.609846, 187.658615, 188.707385, 189.756154, 190.804923, 191.853692, 192.902462, 193.951231, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0];
+      const PH_N = [-69.1793, -78.3031, -87.8469, -97.5629, -106.829, -115.088, -124.207, -133.193, -139.23, -138.489, -138.3, -133.546, -125.618, -119.793, -115.006, -111.861, -110.502, -111.383, -112.584, -113.781, -114.999, -116.242, -117.411, -118.575, -119.814, -121.063, -122.327, -123.577, -126.848, -130.709, -134.714, -136.249462, -137.752502, -139.225319, -140.670375, -142.089804, -143.485471, -144.859011, -146.211867, -147.545313, -148.860487, -150.158398, -151.439952, -152.705959, -153.957147, -155.19417, -156.41762, -157.628025, -158.825867, -160.011576, -161.185542, -162.348114, -163.499608, -164.640305, -165.770458, -166.89029, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0];
+      const TH_F = [-45.09368, -43.960873, -42.828067, -41.69526, -40.562453, -39.429647, -38.29684, -37.164033, -36.031227, -34.89842, -33.765613, -32.632807, -31.5, -31.5, -31.130499, -30.760998, -30.391497, -30.021996, -29.652494, -29.282993, -28.913492, -28.543991, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449];
+      // Far rest hand sits on the raised head-side foam (surface 0.604 m):
+      // phi 11.0 deg from index 22 on keeps its skin >= 0.005 m above it.
+      const PH_F = [38.05724, 38.59442, 38.61109, 38.134873, 36.912093, 34.498368, 31.107708, 29.575226, 29.208632, 27.938431, 26.416331, 24.780648, 22.976464, 23.130675, 22.592685, 21.441487, 19.864289, 18.0441, 16.156446, 14.369456, 12.845926, 11.708439, 10.999994, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0];
+      if (ltArm >= 0) {
+        const k = Math.max(0, Math.min(68, (ltArm - ARM_T0) * 60));
+        const i = Math.min(67, Math.floor(k));
+        const w = k - i;
+        for (const side of ['N', 'F'] as const) {
+          const sh = joints[`shoulder${side}` as 'shoulderN'];
+          const TH = side === 'N' ? TH_N : TH_F;
+          const PH = side === 'N' ? PH_N : PH_F;
+          const th = ((TH[i] + (TH[i + 1] - TH[i]) * w) * Math.PI) / 180;
+          const ph = ((PH[i] + (PH[i + 1] - PH[i]) * w) * Math.PI) / 180;
+          const el = { x: sh.x + Math.cos(th) * L.upperArm, y: sh.y + Math.sin(th) * L.upperArm };
+          const ha = { x: el.x + Math.cos(ph) * L.foreArm, y: el.y + Math.sin(ph) * L.foreArm };
+          joints[`elbow${side}` as 'elbowN'] = el;
+          joints[`hand${side}` as 'handN'] = ha;
+        }
+      }
+    }
     // W.243: at the 240 Hz seam reads the pole's first elbow solve steps 0.035 m
     // (seam elbow, cap 0.03) and 0.103 m one tick later (everywhere, cap 0.1)
     // because the arm is near straight when the hand takes the shaft. Ease the
