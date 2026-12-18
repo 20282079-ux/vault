@@ -1,59 +1,55 @@
 # now
 
-## Current pass: W.274 — fresh-eyes audit of W.273 (118a3c0), diagnosis only
+## Current pass: W.274 piece 1 (fix) — one cadence-independent pose chain + tool fixes
 
-Branch `audit/w273-fresh-eyes`. Report: `AUDIT-W273.md` (repo root).
-Method: own sequential 60 Hz walk (`audit/walk.ts`, deep-cloned frames, game
-`Camera` emulation) + strips viewed + numeric tables. No source, gate or live
-tree edit in this pass.
+Branch `fix/w274-one-chain` (off `audit/w273-fresh-eyes` / `74670a6`). Not pushed.
+Patch on top of `74670a6`: `vault-w274-one-chain.patch` (repo root).
 
-### What is wrong (summary; details, frames and code lines in AUDIT-W273.md)
+### What changed
+- `src/rig.ts`: `drawGovern` is cadence-independent (`TICK_EPS`, `tickOf`): one
+  step per 60 Hz tick (`scale = 1`, returns zeros inside a tick); all authored
+  frame lookups use `rowOf(f.time * 60 - 1)` (snap to an integer within 1e-4,
+  continuous otherwise) instead of `Math.round(...)`; late-air W270 tables and
+  the far-arm sweep interpolate on continuous time. `buildRig` tick cache
+  (`tickRig`, `bareTick`, reset in `resetDrawLimit`): a tick returns the rig its
+  first drawn build made (keyed by tick, not by stage, so a mid-tick stage
+  change does not build a second row).
+- `src/sim.ts`: `tickDraw` (off by default). On: `stepFixed` builds the
+  canonical 60 Hz tick row (`tickFrame`, `tickRows`), `frame()` returns it for
+  the whole tick, the release hand-over reads `tickRows`.
+- `src/game.ts`: `sim.tickDraw = true`.
+- `tools/w178glitch.ts`: `readVault` deep-clones frames and joints.
+- `tools/runcheck.ts`: new facts `drawn foot contact` and `drawn foot skate`
+  (drawn 60 Hz sole vs the track), with mutants.
+- `tools/camcheck.ts`: fails on pan (`PAN_MAX` 12 m/s), surplus pan
+  (`PAN_EXTRA` 0.05 m/frame, old 0.2), and a 6% frame-edge share on all four
+  sides (old 3 px); one report per kind (not per shot).
+- `tools/chaincheck.ts` (new, in `checks`): 60/120/144/240 Hz drawn chains match
+  the 60 Hz row of every tick (18 joints, 1e-9 m), with 3 zeroing mutants.
 
-1. **Two pose chains.** `drawGovern` (`src/rig.ts:810`) runs its per-frame caps
-   only when `buildRig` is called at ~60 Hz (game draw); at `dt < 0.012`
-   (120/240 Hz) it returns the raw rig. The game draws every rAF, so the pose
-   depends on monitor refresh rate. The late air f380–453 is a 60 Hz-only
-   hard-coded table (`W270_*`, `rig.ts:755–770`). Gates: `runcheck` = 120 Hz raw
-   chain; `w178glitch` = 60 Hz chain but aliased frames. Run caps (thigh 7.35,
-   knee 6, shin 7.65, ankle 6, hip 9.5, reverse 5) cut drawn near thigh to 57°
-   vs 102° raw at t=2.30 (near knee y 0.43 vs 0.95).
-2. **Run (worst):** feet hover 6–12 cm every step, far foot 0/166 frames within
-   1 cm; near foot 14/166 (plant only); flight 69 %, support 0 %; knees 58–127°
-   never straight; thigh −11..+76°; heel recovery 0.44 m; trunk 1–3.5° from
-   vertical; head–pelvis 0.722 m constant; pole 31–32° rigid with the trunk;
-   toe skate 0.21 m/2 frames at f209–210.
-3. **Camera:** runner at 3–4 % screen x for ~0.8 s (f222–234), zoom 164→98–118,
-   camera speed 3–16 m/s at stride rate (max 0.349 m step f207), 656 m/s² at
-   f295, air 22 %→62 % x, 9 % from top at f366, zoom 99→142→121 at f432–438,
-   land lurch 0.8→12.4 m/s.
-4. **Air:** `AIR_DRAW=1.6` double-scales (g 3.8 m/s²), air 1.70 s; neck 4.94 at
-   the plane vs 4.9 bar (f381); roll 237°; head pop 0.103 m at f380 (table
-   takes over), toeN 0.206 m at f395; "seated in midair" f405–435.
-5. **Pole:** takeoff knee 119° at f286; knees 99–135° the whole pole phase;
-   CM vy 9.0 m/s at f333 then 0.1 m/s at f349–351; let-go far hand crawls
-   0.44→0.12 m to the top hand f339–346 (0.19 m/frame, elbow 14° at f338).
-6. **Land:** pose frozen f495–523 (0.47 s); knee side flips at f456 (177° −1 →
-   178° +1); handN 0.054 m / elbowN 10.5° at f461.
-7. **Tools:** `readVault` aliases live sim `cm`/feet from f363 on (every row
-   reads cm (5.75,0.78)); `runcheck` reads sim `planted` flags, not drawn feet;
-   `camcheck` passes the 21 m/s pan as NOTE.
+### Verified
+- `npx tsc --noEmit` clean.
+- `chaincheck` PASS (120/144/240 Hz: 0.00e+0 m diff, 524 ticks, 0 stage/extra/missing).
+- 60 Hz drawn chain == W.273 60 Hz chain (`audit/w273-60.json`, 5.4e-14 m, 524 rows).
+- Sequential strips, one Renderer, `tickDraw` on: 60 Hz and 120 Hz sheets are
+  byte-identical (`audit/img/w274-60.png`, `w274-120.png`).
+- `w178glitch`: 156 problems before and after (unchanged).
+- `runcheck`: 6 facts fail (4 true drawn-run facts + 2 new drawn-foot facts).
+- `camcheck`: FAILS: pan 12.3+ m/s (max 21.3), surplus 0.08+ m, trail foot
+  5.44% (min 0.4%), head 5.97% from top.
+- Gate suite after: see `audit/gates-after2.txt` vs `audit/gates-base.txt`.
+  New reds (all from measuring the real 60 Hz drawn chain): simcheck, posecheck,
+  armcheck, runcheck, seamarm, seamwalk, letgoarm, airfootcheck, turncheck,
+  camcheck; airshape/tuckcheck still red (different facts). No gate limit was
+  changed; no frozen value was moved.
 
-### Frozen numbers that are part of the cause (sign-off needed to move)
+### Next action (piece 2)
+Run gait + run camera (the newly red facts name the work), then pole, flight,
+landing. Adapt the 240 Hz seam tools (seamwalk/seamarm/letgoarm/armcheck/
+airfootcheck/posecheck) to sample the tick rows: they now see 60 Hz steps held
+for 4 rows and compare a tick rig with non-tick sim targets.
 
-Run caps; `AIR_DRAW` 1.6; W228 root chain/knots; `POLE_KNEE_BEND` 10;
-`POLE_PITCH`; `INVERT_LIFT`; `src/landpose.ts` rest rows; carry pair
-0.380/0.440 and run carry constants (lock the arm/pole).
-
-### Next action
-
-Get Tomer's answers: display refresh rate, sign-off on frozen numbers, order of
-fix. Recommended order: (1) one pose chain + clone fix in tools, (2) run gait +
-run camera, (3) pole stage, (4) flight/landing.
-
-### Audit artifacts (gitignored, in `audit/`)
-
-`walk.ts` (60 Hz sequential walk, deep clone, optional game camera), `seq.ts`,
-`gameseq.ts`, `measure.ts`/`run2.ts`/`cam.ts`/`poleleg.ts`/`handpop.ts`,
-outputs `measure.out.txt`, `cam.out.txt`, strips in `audit/img/`.
-Run: `npx tsx audit/measure.ts`, `npx tsx audit/cam.ts`,
-`COLS=3 W=426 H=240 npx tsx audit/gameseq.ts out.png range:a:b:s`.
+### Audit artifacts (gitignored, `audit/`)
+`walk.ts`, `tickwalk.ts`, `tickdiff.ts`, `cmp3.ts`, `snap.ts`, `w273-60.json`,
+`camprobe.ts`, `strip.ts`, `gates.sh`, `gates-base.txt`, `gates-after2.txt`,
+`base-tree/` (worktree at 74670a6), `img/`, report `AUDIT-W273.md`.

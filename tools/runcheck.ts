@@ -14,8 +14,8 @@
 //      across the body and not rigid
 //   6  pole carry: angle to the ground, tip height and path, clearance from
 //      legs and ground, tipped forward by the last stride
-import { VaultSim, type Frame } from '../src/sim';
-import { buildRig, LIMB, type Joints } from '../src/rig';
+import { C, VaultSim, type Frame, type Vec } from '../src/sim';
+import { buildRig, LIMB, resetDrawLimit, type Joints } from '../src/rig';
 
 type V = { x: number; y: number };
 const DT = 1 / 120;
@@ -247,6 +247,7 @@ type Metrics = {
   lastTipY: number;
   lastTipX: number;
   steps: Step[];
+  df?: DrawnFoot;
 };
 
 function measure(rows: Row[]): Metrics {
@@ -488,7 +489,117 @@ function measure(rows: Row[]): Metrics {
   };
 }
 
+
+// ---- W.274: THE DRAWN FOOT (one row per 60 Hz drawn tick) ------------------
+// The facts above read the sim's planted flag and its 120 Hz targets. This one
+// asks the drawing itself: where is the drawn sole of each foot, in metres
+// above the track (0 = the track top)? The sole is the lower of the ankle and
+// toe, less the foot capsule's end radius. The steady run is the part before
+// the plant approach (more than 0.9 s to the plant).
+const SOLE = LIMB.foot[1];
+const ON_TRACK = 0.02;
+type DRow = { frame: number; t: number; runT: number; j: Joints };
+const cloneData = <T,>(o: T): T =>
+  Array.isArray(o)
+    ? (o.map(cloneData) as unknown as T)
+    : o && typeof o === 'object'
+      ? (Object.fromEntries(Object.entries(o as Record<string, unknown>).map(([k, v]) => [k, typeof v === 'function' ? v : cloneData(v)])) as T)
+      : o;
+function drawnRun(): DRow[] {
+  const sim = new VaultSim();
+  sim.reset();
+  resetDrawLimit();
+  sim.runQ = 1;
+  sim.plantQ = 1;
+  let prev: { n: Vec; f: Vec; dn?: Vec; df?: Vec } | undefined;
+  const rows: DRow[] = [];
+  let steps = 0;
+  let frame = 0;
+  while (sim.stage === 'run' && rows.length < 60 * 10) {
+    sim.step(1 / 240);
+    steps++;
+    if (sim.stage !== 'run') break;
+    if (steps % 4 !== 0) continue;
+    const f: Frame = cloneData(sim.frame());
+    const rig = buildRig(f, prev ? { n: prev.n, f: prev.f, dn: prev.dn, df: prev.df } : undefined);
+    const dirOf2 = (e: Vec, s: Vec): Vec => {
+      const dx = e.x - s.x;
+      const dy = e.y - s.y;
+      const l = Math.hypot(dx, dy) || 1;
+      return { x: dx / l, y: dy / l };
+    };
+    prev = { n: rig.j.elbowN, f: rig.j.elbowF, dn: dirOf2(rig.j.elbowN, rig.j.shoulderN), df: dirOf2(rig.j.elbowF, rig.j.shoulderF) };
+    rows.push({ frame: frame++, t: f.time, runT: (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed), j: rig.j });
+  }
+  return rows;
+}
+const footOf = (j: Joints, side: 'N' | 'F'): { y: number; x: number } => {
+  const a = side === 'N' ? j.ankleN : j.ankleF;
+  const t = side === 'N' ? j.toeN : j.toeF;
+  return t.y < a.y ? { y: t.y - SOLE, x: t.x } : { y: a.y - SOLE, x: a.x };
+};
+type DrawnFoot = {
+  frames: number;
+  contactFrames: number;
+  steps: number;
+  contactMin: number;
+  contactMax: number;
+  flightMin: number;
+  flightMax: number;
+  low: number;
+  skate: number;
+};
+function measureDrawnFoot(rows: DRow[]): DrawnFoot {
+  const steady = rows.filter((r) => r.runT > 0.9);
+  const contacts: { foot: 'N' | 'F'; i0: number; i1: number; skate: number }[] = [];
+  for (const foot of ['N', 'F'] as const) {
+    const y = steady.map((r) => footOf(r.j, foot).y);
+    const x = steady.map((r) => footOf(r.j, foot).x);
+    let i = 0;
+    while (i < steady.length) {
+      if (y[i] > ON_TRACK) {
+        i++;
+        continue;
+      }
+      let j = i;
+      let skate = 0;
+      while (j + 1 < steady.length && y[j + 1] <= ON_TRACK) {
+        j++;
+        skate = Math.max(skate, Math.abs(x[j] - x[i]));
+      }
+      contacts.push({ foot, i0: i, i1: j, skate });
+      i = j + 1;
+    }
+  }
+  contacts.sort((a, b) => a.i0 - b.i0);
+  const contactTimes = contacts.map((c) => (c.i1 - c.i0 + 1) / 60);
+  const flights: number[] = [];
+  for (let k = 1; k < contacts.length; k++) {
+    const gap = contacts[k].i0 - contacts[k - 1].i1 - 1;
+    if (gap >= 0) flights.push(gap / 60);
+  }
+  let low = Infinity;
+  let contactFrames = 0;
+  for (const r of steady) {
+    const lo = Math.min(footOf(r.j, 'N').y, footOf(r.j, 'F').y);
+    low = Math.min(low, lo);
+    if (lo <= ON_TRACK) contactFrames++;
+  }
+  return {
+    frames: steady.length,
+    contactFrames,
+    steps: contacts.length,
+    contactMin: contactTimes.length ? Math.min(...contactTimes) : 0,
+    contactMax: contactTimes.length ? Math.max(...contactTimes) : 0,
+    flightMin: flights.length ? Math.min(...flights) : 0,
+    flightMax: flights.length ? Math.max(...flights) : 0,
+    low: low === Infinity ? 0 : low,
+    skate: contacts.length ? Math.max(...contacts.map((c) => c.skate)) : 0,
+  };
+}
+
 type Fact = { key: string; ok: (m: Metrics) => boolean; detail: (m: Metrics) => string };
+
 
 const FACTS: Fact[] = [
   {
@@ -601,6 +712,16 @@ const FACTS: Fact[] = [
     ok: (m) => m.lastTipAngle <= -5 && m.lastTipY <= 0.6,
     detail: (m) => `last run frame pole angle ${m.lastTipAngle.toFixed(1)} deg (tip below hand), tip (${m.lastTipX.toFixed(2)}, ${m.lastTipY.toFixed(2)}) (want <= -5 deg, tip y <= 0.6)`,
   },
+  {
+    key: 'drawn foot contact',
+    ok: (m) => m.df!.steps >= 4 && m.df!.contactMin >= 0.04 && m.df!.contactMax <= 0.15 && m.df!.flightMin >= 0.5 && m.df!.flightMax <= 0.75,
+    detail: (m) => `drawn sole within 2 cm of the track: ${m.df!.steps} steps in ${m.df!.frames} steady frames; contact ${m.df!.contactMin.toFixed(3)}..${m.df!.contactMax.toFixed(3)} s; flight ${m.df!.flightMin.toFixed(3)}..${m.df!.flightMax.toFixed(3)} s; lowest drawn sole ${(m.df!.low * 100).toFixed(1)} cm (want >= 4 steps, contact 0.04-0.15, flight 0.50-0.75)`,
+  },
+  {
+    key: 'drawn foot skate',
+    ok: (m) => m.df!.contactFrames >= 10 && m.df!.skate <= 0.02,
+    detail: (m) => `planted drawn sole drifts ${(m.df!.skate * 100).toFixed(1)} cm over ${m.df!.contactFrames} contact frame(s) (want <= 2 cm)`,
+  },
 ];
 
 function printFacts(title: string, m: Metrics): number {
@@ -616,7 +737,9 @@ function printFacts(title: string, m: Metrics): number {
 }
 
 const rows = sampleRows();
+const drawnRows = drawnRun();
 const m = measure(rows);
+m.df = measureDrawnFoot(drawnRows);
 console.log('=== W.231 RUNCHECK: THE DRAWN APPROACH (1/120 s) ===');
 console.log('  steps (foot contact, contact s, pelvis min offset from mid-stance s, slide cm, hip flex deg, heel m, trailing m):');
 for (const s of m.steps.slice(0, 4).concat(m.steps.slice(-4))) {
@@ -645,6 +768,17 @@ mut('a free arm through the trunk', rows.map((r) => ({ ...r, sideElF: -0.05, sid
 mut('a level carried pole', rows.map((r) => ({ ...r, tipAngle: 5 })), ['pole carry angle']);
 mut('the pole through a shin', rows.map((r) => ({ ...r, poleClear: -0.02, polePart: 'shinN' })), ['pole clears the legs']);
 mut('a level last-stride pole', rows.map((r) => ({ ...r, tipAngle: Math.abs(r.tipAngle) })), ['pole tipped into plant']);
+
+// drawn-foot mutants: a planted walk, and a foot that slides while planted
+const mutDf = (label: string, changed: DRow[], keys: string[]): void => {
+  const mm = { ...m, df: measureDrawnFoot(changed) };
+  const broke = keys.filter((k) => !FACTS.find((f) => f.key === k)!.ok(mm));
+  const ok = keys.every((k) => broke.includes(k));
+  if (!ok) mutBad++;
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} mutant ${label}: broke [${broke.join(', ') || 'nothing'}]`);
+};
+if (mutBad === 0) mutDf('drawn feet glued to the track and sliding', drawnRows.map((r, i) => ({ ...r, j: { ...r.j, ankleN: { x: r.j.ankleN.x + i * 0.01, y: SOLE }, toeN: { x: r.j.toeN.x + i * 0.01, y: SOLE }, ankleF: { x: r.j.ankleF.x + i * 0.01, y: SOLE }, toeF: { x: r.j.toeF.x + i * 0.01, y: SOLE } } })), ['drawn foot skate']);
+mutDf('drawn feet 8 cm above the track', drawnRows.map((r) => ({ ...r, j: { ...r.j, ankleN: { ...r.j.ankleN, y: 0.08 + SOLE }, toeN: { ...r.j.toeN, y: 0.08 + SOLE }, ankleF: { ...r.j.ankleF, y: 0.08 + SOLE }, toeF: { ...r.j.toeF, y: 0.08 + SOLE } } })), ['drawn foot contact']);
 
 console.log(`\n=== RUNCHECK ${problems === 0 ? 'PASS' : `FAIL: ${problems} fact(s)`} ===`);
 process.exit(problems === 0 ? 0 : 1);

@@ -855,3 +855,21 @@ land f455-523, camera 1280x720.
 
 **Checks.** tsc 0; runcheck PASS 0; camcheck PASS; w178glitch 153 tip / 3 seam
 (run earlier in this audit). Full gate suite not re-run. No limits moved.
+
+## W.274 piece 1 (fix) — one pose chain + tool fixes
+- Branch `fix/w274-one-chain` off `74670a6`. Patch `vault-w274-one-chain.patch`.
+- `drawGovern` one step per 60 Hz tick; row lookups `rowOf(f.time*60-1)`;
+  W270 late-air tables and far-arm sweep on continuous time; `buildRig` tick
+  cache keyed by tick (reset in `resetDrawLimit`).
+- `sim.tickDraw` (game on): `stepFixed` builds the canonical 60 Hz tick row;
+  `frame()` returns it for the tick; release hand-over reads `tickRows`.
+- Tools: `readVault` clones frames/joints; `runcheck` drawn-foot facts
+  (contact, skate); `camcheck` pan 12 m/s, surplus 0.05 m/frame, 6% edge share
+  (all fail on the W.273 camera); new `chaincheck` (60/120/144/240 Hz drawn
+  chains match; PASS).
+- Verified: tsc 0; 60 Hz chain == W.273 60 Hz (5.4e-14 m); strips 60 vs 120 Hz
+  byte-identical (`audit/img/w274-60.png`, `w274-120.png`); w178glitch 156 before
+  and after; gates after in `audit/gates-after2.txt`. No frozen value moved, no
+  gate limit changed.
+- New reds measure the real 60 Hz drawn chain: simcheck, posecheck, armcheck,
+  runcheck, seamarm, seamwalk, letgoarm, airfootcheck, turncheck, camcheck.

@@ -21,9 +21,17 @@
 - The owner's do-not-move list and the named reds are in `state/now.md`.
 
 ## W.274 current branch state
-- Branch `audit/w273-fresh-eyes` on `118a3c0` (W.273); only `AUDIT-W273.md` and the state files changed (source/gates untouched).
-- Audit findings, root causes and the fix order are in `AUDIT-W273.md` and `state/now.md`.
-- Own audit tools live in gitignored `audit/`: `walk.ts` (60 Hz sequential walk, deep clone, game camera), `seq.ts`, `gameseq.ts`, `measure.ts`, `cam.ts`, `poleleg.ts`, `handpop.ts`; outputs `audit/*.out.txt`, strips `audit/img/`.
-- Two pose chains: `drawGovern` (`src/rig.ts:810`) only at ~60 Hz; raw rig at `dt<0.012`; `W270_*` tables (`rig.ts:755-770`) only at 60 Hz.
-- `tools/w178glitch.ts readVault()` does not clone frames; `f.cm` aliases the live sim for rows f363+.
-
+- Branch `fix/w274-one-chain` (off `audit/w273-fresh-eyes`, `74670a6`); patch
+  `vault-w274-one-chain.patch`. Audit report `AUDIT-W273.md`.
+- One pose chain: `sim.tickDraw = true` (game) builds the 60 Hz tick row in
+  `stepFixed`; `frame()` returns it for the tick. `drawGovern` steps once per
+  tick; `buildRig` tick cache (`tickRig`, cleared in `resetDrawLimit`) is keyed
+  by tick only. `rowOf(f.time * 60 - 1)` = frame row lookup (not `Math.round`).
+- `tools/chaincheck.ts` (in `checks`) is the cadence gate: 60/120/144/240 Hz
+  drawn chains must match the 60 Hz row of every tick.
+- `tools/w178glitch.ts readVault()` clones frames; `runcheck` has drawn-foot
+  facts; `camcheck` fails on pan/edge.
+- Gates that now measure the 60 Hz drawn chain and are red: simcheck, posecheck,
+  armcheck, runcheck, seamarm, seamwalk, letgoarm, airfootcheck, turncheck,
+  camcheck (plus airshape, tuckcheck, motioncheck, formcheck, swingtime).
+- The 240 Hz seam tools still sample every 240 Hz frame (60 Hz ticks held 4 rows).

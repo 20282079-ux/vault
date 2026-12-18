@@ -2263,6 +2263,17 @@ export class VaultSim {
   private lastStep = 0;
   private lastStrideCycle = -1;
   private frameCache: Frame | null = null;
+  /** W.274: ONE DRAWN POSE CHAIN. With tickDraw on, frame() returns the canonical
+   *  60 Hz tick row: built at the end of the fixed step whose time is on the
+  1/60 s lattice (the step's own frame, then the drawn row - the same two builds
+   *  the 60 Hz walk made) and held unchanged for every call inside that tick.
+   *  A 60, 120, 144 or 240 Hz caller then draws the same rows. Off by default:
+   *  the raw analysis tools keep their per-step frames. */
+  tickDraw = false;
+  private tickFrame: Frame | null = null;
+  private stepFrame: Frame | null = null;
+  /** W.274: the 60 Hz drawn rows the sim itself built (release hand-over reads these, not the caller's reads). */
+  private tickRows: { t: number; x: number; y: number; cx: number; cy: number; a: number; st: string }[] = [];
   private lastPose: PoseSnapshot | null = null;
   /** PASS W.38: the last pinned hands, carried into the air for 0.10 s so the
    *  release lets go instead of teleporting the far hand off the shaft. */
@@ -2571,6 +2582,9 @@ export class VaultSim {
     this.lastStep = 0;
     this.lastStrideCycle = -1;
     this.frameCache = null;
+    this.tickFrame = null;
+    this.stepFrame = null;
+    this.tickRows.length = 0;
     this.blendFrom = null;
     this.rowLow = null;
     this.lastPose = null;
@@ -3968,7 +3982,9 @@ export class VaultSim {
       // (that is the 240 Hz pose, 4 cm ahead).
       // the caller's own frames (frameCache), the exact sequence the check
       // reads: the last pole frame and the one before it
-      const poleFrames = this.cacheFrames.filter(e => e.st !== 'air');
+      // W.274: in tickDraw the rows are the sim's own 60 Hz tick rows, so the
+      // hand-over is the same at any draw cadence (the caller-read list is not).
+      const poleFrames = (this.tickDraw ? this.tickRows : this.cacheFrames).filter(e => e.st !== 'air');
       const h60 = poleFrames.length ? poleFrames[poleFrames.length - 1] : undefined;
       const prev = poleFrames.length > 1 ? poleFrames[poleFrames.length - 2] : undefined;
       const lastR = h60 ? { x: h60.x, y: h60.y } : this.lastPose?.root;
@@ -8078,11 +8094,36 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     this.solvePin();
     // secondary motion and contact feedback ride the drawn pose, so update the
     // hair after the frame exists, then drop the cache to include the result
-    const drawn = this.frame();
+    // W.274: the step's own frame is always a fresh build (it feeds lastPose and
+    // the hair); in tickDraw mode the 60 Hz drawn row is a second build at the
+    // tick, exactly the build the 60 Hz walk's frame() call made before.
+    const drawn = this.tickDraw ? this.freshFrame() : this.frame();
     this.lastPose = this.lastDrawnPose;
     this.updateHair(dt, drawn);
     this.barWobble = Math.max(0, this.barWobble - dt * 2.6);
     this.frameCache = null;
+    if (this.tickDraw) {
+      this.stepFrame = drawn;
+      const tt = this.time * 60;
+      if (this.time > 1e-9 && Math.abs(tt - Math.round(tt)) < 1e-6) {
+        // the drawn row at a 60 Hz tick: the caller's frame at this step
+        const tf = this.freshFrame();
+        this.tickFrame = tf;
+        this.stepFrame = tf;
+        this.tickRows.push({
+          t: tf.time, x: tf.root.x, y: tf.root.y, cx: tf.cm.x, cy: tf.cm.y,
+          a: tf.pitchA ?? Math.atan2(-tf.up.x, tf.up.y), st: tf.stage,
+        });
+        if (this.tickRows.length > 8) this.tickRows.shift();
+      }
+    }
+  }
+
+  /** W.274: a fresh drawn frame (buildFrame + the air plane draw). */
+  private freshFrame(): Frame {
+    const f = this.buildFrame();
+    if (f.stage === 'air') this.applyPlaneDraw(f);
+    return f;
   }
 
   /** Ponytail: a 3-link verlet chain with gravity and drag, anchored at the back
@@ -8227,6 +8268,16 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
   }
 
   frame(): Frame {
+    if (this.tickDraw) {
+      // the caller-read row: recorded by step() as the frame the display drew
+      if (this.tickFrame) {
+        this.frameCache = this.tickFrame;
+        return this.tickFrame;
+      }
+      if (!this.stepFrame) this.stepFrame = this.freshFrame();
+      this.frameCache = this.stepFrame;
+      return this.stepFrame;
+    }
     if (!this.frameCache) {
       this.frameCache = this.buildFrame();
       if (this.frameCache.stage === 'air') this.applyPlaneDraw(this.frameCache);

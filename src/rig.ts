@@ -802,6 +802,22 @@ let airLateStart: {
   bfF: number;
 } | null = null;
 let landNearOff: { x: number; y: number } | null = null;
+/** W.274: ONE DRAWN POSE CHAIN. The drawn pose is defined on the 60 Hz lattice
+ *  of sim time (tick = floor(time * 60)). A frame inside the same tick as the
+ *  last drawn frame gets the last drawn rig unchanged, so the pose sequence is
+ *  the same at 60, 120, 144 or 240 Hz. */
+const TICK_EPS = 1e-6;
+const tickOf = (t: number): number => Math.floor(t * 60 + TICK_EPS);
+/** The drawn row number of a time expression. A 60 Hz tick frame lands exactly
+ *  on its authored integer row; between ticks the value stays continuous. */
+const rowOf = (x: number): number => {
+  const r = Math.round(x);
+  return Math.abs(x - r) < 1e-4 ? r : x;
+};
+let tickRig: { tick: number; stage: string; t: number; rig: Rig } | null = null;
+/** the first drawn row of a stage (no previous elbows yet): a bare build that a
+ *  same-tick chain call reuses, so the row is the same at any draw cadence. */
+let bareTick: { tick: number; stage: string; t: number; rig: Rig } | null = null;
 const wrapPi = (a: number): number => {
   while (a > Math.PI) a -= 2 * Math.PI;
   while (a < -Math.PI) a += 2 * Math.PI;
@@ -824,41 +840,17 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
     gvState = { t, stage: f.stage, ang, vel, sideN: 0, sideF: 0, runInt: {} };
     return { tilt: 0, lag: 0, headOff: 0 };
   }
-  const dt = Math.max(0, t - prev.t);
-  // The governor owns the DRAWN 60 Hz frame. At the simulation's finer cadences
-  // (120/240 Hz) the authored pose and its own guards (letgoarm, turncheck,
-  // posecheck, motioncheck) read the exact solved rig; do not double-limit it.
-  if (dt > 0 && dt < 0.012) {
-    const ang: Record<string, number> = { ...targetAng };
-    const vel: Record<string, number> = {};
-    for (const b of GOV_BONES) vel[b.key] = 0;
-    // W.243: at the fine cadence the run's last-kick knee step reaches 0.108 m
-    // (the root drops 2.8 cm in one 1/240 tick). Ease just the leg chain so
-    // that drawn joint step stays under 0.096 m; the 60 Hz governor is untouched.
-    if (f.stage === 'run' && prev.stage === 'run' && prev.runPos && dt < 0.006) {
-      for (const side of ['N', 'F'] as const) {
-        const kn = `knee${side}` as 'kneeN' | 'kneeF';
-        const an = `ankle${side}` as 'ankleN' | 'ankleF';
-        const to = `toe${side}` as 'toeN' | 'toeF';
-        const p0 = prev.runPos[kn];
-        if (!p0) continue;
-        const dx = j[kn].x - p0.x, dy = j[kn].y - p0.y;
-        const dd = Math.hypot(dx, dy);
-        const lim = 0.096;
-        if (dd > lim) {
-          const sh = { x: -dx * (1 - lim / dd), y: -dy * (1 - lim / dd) };
-          for (const key of [kn, an, to] as const) {
-            j[key] = { x: j[key].x + sh.x, y: j[key].y + sh.y };
-          }
-        }
-      }
-    }
-    const runPos: Record<string, Vec> = {};
-    for (const key of ['kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF'] as const) runPos[key] = { ...j[key] };
-    gvState = { t, stage: f.stage, ang, vel, sideN: prev.sideN, sideF: prev.sideF, runInt: prev.runInt, runPos };
+  // W.274: ONE CADENCE-INDEPENDENT POSE CHAIN. The governor owns the 60 Hz
+  // drawn lattice: one 60 Hz step per tick, whatever cadence the caller draws
+  // at. buildRig's tick cache serves repeated calls inside a tick from the
+  // tick's rig, and the sim's tickDraw frames land on the lattice, so a tick
+  // advances exactly once. (The old dt < 0.012 bypass, which returned the raw
+  // rig at 120/240 Hz, is gone.)
+  const tk = tickOf(t);
+  if (tk === tickOf(prev.t)) {
     return { tilt: 0, lag: 0, headOff: 0 };
   }
-  const scale = Math.min(2, Math.max(0.02, dt * 60));
+  const scale = 1;
   const seamFrame = prev.stage !== f.stage;
   const armKeys = new Set(['shN', 'upN', 'foN', 'shF', 'upF', 'foF']);
   // W.240: the run's shoulder/arm bones go through the governor for the angle
@@ -1070,7 +1062,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // the approved tuck/invert pose at f315. Only the 60 Hz drawn chain reaches
   // this point; the 120/240 Hz chains keep the exact solved pose.
   if (f.stage === 'pole') {
-    const fr = Math.round(f.time * 60 - 1);
+    const fr = rowOf(f.time * 60 - 1);
     if (fr >= 287 && fr <= 315) {
       const D = Math.PI / 180;
       // Keyframes in world degrees: thigh, shin (shin = thigh - knee flexion).
@@ -1117,7 +1109,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // into the untouched f285/f286 seam pose. Only the 60 Hz drawn chain reaches
   // this point; the 120/240 Hz chains keep the exact solved pose.
   if (f.stage === 'run') {
-    const fr = Math.round(f.time * 60 - 1);
+    const fr = rowOf(f.time * 60 - 1);
     if (fr >= 269 && fr <= 285) {
       const D = Math.PI / 180;
       // World-degree keys: [frame, thN, shN, footN, thF, shF, footF].
@@ -1149,7 +1141,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // f420-f454 landing walk are untouched. Only the 60 Hz drawn chain reaches
   // this point; the 120/240 Hz chains keep the exact solved pose.
   if (f.stage === 'air') {
-    const fr = Math.round(f.time * 60 - 1);
+    const fr = rowOf(f.time * 60 - 1);
     if (fr >= 353 && fr <= 419) {
       const D = Math.PI / 180;
       let upA = Math.atan2(f.up.y, f.up.x) / D;
@@ -1194,7 +1186,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // seam and the W.261 air crossing legs are untouched. Only the 60 Hz drawn
   // chain reaches this point; the 120/240 Hz chains keep the exact solved pose.
   if (f.stage === 'pole') {
-    const fr = Math.round(f.time * 60 - 1);
+    const fr = rowOf(f.time * 60 - 1);
     if (fr >= 317 && fr <= 350) {
       const D = Math.PI / 180;
       // World-degree keys: old f317 pose, folded tuck at f340, old f350 pose.
@@ -1227,7 +1219,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // untouched f351/f352 seam pose. Only the 60 Hz drawn chain reaches this
   // point; the 120/240 Hz chains keep the exact solved pose.
   if (f.stage === 'pole') {
-    const fr = Math.round(f.time * 60 - 1);
+    const fr = rowOf(f.time * 60 - 1);
     if (fr >= 336 && fr <= 351) {
       const D = Math.PI / 180;
       const start = { thN: 78.7821565217, shN: 4.8256, footN: 63.962173913, thF: 61.8970434783, shF: -5.4690956522, footF: 59.4704173913 };
@@ -1511,14 +1503,20 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // stays inside the 0.06 m vector probe. The far hand is already off the
   // shaft (let-go starts at pole 0.85), so it rides with the chest.
   if (f.stage === 'pole') {
-    const fr = Math.round(f.time * 60 - 1);
+    const fr = rowOf(f.time * 60 - 1);
     if (fr >= 337 && fr <= 350) {
       const D = Math.PI / 180;
       const S = [-159.5, -155.5, -151.5, -147.5, -143.5, -140.45, -140.95, -144.9, -148.85, -152.8, -156.75, -160.7, -164.65, -168.6, -172.55];
       const U = [-124.5404, -123.3608, -120.7954, -119.5176, -119.3801, -123.7765, -125.0606, -135.4312, -145.8055, -156.1753, -166.5421, -176.9068, 172.7295, 162.3664, 152.0032];
       const F = [-30.8117, -42.1287, -53.5966, -64.7964, -75.9966, -84.7187, -85.7005, -94.8927, -100.1958, -105.4063, -110.5229, -115.5444, -120.4701, -125.2996, -130.0328];
-      const i = fr - 336;
-      const vals = { shF: S[i], upF: U[i], foF: F[i] };
+      const kk = Math.max(0, Math.min(S.length - 1, fr - 336));
+      const i0 = Math.min(S.length - 2, Math.floor(kk));
+      const iu = kk - i0;
+      const vals = {
+        shF: S[i0] + (S[i0 + 1] - S[i0]) * iu,
+        upF: U[i0] + (U[i0 + 1] - U[i0]) * iu,
+        foF: F[i0] + (F[i0 + 1] - F[i0]) * iu,
+      };
       for (const k of ['shF', 'upF', 'foF'] as const) {
         ang[k] = vals[k] * D;
         vel[k] = wrapPi(ang[k] - prev.ang[k]) / scale;
@@ -1531,7 +1529,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // W.265: f351 is the untouched pole->air seam pose. Put the drawn arms
   // back on that pose exactly (the W.256/W.262/W.264 legs and torso already
   // do the same) so the W.261 air crossing legs start from the old f352.
-  if (f.stage === 'pole' && Math.round(f.time * 60 - 1) === 351) {
+  if (f.stage === 'pole' && Math.abs(rowOf(f.time * 60 - 1) - 351) < 0.5) {
     const D = Math.PI / 180;
     const endA = { shN: -115.1996437713, upN: -113.6462926176, foN: 174.4736800818, shF: -176.5, upF: 141.6392412518, foF: -134.5692053324 };
     const endV = { shN: -0.125, upN: 0.139556, foN: 0.433261, shF: -3.95, upF: -10.364, foF: -4.5364 };
@@ -1557,7 +1555,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // f343, and is zero at f316 and f351, so both ends stay on approved poses.
   let openBase: { shN: number; upN: number; foN: number; vshN: number; vupN: number; vfoN: number } | null = null;
   if (f.stage === 'pole') {
-    const fr = Math.round(f.time * 60 - 1);
+    const fr = rowOf(f.time * 60 - 1);
     if (fr > 316 && fr < 351) {
       openBase = { shN: ang.shN, upN: ang.upN, foN: ang.foN, vshN: vel.shN, vupN: vel.upN, vfoN: vel.foN };
       const D = Math.PI / 180;
@@ -1616,7 +1614,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   let outLag = 0;
   let outHeadOff = 0;
   if (f.stage === 'air') {
-    const fr = Math.round(f.phaseTime * 60 + 351);
+    const fr = rowOf(f.time * 60 - 1);
     if (fr >= 380 && fr <= 453) {
       // W.271 revision 1: laid-back early fall (head/chest on the runway side
       // and below the pelvis, feet leading above the hips), a five-frame tucked
@@ -1626,16 +1624,23 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       // in without a step at f400. W.270_HEAD is the pelvis->head target; the
       // neck/head are turned about the chest by the difference so the head
       // stays below the pelvis while the chest lies close to horizontal.
-      const idx = Math.min(74, Math.max(0, fr - 380));
-      const preW: number = dense && fr >= 380 ? 1 : 0;
+      // W.274: the late-air rows are sampled at continuous air time (phase
+      // time), not at a 60 Hz frame index; a tick lands on its row exactly.
+      const uf = Math.max(0, Math.min(74, fr - 380));
+      const i0 = Math.min(74, Math.floor(uf));
+      const i1 = Math.min(74, i0 + 1);
+      const it = uf - i0;
+      const torT = W270_TOR[i0] + (W270_TOR[i1] - W270_TOR[i0]) * it;
+      const headT = W270_HEAD[i0] + (W270_HEAD[i1] - W270_HEAD[i0]) * it;
+      const preW: number = dense ? 1 : 0;
       const rawChest = (Math.atan2(j.chest.y - j.pelvis.y, j.chest.x - j.pelvis.x) * 180) / Math.PI;
-      const tiltDeg = (W270_TOR[idx] - rawChest) * preW;
+      const tiltDeg = (torT - rawChest) * preW;
       outTilt = (tiltDeg * Math.PI) / 180;
       const cT = Math.cos(outTilt), sT = Math.sin(outTilt);
       const rv = (x: number, y: number): Vec => ({ x: x * cT - y * sT, y: x * sT + y * cT });
       const pc = rv(j.chest.x - j.pelvis.x, j.chest.y - j.pelvis.y);
       const hc0 = rv(j.head.x - j.chest.x, j.head.y - j.chest.y);
-      const want = (W270_HEAD[idx] * Math.PI) / 180;
+      const want = (headT * Math.PI) / 180;
       let hd = 0;
       for (let it = 0; it < 10; it++) {
         const ch = Math.cos(hd), sh = Math.sin(hd);
@@ -1668,6 +1673,8 @@ export function resetDrawLimit(): void {
   landNearOff = null;
   airLateStart = null;
   airPrevChain = null;
+  tickRig = null;
+  bareTick = null;
 }
 const dlPoint = (cur: Vec, prev: Vec, lim: number): Vec => {
   const d = Math.hypot(cur.x - prev.x, cur.y - prev.y);
@@ -1722,6 +1729,21 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     landKnee?: { t: number; prevN: number | null; prevF: number | null; kneeN: number; kneeF: number };
     /** W.168: how many times the cap state advanced (must be once a frame). */
     landAdvance?: number }, drawn = !!prevArms): Rig {
+  // W.274: one drawn pose chain. A frame in the same 60 Hz tick as the last
+  // drawn frame returns that tick's rig unchanged: the pose is a function of
+  // the tick, not of the call cadence.
+  const fTick = tickOf(f.time);
+  const fT = f.time;
+  if (prevArms) {
+    // W.274: one row per tick, keyed by the tick alone: a stage change inside
+    // a tick (the air starts at t=5.8708, mid tick 352) must not build a second
+    // row for the same tick. The first drawn build in the tick is its row.
+    if (tickRig && tickRig.tick === fTick && fT >= tickRig.t - 1e-9) return tickRig.rig;
+    if (!tickRig && bareTick && bareTick.tick === fTick && bareTick.t === fT) {
+      tickRig = bareTick;
+      return bareTick.rig;
+    }
+  }
   // W.263: the caller's prev arms come from the last DRAWN pose, where the
   // late-air change moved the shoulders/upper arms. If the caller's elbows
   // match that drawn output, hand the arm solver back the exact un-tilted arm
@@ -1842,7 +1864,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // the bar while the hips stay near the pole. Only the 60 Hz drawn chain
   // reaches this point; the 120/240 Hz chains keep the exact solved pose.
   if (drawn && gvState && Math.abs(f.time - gvState.t - 1 / 60) < 0.002 && f.stage === 'pole') {
-    const fr = Math.round(f.time * 60 - 1);
+    const fr = rowOf(f.time * 60 - 1);
     if (fr >= 336 && fr <= 350) {
       const KF: [number, number][] = [
         [336, 0.370], [337, 0.370], [338, 0.375], [339, 0.380], [340, 0.375],
@@ -4405,7 +4427,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     if (dtw > 0 && dtw < 0.012) w271Fine = true;
   }
   w271LastT = f.time;
-  if (f.stage === 'air' && !w271Latched && Math.round(f.phaseTime * 60 + 351) >= 380) {
+  if (f.stage === 'air' && !w271Latched && rowOf(f.time * 60 - 1) >= 380) {
     w271LowPlant = f.root.y < 5.222;
     w271Latched = true;
   }
@@ -4541,7 +4563,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // phase time, and the pass hands over to the native seam pose as the root
   // nears the mat so weak/late/default plants meet the same seam.
   if (f.stage === 'air') {
-    const fr = Math.round(f.phaseTime * 60 + 351);
+    const fr = rowOf(f.time * 60 - 1);
     if (fr >= 380 && fr <= 453) {
       const uf = Math.max(0, Math.min(74, fr - 380));
       const at = (arr: readonly number[]): number => {
@@ -4658,7 +4680,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     };
   }
   // W.240: the air legs are held inside their own interior-angle governor.
-  return {
+  const rigOut: Rig = {
     j: joints,
     up: trunkUp,
     fwd: trunkFwd,
@@ -4673,4 +4695,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     spineBow: foldBow,
     airTilt,
   };
+  if (prevArms) tickRig = { tick: fTick, stage: f.stage, t: fT, rig: rigOut };
+  else if (!bareTick || bareTick.tick !== fTick || bareTick.stage !== f.stage) bareTick = { tick: fTick, stage: f.stage, t: fT, rig: rigOut };
+  return rigOut;
 }

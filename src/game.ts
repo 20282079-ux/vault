@@ -47,6 +47,7 @@ const $ = <T extends HTMLElement>(sel: string): T => document.querySelector(sel)
 
 export class Game {
   private sim = new VaultSim();
+  // W.274: the game draws the canonical 60 Hz tick rows (one pose chain at any refresh rate).
   private renderer: Renderer;
   private sfx = new Sfx();
   private mode: Mode = 'title';
@@ -190,6 +191,8 @@ export class Game {
       .map((id) => `<div><b>${BEAT_COPY[id].label}</b><span>${BEAT_COPY[id].line}</span><em>${BEAT_COPY[id].role}</em></div>`)
       .join('');
     this.renderer = new Renderer(canvas);
+    // W.274: the game draws the canonical 60 Hz tick rows, one pose chain at any refresh rate
+    this.sim.tickDraw = true;
     // the opening height is the bar the first attempt will use; set it before
     // the first sim reset so the title scene and the HUD agree
     C.BAR_H = this.run.height;

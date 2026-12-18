@@ -52,6 +52,17 @@ const notes: string[] = [];
 const fixed = 1 / 240;
 const fps = 60;
 
+// ---- W.274: the camera's own two facts (both fail on the W.273 camera) ------
+// The audit measured the W.273 camera: a 21 m/s pan in the run (the vaulter
+// moves at 8-9 m/s), stepping the athlete out to 4% of the frame width and a
+// 0.4% trail edge; 626-656 m/s^2 speed changes per stride. Two facts:
+//  * the camera does not pan faster than a vaulter's own flight speed;
+//  * it adds at most 3 m/s on top of the vaulter's own drawn move;
+//  * the whole drawn vaulter keeps a 6% share of the frame clear at each edge.
+const PAN_MAX = 12;
+const PAN_EXTRA = 0.05;
+const EDGE_SHARE = 0.06;
+
 // ---- PASS P (Fix 4): the fall is one continuous shot ----------------------
 // Three facts on the drawn fall, from the release to the contact:
 //  * the crossbar's drawn half-width stays in the frame (the body is never a
@@ -97,6 +108,9 @@ function run(shot: Shot, name: string, view: Viewport): void {
   let minPlant = Infinity;
   let minPlantAt = '';
   let maxPan = 0;
+  let panAt = '';
+  let maxExtra = 0;
+  let extraAt = '';
   let maxZoom = 0;
   let zoomAt = '';
   let reported = '';
@@ -117,9 +131,14 @@ function run(shot: Shot, name: string, view: Viewport): void {
   let airShareMax = 0;
   let airShareMinAt = '';
   let airShareMaxAt = '';
+  // W.274: one report per kind (not one per shot), so a camera that both pans
+  // too fast and pushes the vaulter to the edge shows both facts.
+  const reportedKinds = new Set<string>();
   const bad = (msg: string) => {
-    if (reported) return;
-    reported = msg;
+    const kind = msg.split(' ').slice(0, 2).join(' ');
+    if (reportedKinds.has(kind)) return;
+    reportedKinds.add(kind);
+    if (!reported) reported = msg;
     problems.push(`${shot.name} / ${name}: ${msg}`);
   };
   const sx = (x: number) => (x - cam.x) * cam.scale + view.W / 2;
@@ -158,16 +177,26 @@ function run(shot: Shot, name: string, view: Viewport): void {
     const bodyStep = lastCentre ? Math.hypot(centre.x - lastCentre.x, centre.y - lastCentre.y) : 0;
     lastCentre = centre;
     const extra = step - bodyStep;
-    maxPan = Math.max(maxPan, step * fps);
+    if (step * fps > maxPan) {
+      maxPan = step * fps;
+      panAt = `at ${sim.stage} t=${sim.stageTime.toFixed(2)}`;
+    }
+    if (extra > maxExtra) {
+      maxExtra = extra;
+      extraAt = `at ${sim.stage} t=${sim.stageTime.toFixed(2)}`;
+    }
+    if (step * fps > PAN_MAX) {
+      bad(`camera pans ${(step * fps).toFixed(1)} m/s at ${sim.stage} t=${sim.stageTime.toFixed(2)} (want <= ${PAN_MAX})`);
+    }
     // the scale must ease: a >2% jump in a single frame reads as a slam
     const zoom = Math.abs(Math.log(cam.scale / prev.scale));
     if (zoom > maxZoom) {
       maxZoom = zoom;
       zoomAt = `at ${sim.stage} t=${sim.stageTime.toFixed(2)} scale ${prev.scale.toFixed(0)}->${cam.scale.toFixed(0)}`;
     }
-    if (extra > 0.2) {
+    if (extra > PAN_EXTRA) {
       bad(
-        `camera jumps ${extra.toFixed(2)} m beyond the vaulter's own move at ${sim.stage} t=${sim.stageTime.toFixed(2)}`,
+        `camera jumps ${extra.toFixed(2)} m beyond the vaulter's own move at ${sim.stage} t=${sim.stageTime.toFixed(2)} (want <= ${PAN_EXTRA})`,
       );
     }
 
@@ -175,12 +204,16 @@ function run(shot: Shot, name: string, view: Viewport): void {
     // of the inspector readout
     // the inset includes the 14px gap beside the readout: the athlete must stay
     // clear of the panel itself, and off the screen edge either way
+    // W.274: the edge margin is now a share of the frame (old: 3 px flat), not a
+    // pixel tolerance: a 6% share on every side (the panel rule stays: the
+    // athlete must stay clear of the readout, 1 px at least).
     const freeLeft = inset > 0 ? inset * view.W - 14 : 0;
-    const m = inset > 0 ? 1 : 3;
-    if (sx(b.minX) < freeLeft + m) bad(`vaulter's trailing foot is ${(sx(b.minX) - freeLeft).toFixed(0)} px from the ${inset ? 'readout' : 'edge'} at ${sim.stage} t=${sim.stageTime.toFixed(2)}`);
-    if (sx(b.maxX) > view.W - m) bad(`vaulter's lead hand is ${(view.W - sx(b.maxX)).toFixed(0)} px from the right edge at ${sim.stage} t=${sim.stageTime.toFixed(2)}`);
-    if (sy(b.maxY) < m) bad(`vaulter's head is ${sy(b.maxY).toFixed(0)} px from the top at ${sim.stage} t=${sim.stageTime.toFixed(2)}`);
-    if (sy(b.minY) > view.H - m) bad(`vaulter's feet are ${(view.H - sy(b.minY)).toFixed(0)} px from the bottom at ${sim.stage} t=${sim.stageTime.toFixed(2)}`);
+    const mx = Math.max(EDGE_SHARE * view.W, inset > 0 ? 1 : 0);
+    const my = EDGE_SHARE * view.H;
+    if (sx(b.minX) < freeLeft + mx) bad(`vaulter's trailing foot is only ${(((sx(b.minX) - freeLeft) / view.W) * 100).toFixed(2)}% from the ${inset ? 'readout' : 'edge'} at ${sim.stage} t=${sim.stageTime.toFixed(2)} (want >= ${EDGE_SHARE * 100}%)`);
+    if (sx(b.maxX) > view.W - mx) bad(`vaulter's lead hand is only ${(((view.W - sx(b.maxX)) / view.W) * 100).toFixed(2)}% from the right edge at ${sim.stage} t=${sim.stageTime.toFixed(2)} (want >= ${EDGE_SHARE * 100}%)`);
+    if (sy(b.maxY) < my) bad(`vaulter's head is only ${(((sy(b.maxY) / view.H) * 100)).toFixed(2)}% from the top at ${sim.stage} t=${sim.stageTime.toFixed(2)} (want >= ${EDGE_SHARE * 100}%)`);
+    if (sy(b.minY) > view.H - my) bad(`vaulter's feet are only ${(((view.H - sy(b.minY)) / view.H) * 100).toFixed(2)}% from the bottom at ${sim.stage} t=${sim.stageTime.toFixed(2)} (want >= ${EDGE_SHARE * 100}%)`);
     const size = Math.max(b.maxX - b.minX, b.maxY - b.minY) * cam.scale;
     const runT = sim.stage === 'run' ? (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed) : 99;
     // the pre-plant shot (wide, the box in view) has its own lower size floor;
@@ -324,7 +357,7 @@ function run(shot: Shot, name: string, view: Viewport): void {
     );
   }
   notes.push(
-    `${shot.name.padEnd(13)} ${name.padEnd(15)} athlete ${((minHeight / view.H) * 100).toFixed(0)}% H (${minAt}) · plant ${((minPlant / view.H) * 100).toFixed(0)}% · pan ${maxPan.toFixed(1)} m/s · zoom ${(maxZoom * 100).toFixed(1)}%/frame (${zoomAt}) · fall ${airFrames ? `${(airShareMin * 100).toFixed(0)}-${(airShareMax * 100).toFixed(0)}% share, ${airZoomRatio(airScales).toFixed(2)}x/0.1s, bar ${inset > 0 ? 'n/a (close-up)' : airBarOut ? 'OUT' : 'in'}` : 'not drawn'}`,
+    `${shot.name.padEnd(13)} ${name.padEnd(15)} athlete ${((minHeight / view.H) * 100).toFixed(0)}% H (${minAt}) · plant ${((minPlant / view.H) * 100).toFixed(0)}% · pan ${maxPan.toFixed(1)} m/s (${panAt}) · extra ${maxExtra.toFixed(3)} m (${extraAt}) · zoom ${(maxZoom * 100).toFixed(1)}%/frame (${zoomAt}) · fall ${airFrames ? `${(airShareMin * 100).toFixed(0)}-${(airShareMax * 100).toFixed(0)}% share, ${airZoomRatio(airScales).toFixed(2)}x/0.1s, bar ${inset > 0 ? 'n/a (close-up)' : airBarOut ? 'OUT' : 'in'}` : 'not drawn'}`,
   );
 }
 
@@ -337,6 +370,9 @@ function run(shot: Shot, name: string, view: Viewport): void {
     ['a bar pushed off the top', barPlaneInFrame(100, 140, -4, fake)],
     ['a speck of a vaulter', airShareOk(0.08)],
     ['a face-filling vaulter', airShareOk(0.62)],
+    ['a camera panning 21 m/s', 21 <= PAN_MAX],
+    ['a camera adding 0.1 m a frame', 0.1 <= PAN_EXTRA],
+    ['a vaulter at 0.4% of the edge', 0.004 * 1280 >= EDGE_SHARE * 1280],
   ];
   for (const [label, accepted] of zeroed) {
     if (accepted) problems.push(`the fall guard accepts ${label}`);
@@ -350,7 +386,15 @@ for (const view of VIEWS) {
 console.log(notes.join('\n'));
 if (problems.length) {
   console.log('\nPROBLEMS');
-  for (const p of problems) console.log('  ' + p);
+  const byKind = new Map<string, string[]>();
+  for (const p of problems) {
+    const kind = p.split(': ').slice(1).join(': ').split(' ').slice(0, 2).join(' ');
+    byKind.set(kind, [...(byKind.get(kind) ?? []), p]);
+  }
+  for (const [kind, ps] of byKind) {
+    for (const p of ps.slice(0, 2)) console.log('  ' + p);
+    if (ps.length > 2) console.log(`  ... ${kind}: ${ps.length - 2} more viewport/shot cases`);
+  }
   console.log(`\nFAILED: ${problems.length} problem(s)`);
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 } else {

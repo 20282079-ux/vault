@@ -311,3 +311,17 @@ is not lowered. motioncheck pops stay at 2.
   owner's sign-off with old/new values named.
 - (W.274 audit) Recommended fix order: one pose chain + tool clone fix first,
   then run gait + run camera, then pole stage, then flight/landing.
+
+- (W.274 piece 1) One pose chain = the 60 Hz tick lattice: tick = floor(time*60),
+  the drawn pose is a function of the tick; 60 Hz is the reference and 60 Hz's
+  existing look is kept unchanged.
+- (W.274 piece 1) `tickDraw` is opt-in in the sim (game turns it on) so raw tools
+  keep their own cadence until they are adapted; the tick cache keys on the
+  tick alone so a mid-tick stage change (air starts at t=5.8708) cannot build a
+  second row for the same tick.
+- (W.274 piece 1) Gate limits and frozen values are NOT moved in this piece:
+  gates that are now red name the 60 Hz drawn chain's real defects for the
+  later pieces (run, camera, pole, flight, landing).
+- (W.274 piece 1) New gate limits are new facts: `PAN_MAX` 12 m/s, `PAN_EXTRA`
+  0.05 m/frame (replaces the 0.2 m jump fact), `EDGE_SHARE` 6% (replaces the
+  3 px margin), `drawn foot contact`/`drawn foot skate` in runcheck.

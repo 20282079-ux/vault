@@ -72,6 +72,14 @@ const dirOf = (to: Vec, from: Vec): Vec => {
   return { x: dx / l, y: dy / l };
 };
 
+/** Deep copy of plain data (a Frame is plain data; Sim objects are not). */
+const cloneData = <T,>(o: T): T =>
+  Array.isArray(o)
+    ? (o.map(cloneData) as unknown as T)
+    : o && typeof o === 'object'
+      ? (Object.fromEntries(Object.entries(o as Record<string, unknown>).map(([k, v]) => [k, typeof v === 'function' ? v : cloneData(v)])) as T)
+      : o;
+
 /** The canonical vault, drawn at the game's 60 Hz through the renderer's chain. */
 export function readVault(): GFrame[] {
   const sim = new VaultSim();
@@ -105,7 +113,9 @@ export function readVault(): GFrame[] {
     steps++;
     if (sim.stage === 'done') break;
     if (steps % DRAW_EVERY !== 0) continue;
-    const f = sim.frame();
+    // W.274: a copy, not the sim's live frame object (it is reused/mutated by
+    // later builds; a tool that stores it reads another frame's numbers).
+    const f: Frame = cloneData(sim.frame());
     if (f.stage === 'run' && prevStage !== 'run') {
       prev = undefined;
       prevStage = 'run';
@@ -127,14 +137,15 @@ export function readVault(): GFrame[] {
           : undefined,
       true,
     );
-    prevJoints = rig.j as unknown as Record<string, Vec>;
-    prev = { n: rig.j.elbowN, f: rig.j.elbowF, dn: dirOf(rig.j.elbowN, rig.j.shoulderN), df: dirOf(rig.j.elbowF, rig.j.shoulderF) };
+    const jCopy = cloneData(rig.j);
+    prevJoints = jCopy as unknown as Record<string, Vec>;
+    prev = { n: jCopy.elbowN, f: jCopy.elbowF, dn: dirOf(jCopy.elbowN, jCopy.shoulderN), df: dirOf(jCopy.elbowF, jCopy.shoulderF) };
     out.push({
       frame: frame++,
       stage: f.stage,
       time: f.time,
       stageTime: f.phaseTime,
-      j: rig.j,
+      j: jCopy,
       tip: f.tip,
       handTop: f.handTop,
       handLow: f.handLow,
