@@ -742,6 +742,8 @@ type GovState = {
   runInt?: Record<string, { v: number; d: number; s?: number }>;
   runPos?: Record<string, Vec>;
   runRN?: number;
+  seamAngles?: Record<string, number>;
+  seamUp?: number;
 };
 let gvState: GovState | null = null;
 // W.270: the late-air (f400-f454) pose tables, drawn and bare. One row per
@@ -880,6 +882,15 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       }
       const want = wrapPi(targetAng[b.key] - prev.ang[b.key]);
       const legBone = b.key === 'hipN' || b.key === 'thN' || b.key === 'shinN' || b.key === 'footN' || b.key === 'hipF' || b.key === 'thF' || b.key === 'shinF' || b.key === 'footF';
+      // W.274 piece 3: the pole's legs are drawn from the sim's authored pose
+      // (long legs through the swing, knees open by 0.64, pike at the top). The
+      // 2.9 deg/frame cap on the pole leg bones lagged that pose by up to 70 deg
+      // and left the knees folded 61-135 deg for the whole pole stage.
+      if (f.stage === 'pole' && legBone) {
+        ang[b.key] = targetAng[b.key];
+        vel[b.key] = 0;
+        continue;
+      }
       // W.257: the drawn landing neck/head cap is 2.8 deg per 60 Hz frame, so
       // the early head roll stays under the 3 deg neck rule; the other stages stay at 3.5.
       const cap = (f.stage === 'pole' && legBone ? 2.9 : ((b.key === 'neck' || b.key === 'head') ? ((f.stage === 'land' || f.stage === 'done') ? 2.8 : 3.5) : 6.5)) * (Math.PI / 180);
@@ -1000,52 +1011,6 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       ang.footF += 0.03;
     }
   }
-  // W.260: drawn pole swing legs. The pole leg governor's 2.9 deg/frame world
-  // cap froze both knees together while the raw swing target turned faster, so
-  // the drawn legs sat tucked with the feet under the hips. Drive the drawn
-  // legs through the swing: the far (takeoff) leg trails long and straight
-  // behind, the near (free) knee drives forward and up, then both fold into
-  // the approved tuck/invert pose at f315. Only the 60 Hz drawn chain reaches
-  // this point; the 120/240 Hz chains keep the exact solved pose.
-  if (f.stage === 'pole') {
-    const fr = rowOf(f.time * 60 - 1);
-    if (fr >= 287 && fr <= 315) {
-      const D = Math.PI / 180;
-      // Keyframes in world degrees: thigh, shin (shin = thigh - knee flexion).
-      // f286 is the run->pole seam pose; f295-f305 are the swing (long far
-      // trail leg, near drive knee leading); f314-f315 are the approved tuck.
-      const KF: [number, number, number, number, number][] = [
-        [286, -82.702567, -144.124049, -61.128953, -151.629085],
-        [295, -6.0, -61.0, -82.5, -120.5],
-        [300, 7.0, -63.0, -91.7, -106.7],
-        [303, 18.0, -60.0, -78.56, -95.36],
-        [305, 10.872261, -61.173241, -69.8, -87.8],
-        [314, -21.202567, -66.452825, -51.791971, -78.147288],
-        [315, -18.302567, -63.552825, -48.891971, -75.247288],
-      ];
-      let i = 0;
-      while (i + 1 < KF.length && KF[i + 1][0] <= fr) i++;
-      const a = KF[i], b = KF[Math.min(KF.length - 1, i + 1)];
-      const u = b[0] === a[0] ? 0 : (fr - a[0]) / (b[0] - a[0]);
-      const vals = [1, 2, 3, 4].map((k) => a[k] + (b[k] - a[k]) * u);
-      const [thN, shN, thF, shF] = vals;
-      const nearOff = fr === 287 ? 93.2006 : fr === 288 ? 87.4006 : fr === 289 ? 81.9536 : fr === 290 ? 83.5066 : 83.535329;
-      const farOff = fr <= 297 ? 101.3231 : fr === 298 ? 101.7628 : fr === 299 ? 105.7026
-        : fr === 300 || fr === 301 ? 109.0413 : fr === 302 ? 108.9099 : fr === 303 ? 108.2940
-        : fr === 304 ? 107.8798 : 107.402191;
-      const setLeg = (key: string, deg: number): void => {
-        const angNow = deg * D;
-        ang[key] = angNow;
-        vel[key] = wrapPi(angNow - prev.ang[key]) / scale;
-      };
-      setLeg('thN', thN);
-      setLeg('shinN', shN);
-      setLeg('footN', shN + nearOff);
-      setLeg('thF', thF);
-      setLeg('shinF', shF);
-      setLeg('footF', shF + farOff);
-    }
-  }
   // W.274: the W.264 drawn plant/takeoff leg keys (rows 269-285) are removed:
   // the 60 Hz measured chain now draws the raw gait there (the swing knee drives
   // forward and the last foot strikes and plants), so the keys only dragged a
@@ -1090,83 +1055,6 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
         const angNow = out[k] * D;
         ang[k] = angNow;
         vel[k] = fr === 419 ? 0 : wrapPi(angNow - prev.ang[k]) / scale;
-      }
-    }
-  }
-  // W.262: drawn invert/extension legs. The 60 Hz pole legs kept one fixed
-  // half-bent shape from f317 to f346 (near knee ~135 deg interior, far ~154;
-  // drawn angles held constant while the pair swung up) with the ankles 0.44 m
-  // apart and below the pelvis at f336. The Mondo reference at the top of the
-  // pole has both knees folded about 90 deg with the feet up together above
-  // the hips. Fold both knees deep through the invert (f317-f340, world-angle
-  // keys at <=5.6 deg/frame so the hip/knee pops stay clear), then open
-  // smoothly into the existing f350 pose so the W.260 tuck, the f351-f352
-  // seam and the W.261 air crossing legs are untouched. Only the 60 Hz drawn
-  // chain reaches this point; the 120/240 Hz chains keep the exact solved pose.
-  if (f.stage === 'pole') {
-    const fr = rowOf(f.time * 60 - 1);
-    if (fr >= 317 && fr <= 350) {
-      const D = Math.PI / 180;
-      // World-degree keys: old f317 pose, folded tuck at f340, old f350 pose.
-      const base = { thN: -12.5026, shinN: -57.7528, footN: 25.7825, thF: -43.092, shinF: -69.4473, footF: 37.9549 };
-      const tuck = { thN: 98, shinN: 18, footN: 72, thF: 84, shinF: 8, footF: 64 };
-      const end350 = { thN: 68.4466, shinN: 37.9472, footN: 61.3238, thF: 52.608, shinF: 26.2527, footF: 60.1779 };
-      // Old f350 per-frame velocity (degrees) so the f351 governor lands on the
-      // untouched old pose (f351-f352 stay identical).
-      const oldVel = { thN: -0.0116, shinN: 2.9, footN: 0.7121, thF: 2.9, shinF: 2.9, footF: 0.7121 };
-      const keys = ['thN', 'shinN', 'footN', 'thF', 'shinF', 'footF'] as const;
-      const out: Record<string, number> = {};
-      if (fr <= 340) {
-        const u = (fr - 317) / 23;
-        for (const k of keys) out[k] = base[k] + (tuck[k] - base[k]) * u;
-      } else {
-        const u = (fr - 340) / 10;
-        for (const k of keys) out[k] = tuck[k] + (end350[k] - tuck[k]) * u;
-      }
-      for (const k of keys) {
-        const angNow = out[k] * D;
-        ang[k] = angNow;
-        vel[k] = fr === 350 ? oldVel[k] * D : wrapPi(angNow - prev.ang[k]) / scale;
-      }
-    }
-  }
-  // W.265: drawn invert-top knees. W.262 folded both knees to ~100 deg at
-  // f340 and then straightened them to ~150 deg by f350, so the top of the pole
-  // still read as a straight vertical handstand with the legs together. Hold
-  // the folded, slightly split knees through f343, then open smoothly into the
-  // untouched f351/f352 seam pose. Only the 60 Hz drawn chain reaches this
-  // point; the 120/240 Hz chains keep the exact solved pose.
-  if (f.stage === 'pole') {
-    const fr = rowOf(f.time * 60 - 1);
-    if (fr >= 336 && fr <= 351) {
-      const D = Math.PI / 180;
-      const start = { thN: 78.7821565217, shN: 4.8256, footN: 63.962173913, thF: 61.8970434783, shF: -5.4690956522, footF: 59.4704173913 };
-      const tuck = { thN: 102, shN: 14, footN: 68, thF: 78, shF: 4, footF: 56 };
-      const end = { thN: 68.446539288, shN: 40.8472, footN: 62.554377831, thF: 55.508, shF: 29.1527, footF: 61.4084622408 };
-      const keys = ['thN', 'shN', 'footN', 'thF', 'shF', 'footF'] as const;
-      const out: Record<string, number> = {};
-      if (fr <= 340) {
-        const u = (fr - 336) / 4;
-        for (const k of keys) out[k] = start[k] + (tuck[k] - start[k]) * u;
-      } else if (fr <= 343) {
-        for (const k of keys) out[k] = tuck[k];
-      } else {
-        const u = (fr - 343) / 8;
-        for (const k of keys) out[k] = tuck[k] + (end[k] - tuck[k]) * u;
-      }
-      const oldVel = { thN: -0.0116, shN: 2.9, footN: 0.7121, thF: 2.9, shF: 2.9, footF: 0.7121 };
-      for (const k of keys) {
-        const angNow = out[k] * D;
-        ang[k] = angNow;
-        vel[k] = fr === 351 ? oldVel[k] * D : wrapPi(angNow - prev.ang[k]) / scale;
-      }
-      if (fr === 351) {
-        const endT = { torso: -104.4945788565, neck: -104.5036247882, head: -117.9826823171 };
-        const endV = { torso: -0.1990961654, neck: 0.1334010154, head: 0.2469713826 };
-        for (const k of ['torso', 'neck', 'head'] as const) {
-          ang[k] = endT[k] * D;
-          vel[k] = endV[k] * D;
-        }
       }
     }
   }
@@ -1418,52 +1306,6 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       if (airMutant === 'hands') j.handF = { ...j.handN };
     }
   }
-  // W.265: keep the far (released) arm's drawn relative vectors on the
-  // approved path while the torso arches, so its elbow/forearm turn speed
-  // stays inside the 0.06 m vector probe. The far hand is already off the
-  // shaft (let-go starts at pole 0.85), so it rides with the chest.
-  if (f.stage === 'pole') {
-    const fr = rowOf(f.time * 60 - 1);
-    if (fr >= 337 && fr <= 350) {
-      const D = Math.PI / 180;
-      const S = [-159.5, -155.5, -151.5, -147.5, -143.5, -140.45, -140.95, -144.9, -148.85, -152.8, -156.75, -160.7, -164.65, -168.6, -172.55];
-      const U = [-124.5404, -123.3608, -120.7954, -119.5176, -119.3801, -123.7765, -125.0606, -135.4312, -145.8055, -156.1753, -166.5421, -176.9068, 172.7295, 162.3664, 152.0032];
-      const F = [-30.8117, -42.1287, -53.5966, -64.7964, -75.9966, -84.7187, -85.7005, -94.8927, -100.1958, -105.4063, -110.5229, -115.5444, -120.4701, -125.2996, -130.0328];
-      const kk = Math.max(0, Math.min(S.length - 1, fr - 336));
-      const i0 = Math.min(S.length - 2, Math.floor(kk));
-      const iu = kk - i0;
-      const vals = {
-        shF: S[i0] + (S[i0 + 1] - S[i0]) * iu,
-        upF: U[i0] + (U[i0 + 1] - U[i0]) * iu,
-        foF: F[i0] + (F[i0 + 1] - F[i0]) * iu,
-      };
-      for (const k of ['shF', 'upF', 'foF'] as const) {
-        ang[k] = vals[k] * D;
-        vel[k] = wrapPi(ang[k] - prev.ang[k]) / scale;
-      }
-      j.shoulderF = pick('shoulderF', chest, ang.shF, 0.169);
-      j.elbowF = pick('elbowF', j.shoulderF, ang.upF, 0.32);
-      j.handF = pick('handF', j.elbowF, ang.foF, 0.3);
-    }
-  }
-  // W.265: f351 is the untouched pole->air seam pose. Put the drawn arms
-  // back on that pose exactly (the W.256/W.262/W.264 legs and torso already
-  // do the same) so the W.261 air crossing legs start from the old f352.
-  if (f.stage === 'pole' && Math.abs(rowOf(f.time * 60 - 1) - 351) < 0.5) {
-    const D = Math.PI / 180;
-    const endA = { shN: -115.1996437713, upN: -113.6462926176, foN: 174.4736800818, shF: -176.5, upF: 141.6392412518, foF: -134.5692053324 };
-    const endV = { shN: -0.125, upN: 0.139556, foN: 0.433261, shF: -3.95, upF: -10.364, foF: -4.5364 };
-    for (const k of ['shN', 'upN', 'foN', 'shF', 'upF', 'foF'] as const) {
-      ang[k] = endA[k] * D;
-      vel[k] = endV[k] * D;
-    }
-    j.shoulderN = pick('shoulderN', chest, ang.shN, 0.169);
-    j.elbowN = pick('elbowN', j.shoulderN, ang.upN, 0.32);
-    j.handN = pick('handN', j.elbowN, ang.foN, 0.3);
-    j.shoulderF = pick('shoulderF', chest, ang.shF, 0.169);
-    j.elbowF = pick('elbowF', j.shoulderF, ang.upF, 0.32);
-    j.handF = pick('handF', j.elbowF, ang.foF, 0.3);
-  }
   // W.266: drawn pole top-arm opening from the swing into the invert top.
   // Through the swing the top grip is close to the chest (chest-to-hand
   // 0.19-0.31 m at f322-f332), so the near arm folds to a tight 48-66 deg
@@ -1574,7 +1416,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       outHeadOff = hd * preW;
     }
   }
-  gvState = { t, stage: f.stage, ang, vel, sideN: gvState?.sideN ?? 0, sideF: gvState?.sideF ?? 0, runInt: gvState?.runInt, runRN: Math.hypot(j.shoulderN.x - j.chest.x, j.shoulderN.y - j.chest.y) };
+  gvState = { t, stage: f.stage, ang, vel, sideN: gvState?.sideN ?? 0, sideF: gvState?.sideF ?? 0, runInt: gvState?.runInt, runRN: Math.hypot(j.shoulderN.x - j.chest.x, j.shoulderN.y - j.chest.y), seamAngles: (seamFrame ? { ...prev.ang } : gvState?.seamAngles), seamUp: (seamFrame ? (() => { let u = (Math.atan2(f.up.y, f.up.x) * 180) / Math.PI; while (u > -100) u -= 360; return u; })() : gvState?.seamUp) };
   if (openBase) {
     ang.shN = openBase.shN; ang.upN = openBase.upN; ang.foN = openBase.foN;
     vel.shN = openBase.vshN; vel.upN = openBase.vupN; vel.foN = openBase.vfoN;

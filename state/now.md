@@ -84,3 +84,38 @@ for 4 rows and compare a tick rig with non-tick sim targets.
 `walk.ts`, `tickwalk.ts`, `tickdiff.ts`, `cmp3.ts`, `snap.ts`, `w273-60.json`,
 `camprobe.ts`, `strip.ts`, `gates.sh`, `gates-base.txt`, `gates-after2.txt`,
 `base-tree/` (worktree at 74670a6), `img/`, report `AUDIT-W273.md`.
+
+## W.274 piece 3 — the pole stage (uncommitted work of 2026-12-18, branch fix/w274-one-chain)
+
+Changed (src/sim.ts, src/rig.ts):
+- Drawn pole legs: the 60 Hz chain takes the sim's authored vaultLegAngles
+  directly (W.260/W.262/W.265 pole leg keys deleted); takeoff support leg
+  straight, free knee drives up, legs long/together by f324-332, knees open
+  through the invert.
+- Rise: the PASS V psi spring is replaced by a kinematic reference
+  (RISE_V/riseS): cm vy 0.9 -> 6.4 -> 0.3 m/s, one smooth profile (no 9.0
+  whip, no dead brake). POLE_TORQUE 1700 -> 1900 keeps phi at release 3.7 deg.
+- Plant seam: the first pole frame carries the run's last drawn root + one
+  60 Hz frame of the run's own root velocity (dx only; a y shift broke the
+  hand seat at the plant). Pelvis step f286->f287 0.146 = the run's own step.
+- PIN_COMP: additive drawn-pitch correction so the drawn trunk attitude keeps
+  the authored curve after the CM moved.
+- W228/W227 chain: BACK AT THE AUTHORED VALUES (attempts to shift it by the
+  CM delta broke invertcheck/turncheck/swingtime and did not smooth the drawn
+  pelvis because poleFoldOffset and the bump still carry the old shape).
+
+Gate state (60 Hz drawn chain, `npx tsx tools/<x>.ts`):
+- PASS: chaincheck, polecheck, seamwalk, carrycheck, camcheck, armcheck,
+  gripcheck, releasesmooth, pikecheck, kneedir, collcheck, pincheck,
+  archcheck, swinglegscheck, flightcheck, flightpathcheck, bodycheck,
+  carrypair, airhand, catchshape, landelbow, legcheck, runcheck, matcheck?
+  (see audit/p3/h_*.txt / i_*.txt).
+- RED (pre-existing at 04f1888): simcheck, tuckcheck, posecheck, airfootcheck,
+  airshape, motioncheck, formcheck, turncheck, swingtime, letgoarm.
+- RED (regressions from this pass, NOT fixed): airlegcheck, crosscheck,
+  landsteps, matcheck, seamarm (elbowF step 0.137 at the plant > 0.12),
+  invertcheck (revSpan 0.154 > 0.10), seamcheck (f351 hip vy 1.24 -> -0.01).
+
+Next action: fix the air/landing regressions (the release cm vy is 0.28 not
+0.08, the drawn air attitude at the crossing differs), then seamarm (the plant
+root shift moves elbowF 0.137) and the invertcheck/seamcheck tails.
