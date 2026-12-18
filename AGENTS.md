@@ -10,13 +10,11 @@
 
 ## Session state
 
-This repo keeps its state in `state/`: `now.md` (goal, current step, next action,
-the do-not-move numbers and the named reds), `progress.md` (one append-only entry
-per pass), `decisions.md`, `context.md`. Read `state/now.md` first in a fresh
-session.
+This repo keeps its state in `state/`: `now.md` (current pass, findings, next
+action), `progress.md` (one append-only entry per pass), `decisions.md`,
+`context.md`. Read `state/now.md` first in a fresh session and update these
+files at the end of every pass so no session depends on chat history.
 
-Current pass: **W.178** — the run's stride audit (`tools/w178run.ts`, 12 of 15
-gates ok) and the whole-vault glitch check (`tools/w178glitch.ts`,
-`tools/w178still.ts` -> `stills/w178-glitch.png`). The arms' gates are the named
-plateau (the two-hand carry locks the arm); the plant's hand-over is the worst
-drawn step left.
+Current pass: **W.274** — fresh-eyes audit of W.273 (`118a3c0`) on branch
+`audit/w273-fresh-eyes`; report in `AUDIT-W273.md`; findings and next action in
+`state/now.md`.

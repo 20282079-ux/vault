@@ -821,3 +821,37 @@ steps (PF late offset f340-347); turncheck 1 (hips dip 2 cm air .992);
 swingtime 1 (hips pass 54% want >=55%); bodycheck 1 (neck past pole t0.81);
 landsteps 4. Reds unchanged: crosscheck 14, kneedir 1, collcheck 11,
 catchshape 3, flightpathcheck 6. No limits loosened. w197look sheet viewed.
+
+## W.274 - fresh-eyes audit of W.273 (118a3c0), audit/w273-fresh-eyes, 2026-12-18
+
+**Changed.** Nothing in src/ or tools/. Report `AUDIT-W273.md` added; state
+files updated; own audit tools (gitignored) under `audit/`.
+
+**Method.** Cloned at 118a3c0, npm ci, tsc clean, dev server + live site
+(perfect vault, bar 4.60) stills viewed; own 60 Hz sequential walk with
+deep-cloned frames and game Camera emulation; strips for every phase and seam
+viewed; measured tables for run f120-265, pole f286-351, air f352-454,
+land f455-523, camera 1280x720.
+
+**Found (top).**
+- Two pose chains: `drawGovern` (rig.ts:810) caps only at ~60 Hz; dt<0.012
+  returns the raw rig; game draws every rAF -> pose depends on refresh rate.
+  Late air f380-453 is a 60 Hz-only table (W270_*, rig.ts:755-770).
+  At t=2.30 near knee y 0.43 (60 Hz) vs 0.95 (120 Hz); near thigh max 57° vs
+  102°.
+- Run: feet hover 6-12 cm (far foot 0/166 frames within 1 cm of ground),
+  knees 58-127°, trunk 1-3.5° from vertical, head-pelvis 0.722 m constant,
+  pole 31-32° rigid, toe skate 0.21 m/2 frames f209-210.
+- Camera: runner 3-4 % screen x f222-234, zoom 164->98-118, 3-16 m/s stride
+  wobble, 656 m/s² at f295, air 22->62 % x, 9 % from top f366, zoom 142->121
+  f432-438, land lurch 0.8->12.4 m/s.
+- Air: AIR_DRAW 1.6 double-scaled (g 3.8 m/s², 1.70 s); neck 4.94 at plane vs
+  4.9 bar f381; head pop 0.103 m f380; toeN 0.206 m f395; seated f405-435.
+- Pole: knees 99-135° whole pole phase; CM vy 9.0 m/s f333 then 0.1 f349-351;
+  let-go far hand crawls 0.44->0.12 m to top hand f339-346.
+- Land: frozen f495-523; knee side flip f456; handN 0.054 m f461.
+- Tools: readVault aliases live sim cm/feet from f363; runcheck reads planted
+  flags not drawn feet; camcheck passes 21 m/s pan as NOTE.
+
+**Checks.** tsc 0; runcheck PASS 0; camcheck PASS; w178glitch 153 tip / 3 seam
+(run earlier in this audit). Full gate suite not re-run. No limits moved.

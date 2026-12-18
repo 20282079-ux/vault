@@ -299,3 +299,15 @@ is not lowered. motioncheck pops stay at 2.
 - `RUN_CARRY_BOW` 0.16 -> 0.06: 0.16 pushed the 0.44 m far seat past far-arm reach through the lift; 0.06 passes runcheck and carrycheck.
 - Pole ankle point ramp `(t - 0.12) / 0.84` replaces swingP 0.45-0.90 / 0.45 to remove the f317-320 pole ankle snap.
 - No test guard limit or threshold was loosened. `w178glitch` fell 442 -> 379 with the 449 cap unchanged.
+
+- (W.274 audit) The gates are not evidence about the drawn animation: runcheck
+  runs the raw 120 Hz rig and reads sim planted flags; w178glitch runs the
+  60 Hz rig on non-cloned frames. From here on, any look check must run the 60
+  Hz drawn chain with cloned frames, and any claim about the game must name
+  the cadence.
+- (W.274 audit) Freeze-respecting diagnosis: the run caps, AIR_DRAW 1.6, W228
+  knots, POLE_KNEE_BEND 10, POLE_PITCH, INVERT_LIFT, landpose rest rows and the
+  carry constants are named as causes but not changed; moving them needs the
+  owner's sign-off with old/new values named.
+- (W.274 audit) Recommended fix order: one pose chain + tool clone fix first,
+  then run gait + run camera, then pole stage, then flight/landing.

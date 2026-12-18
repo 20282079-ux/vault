@@ -20,7 +20,10 @@
   (never `git add dist`; `stills/` is untracked).
 - The owner's do-not-move list and the named reds are in `state/now.md`.
 
-## W.241 current branch state
-- Branch `w-run1` on `6bc199d`; changed files `src/sim.ts`, `src/rig.ts` plus these state files.
-- W.241 fold/reach/run pass is in `state/now.md`; `w178glitch` 264 (350 baseline); no limits loosened; remaining green-gate regressions and reds are named there.
+## W.274 current branch state
+- Branch `audit/w273-fresh-eyes` on `118a3c0` (W.273); only `AUDIT-W273.md` and the state files changed (source/gates untouched).
+- Audit findings, root causes and the fix order are in `AUDIT-W273.md` and `state/now.md`.
+- Own audit tools live in gitignored `audit/`: `walk.ts` (60 Hz sequential walk, deep clone, game camera), `seq.ts`, `gameseq.ts`, `measure.ts`, `cam.ts`, `poleleg.ts`, `handpop.ts`; outputs `audit/*.out.txt`, strips `audit/img/`.
+- Two pose chains: `drawGovern` (`src/rig.ts:810`) only at ~60 Hz; raw rig at `dt<0.012`; `W270_*` tables (`rig.ts:755-770`) only at 60 Hz.
+- `tools/w178glitch.ts readVault()` does not clone frames; `f.cm` aliases the live sim for rows f363+.
 
