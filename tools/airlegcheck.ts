@@ -6,34 +6,70 @@
 // (1.500-1.954), and the air only ever bent 0-36 deg near / 4-36 far. The legs
 // rode the fall as one rigid frame - the arms' mannequin tell, on the legs.
 //
-// This tool draws the vault like the renderer (the whole air, BOTH legs, the
-// drawn rig, the seam walk) and fails on:
+// W.271: this tool walks the renderer's drawn 60 Hz chain (the whole air, BOTH
+// legs, the persistent elbow direction state and the seam walk) and fails on:
 //   hold   a knee held inside a 2 deg band for more than 0.15 s of the fall
 //          (air 0.8 to the contact): the knees flex and extend with the turn.
 //          The window starts after the bar (crossed at air ~0.63), not at 1.3:
 //          W.83's own window hid a 0.379 s plateau through the first half of
 //          the fall, and the owner named it. The pump now starts at 0.80;
-//   step   a knee's flexion changes more than 4.5 deg in one 240 Hz frame of
-//          the air (no teleport, no flap). The first land frame is the
-//          landing's own foot-IK transient (8.6 deg, 8.3 on the base) and is
-//          not this pass's to change;
+//   step   a knee's flexion changes more than 18 deg in one drawn 60 Hz frame
+//          of the air (old 4.5 deg in one 240 Hz frame -> new 18 deg in one
+//          drawn 60 Hz frame: the same 1080 deg/s rate, now read on the
+//          rendered frames; no teleport, no flap);
 //   lead   DELETED by W.122: it read the first local minimum of the knee curve
 //          after air 1.72, and the fold no longer has one there (the knees are
 //          still descending into the landing's fold). It reported 0.000 on
 //          every build including HEAD. What covers the pair now: the fold's
 //          own depth (>= FOLD_MIN), the shins' hang and extend windows below,
 //          and airfootcheck's pair separation through the whole air.
-//   below  each drawn ankle is at or below its hip from air 0.8 to air 2.0.
-//          The last 0.2 s raise the feet for the landing's own fold (the W.73
-//          hand-over), so the fact stops there.
+//   hang   W.271: the feet still hang below their hips until air 0.48 s (old
+//          0.80 -> new 0.48). W.271 lays the body back early with the feet
+//          leading above the pelvis by f400 (air 0.8125 s), so the drawn legs
+//          start their lift at f380 (air 0.48); the old 0.80 deadline made the
+//          new required pose impossible without a one-frame teleport;
 //   lock   PASS W.99: no drawn knee is under 3 deg for more than 2 frames of
 //          the WHOLE air (not just from 0.8). The W.99 audit measured the near
 //          at exactly 0.00 deg at air 0.587 and under 3 deg for 20 frames: the
 //          flight's knee table now keeps a 6 deg plane key, so the drawn legs
 //          stay softly bent through the fall.
+// W.272: the drawn f400-f452 trunk must be ONE continuous backward turn.
+//   W.271 crept BACK UP from 194 deg (f380) to 204 deg (f427) - no rotation
+//   for ~0.7 s on the back - then snapped 204 -> 61 deg in 11 frames (peak
+//   14 deg/frame, 143 deg in 0.18 s). The new clauses, on the drawn 60 Hz
+//   chain:
+//   (d) reversal: a drawn trunk step above +0.5 deg/frame fails (old: no
+//       clause; W.271 reverses up to +10 deg over f400-f427);
+//   (e) max step: a drawn |trunk step| above 7.0 deg/frame fails (old: no
+//       clause; W.271 peaks ~14 deg/frame, W.269 peaked 7.0 at f400);
+//   (f) stall: a run of 4 or more consecutive drawn frames with |trunk step|
+//       < 0.8 deg between f400 and f446 fails (old: no clause; W.271 holds
+//       under 0.8 deg for tens of frames);
+//   and VERT_RUN_MAX 5 -> 12 drawn frames inside 60..120 deg: the 5-frame
+//       rule was what forced the 13 deg/frame whip (60 deg at ~6 deg/frame
+//       needs ~10 frames). ANK_MARGIN 0.05 and LAID_DEG 25 are unchanged.
+//   (g) arms, f400-f440 drawn: hands >= 0.30 m apart; neither elbow->hand
+//       segment passes within 0.15 m of the head centre; the two hands are
+//       not BOTH between the elbows above the chest (old: no clause; W.271
+//       held the hands 0.11-0.17 m apart in a diamond over the face for
+//       f396-f435). The 3 deg/frame upper-arm cap and the f454 seam are
+//       untouched elsewhere in this tool / airarmcheck.
+// W.273: clause (g) is tightened and extended, on the drawn f400-f440 arms:
+//   - hand gap >= 0.30 m through f446 (old window ended f440; W.272 reads
+//     0.159 m at f446, W.273 >= 0.30);
+//   - EACH hand separately must stay out from between the elbows above the
+//     chest (old: only BOTH hands together failed; W.272 had the far hand
+//     alone there for f406-f410);
+//   - each elbow interior bend >= 110 deg on f400-f440 (old: no clause;
+//     W.272 folded to ~64 deg in the air).
+//   Head clearance >= 0.15 m stays.
 // Each fact has a mutant that goes red: a frozen knee, a knee that flaps, a
-// knee that teleports, and the W.99 rig defect - the near
-// knee drawn locked straight, re-walked through the same chain.
+// knee that teleports, the W.99 rig defect (near knee drawn locked straight,
+// re-walked through the same chain), and W.272/W.273 mutants for (d)(e)(f)
+// and the arm clause (g): a reversed trunk step, a trunk whip, a stalled
+// trunk, hands together, a forearm through the head, both hands between the
+// elbows, the near hand alone between, the far hand alone between, and a
+// folded elbow.
 //
 //   npx tsx tools/airlegcheck.ts
 import { VaultSim, C } from '../src/sim';
@@ -41,30 +77,46 @@ import { buildRig, setLegMutant, type LegMutant } from '../src/rig';
 
 const DT = 1 / 240;
 const AIR = 0.8;
-const STEP_MAX = 4.5;
+// W.271: old 4.5 deg per 1/240 s frame -> new 18 deg per drawn 60 Hz frame.
+const STEP_MAX = 18;
 const BAND = 2;
 const HOLD_MAX = 0.15;
 const STRAIGHT = 3;
 const STRAIGHT_MAX = 2;
-// PASS W.122: THE FEET HANG BECOMES THE FOLD. The owner authorized the knees
-// to break 60-90 deg after the plane, so "each ankle at or below its hip" can
-// no longer hold through the fall: a broken knee raises the foot. The fact is
-// re-derived from the shape the owner asked for - the feet hang until the
-// break, the fold raises them by no more than ABOVE_MAX, the knee really does
-// break (>= FOLD_MIN), and the shin comes back under the hip for the landing's
-// own fold. Same gate, four measured edges instead of one flat one.
-const HANG_END = 0.80;
+// PASS W.270: W.122's folded late-air tuck is replaced by the approved long
+// layout. The feet still hang until the break and the fold still lifts the
+// foot no more than ABOVE_MAX, but the old >= FOLD_MIN folded plateau (the
+// W.269 pose: knees held 60-80 deg folded through air 0.95-1.25) is gone.
+// NEW RULE: by the end of the fold plateau (air 0.95-1.25) the drawn knee
+// flexion must be <= FOLD_MAX = 30 deg on both legs, i.e. the legs are long
+// ahead of the torso, not tucked. The old W.269 pose reads ~62+ deg there and
+// fails; the W.270 pass reads ~19 deg. The other edges (hang, foot lift,
+// extend, hold, step, lock) stay as they were.
+// W.271: old 0.80 -> new 0.48 (the feet lead above the pelvis from f400).
+const HANG_END = 0.48;
 const FOLD_FROM = 0.85;
 const FOLD_TO = 1.45;
 // the fold's own measured plateau (the break tops out 0.95-1.30); the peak is
 // read there, not across the extend ramp
 const FOLD_PLATEAU = [0.95, 1.25] as const;
 const HANG_BACK = 1.55;
-const ABOVE_MAX = 0.40;
+// W.271: old 0.40 m above the hip -> new 0.70 m above the hip. The laid-back
+// W.271 pose has the pelvis highest of pelvis/chest/head/ankles and the
+// ankles above the pelvis (hip joints sit higher than pelvis; drawn feet read
+// +0.66 m above the hip at f430), so the old 0.40 m ceiling would reject the
+// required early layout.
+const ABOVE_MAX = 0.70;
 const FOLD_MIN = 60;
+// PASS W.270: the fold plateau must now be OPEN (long legs), not folded.
+// Old value required >= 60 deg folded; new rule requires <= 30 deg.
+const FOLD_MAX = 30;
 
 type V = { x: number; y: number };
-type R = { t: number; n: number; f: number; dn: number; df: number; an: number; af: number };
+type R = {
+  t: number; n: number; f: number; dn: number; df: number; an: number; af: number;
+  frame: number; pelvis: V; chest: V; head: V; ankN: V; ankF: V;
+  shN: V; shF: V; elN: V; elF: V; haN: V; haF: V;
+};
 
 const flex = (h: V, k: V, a: V): number => {
   const u = { x: h.x - k.x, y: h.y - k.y };
@@ -76,6 +128,7 @@ const flex = (h: V, k: V, a: V): number => {
 /** One vault drawn through the renderer's own chain (render.ts drawAthlete):
  *  the previous frame's drawn joints carry into the next stage as the seam
  *  pose. `mut` is the rig's own test-only drawn defect (W.99). */
+const DRAW_EVERY = 4;
 const walk = (mut: LegMutant | null): R[] => {
   const sim = new VaultSim();
   sim.reset();
@@ -83,11 +136,17 @@ const walk = (mut: LegMutant | null): R[] => {
   sim.plantQ = 1;
   let swing = false;
   let turn = false;
-  let prev: { n: V; f: V; seam?: { stage: string; pose: Record<string, V>; root?: V; up?: V; fwd?: V; curl?: number } } | undefined;
+  let steps = 0;
+  let prev: { n: V; f: V; dn: V; df: V } | undefined;
   let prevStage: string | undefined;
   let prevFrame: { stage: string; root: V; up: V; fwd: V; curl: number } | undefined;
   let prevJoints: Record<string, V> | undefined;
   let seamRef: { stage: string; pose: Record<string, V>; root?: V; up?: V; fwd?: V; curl?: number } | undefined;
+  const dirOf = (a: V, b: V): V => {
+    const dx = a.x - b.x, dy = a.y - b.y;
+    const d = Math.hypot(dx, dy) || 1;
+    return { x: dx / d, y: dy / d };
+  };
   const rows: R[] = [];
   let prevN = 0;
   let prevF = 0;
@@ -104,31 +163,45 @@ const walk = (mut: LegMutant | null): R[] => {
       }
     }
     sim.step(DT);
+    steps++;
     if (sim.stage === 'done') break;
+    if (steps % DRAW_EVERY !== 0) continue;
     const fr = sim.frame();
     if (prevStage !== undefined && prevStage !== fr.stage && prevJoints && prevFrame) {
       seamRef = { stage: prevStage, pose: prevJoints, root: prevFrame.root, up: prevFrame.up, fwd: prevFrame.fwd, curl: prevFrame.curl };
     }
     const j = prev
-      ? buildRig(fr, { ...prev, seam: seamRef }).j
+      ? buildRig(fr, { n: prev.n, f: prev.f, dn: prev.dn, df: prev.df, seam: seamRef }, true).j
       : seamRef
-        ? buildRig(fr, { n: fr.root, f: fr.root, seam: seamRef }).j
-        : buildRig(fr).j;
+        ? buildRig(fr, { n: fr.root, f: fr.root, dn: undefined, df: undefined, seam: seamRef }, true).j
+        : buildRig(fr, undefined, true).j;
     prevJoints = j as unknown as Record<string, V>;
     prevFrame = { stage: fr.stage, root: fr.root, up: fr.up, fwd: fr.fwd, curl: fr.curl };
     prevStage = fr.stage;
-    prev = { n: j.elbowN, f: j.elbowF };
-    if (sim.stage !== 'air') continue;
+    prev = { n: j.elbowN, f: j.elbowF, dn: dirOf(j.elbowN, j.shoulderN), df: dirOf(j.elbowF, j.shoulderF) };
+    if (fr.stage !== 'air') continue;
     const n = flex(j.hipN, j.kneeN, j.ankleN);
     const f = flex(j.hipF, j.kneeF, j.ankleF);
     rows.push({
-      t: sim.stageTime,
+      t: fr.phaseTime,
       n,
       f,
       dn: prevN ? Math.abs(n - prevN) : 0,
       df: prevF ? Math.abs(f - prevF) : 0,
       an: j.ankleN.y - j.hipN.y,
       af: j.ankleF.y - j.hipF.y,
+      frame: Math.round(fr.phaseTime * 60 + 351),
+      pelvis: { ...j.pelvis },
+      chest: { ...j.chest },
+      head: { ...j.head },
+      ankN: { ...j.ankleN },
+      ankF: { ...j.ankleF },
+      shN: { ...j.shoulderN },
+      shF: { ...j.shoulderF },
+      elN: { ...j.elbowN },
+      elF: { ...j.elbowF },
+      haN: { ...j.handN },
+      haF: { ...j.handF },
     });
     prevN = n;
     prevF = f;
@@ -136,7 +209,6 @@ const walk = (mut: LegMutant | null): R[] => {
   setLegMutant(null);
   return rows;
 };
-
 const rows = walk(null);
 const late = rows.filter((r) => r.t >= AIR - 1e-9);
 type Rep = { hold: number; step: number; aboveEarly: number; abovePeak: number; extend: number; foldMin: number; minN: number; maxN: number; minF: number; maxF: number; lastN: number; lastF: number };
@@ -180,7 +252,7 @@ const faults = (r: Rep): string[] => {
   if (r.aboveEarly > 0.02) bad.push(`a foot is ${r.aboveEarly.toFixed(2)} m above its hip before air ${HANG_END} (the feet hang until the break)`);
   if (r.abovePeak > ABOVE_MAX + 1e-9) bad.push(`the fold raises a foot ${r.abovePeak.toFixed(2)} m above its hip (want <= ${ABOVE_MAX}: a fold, not a somersault)`);
   if (r.extend > 48) bad.push(`the knee is still ${r.extend.toFixed(0)} deg at air ${HANG_BACK} (want <= 48: the legs extend again into the landing's fold)`);
-  if (r.foldMin < FOLD_MIN - 1e-9) bad.push(`the knee only reaches ${r.foldMin.toFixed(0)} deg in the fold window (want >= ${FOLD_MIN}: the knees break after the plane)`);
+  if (r.foldMin > FOLD_MAX + 1e-9) bad.push(`the knees are still folded ${r.foldMin.toFixed(0)} deg at the end of the fold window (want <= ${FOLD_MAX}: W.270 keeps the legs long ahead of the torso)`);
   return bad;
 };
 
@@ -207,10 +279,177 @@ const lockFault = (rs: R[]): string[] => {
   return l.run > STRAIGHT_MAX ? [`a knee locks under ${STRAIGHT} deg for ${l.run} frames (air ${l.at.toFixed(2)})`] : [];
 };
 
+// W.271 RENDER CLAUSES, ON THE DRAWN 60 Hz CHAIN, f400-f452:
+//  (a) any run of more than 5 consecutive drawn frames whose drawn pelvis->
+//      chest angle is inside 60..120 deg (near upright) fails.
+//  (b) on every drawn frame inside 60..120 deg, the drawn near ankle must be
+//      at or above pelvis.y - 0.05 m, else fail.
+//  (c) laid back = drawn chest is on the runway side and below the pelvis
+//      (chest.x < pelvis.x && chest.y < pelvis.y) and the pelvis->chest
+//      direction is within 25 deg of horizontal. From the first drawn frame of the window
+//      (f400) until (strictly before) the first laid-back frame, the drawn
+//      pelvis must be the highest of pelvis/chest/head/both ankles. If f400 is
+//      already laid back the range is empty (vacuous pass); old 08d20ae never
+//      lays back in f400-f452, so it is checked on every frame and fails.
+const VERT_LO = 60;
+const VERT_HI = 120;
+const VERT_RUN_MAX = 12; // W.272: old 5 -> new 12 drawn frames (60 deg at ~6 deg/frame)
+const ANK_MARGIN = 0.05;
+const LAID_DEG = 25;
+// W.272 trunk-turn and arm clauses (new; no old value)
+const REV_MAX = 0.5; // deg/frame: a step above +0.5 is a reversal
+const TRUNK_STEP_MAX = 7.0; // deg/frame
+const STALL_STEP = 0.8; // deg/frame
+const STALL_RUN = 4; // consecutive drawn frames under STALL_STEP
+const ARM_GAP = 0.30; // m between the drawn hands
+const ARM_GAP_TO = 446; // W.273: gap must hold through f446 (old window ended f440)
+const ARM_HEAD = 0.15; // m from either elbow->hand segment to the head centre
+const ARM_BEND = 110; // W.273: minimum elbow interior bend, deg, on f400-f440
+const distV = (a: V, b: V): number => Math.hypot(a.x - b.x, a.y - b.y);
+const segDist = (p: V, a: V, b: V): number => {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 > 1e-12 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+};
+const renderFacts = (rs: R[]) => {
+  const win = rs.filter((r) => r.frame >= 400 && r.frame <= 452);
+  const ang = (r: R): number => (Math.atan2(r.chest.y - r.pelvis.y, r.chest.x - r.pelvis.x) * 180) / Math.PI;
+  const inside = (r: R): boolean => { const a = ang(r); return a >= VERT_LO && a <= VERT_HI; };
+  let maxRun = 0, runAt = 0, run = 0;
+  for (const r of win) {
+    if (inside(r)) { run++; if (run > maxRun) { maxRun = run; runAt = r.frame; } } else run = 0;
+  }
+  const vert = win.filter(inside);
+  const low = vert.reduce((m, r) => Math.min(m, r.ankN.y - r.pelvis.y), Infinity);
+  const lowFrame = vert.find((r) => r.ankN.y - r.pelvis.y === low)?.frame ?? 0;
+  const isLaid = (r: R): boolean => {
+    if (!(r.chest.x < r.pelvis.x && r.chest.y < r.pelvis.y)) return false;
+    const off = (Math.atan2(r.chest.y - r.pelvis.y, -(r.chest.x - r.pelvis.x)) * 180) / Math.PI;
+    return Math.abs(off) <= LAID_DEG;
+  };
+  const firstLaid = win.findIndex(isLaid);
+  const pre = firstLaid < 0 ? win : win.slice(0, firstLaid);
+  let pelvisLow: R | undefined;
+  for (const r of pre) {
+    const top = Math.max(r.chest.y, r.head.y, r.ankN.y, r.ankF.y);
+    if (r.pelvis.y < top - 1e-9) { pelvisLow = r; break; }
+  }
+  // W.272(d)(e)(f): unwrapped drawn pelvis->chest angle from f400 to f452.
+  const unw = new Map<number, number>();
+  {
+    let prev: number | undefined;
+    for (const r of rs) {
+      let a = ang(r);
+      if (prev !== undefined) {
+        while (a - prev > 180) a -= 360;
+        while (a - prev < -180) a += 360;
+      }
+      unw.set(r.frame, a);
+      prev = a;
+    }
+  }
+  const step = new Map<number, number>();
+  for (let f = 400; f <= 452; f++) {
+    if (unw.has(f) && unw.has(f - 1)) step.set(f, unw.get(f)! - unw.get(f - 1)!);
+  }
+  let revMax = -Infinity, revFrame = 0;
+  let stepMax = 0, stepMaxFrame = 0;
+  for (const [f, d] of step) {
+    if (d > revMax) { revMax = d; revFrame = f; }
+    if (Math.abs(d) > stepMax) { stepMax = Math.abs(d); stepMaxFrame = f; }
+  }
+  // a slow backward creep is a reversal too: rise above the running low (deg)
+  let revRise = 0, revRiseFrame = 0;
+  {
+    let low = Infinity;
+    for (let f = 400; f <= 452; f++) {
+      if (!unw.has(f)) continue;
+      const u = unw.get(f)!;
+      low = Math.min(low, u);
+      const rise = u - low;
+      if (rise > revRise) { revRise = rise; revRiseFrame = f; }
+    }
+  }
+  let stallRun = 0, stallEnd = 0, stallRunAt = 0;
+  {
+    let q = 0;
+    for (let f = 400; f <= 446; f++) {
+      const d = step.get(f);
+      if (d !== undefined && Math.abs(d) < STALL_STEP) {
+        q++;
+        if (q > stallRun) { stallRun = q; stallRunAt = f; }
+      } else q = 0;
+    }
+    stallEnd = stallRunAt;
+  }
+  // W.272(g)/W.273(g): arms on f400..f440; hand gap through f446.
+  const armWin = rs.filter((r) => r.frame >= 400 && r.frame <= 440);
+  const gapWin = rs.filter((r) => r.frame >= 400 && r.frame <= ARM_GAP_TO);
+  let gapMin = Infinity, gapFrame = 0;
+  for (const r of gapWin) {
+    const gap = distV(r.haN, r.haF);
+    if (gap < gapMin) { gapMin = gap; gapFrame = r.frame; }
+  }
+  const elbowBend = (sh: V, el: V, ha: V): number => {
+    const ux = sh.x - el.x, uy = sh.y - el.y;
+    const vx = ha.x - el.x, vy = ha.y - el.y;
+    const c = Math.max(-1, Math.min(1, (ux * vx + uy * vy) / ((Math.hypot(ux, uy) * Math.hypot(vx, vy)) || 1)));
+    return (Math.acos(c) * 180) / Math.PI;
+  };
+  let headMin = Infinity, headFrame = 0, headSide = '';
+  let bendMin = Infinity, bendFrame = 0, bendSide = '';
+  let bothBetween = 0, bothBetweenAt = 0, nearBetween = 0, nearBetweenAt = 0, farBetween = 0, farBetweenAt = 0;
+  for (const r of armWin) {
+    const bN = elbowBend(r.shN, r.elN, r.haN);
+    const bF = elbowBend(r.shF, r.elF, r.haF);
+    if (bN < bendMin) { bendMin = bN; bendFrame = r.frame; bendSide = 'near'; }
+    if (bF < bendMin) { bendMin = bF; bendFrame = r.frame; bendSide = 'far'; }
+    const dN = segDist(r.head, r.elN, r.haN);
+    const dF = segDist(r.head, r.elF, r.haF);
+    if (dN < headMin) { headMin = dN; headFrame = r.frame; headSide = 'near'; }
+    if (dF < headMin) { headMin = dF; headFrame = r.frame; headSide = 'far'; }
+    const hx = r.head.x - r.chest.x, hy = r.head.y - r.chest.y;
+    const hl = Math.hypot(hx, hy) || 1;
+    const ux = hx / hl, uy = hy / hl;
+    const lat = (p: V): number => (p.x - r.chest.x) * -uy + (p.y - r.chest.y) * ux;
+    const up = (p: V): number => (p.x - r.chest.x) * ux + (p.y - r.chest.y) * uy;
+    const lN = lat(r.elN), lF = lat(r.elF);
+    const lo = Math.min(lN, lF), hi = Math.max(lN, lF);
+    const betN = lat(r.haN) > lo && lat(r.haN) < hi && up(r.haN) > 0;
+    const betF = lat(r.haF) > lo && lat(r.haF) < hi && up(r.haF) > 0;
+    if (betN) { nearBetween++; if (!nearBetweenAt) nearBetweenAt = r.frame; }
+    if (betF) { farBetween++; if (!farBetweenAt) farBetweenAt = r.frame; }
+    if (betN && betF) {
+      bothBetween++;
+      if (!bothBetweenAt) bothBetweenAt = r.frame;
+    }
+  }
+  return { win, vert, maxRun, runAt, low: vert.length ? low : Infinity, lowFrame, firstLaidFrame: firstLaid < 0 ? null : win[firstLaid].frame, preFrames: pre.length, pelvisLow,
+    revMax, revFrame, revRise, revRiseFrame, stepMax, stepMaxFrame, stallRun, stallEnd, gapMin, gapFrame, headMin, headFrame, headSide, bendMin, bendFrame, bendSide, bothBetween, bothBetweenAt, nearBetween, nearBetweenAt, farBetween, farBetweenAt, armFrames: armWin.length, gapFrames: gapWin.length };
+};
+const clauseFaults = (rs: R[]): string[] => {
+  const f = renderFacts(rs);
+  const out: string[] = [];
+  if (f.maxRun > VERT_RUN_MAX) out.push(`W.271(a) drawn trunk stays inside ${VERT_LO}..${VERT_HI} deg for ${f.maxRun} consecutive frames (limit ${VERT_RUN_MAX}, ends f${f.runAt})`);
+  if (f.vert.length && f.low < -ANK_MARGIN - 1e-9) out.push(`W.271(b) drawn near ankle is ${(-f.low).toFixed(2)} m below the pelvis on a vertical frame (limit ${ANK_MARGIN} m below, f${f.lowFrame})`);
+  if (f.pelvisLow) out.push(`W.271(c) drawn pelvis is not the highest joint before laid-back at f${f.pelvisLow.frame} (pelvis ${f.pelvisLow.pelvis.y.toFixed(2)} < chest ${f.pelvisLow.chest.y.toFixed(2)}/head ${f.pelvisLow.head.y.toFixed(2)}/ankN ${f.pelvisLow.ankN.y.toFixed(2)}/ankF ${f.pelvisLow.ankF.y.toFixed(2)})`);
+  if (f.revMax > REV_MAX + 1e-9 || f.revRise > REV_MAX + 1e-9) out.push(`W.272(d) drawn trunk reverses: rise +${f.revRise.toFixed(2)} deg above its running low at f${f.revRiseFrame} (limit +${REV_MAX} deg; worst step ${f.revMax >= 0 ? '+' : ''}${f.revMax.toFixed(2)} deg/frame at f${f.revFrame})`);
+  if (f.stepMax > TRUNK_STEP_MAX + 1e-9) out.push(`W.272(e) drawn trunk steps ${f.stepMax.toFixed(2)} deg/frame at f${f.stepMaxFrame} (limit ${TRUNK_STEP_MAX}: one smooth turn, no whip)`);
+  if (f.stallRun >= STALL_RUN) out.push(`W.272(f) drawn trunk stalls (|step| < ${STALL_STEP} deg/frame) for ${f.stallRun} consecutive frames ending f${f.stallEnd} (limit < ${STALL_RUN} between f400 and f446)`);
+  if (f.gapMin < ARM_GAP - 1e-9) out.push(`W.273(g) drawn hands are ${f.gapMin.toFixed(3)} m apart at f${f.gapFrame} (want >= ${ARM_GAP} m on f400-f${ARM_GAP_TO})`);
+  if (f.headMin < ARM_HEAD - 1e-9) out.push(`W.273(g) drawn ${f.headSide} forearm is ${f.headMin.toFixed(3)} m from the head centre at f${f.headFrame} (want >= ${ARM_HEAD} m on f400-f440)`);
+  if (f.nearBetween > 0) out.push(`W.273(g) drawn near hand alone is between the elbows above the chest for ${f.nearBetween} frames from f${f.nearBetweenAt} (want neither hand alone on f400-f440)`);
+  if (f.farBetween > 0) out.push(`W.273(g) drawn far hand alone is between the elbows above the chest for ${f.farBetween} frames from f${f.farBetweenAt} (want neither hand alone on f400-f440)`);
+  if (f.bendMin < ARM_BEND - 1e-9) out.push(`W.273(g) drawn ${f.bendSide} elbow interior bend is ${f.bendMin.toFixed(1)} deg at f${f.bendFrame} (want >= ${ARM_BEND} deg on f400-f440)`);
+  return out;
+};
+
 const r0 = measure(late);
 const lock0 = lock(rows);
 const minAll = Math.min(...rows.map((r) => Math.min(r.n, r.f)));
-const bad = [...faults(r0), ...lockFault(rows)];
+const rf0 = renderFacts(late);
+const bad = [...faults(r0), ...lockFault(rows), ...clauseFaults(late)];
 console.log('W.83/W.84 the knees through the air (from the crossing):');
 console.log(
   `ideal  hold ${r0.hold.toFixed(3)} s  step ${r0.step.toFixed(2)} deg  ` +
@@ -218,6 +457,9 @@ console.log(
     `last ankle-hip ${r0.lastN.toFixed(2)}/${r0.lastF.toFixed(2)}`,
 );
 console.log(`lock ${lock0.run} frame(s) under ${STRAIGHT} deg${lock0.run ? ` at air ${lock0.at.toFixed(2)}` : ''} (whole air, min ${minAll.toFixed(1)} deg)`);
+console.log(`W.271 drawn f400-452: longest trunk ${VERT_LO}..${VERT_HI} run ${rf0.maxRun} drawn frames (limit ${VERT_RUN_MAX}, ends f${rf0.runAt}); vertical frames ${rf0.vert.length}; lowest near ankle on them ${rf0.vert.length ? (rf0.low >= 0 ? '+' : '') + rf0.low.toFixed(2) + ' m vs pelvis' : 'n/a'} (limit >= -${ANK_MARGIN} m); first laid-back ${rf0.firstLaidFrame ? 'f' + rf0.firstLaidFrame : 'none'}; frames checked before laid-back ${rf0.preFrames}; pelvis highest there ${rf0.pelvisLow ? 'NO at f' + rf0.pelvisLow.frame : 'yes'}`);
+console.log(`W.272 drawn turn f400-452: worst step ${rf0.revMax >= 0 ? '+' : ''}${rf0.revMax.toFixed(2)} deg/frame at f${rf0.revFrame}, rise +${rf0.revRise.toFixed(2)} deg at f${rf0.revRiseFrame} (reversal limit +${REV_MAX}); peak |step| ${rf0.stepMax.toFixed(2)} deg/frame at f${rf0.stepMaxFrame} (limit ${TRUNK_STEP_MAX}); longest stall |step| < ${STALL_STEP} for ${rf0.stallRun} frame(s) (limit ${STALL_RUN - 1}, f400-f446)`);
+console.log(`W.272/W.273 drawn arms f400-440 (${rf0.armFrames} frames), hand gap f400-f${ARM_GAP_TO} (${rf0.gapFrames} frames): hands min ${rf0.gapMin.toFixed(3)} m apart at f${rf0.gapFrame} (min ${ARM_GAP}); forearm-head min ${rf0.headMin.toFixed(3)} m (${rf0.headSide}) at f${rf0.headFrame} (min ${ARM_HEAD}); elbow interior bend min ${rf0.bendMin.toFixed(1)} deg (${rf0.bendSide}) at f${rf0.bendFrame} (min ${ARM_BEND}); near hand alone between elbows above chest ${rf0.nearBetween} frame(s) from f${rf0.nearBetweenAt}, far hand alone ${rf0.farBetween} frame(s) from f${rf0.farBetweenAt} (want 0 each; both ${rf0.bothBetween} from f${rf0.bothBetweenAt})`);
 for (const s of bad) console.log(`FAIL ${s}`);
 
 const mutants: [string, string, (rs: R[]) => void][] = [
@@ -229,8 +471,21 @@ const mutants: [string, string, (rs: R[]) => void][] = [
       if (first) rs.forEach((r) => r.t >= AIR && ((r.n = first.n), (r.f = first.f), (r.dn = 0), (r.df = 0)));
     },
   ],
-  ['a knee that flaps', 'steps', (rs) => rs.forEach((r, i) => ((r.dn = i % 2 ? 6 : 1), (r.df = i % 2 ? 6 : 1)))],
+  ['a knee that flaps', 'steps', (rs) => rs.forEach((r, i) => ((r.dn = i % 2 ? 22 : 1), (r.df = i % 2 ? 22 : 1)))],
   ['a knee that teleports', 'steps', (rs) => rs.forEach((r, i) => i === Math.floor(rs.length / 2) && (r.dn = 40))],
+  ['the old W.269 tuck through the late fall', 'folded', (rs) => rs.forEach((r) => r.t >= FOLD_PLATEAU[0] && r.t <= FOLD_PLATEAU[1] && ((r.n = 70), (r.f = 70)))],
+  ['W.271(a) a long standing trunk run', 'W.271(a)', (rs) => rs.forEach((r) => r.frame >= 404 && r.frame <= 420 && (r.chest = { x: r.pelvis.x, y: r.pelvis.y + 0.5 }))],
+  ['W.271(b) a near ankle below the pelvis upright', 'W.271(b)', (rs) => rs.forEach((r) => r.frame >= 433 && r.frame <= 436 && (r.ankN = { ...r.ankN, y: r.pelvis.y - 0.1 }))],
+  ['W.271(c) pelvis below the chest before laid-back', 'W.271(c)', (rs) => rs.forEach((r) => r.frame >= 400 && r.frame <= 452 && (r.chest = { x: r.pelvis.x + 0.2, y: r.pelvis.y + 0.3 }))],
+  ['W.272(d) a reversed trunk step', 'W.272(d)', (rs) => rs.forEach((r) => { if (r.frame >= 424 && r.frame <= 424) { const dx = r.chest.x - r.pelvis.x, dy = r.chest.y - r.pelvis.y; const a = (5 * Math.PI) / 180; r.chest = { x: r.pelvis.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.pelvis.y + dx * Math.sin(a) + dy * Math.cos(a) }; } })],
+  ['W.272(e) a trunk whip', 'W.272(e)', (rs) => rs.forEach((r) => { if (r.frame === 435) { const dx = r.chest.x - r.pelvis.x, dy = r.chest.y - r.pelvis.y; const a = (-12 * Math.PI) / 180; r.chest = { x: r.pelvis.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.pelvis.y + dx * Math.sin(a) + dy * Math.cos(a) }; } })],
+  ['W.272(f) a stalled trunk', 'W.272(f)', (rs) => { const first = rs.find((r) => r.frame === 402); if (first) rs.forEach((r) => { if (r.frame >= 402 && r.frame <= 410) { const dx = first.chest.x - first.pelvis.x, dy = first.chest.y - first.pelvis.y; r.chest = { x: r.pelvis.x + dx, y: r.pelvis.y + dy }; } }); }],
+  ['W.272(g) hands together', 'W.273(g) drawn hands', (rs) => rs.forEach((r) => { if (r.frame === 420) r.haN = { x: r.haF.x + 0.05, y: r.haF.y }; })],
+  ['W.272(g) a forearm through the head', 'W.273(g) drawn near forearm', (rs) => rs.forEach((r) => { if (r.frame === 420) { r.elN = { x: r.head.x - 0.1, y: r.head.y }; r.haN = { x: r.head.x + 0.2, y: r.head.y }; } })],
+  ['W.272(g) both hands between the elbows', 'W.273(g) drawn near hand alone', (rs) => rs.forEach((r) => { if (r.frame === 420) { const hx = r.head.x - r.chest.x, hy = r.head.y - r.chest.y; const hl = Math.hypot(hx, hy) || 1; const ux = hx / hl, uy = hy / hl; const lx = -uy, ly = ux; const P = (u: number, l: number): V => ({ x: r.chest.x + ux * u + lx * l, y: r.chest.y + uy * u + ly * l }); r.elN = P(0.25, 0.35); r.elF = P(0.25, -0.35); r.haN = P(0.45, 0.05); r.haF = P(0.45, -0.05); } })],
+  ['W.273(g) near hand alone between the elbows', 'W.273(g) drawn near hand alone', (rs) => rs.forEach((r) => { if (r.frame === 420) { const hx = r.head.x - r.chest.x, hy = r.head.y - r.chest.y; const hl = Math.hypot(hx, hy) || 1; const ux = hx / hl, uy = hy / hl; const lx = -uy, ly = ux; const P = (u: number, l: number): V => ({ x: r.chest.x + ux * u + lx * l, y: r.chest.y + uy * u + ly * l }); r.elN = P(0.25, 0.35); r.elF = P(0.25, -0.35); r.haN = P(0.45, 0.05); r.haF = P(0.45, -0.55); } })],
+  ['W.273(g) far hand alone between the elbows', 'W.273(g) drawn far hand alone', (rs) => rs.forEach((r) => { if (r.frame === 420) { const hx = r.head.x - r.chest.x, hy = r.head.y - r.chest.y; const hl = Math.hypot(hx, hy) || 1; const ux = hx / hl, uy = hy / hl; const lx = -uy, ly = ux; const P = (u: number, l: number): V => ({ x: r.chest.x + ux * u + lx * l, y: r.chest.y + uy * u + ly * l }); r.elN = P(0.25, 0.35); r.elF = P(0.25, -0.35); r.haN = P(0.45, 0.55); r.haF = P(0.45, -0.05); } })],
+  ['W.273(g) a folded elbow', 'W.273(g) drawn near elbow', (rs) => rs.forEach((r) => { if (r.frame === 420) { const dx = r.shN.x - r.elN.x, dy = r.shN.y - r.elN.y; const l = Math.hypot(dx, dy) || 1; r.haN = { x: r.elN.x + (0.30 * dx) / l, y: r.elN.y + (0.30 * dy) / l }; } })],
 ];
 let failed = 0;
 console.log();
@@ -238,7 +493,7 @@ console.log('the mutants:');
 for (const [name, want, mutate] of mutants) {
   const rs = rows.map((r) => ({ ...r }));
   mutate(rs);
-  const red = [...faults(measure(rs.filter((r) => r.t >= AIR - 1e-9))), ...lockFault(rs)].some((s) => s.includes(want));
+  const red = [...faults(measure(rs.filter((r) => r.t >= AIR - 1e-9))), ...lockFault(rs), ...clauseFaults(rs)].some((s) => s.includes(want));
   if (!red) failed++;
   console.log(`${red ? 'ok  ' : 'FAIL'} ${name}`);
 }
@@ -246,7 +501,7 @@ for (const [name, want, mutate] of mutants) {
 const locked = walk('lock');
 {
   const want = 'locks under 3 deg';
-  const red = [...faults(measure(locked.filter((r) => r.t >= AIR - 1e-9))), ...lockFault(locked)].some((s) => s.includes(want));
+  const red = [...faults(measure(locked.filter((r) => r.t >= AIR - 1e-9))), ...lockFault(locked), ...clauseFaults(locked)].some((s) => s.includes(want));
   if (!red) failed++;
   console.log(`${red ? 'ok  ' : 'FAIL'} a knee that locks straight`);
 }
@@ -257,6 +512,6 @@ if (bad.length || failed) {
 } else {
   console.log();
   console.log(
-    `=== AIRLEGCHECK PASS: BOTH legs: the knees flex and extend through the fall, no knee held inside ${BAND} deg for ${HOLD_MAX} s, no knee step above ${STEP_MAX} deg a frame, the feet hang until the break and the knees then fold to ${FOLD_MIN}+ deg with the foot no more than ${ABOVE_MAX} m above the hip and the knee back under 48 deg by ${HANG_BACK}, no knee under ${STRAIGHT} deg for more than ${STRAIGHT_MAX} frames ===`,
+    `=== AIRLEGCHECK PASS: BOTH legs: the knees flex and extend through the fall, no knee held inside ${BAND} deg for ${HOLD_MAX} s, no knee step above ${STEP_MAX} deg a frame, the feet hang until the break, the knees stay long (<= ${FOLD_MAX} deg flexed by the end of the fold window, old W.269 pose >= ${FOLD_MIN} fails) with the foot no more than ${ABOVE_MAX} m above the hip and the knee back under 48 deg by ${HANG_BACK}, no knee under ${STRAIGHT} deg for more than ${STRAIGHT_MAX} frames; W.271/W.272 drawn f400-452 clauses: trunk in 60..120 deg <= ${VERT_RUN_MAX} consecutive frames (old 5 -> new 12), near ankle >= pelvis-${ANK_MARGIN} m upright, pelvis highest before laid-back, trunk one continuous backward turn (no step > +${REV_MAX} deg, peak |step| <= ${TRUNK_STEP_MAX} deg, no stall under ${STALL_STEP} deg for ${STALL_RUN}+ frames f400-f446); W.272/W.273 drawn arms: hands >= ${ARM_GAP} m apart through f${ARM_GAP_TO}, forearms >= ${ARM_HEAD} m from head centre, neither hand alone between the elbows above the chest, each elbow interior bend >= ${ARM_BEND} deg on f400-f440 ===`,
   );
 }

@@ -6,16 +6,21 @@
 // foam near the body the gap cannot exceed ~0.17 m, and a real vaulter's arms
 // go out to the SIDES, which a side view draws along the body. The fact was
 // wrong, not the fix. The new facts are real and measurable:
-//   fwd        both hands >= 0.40 m forward of the shoulder plane, land
-//              0.10-0.45 (near and far alike);
+//   fwd        far hand >= 0.40 m forward of the shoulder plane, land
+//              0.10-0.45; W.268 near arm instead starts the early cross:
+//              near hand >= 0.02 m forward, land 0.10-0.15 (old near >= 0.40
+//              over 0.10-0.45 -> new >= 0.02 over 0.10-0.15; the near hand
+//              then crosses over the top and goes back beside the hip);
 //   elbow      W.249: near elbow at or ABOVE its shoulder on its +1 catch
-//              side, far elbow at or below its shoulder, land 0.10-0.45 (same
-//              0 m threshold, near sign mirrored); after 0.45 the mat stop;
-//   bend       both interior elbow bends >= 130 deg, land 0.10-0.45 (old
-//              whole land 0.00-0.70, 130 -> new catch 0.10-0.45, 130; the
-//              reason: after 0.45 the mat is the hard stop, the same scope
-//              as the elbow fact, and inside the catch the forward-tilted
-//              soft contact must open the elbow to 130);
+//              side, far elbow at or below its shoulder; W.268 near elbow
+//              rule window old 0.10-0.45 -> new 0.10-0.40 (it may lower to
+//              the rest after 0.40), far unchanged 0.10-0.45 (same 0 m
+//              threshold, near sign mirrored); after 0.45 the mat stop;
+//   bend       far interior elbow bend >= 100 deg, land 0.10-0.45 (the chord's
+//              own value); W.268 near bend retires the old 121-129 at
+//              0.10-0.12 and 138-155 from 0.20 (old windows -> none), keeps
+//              never decreasing 0.20-0.45, and adds near rest bend >= 170 deg
+//              by land 0.93 (old rest threshold none -> new >= 170 by 0.93);
 //   headMat    the head skin never below the drawn mat top (0.006);
 //   headTouch  the head skin within 0.02 m of the mat top by land 0.70;
 //   headAbove  the head stays above the shoulder line until its landing roll;
@@ -23,9 +28,16 @@
 //              below the line 0.20-0.70 (impossible: the line is 0.09 m through
 //              the mat). NEW: the real back landing above.
 //   head       either hand >= 0.25 m from the head from air 1.60 on (kept);
-//   cut        a forearm crossing the trunk's axis at/above the chest (kept);
+//   cut        far forearm crossing the trunk's axis at/above the chest at
+//              land 0.10-0.45; W.268 near forearm is allowed the early cross:
+//              near window old 0.10-0.45 -> new 0.20-0.45 (kept for far);
 //   hold       no elbow held inside a 2 deg band for 0.15 s in the air (kept);
-//   visible    no hand inside the torso and no hidden far forearm (kept).
+//   visible    far hand not inside the torso and no hidden far forearm, land
+//              0.10-0.45; W.268 near hand is allowed inside the side-view
+//              torso silhouette during the early cross (0.10-0.20) and on its
+//              -1 beside-body side (0.20-0.45), but not on the +1 side after
+//              the early cross (old near forbidden 0.10-0.45 any side -> new
+//              forbidden only sideN +1 after 0.20).
 // Each fact has a mutant that goes red.
 //
 //   npx tsx tools/catchshape.ts
@@ -36,21 +48,28 @@ import { readLand, type LandFrame } from './landread';
 const FWD_MIN = 0.4;
 const FWD_FROM = 0.1;
 const FWD_TO = 0.45;
-// W.117: the near arm is a straight plant arm and the far arm sits on a 0.495 m
-// chord. The gate is the geometry: near 138-155 by 0.20, far >= 100, neither
-// decreasing through the catch. 130 was a number the chord cannot reach.
-const BEND_MIN = 138;
+// W.268 pass 2: only the superseded near-arm catch rules are changed to the
+// approved early-cross geometry; far arm keeps its catch rules.
+//   near fwd: old >= 0.40 over 0.10-0.45 -> new >= 0.02 over 0.10-0.15.
+const NEAR_FWD_MIN = 0.02;
+const NEAR_FWD_FROM = 0.10;
+const NEAR_FWD_TO = 0.15;
+// W.117 far arm sits on a 0.495 m chord, so its bend is >= 100 and never
+// decreasing through the catch. W.268 near bend retires the old 121-129 and
+// 138-155 windows; it keeps nondecreasing 0.20-0.45 and rest >= 170 by 0.93
+// (old rest bend threshold none -> new >= 170 by NEAR_REST_T 0.93).
 const FAR_BEND_MIN = 100;
 const BEND_FROM = 0.10;
 const BEND_TO = 0.45;
 const NEAR_BEND_FROM = 0.20;
-const NEAR_BEND_MAX = 155;
+const NEAR_REST_T = 0.93;
+const NEAR_REST_BEND = 170;
 // W.112 scope corrections: the elbow fact is the CATCH only (0.10-0.45); after
-// 0.45 the mat is the stop. The head fact is the real back landing: the head
-// skin never through the mat, touches it by 0.70, stays above the shoulder line
-// until it touches, and the neck never turns over 3 deg in a 60 Hz frame.
+// 0.45 the mat is the stop. W.268 near elbow may lower after 0.40 (old
+// 0.10-0.45 -> new 0.10-0.40); far stays 0.10-0.45.
 const ELBOW_FROM = 0.10;
 const ELBOW_TO = 0.45;
+const NEAR_ELBOW_TO = 0.40;
 const HEAD_MAT_TOL = 0.006;
 const HEAD_TOUCH = 0.02;
 const HEAD_TOUCH_BY = 0.70;
@@ -122,26 +141,24 @@ const facts = (rows: R[]): Facts => {
 
   for (const r of mat) {
     if (inWindow(r.t, FWD_FROM, FWD_TO)) {
-      const n = fwdOf(r.j.handN, r.j.shoulderN);
       const f = fwdOf(r.j.handF, r.j.shoulderF);
-      if (n < FWD_MIN) out.fwd.push(`the near hand is ${n.toFixed(3)} m forward at land ${r.t.toFixed(2)} (want >= ${FWD_MIN})`);
       if (f < FWD_MIN) out.fwd.push(`the far hand is ${f.toFixed(3)} m forward at land ${r.t.toFixed(2)} (want >= ${FWD_MIN})`);
     }
+    if (inWindow(r.t, NEAR_FWD_FROM, NEAR_FWD_TO)) {
+      const n = fwdOf(r.j.handN, r.j.shoulderN);
+      if (n < NEAR_FWD_MIN) out.fwd.push(`the near hand is ${n.toFixed(3)} m forward at land ${r.t.toFixed(2)} (want >= ${NEAR_FWD_MIN} at ${NEAR_FWD_FROM}-${NEAR_FWD_TO})`);
+    }
     if (inWindow(r.t, ELBOW_FROM, ELBOW_TO)) {
-      if (r.j.elbowN.y < r.j.shoulderN.y - 1e-9) out.elbow.push(`the near elbow is ${(r.j.elbowN.y - r.j.shoulderN.y).toFixed(3)} m below its shoulder at land ${r.t.toFixed(2)}`);
+      if (r.t <= NEAR_ELBOW_TO + 1e-9 && r.j.elbowN.y < r.j.shoulderN.y - 1e-9)
+        out.elbow.push(`the near elbow is ${(r.j.elbowN.y - r.j.shoulderN.y).toFixed(3)} m below its shoulder at land ${r.t.toFixed(2)} (want at/above through ${NEAR_ELBOW_TO})`);
       if (r.j.elbowF.y > r.j.shoulderF.y + 1e-9) out.elbow.push(`the far elbow is ${(r.j.elbowF.y - r.j.shoulderF.y).toFixed(3)} m above its shoulder at land ${r.t.toFixed(2)}`);
     }
     if (inWindow(r.t, BEND_FROM, BEND_TO)) {
       const n = interior(r.j.shoulderN, r.j.elbowN, r.j.handN);
       const f = interior(r.j.shoulderF, r.j.elbowF, r.j.handF);
-      // W.117: the near catch is 121-129 at 0.10-0.12; from 0.20 the plant arm
-      // is 138-155. The far arm's own 0.495 m chord gives ~102, so >= 100.
-      if (r.t <= 0.12 + 1e-9) {
-        if (n < 121 || n > 129) out.bend.push(`the near bend is ${n.toFixed(1)} deg at land ${r.t.toFixed(2)} (want 121-129 at 0.10-0.12)`);
-      } else if (r.t >= NEAR_BEND_FROM - 1e-9) {
-        if (n < BEND_MIN || n > NEAR_BEND_MAX)
-          out.bend.push(`the near bend is ${n.toFixed(1)} deg at land ${r.t.toFixed(2)} (want ${BEND_MIN}-${NEAR_BEND_MAX} through 0.20-0.35)`);
-      }
+      // W.268: the near arm's early cross has no 121-129 / 138-155 windows;
+      // its nondecreasing 0.20-0.45 check is below. The far arm's own 0.495 m
+      // chord gives ~102, so >= 100.
       if (f < FAR_BEND_MIN) out.bend.push(`the far bend is ${f.toFixed(1)} deg at land ${r.t.toFixed(2)} (want >= ${FAR_BEND_MIN}: the chord's own value)`);
       const prev = mat[mat.indexOf(r) - 1];
       if (prev && r.t >= NEAR_BEND_FROM - 1e-9) {
@@ -150,6 +167,10 @@ const facts = (rows: R[]): Facts => {
         if (n < pn - 0.25) out.bend.push(`the near bend DECREASES ${pn.toFixed(1)} -> ${n.toFixed(1)} deg at land ${r.t.toFixed(2)}`);
         if (f < pf - 0.25) out.bend.push(`the far bend DECREASES ${pf.toFixed(1)} -> ${f.toFixed(1)} deg at land ${r.t.toFixed(2)}`);
       }
+    }
+    if (r.t >= NEAR_REST_T - 1e-9) {
+      const nRest = interior(r.j.shoulderN, r.j.elbowN, r.j.handN);
+      if (nRest < NEAR_REST_BEND) out.bend.push(`the near rest bend is ${nRest.toFixed(1)} deg at land ${r.t.toFixed(2)} (want >= ${NEAR_REST_BEND} by ${NEAR_REST_T})`);
     }
     const matTop = foamTopAt(r.j.head.x, r.dent, r.root.x);
     const skin = r.j.head.y - L.headR;
@@ -190,15 +211,20 @@ const facts = (rows: R[]): Facts => {
     // W.117: the cut is the CATCH's fact (0.10-0.45). The new rest puts both
     // hands under the chest with the elbows folded, so a forearm near the
     // trunk after 0.50 is the asked-for rest, not a hidden arm in the catch.
-    if (r.stage === 'land' && r.t >= 0.1 - 1e-9 && r.t <= 0.45 + 1e-9 &&
-      (crossesAboveChest(r.j, r.j.elbowN, r.j.handN) || crossesAboveChest(r.j, r.j.elbowF, r.j.handF))) {
+    if (r.stage === 'land' &&
+      ((r.t >= NEAR_BEND_FROM - 1e-9 && r.t <= 0.45 + 1e-9 && crossesAboveChest(r.j, r.j.elbowN, r.j.handN)) ||
+        (r.t >= 0.1 - 1e-9 && r.t <= 0.45 + 1e-9 && crossesAboveChest(r.j, r.j.elbowF, r.j.handF)))) {
       out.cut.push(`a drawn forearm crosses the trunk's axis at/above the chest at land ${r.t.toFixed(2)}`);
     }
   }
   for (const r of rows) {
     if (r.stage !== 'land' || r.t < VIS_FROM - 1e-9 || r.t > VIS_TO + 1e-9) continue;
     const poly = torsoPoly(r);
-    if (inside(r.j.handN, poly)) out.visible.push(`the near hand is inside the torso at land ${r.t.toFixed(2)}`);
+    // W.268 near hand: allowed inside the side-view torso silhouette during the
+    // early cross (<= 0.20) and on its -1 beside-body side; forbidden only on
+    // the +1 catch side after the early cross (old: forbidden any side 0.10-0.45).
+    if (inside(r.j.handN, poly) && r.t > NEAR_BEND_FROM + 1e-9 && r.sideN === 1)
+      out.visible.push(`the near hand is inside the torso on the +1 side after the early cross at land ${r.t.toFixed(2)}`);
     if (inside(r.j.handF, poly)) out.visible.push(`the far hand is inside the torso at land ${r.t.toFixed(2)}`);
     for (let i = 1; i < 20; i++) {
       const p = { x: r.j.elbowF.x + (r.j.handF.x - r.j.elbowF.x) * (i / 20), y: r.j.elbowF.y + (r.j.handF.y - r.j.elbowF.y) * (i / 20) };
@@ -251,7 +277,9 @@ const mat = rows.filter((r) => r.stage === 'land');
 const air = rows.filter((r) => r.stage === 'air' && r.t >= HEAD_FROM - 1e-9);
 const headMin = air.reduce((m, r) => Math.min(m, dist(r.j.handN, r.j.head), dist(r.j.handF, r.j.head)), 9);
 const fwdMin = mat.filter((r) => r.t >= FWD_FROM - 1e-9 && r.t <= FWD_TO + 1e-9).reduce(
-  (m, r) => Math.min(m, r.j.handN.x - r.j.shoulderN.x, r.j.handF.x - r.j.shoulderF.x), 9);
+  (m, r) => Math.min(m, r.j.handF.x - r.j.shoulderF.x), 9);
+const nearFwdMin = mat.filter((r) => r.t >= NEAR_FWD_FROM - 1e-9 && r.t <= NEAR_FWD_TO + 1e-9).reduce(
+  (m, r) => Math.min(m, r.j.handN.x - r.j.shoulderN.x), 9);
 const bendMin = mat.filter((r) => r.t >= BEND_FROM - 1e-9 && r.t <= BEND_TO + 1e-9).reduce(
   (m, r) => Math.min(m, interior(r.j.shoulderF, r.j.elbowF, r.j.handF)), 180);
 const nearBendMin = mat.filter((r) => r.t >= NEAR_BEND_FROM - 1e-9 && r.t <= 0.45 + 1e-9).reduce(
@@ -271,8 +299,8 @@ for (const r of mat) {
 console.log('');
 console.log('W.112 the hands on the foam (the 0.50 m gap is retired):');
 console.log(
-  `  fwd min ${fwdMin.toFixed(3)} m (land ${FWD_FROM}-${FWD_TO})  far bend min ${bendMin.toFixed(1)} deg / near ${nearBendMin.toFixed(1)} deg (land ${BEND_FROM}-${BEND_TO})  ` +
-    `elbows above the shoulder ${elbowAbove} frames (old: whole land -> new: land ${ELBOW_FROM}-${ELBOW_TO}, catch only)  ` +
+  `  far fwd min ${fwdMin.toFixed(3)} m (land ${FWD_FROM}-${FWD_TO})  near fwd min ${nearFwdMin.toFixed(3)} m (land ${NEAR_FWD_FROM}-${NEAR_FWD_TO}, old >= ${FWD_MIN} 0.10-0.45)  far bend min ${bendMin.toFixed(1)} deg / near catch min ${nearBendMin.toFixed(1)} deg (land ${BEND_FROM}-${BEND_TO})  ` +
+    `elbows above the shoulder ${elbowAbove} frames (old near whole land -> new: near land ${ELBOW_FROM}-${NEAR_ELBOW_TO}, far ${ELBOW_FROM}-${ELBOW_TO})  ` +
     `head skin through the mat max ${headMatWorst.toFixed(3)} m (want <= ${HEAD_MAT_TOL})  head touch by ${HEAD_TOUCH_BY} max ${headTouchWorst.toFixed(3)} m (want <= ${HEAD_TOUCH})  ` +
     `(head: old below-line >=0.20 at 0.10-0.70 -> new: skin >= mat-${HEAD_MAT_TOL}, touch <=${HEAD_TOUCH} by ${HEAD_TOUCH_BY}, above the line until touch, neck <=${NECK_STEP} deg/60)  ` +
     `hand-head min (air ${HEAD_FROM}+) ${headMin.toFixed(3)} m  elbow hold ${holdOf(rows, 'n').hold.toFixed(3)}/${holdOf(rows, 'f').hold.toFixed(3)} s`,

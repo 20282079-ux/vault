@@ -99,10 +99,19 @@ function sample(): Sample[] {
   let turnDone = false;
   const out: Sample[] = [];
   let guard = 0;
-  // W.114: draw the same chain the renderer draws: the previous elbows and the
-  // air->land seam pose. The old raw buildRig(f) skipped the seam cap and read
-  // a 0.327 m near-hand step that the game never draws.
-  let prevElbows: { n: { x: number; y: number }; f: { x: number; y: number } } | undefined;
+  // W.114: draw the same chain the renderer draws: the previous elbows, their
+  // directions (the W.259 chained air arm needs dn/df) and the air->land seam
+  // pose. The old raw buildRig(f) skipped the seam cap and read a 0.327 m
+  // near-hand step that the game never draws.
+  const dirOf = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const dx = a.x - b.x, dy = a.y - b.y;
+    const d = Math.hypot(dx, dy) || 1;
+    return { x: dx / d, y: dy / d };
+  };
+  let prevArms:
+    | { n: { x: number; y: number }; f: { x: number; y: number }; dn: { x: number; y: number }; df: { x: number; y: number } }
+    | undefined;
+  const landKnee = { t: -1, prevN: null as number | null, prevF: null as number | null, kneeN: 0, kneeF: 0 };
   let prevStage: string | undefined;
   let prevJoints: Record<string, { x: number; y: number }> | undefined;
   let prevFrame: { root: { x: number; y: number }; up: { x: number; y: number }; fwd: { x: number; y: number }; curl: number } | undefined;
@@ -123,8 +132,20 @@ function sample(): Sample[] {
     const seam = prevStage && prevStage !== f.stage && prevJoints && prevFrame
       ? { stage: prevStage, pose: prevJoints, root: prevFrame.root, up: prevFrame.up, fwd: prevFrame.fwd, curl: prevFrame.curl }
       : undefined;
-    const r = buildRig(f, prevElbows ? { ...prevElbows, seam } : undefined);
-    prevElbows = { n: r.j.elbowN, f: r.j.elbowF };
+    const r = buildRig(
+      f,
+      prevArms
+        ? { ...prevArms, seam, landKnee }
+        : seam
+          ? { n: f.root, f: f.root, dn: undefined, df: undefined, seam, landKnee }
+          : undefined,
+    );
+    prevArms = {
+      n: r.j.elbowN,
+      f: r.j.elbowF,
+      dn: dirOf(r.j.elbowN, r.j.shoulderN),
+      df: dirOf(r.j.elbowF, r.j.shoulderF),
+    };
     prevJoints = r.j as unknown as Record<string, { x: number; y: number }>;
     prevFrame = { root: f.root, up: f.up, fwd: f.fwd, curl: f.curl };
     prevStage = f.stage;

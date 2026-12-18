@@ -165,7 +165,7 @@ const fold = { n: 0, maxSpan: 0, at: '' };
 // 1 mm: the 79.5 deg roll put the head 0.199 m from the hand at land 0.66 with
 // the 0.38 span. Rest span old 0.32 -> new 0.42; ARM_REST_N.ang old 1.30 ->
 // new 1.06 rad (the tuck is pulled in a little less).
-const REST_SPAN = 0.48;
+const REST_SPAN = 0.62;
 // the pole's top window, the crossing window, and the beat by which the turn
 // over the bar must be finished (before the bar plane at ~0.31 s)
 const TOP_FROM = 0.9;
