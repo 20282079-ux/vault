@@ -1344,6 +1344,51 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
     }
     const b = solveArm('F', shF, handTargetF);
     shF = b.sh; elF = b.el;
+    if (f.stage === 'pole' && len(sub(handTargetF, j.handF)) > 1e-9) {
+      // W.274 piece 3: the far hand keeps its exact seat. The shoulder-angle
+      // search above walks at most 4 deg a frame about the chest; when the
+      // let-go seat needs more than that, it clipped the hand to the reach
+      // (0.025 m off f.handLow at pole 0.92-0.97). Turn the shoulder on its
+      // 0.169 m rest bone toward the hand just until the arm reaches it, then
+      // solve the elbow exactly on its existing side: the hand stays on the
+      // seat and every bone keeps its length.
+      const H = handTargetF;
+      const C = j.chest;
+      const bone = 0.169;
+      const v0 = sub(shF, C);
+      const d0 = len(v0) || 1;
+      let dirS = { x: v0.x / d0, y: v0.y / d0 };
+      if (len(sub(H, shF)) > GRIP_TARGET_REACH + 1e-9) {
+        const vh = sub(H, C);
+        const D = len(vh) || 1;
+        const dirH = { x: vh.x / D, y: vh.y / D };
+        const cosPhi = Math.max(-1, Math.min(1, (D * D + bone * bone - GRIP_TARGET_REACH * GRIP_TARGET_REACH) / (2 * D * bone)));
+        const phi = Math.acos(cosPhi);
+        const psi = Math.acos(Math.max(-1, Math.min(1, dirS.x * dirH.x + dirS.y * dirH.y)));
+        if (psi > phi) {
+          const delta = psi - phi;
+          const sgn = dirS.x * dirH.y - dirS.y * dirH.x >= 0 ? 1 : -1;
+          const cd = Math.cos(delta);
+          const sd = Math.sin(delta) * sgn;
+          dirS = { x: dirS.x * cd - dirS.y * sd, y: dirS.x * sd + dirS.y * cd };
+        }
+      }
+      const S = add(C, dirS, bone);
+      const sideSign = Math.sign((H.x - S.x) * (elF.y - S.y) - (H.y - S.y) * (elF.x - S.x)) || 1;
+      const dx = H.x - S.x, dy = H.y - S.y;
+      const dch = Math.hypot(dx, dy) || 1;
+      const ik = ik2(S, H, L.upperArm, L.foreArm, { x: (-dy / dch) * sideSign, y: (dx / dch) * sideSign });
+      j.shoulderF = S;
+      j.elbowF = ik.mid;
+      j.handF = H;
+      ang.shF = Math.atan2(S.y - C.y, S.x - C.x);
+      ang.upF = Math.atan2(ik.mid.y - S.y, ik.mid.x - S.x);
+      ang.foF = Math.atan2(H.y - ik.mid.y, H.x - ik.mid.x);
+      vel.shF = wrapPi(ang.shF - prev.ang.shF) / scale;
+      vel.upF = wrapPi(ang.upF - prev.ang.upF) / scale;
+      vel.foF = wrapPi(ang.foF - prev.ang.foF) / scale;
+      shF = S; elF = ik.mid;
+    }
     if (f.stage === 'run') {
       // W.274: 5.8 -> 14 deg/frame for the 60 Hz measured chain (the arm swing's
       // own bend rate); the old 5.8 clamped the running elbow to a near-straight arm.
@@ -1422,30 +1467,10 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // approved path while the torso arches, so its elbow/forearm turn speed
   // stays inside the 0.06 m vector probe. The far hand is already off the
   // shaft (let-go starts at pole 0.85), so it rides with the chest.
-  if (f.stage === 'pole') {
-    const fr = rowOf(f.time * 60 - 1);
-    if (fr >= 337 && fr <= 350) {
-      const D = Math.PI / 180;
-      const S = [-159.5, -155.5, -151.5, -147.5, -143.5, -140.45, -140.95, -144.9, -148.85, -152.8, -156.75, -160.7, -164.65, -168.6, -172.55];
-      const U = [-124.5404, -123.3608, -120.7954, -119.5176, -119.3801, -123.7765, -125.0606, -135.4312, -145.8055, -156.1753, -166.5421, -176.9068, 172.7295, 162.3664, 152.0032];
-      const F = [-30.8117, -42.1287, -53.5966, -64.7964, -75.9966, -84.7187, -85.7005, -94.8927, -100.1958, -105.4063, -110.5229, -115.5444, -120.4701, -125.2996, -130.0328];
-      const kk = Math.max(0, Math.min(S.length - 1, fr - 336));
-      const i0 = Math.min(S.length - 2, Math.floor(kk));
-      const iu = kk - i0;
-      const vals = {
-        shF: S[i0] + (S[i0 + 1] - S[i0]) * iu,
-        upF: U[i0] + (U[i0 + 1] - U[i0]) * iu,
-        foF: F[i0] + (F[i0 + 1] - F[i0]) * iu,
-      };
-      for (const k of ['shF', 'upF', 'foF'] as const) {
-        ang[k] = vals[k] * D;
-        vel[k] = wrapPi(ang[k] - prev.ang[k]) / scale;
-      }
-      j.shoulderF = pick('shoulderF', chest, ang.shF, 0.169);
-      j.elbowF = pick('elbowF', j.shoulderF, ang.upF, 0.32);
-      j.handF = pick('handF', j.elbowF, ang.foF, 0.3);
-    }
-  }
+  // W.274 piece 3: the W.265 far-arm key table (fr 337..350) is gone. It set
+  // shoulderF/elbowF/handF from fixed world angles and overwrote the drawn lean
+  // 0.071 m off f.handLow (letgoarm seat); the far arm now keeps its exact seat
+  // through the let-go (see the pole far-arm seat fix above).
   // W.265: f351 is the untouched pole->air seam pose. Put the drawn arms
   // back on that pose exactly (the W.256/W.262/W.264 legs and torso already
   // do the same) so the W.261 air crossing legs start from the old f352.
