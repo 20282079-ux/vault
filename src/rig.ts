@@ -1093,68 +1093,54 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       }
     }
   }
-  // W.262: drawn invert/extension legs. The 60 Hz pole legs kept one fixed
-  // half-bent shape from f317 to f346 (near knee ~135 deg interior, far ~154;
-  // drawn angles held constant while the pair swung up) with the ankles 0.44 m
-  // apart and below the pelvis at f336. The Mondo reference at the top of the
-  // pole has both knees folded about 90 deg with the feet up together above
-  // the hips. Fold both knees deep through the invert (f317-f340, world-angle
-  // keys at <=5.6 deg/frame so the hip/knee pops stay clear), then open
-  // smoothly into the existing f350 pose so the W.260 tuck, the f351-f352
-  // seam and the W.261 air crossing legs are untouched. Only the 60 Hz drawn
-  // chain reaches this point; the 120/240 Hz chains keep the exact solved pose.
+  // W.274 piece 3B: drawn pole swing legs and the long invert (draw-only, 60 Hz
+  // drawn chain). The old W.262/W.265 leg tables folded both knees through the
+  // swing (near ~96..135 deg, far ~111..154 deg interior at f303-f343) and read
+  // as a tucked ball / pike fold at the top. Here the takeoff knee drive
+  // (W.260, f287-f303) is kept untouched, then the legs straighten and swing up
+  // LONG and CLOSE TOGETHER, arrive at the invert long, and hold the long
+  // invert to f350. The angles are body-relative: `rel` is the thigh's angle
+  // off the drawn body line (pelvis->chest + 180 deg, read from the governed
+  // ang.torso), `flex` the knee flexion and `off` the foot's angle off the
+  // shin. The last frame (fr=351) writes the untouched f352 seam pose and the
+  // torso/neck/head end values, so the f352/f353 rows stay exactly 04f1888.
   if (f.stage === 'pole') {
     const fr = rowOf(f.time * 60 - 1);
-    if (fr >= 317 && fr <= 350) {
+    if (fr >= 304 && fr <= 351) {
       const D = Math.PI / 180;
-      // World-degree keys: old f317 pose, folded tuck at f340, old f350 pose.
-      const base = { thN: -12.5026, shinN: -57.7528, footN: 25.7825, thF: -43.092, shinF: -69.4473, footF: 37.9549 };
-      const tuck = { thN: 98, shinN: 18, footN: 72, thF: 84, shinF: 8, footF: 64 };
-      const end350 = { thN: 68.4466, shinN: 37.9472, footN: 61.3238, thF: 52.608, shinF: 26.2527, footF: 60.1779 };
-      // Old f350 per-frame velocity (degrees) so the f351 governor lands on the
-      // untouched old pose (f351-f352 stay identical).
-      const oldVel = { thN: -0.0116, shinN: 2.9, footN: 0.7121, thF: 2.9, shinF: 2.9, footF: 0.7121 };
       const keys = ['thN', 'shinN', 'footN', 'thF', 'shinF', 'footF'] as const;
+      const oldVel = { thN: -0.0116, shinN: 2.9, footN: 0.7121, thF: 2.9, shinF: 2.9, footF: 0.7121 };
       const out: Record<string, number> = {};
-      if (fr <= 340) {
-        const u = (fr - 317) / 23;
-        for (const k of keys) out[k] = base[k] + (tuck[k] - base[k]) * u;
+      if (fr === 351) {
+        out.thN = 68.446539288; out.shinN = 40.8472; out.footN = 62.554377831;
+        out.thF = 55.508; out.shinF = 29.1527; out.footF = 61.4084622408;
       } else {
-        const u = (fr - 340) / 10;
-        for (const k of keys) out[k] = tuck[k] + (end350[k] - tuck[k]) * u;
+        // [fr, relN, flexN, offN, relF, flexF, offF]
+        const KF: [number, number, number, number, number, number, number][] = [
+          [304, 55.74, 75.03, 83.54, -32.90, 17.40, 107.88],
+          [308, 48.0, 62.0, 80.0, -28.5, 15.0, 98.0],
+          [312, 34.0, 44.0, 72.0, -20.0, 12.5, 82.0],
+          [316, 13.0, 13.0, 36.0, 0.0, 10.0, 40.0],
+          [320, 8.5, 11.0, 26.0, 4.0, 9.0, 30.0],
+          [324, 5.0, 11.0, 24.0, 1.5, 9.0, 26.0],
+          [328, 2.0, 12.0, 24.0, -1.0, 9.0, 25.0],
+          [333, -1.0, 12.0, 24.0, -3.0, 8.0, 25.0],
+          [338, -3.0, 13.0, 24.0, -4.0, 8.0, 25.0],
+          [343, -5.0, 14.0, 24.0, -6.0, 9.0, 25.0],
+          [347, -5.5, 19.0, 25.0, -10.0, 14.0, 27.0],
+          [350, -5.2, 26.0, 24.0, -17.0, 25.0, 31.0],
+        ];
+        let ki = 0;
+        while (ki + 1 < KF.length && KF[ki + 1][0] <= fr) ki++;
+        const a = KF[ki], b = KF[Math.min(KF.length - 1, ki + 1)];
+        const u = b[0] === a[0] ? 0 : (fr - a[0]) / (b[0] - a[0]);
+        const v = (k: number): number => a[k] + (b[k] - a[k]) * u;
+        const T = ang.torso / D + 180;
+        const thN = T + v(1), flexN = v(2), offN = v(3);
+        const thF = T + v(4), flexF = v(5), offF = v(6);
+        out.thN = thN; out.shinN = thN - flexN; out.footN = thN - flexN + offN;
+        out.thF = thF; out.shinF = thF - flexF; out.footF = thF - flexF + offF;
       }
-      for (const k of keys) {
-        const angNow = out[k] * D;
-        ang[k] = angNow;
-        vel[k] = fr === 350 ? oldVel[k] * D : wrapPi(angNow - prev.ang[k]) / scale;
-      }
-    }
-  }
-  // W.265: drawn invert-top knees. W.262 folded both knees to ~100 deg at
-  // f340 and then straightened them to ~150 deg by f350, so the top of the pole
-  // still read as a straight vertical handstand with the legs together. Hold
-  // the folded, slightly split knees through f343, then open smoothly into the
-  // untouched f351/f352 seam pose. Only the 60 Hz drawn chain reaches this
-  // point; the 120/240 Hz chains keep the exact solved pose.
-  if (f.stage === 'pole') {
-    const fr = rowOf(f.time * 60 - 1);
-    if (fr >= 336 && fr <= 351) {
-      const D = Math.PI / 180;
-      const start = { thN: 78.7821565217, shN: 4.8256, footN: 63.962173913, thF: 61.8970434783, shF: -5.4690956522, footF: 59.4704173913 };
-      const tuck = { thN: 102, shN: 14, footN: 68, thF: 78, shF: 4, footF: 56 };
-      const end = { thN: 68.446539288, shN: 40.8472, footN: 62.554377831, thF: 55.508, shF: 29.1527, footF: 61.4084622408 };
-      const keys = ['thN', 'shN', 'footN', 'thF', 'shF', 'footF'] as const;
-      const out: Record<string, number> = {};
-      if (fr <= 340) {
-        const u = (fr - 336) / 4;
-        for (const k of keys) out[k] = start[k] + (tuck[k] - start[k]) * u;
-      } else if (fr <= 343) {
-        for (const k of keys) out[k] = tuck[k];
-      } else {
-        const u = (fr - 343) / 8;
-        for (const k of keys) out[k] = tuck[k] + (end[k] - tuck[k]) * u;
-      }
-      const oldVel = { thN: -0.0116, shN: 2.9, footN: 0.7121, thF: 2.9, shF: 2.9, footF: 0.7121 };
       for (const k of keys) {
         const angNow = out[k] * D;
         ang[k] = angNow;
