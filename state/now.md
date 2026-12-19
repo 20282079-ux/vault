@@ -119,3 +119,15 @@ Gate state (60 Hz drawn chain, `npx tsx tools/<x>.ts`):
 Next action: fix the air/landing regressions (the release cm vy is 0.28 not
 0.08, the drawn air attitude at the crossing differs), then seamarm (the plant
 root shift moves elbowF 0.137) and the invertcheck/seamcheck tails.
+
+## Current pass: W.274 piece 3 (third try) — 04f1888 base + simcheck ARC fix
+- Reset src/sim.ts and src/rig.ts to 04f1888; only change kept: `AIR_CURL_BASE`
+  near-plane keys `[0.20,0.30],[0.28,0.27],[0.42,0.38],[0.50,0.30]` ->
+  `[0.20,0.26],[0.28,0.20],[0.42,0.30],[0.50,0.28]` (simcheck ARC 0.113 -> 0.137,
+  drawn air f400-455 unchanged, pole exit f352 unchanged).
+- Tried and dropped (each turned a green gate red): the plant seam shift
+  (gripcheck/pincheck green, seamarm elbowF step 0.111 -> 0.137 > 0.12) and the
+  let-go work (letgoarm seat 0.0708 stays red; the 612bc16 let-go path cost
+  airarmcheck/matcheck/crosscheck).
+- Gates on the final tree: every 04f1888-green gate green; red = letgoarm (seat
+  0.0708 at pole 0.954) + the flight/landing list.
