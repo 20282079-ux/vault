@@ -111,13 +111,19 @@ export function footFacts(rows: readonly FootRow[]): {
           backAt = `t=${r.t.toFixed(2)}`;
         }
       }
-      const br = Math.max(0, 45 - r.ankle, r.ankle - 180);
+      // W.275 JOB N: the ankle hinge is read from the DRAWN geometry (the shin
+      // and the toe vectors), not from a stored label, so a toe flipped 180 deg
+      // on the shin (the owner's picture: the toes pointing the wrong way at
+      // the top) reads as a reversed hinge and fails. The old stored-angle read
+      // accepted that flip because the label still said 153-171 deg.
+      const ank = deg(Math.acos(Math.max(-1, Math.min(1, dot({ x: -r.shin.x, y: -r.shin.y }, r.toe)))));
+      const br = Math.max(0, 45 - ank, ank - 180);
       if (br > ankleBreak) {
         ankleBreak = br;
-        ankleAt = `t=${r.t.toFixed(2)}, ${r.ankle.toFixed(0)} deg`;
+        ankleAt = `t=${r.t.toFixed(2)}, ${ank.toFixed(0)} deg`;
       }
-      ankleMin = Math.min(ankleMin, r.ankle);
-      ankleMax = Math.max(ankleMax, r.ankle);
+      ankleMin = Math.min(ankleMin, ank);
+      ankleMax = Math.max(ankleMax, ank);
     }
     // 2. the landing knee folds ONE way: never past straight, never opening
     //    while it folds (the "knees bend backwards").
@@ -271,14 +277,26 @@ console.log(
 // ---- the zeroing mutants ------------------------------------------------
 const mutants: { label: string; rows: FootRow[]; key: string }[] = [
   {
+    // W.275 JOB N: the flipped toe is now a reversed ankle hinge in the drawn
+    // geometry (the toe turned 180 deg on the shin); the 'back' axis fact could
+    // never see it (the real flat fall reads 60-97 deg off the axis, the flip
+    // reads 83-120: both under 170).
     label: 'the toes flipped 180 deg at the top (the owner\'s picture)',
-    key: 'back',
+    key: 'ankleBreak',
     rows: rows.map((r) => (r.invert && r.t > 1.4 && r.t < 2.2 ? { ...r, toe: { x: -r.toe.x, y: -r.toe.y } } : r)),
   },
   {
+    // W.275 JOB N: the broken ankle is now a drawn toe snapped onto the shin
+    // (interior 20 deg), not a stored label, because the hinge is read from the
+    // drawn vectors.
     label: 'a broken ankle (the foot snapped 90 deg off the shin)',
     key: 'ankleBreak',
-    rows: rows.map((r, i) => (i === Math.floor(rows.length * 0.7) ? { ...r, ankle: 20 } : r)),
+    rows: rows.map((r, i) => {
+      if (i !== Math.floor(rows.length * 0.7)) return r;
+      const k = 20 * Math.PI / 180;
+      const bx = -r.shin.x, by = -r.shin.y;
+      return { ...r, toe: { x: bx * Math.cos(k) - by * Math.sin(k), y: bx * Math.sin(k) + by * Math.cos(k) } };
+    }),
   },
   {
     label: 'a landing knee that hyperextends',
@@ -290,7 +308,7 @@ let caught = 0;
 for (const m of mutants) {
   const f = footFacts(m.rows);
   const fails = footFaults(m.rows);
-  const hit = fails.length > 0 && (m.key === 'back' ? f.back > 135 : m.key === 'ankleBreak' ? f.ankleBreak > 1 : f.hyper > 0.5);
+  const hit = fails.length > 0 && (m.key === 'back' ? f.back > 170 : m.key === 'ankleBreak' ? f.ankleBreak > 1 : f.hyper > 0.5);
   if (hit) {
     caught++;
     console.log(`  ok   mutant fails: ${m.label}`);
