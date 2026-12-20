@@ -752,8 +752,11 @@ let gvState: GovState | null = null;
 // with soft knees, and the arms open out beside/above the body instead of
 // folding over the face. Every table is generated from a smooth monotone fit
 // and starts and ends on the approved f400 / seam poses.
-const W270_TOR: readonly number[] = [200.44, 191.59, 182.74, 173.89, 165.04, 156.19, 147.33, 138.48, 129.63, 120.78, 111.93, 103.07, 94.22, 85.37, 76.52, 67.67, 58.81, 49.96, 41.11, 32.26, 23.41, 14.56, 5.70, -3.15, -12.00, -12.41, -12.82, -13.23, -13.64, -14.05, -14.46, -14.87, -15.28, -15.69, -16.10, -16.51, -16.92, -17.33, -17.74, -18.15, -18.56, -18.97, -19.38, -19.79, -20.20, -20.61, -21.02, -21.43, -21.84, -22.25, -22.66, -23.07, -23.48, -23.89, -24.30, -24.71, -25.12, -25.53, -25.94, -26.35, -26.76, -27.17, -27.58, -27.99, -28.40, -28.81, -29.22, -29.63, -30.04, -30.45, -30.86, -31.06, -31.26, -31.46, -31.66, -31.86, -32.06, -32.26, -32.46];
+const W270_TOR: readonly number[] = [-104.50, -103.25, -102.00, -100.75, -99.50, -98.25, -97.00, -95.75, -94.50, -93.25, -92.00, -90.75, -89.50, -88.25, -87.00, -85.75, -84.50, -83.25, -82.00, -80.75, -79.50, -78.25, -77.00, -75.75, -74.50, -73.25, -72.00, -70.75, -69.50, -68.25, -67.00, -65.75, -64.50, -63.25, -62.00, -60.75, -59.50, -58.25, -57.00, -55.75, -54.50, -53.25, -52.00, -50.75, -49.50, -48.25, -47.00, -45.75, -44.50, -43.25, -42.00, -40.75, -39.50, -38.25, -37.00, -35.75, -34.50, -33.25, -32.00, -30.75, -29.50, -28.25, -27.00, -25.75, -24.50, -23.25, -22.00, -20.75, -19.50, -18.25, -17.00, -15.75, -14.50, -13.25, -12.00, -10.75, -9.50, -8.25, -7.00, -5.75, -4.50, -3.25, -2.00, -0.75, 0.50, 1.75, 3.00, 4.25, 5.50, 6.75, 8.00, 9.25, 10.50, 11.75, 13.00, 14.25, 15.50, 16.75, 18.00, 19.25, 20.50];
 const W270_HEAD: readonly number[] = [-166.71, -168.22, -169.74, -171.34, -172.78, -174.14, -175.51, -176.61, -177.59, -178.09, -177.99, -176.96, -173.63, -165.06, -141.24, -88.93, -57.30, -46.10, -41.85, -40.42, -40.10, -40.59, -41.37, -42.42, -43.74, -43.80, -43.99, -44.17, -44.22, -44.39, -44.46, -44.63, -44.70, -44.88, -44.94, -45.12, -45.19, -45.37, -45.43, -45.61, -45.67, -45.85, -45.92, -46.10, -46.16, -46.23, -46.40, -46.47, -46.54, -46.71, -46.78, -46.85, -47.03, -47.09, -47.16, -47.23, -47.40, -47.47, -47.54, -47.61, -47.79, -47.85, -47.92, -47.99, -48.06, -48.12, -48.19, -56.70, -63.14, -69.66, -75.69, -80.55, -84.89, -88.70, -92.59, -96.59, -100.73, -104.62, -108.38];
+// W270_HEAD is kept for reference; the head now tracks the trunk path (native
+// head-to-chest offset).
+void W270_HEAD;
 const W270_THN: readonly number[] = [56.40, 54.90, 52.65, 50.40, 48.40, 58.15, 67.90, 77.65, 87.40, 97.15, 107.15, 116.90, 126.65, 136.40, 146.15, 156.15, 165.90, 175.40, 183.65, 190.90, 197.65, 203.90, 204.65, 204.90, 204.90, 205.15, 205.40, 205.40, 205.65, 205.65, 205.90, 205.90, 206.15, 206.15, 206.40, 206.65, 206.65, 206.90, 206.90, 207.15, 207.15, 207.40, 207.40, 207.65, 207.90, 207.90, 208.15, 208.15, 208.40, 208.40, 208.65, 208.90, 208.90, 209.15, 209.15, 209.40, 209.40, 209.65, 209.65, 209.90, 210.15, 210.15, 210.40, 210.40, 210.65, 210.65, 210.90, 210.90, 211.15, 211.40, 211.40, 211.65, 211.65, 211.90, 211.90, 212.15, 212.40, 212.40, 212.65];
 // W.274 piece 6 job 2: the far thigh sits at THN - 8 deg on rows 0..27
 // (eased out rows 27..31 to THN - 2; old splay THN-28..THN-21) so the legs
@@ -1582,7 +1585,12 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   let outHeadOff = 0;
   if (f.stage === 'air') {
     const fr = frOf(f);
-    if (fr >= 376 && fr <= 454) {
+    if (fr >= 354 && fr <= 454) {
+      // W.274 piece 6 job 3: THE TRUNK PATH. One monotone pelvis->chest angle
+      // from -104.5 deg at the release to +20.5 deg at the seam over pose rows
+      // 354..454 (W270_TOR, 101 rows, 1.25 deg/row, no reversal, no hold).
+      // The head keeps its native offset from the chest, so the head offset is
+      // 0 at the seam.
       // W.271 revision 1: laid-back early fall (head/chest on the runway side
       // and below the pelvis, feet leading above the hips), a five-frame tucked
       // pass through vertical (f435-f439), then the roll onto the back to the
@@ -1593,16 +1601,21 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       // stays below the pelvis while the chest lies close to horizontal.
       // W.274: the late-air rows are sampled at continuous air time (phase
       // time), not at a 60 Hz frame index; a tick lands on its row exactly.
-      const uf = Math.max(0, Math.min(78, fr - 376));
-      const i0 = Math.min(78, Math.floor(uf));
-      const i1 = Math.min(78, i0 + 1);
-      const it = uf - i0;
-      const torT = W270_TOR[i0] + (W270_TOR[i1] - W270_TOR[i0]) * it;
-      const headT = W270_HEAD[i0] + (W270_HEAD[i1] - W270_HEAD[i0]) * it;
+      const tf = Math.max(0, Math.min(100, fr - 354));
+      const t0 = Math.min(100, Math.floor(tf));
+      const t1 = Math.min(100, t0 + 1);
+      const tit = tf - t0;
+      const torT = W270_TOR[t0] + (W270_TOR[t1] - W270_TOR[t0]) * tit;
       const preW: number = dense ? 1 : 0;
       const rawChest = (Math.atan2(j.chest.y - j.pelvis.y, j.chest.x - j.pelvis.x) * 180) / Math.PI;
+      const rawHeadDeg = (Math.atan2(j.head.y - j.pelvis.y, j.head.x - j.pelvis.x) * 180) / Math.PI;
+      let headOffDeg = rawHeadDeg - rawChest;
+      while (headOffDeg > 180) headOffDeg -= 360;
+      while (headOffDeg < -180) headOffDeg += 360;
+      const headT = torT + headOffDeg;
       const tiltDeg = (torT - rawChest) * preW;
       outTilt = (tiltDeg * Math.PI) / 180;
+
       const cT = Math.cos(outTilt), sT = Math.sin(outTilt);
       const rv = (x: number, y: number): Vec => ({ x: x * cT - y * sT, y: x * sT + y * cT });
       const pc = rv(j.chest.x - j.pelvis.x, j.chest.y - j.pelvis.y);
@@ -4603,7 +4616,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const foreLen = Math.hypot(ha0.x - el0.x, ha0.y - el0.y);
       const tvx = tgt.x - el.x, tvy = tgt.y - el.y;
       const tl = Math.hypot(tvx, tvy) || 1;
-      const ha: Vec = { x: el.x + (tvx / tl) * foreLen, y: el.y + (tvy / tl) * foreLen };
+      // W.274 piece 6 job 3: on the release rows (fr 354..378, before the drawn
+      // arm arc starts at fr 379) the arm is TRANSLATED with its shoulder, not
+      // re-aimed at the chest-rotated hand target: the native arm shape is
+      // kept (no elbow break, no chord cross) and the arc starts from the same
+      // upper-arm angle. The W.263 re-aim broke the elbow (bend 49..174 deg)
+      // once the trunk tilt grew to ~80 deg at fr 376.
+      const frA = frOf(f);
+      const relT = f.stage === 'air' && frA >= 354 && frA <= 378;
+      const ha: Vec = relT
+        ? { x: sh1.x + (ha0.x - sh.x), y: sh1.y + (ha0.y - sh.y) }
+        : { x: el.x + (tvx / tl) * foreLen, y: el.y + (tvy / tl) * foreLen };
       if (side === 'N') {
         joints.elbowN = el;
         joints.handN = ha;
@@ -4639,7 +4662,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // f454 pose is the seam; the table's last frame is within every seam
       // step limit of 08d20ae's f454, so no end-of-air blend is needed.
       const endW = 1;
-      const torR = at(W270_TOR) * D;
+      const torIdx = Math.max(0, Math.min(100, fr - 354));
+      const torI0 = Math.min(100, Math.floor(torIdx));
+      const torI1 = Math.min(100, torI0 + 1);
+      const torR = (W270_TOR[torI0] + (W270_TOR[torI1] - W270_TOR[torI0]) * (torIdx - torI0)) * D;
       const upL = { x: Math.cos(torR), y: Math.sin(torR) };
       const fwdL = { x: Math.sin(torR), y: -Math.cos(torR) };
       const lw = startW * endW;
@@ -4742,19 +4768,24 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const tp = f.phaseTime;
           const dr = Math.sin((2 * Math.PI * (tp - 0.3)) / 0.42);
           const sgn = side === 'N' ? 1 : -1;
-          const swN = smoothstep(Math.max(0, Math.min(1, (tp - 1.43) / 0.10)));
-          const swF = smoothstep(Math.max(0, Math.min(1, (tp - 1.46) / 0.10)));
+          // piece 6 job 3: the sweep windows widen (0.10 -> 0.20 pose s) and
+          // end lower (near 98 -> 35, far 38 -> -6) so the arc lands near the
+          // native seam arm (near 27, far -48) and the tail blend stays gentle
+          // (the old ends 78/14 left a 75 deg gap: the upper arm stepped
+          // 16.8 deg/frame at f415 and the hands met at 0.010 m).
+          const swN = smoothstep(Math.max(0, Math.min(1, (tp - 1.24) / 0.30)));
+          const swF = smoothstep(Math.max(0, Math.min(1, (tp - 1.28) / 0.30)));
           const wob = 1 - swN;
           const br = Math.sin((2 * Math.PI * (tp - 0.2)) / 0.5) * (1 - swN);
           const radO = side === 'N' ? 0.555 + 0.02 * br : 0.535 + 0.02 * br;
           if (!airArmOpen) airArmOpen = { N: null, F: null };
           let st0 = airArmOpen[side];
           if (!st0) {
-            const a0 = wrapPi(torR - ua);
+                  const a0 = wrapPi(torR - ua);
             st0 = { u: ua, I: Math.PI - Math.abs(wrapPi(ua - fa)), a0, on: true };
             airArmOpen[side] = st0;
           }
-          const uHold = (side === 'N' ? 62 - 20 * swN + 6 * dr * wob : -10 - 24 * swF - 6 * dr * wob) * (Math.PI / 180);
+          const uHold = (side === 'N' ? 98 - 56 * swN + 6 * dr * wob : 38 - 72 * swF - 6 * dr * wob) * (Math.PI / 180);
           const aT = wrapPi(torR - uHold);
           const cdirA = wrapPi(torR - aT);
           const c = Math.min(radO, L.upperArm + L.foreArm - 0.02);
@@ -4818,7 +4849,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const wb = wt * wt * (3 - 2 * wt);
         for (const k of Object.keys(nativeAirJ)) {
           // the elbows/hands are blended by angle in the W270 arm block
-          if (k === 'elbowN' || k === 'elbowF' || k === 'handN' || k === 'handF') continue;
+          // elbows/hands: blended by angle in the W270 arm block. chest, neck,
+          // head and shoulders: follow the W274 trunk path to the seam (T(454)
+          // = the native trunk, head offset 0); blending them to the native
+          // here lifted the trunk above the seam value (the tail lift).
+          if (k === 'elbowN' || k === 'elbowF' || k === 'handN' || k === 'handF' ||
+              k === 'chest' || k === 'neck' || k === 'head' || k === 'shoulderN' || k === 'shoulderF') continue;
           const a = (joints as unknown as Record<string, Vec>)[k];
           const b = nativeAirJ[k];
           if (a && b && typeof a.x === 'number') (joints as unknown as Record<string, Vec>)[k] = { x: a.x + (b.x - a.x) * wb, y: a.y + (b.y - a.y) * wb };

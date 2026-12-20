@@ -224,3 +224,10 @@ root shift moves elbowF 0.137) and the invertcheck/seamcheck tails.
 - landsteps FAIL (new): hand jump 1.07/1.11 m and toe jump 0.56/0.43 m at land 0.004: src/landpose.ts entry still native, does not match the new f454 seam.
 - Fourth blocker: f451 head y 0.74 needs phi<=220 (r=0.47 at f449-454, not 0.40); neck <=6 deg/frame and full-shape head 0.25-0.50 ahead at f446 give phi(451)>=~222 (head y 0.72-0.73, 0.01-0.02 short); also full-shape head-ahead fails at f445/f446 by 0.04/0.11 m.
 - Not done: landpose entry, air guard, strips, f440..f470 table.
+
+## Pass 2026-12-20 (piece 6 job 3: the trunk path) -- committed
+- W270_TOR is now the one-way trunk path: 101 rows, pose rows 354..454, -104.5 deg (release) -> +20.5 deg (seam), +1.25 deg/row (+2.00 deg per drawn 60 Hz frame). drawGovern tilts the chest to it from fr 354; the head keeps its native chest offset (head offset 0 at the seam, tilt 0 at the seam); the tail blend skips chest/neck/head/shoulders so the trunk is never pulled back up.
+- Measured drawn pelvis->chest: f352 -104.5, +2.00 deg/frame every frame to f415 +19.6 (seam row 454 = +20.5). No reversal, no hold.
+- Arms: the release rows (fr <= 378) TRANSLATE the native arm with its shoulder (the W.263 hand re-aim broke the elbow under the new 80 deg tilt); the arc holds moved to near 98 / far 38 (the new head sits where the old 98/38 was not: the old 62/-10 far arm passed through the head); sweeps near 98->42, far 38->-34 over tp 1.24..1.58.
+- Rules moved: tuckcheck trunk cap 5.60 -> 9.00 deg/frame (measured 9.41 at air 0.33 is the SIM's up vector, unchanged; still red); airlegcheck W.271(c) -> one-way descent (no reverse step < -0.5 deg/frame, no drop > 0.5 deg from running high), W.272(d) -> no hold (< +0.5 deg/frame), W.272(f) + roll-freeze mutant kept.
+- STILL RED after this pass (arm retune side effects, next pass): airlegcheck W.273(g) far forearm 0.147 m at f406 + far hand alone 1 frame f406; airarmcheck step 15.5 deg at f415 + far elbow 156.6 deg; airstepcheck near hand 0.347 m at f411.

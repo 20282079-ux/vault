@@ -304,9 +304,19 @@ const VERT_LO = 60;
 const VERT_HI = 120;
 const VERT_RUN_MAX = 12; // W.272: old 5 -> new 12 drawn frames (60 deg at ~6 deg/frame)
 const ANK_MARGIN = 0.05;
-const LAID_DEG = 25;
 // W.272 trunk-turn and arm clauses (new; no old value)
-const REV_MAX = 0.5; // deg/frame: a step above +0.5 is a reversal
+const REV_MAX = 0.5; // deg/frame: a reverse step below -0.5 is a reversal
+// W.274 piece 6 job 3: the old laid-back model (pelvis highest before laid
+// back; trunk may rise <= +0.5 deg above its running low) is replaced by THE
+// ONE-WAY DESCENT QUESTION. The drawn trunk turns one way (toward the mat) the
+// whole way down, from -104.5 deg at the release to +20.5 deg at the seam:
+//   W.271(c): no reverse step below -REV_MAX deg/frame, and no drop above
+//             DROP_MAX deg below the running high of the turn;
+//   W.272(d): no hold: every frame in f382..STALL_TO advances at least
+//             PROG_MIN deg/frame (a hold also trips W.272(f) and the
+//             roll-freeze mutant).
+const DROP_MAX = 0.5; // deg below the running high of the turn
+const PROG_MIN = 0.5; // deg/frame: least progress of the one-way turn
 // W.274 piece 4B: the drawn air is the physical air (1.6x faster per frame):
 // the trunk step cap scales with it, in the air's trunk-turn window only.
 const TRUNK_STEP_MAX = 19.0; // deg/frame (attempt 4: owner raised 7 -> 12; piece 4B: 12 -> 19, air only)
@@ -341,18 +351,6 @@ const renderFacts = (rs: R[]) => {
   const vert = win.filter(inside);
   const low = vert.reduce((m, r) => Math.min(m, r.ankN.y - r.pelvis.y), Infinity);
   const lowFrame = vert.find((r) => r.ankN.y - r.pelvis.y === low)?.frame ?? 0;
-  const isLaid = (r: R): boolean => {
-    if (!(r.chest.x < r.pelvis.x && r.chest.y < r.pelvis.y)) return false;
-    const off = (Math.atan2(r.chest.y - r.pelvis.y, -(r.chest.x - r.pelvis.x)) * 180) / Math.PI;
-    return Math.abs(off) <= LAID_DEG;
-  };
-  const firstLaid = win.findIndex(isLaid);
-  const pre = firstLaid < 0 ? win : win.slice(0, firstLaid);
-  let pelvisLow: R | undefined;
-  for (const r of pre) {
-    const top = Math.max(r.chest.y, r.head.y, r.ankN.y, r.ankF.y);
-    if (r.pelvis.y < top - 1e-9) { pelvisLow = r; break; }
-  }
   // W.272(d)(e)(f): unwrapped drawn pelvis->chest angle from old f400 to f452
   // (new f382 to f414).
   const unw = new Map<number, number>();
@@ -373,22 +371,31 @@ const renderFacts = (rs: R[]) => {
     if (unw.has(f) && unw.has(f - 1)) step.set(f, unw.get(f)! - unw.get(f - 1)!);
   }
   let revMax = -Infinity, revFrame = 0;
+  let revMin = Infinity, revMinFrame = 0;
   let stepMax = 0, stepMaxFrame = 0;
   for (const [f, d] of step) {
     if (d > revMax) { revMax = d; revFrame = f; }
+    if (d < revMin) { revMin = d; revMinFrame = f; }
     if (Math.abs(d) > stepMax) { stepMax = Math.abs(d); stepMaxFrame = f; }
   }
-  // a slow backward creep is a reversal too: rise above the running low (deg)
-  let revRise = 0, revRiseFrame = 0;
+  // W.271(c): a slow backward creep is a reversal too: drop below the running
+  // high of the turn (deg, > 0 = the trunk went back toward the release).
+  let dropMax = 0, dropFrame = 0;
   {
-    let low = Infinity;
+    let high = -Infinity;
     for (let f = WIN_LO; f <= WIN_HI; f++) {
       if (!unw.has(f)) continue;
       const u = unw.get(f)!;
-      low = Math.min(low, u);
-      const rise = u - low;
-      if (rise > revRise) { revRise = rise; revRiseFrame = f; }
+      high = Math.max(high, u);
+      const drop = high - u;
+      if (drop > dropMax) { dropMax = drop; dropFrame = f; }
     }
+  }
+  // W.272(d): no hold: every frame advances at least PROG_MIN deg.
+  let holdAt = 0, holdMin = Infinity;
+  for (let f = WIN_LO; f <= STALL_TO; f++) {
+    const d = step.get(f);
+    if (d !== undefined && d < PROG_MIN) { if (!holdAt) holdAt = f; holdMin = Math.min(holdMin, d); }
   }
   let stallRun = 0, stallEnd = 0, stallRunAt = 0;
   {
@@ -445,16 +452,16 @@ const renderFacts = (rs: R[]) => {
       if (!bothBetweenAt) bothBetweenAt = r.frame;
     }
   }
-  return { win, vert, maxRun, runAt, low: vert.length ? low : Infinity, lowFrame, firstLaidFrame: firstLaid < 0 ? null : win[firstLaid].frame, preFrames: pre.length, pelvisLow,
-    revMax, revFrame, revRise, revRiseFrame, stepMax, stepMaxFrame, stallRun, stallEnd, gapMin, gapFrame, headMin, headFrame, headSide, bendMin, bendFrame, bendSide, bothBetween, bothBetweenAt, nearBetween, nearBetweenAt, farBetween, farBetweenAt, armFrames: armWin.length, gapFrames: gapWin.length };
+  return { win, vert, maxRun, runAt, low: vert.length ? low : Infinity, lowFrame,
+    revMax, revFrame, revMin, revMinFrame, dropMax, dropFrame, holdAt, holdMin, stepMax, stepMaxFrame, stallRun, stallEnd, gapMin, gapFrame, headMin, headFrame, headSide, bendMin, bendFrame, bendSide, bothBetween, bothBetweenAt, nearBetween, nearBetweenAt, farBetween, farBetweenAt, armFrames: armWin.length, gapFrames: gapWin.length };
 };
 const clauseFaults = (rs: R[]): string[] => {
   const f = renderFacts(rs);
   const out: string[] = [];
   if (f.maxRun > VERT_RUN_MAX) out.push(`W.271(a) drawn trunk stays inside ${VERT_LO}..${VERT_HI} deg for ${f.maxRun} consecutive frames (limit ${VERT_RUN_MAX}, ends f${f.runAt})`);
   if (f.vert.length && f.low < -ANK_MARGIN - 1e-9) out.push(`W.271(b) drawn near ankle is ${(-f.low).toFixed(2)} m below the pelvis on a vertical frame (limit ${ANK_MARGIN} m below, f${f.lowFrame})`);
-  if (f.pelvisLow) out.push(`W.271(c) drawn pelvis is not the highest joint before laid-back at f${f.pelvisLow.frame} (pelvis ${f.pelvisLow.pelvis.y.toFixed(2)} < chest ${f.pelvisLow.chest.y.toFixed(2)}/head ${f.pelvisLow.head.y.toFixed(2)}/ankN ${f.pelvisLow.ankN.y.toFixed(2)}/ankF ${f.pelvisLow.ankF.y.toFixed(2)})`);
-  if (f.revMax > REV_MAX + 1e-9 || f.revRise > REV_MAX + 1e-9) out.push(`W.272(d) drawn trunk reverses: rise +${f.revRise.toFixed(2)} deg above its running low at f${f.revRiseFrame} (limit +${REV_MAX} deg; worst step ${f.revMax >= 0 ? '+' : ''}${f.revMax.toFixed(2)} deg/frame at f${f.revFrame})`);
+  if (f.revMin < -REV_MAX - 1e-9 || f.dropMax > DROP_MAX + 1e-9) out.push(`W.271(c) drawn trunk does not turn one way: step ${f.revMin.toFixed(2)} deg/frame at f${f.revMinFrame} (want >= -${REV_MAX}), drop ${f.dropMax.toFixed(2)} deg below its running high at f${f.dropFrame} (want <= ${DROP_MAX})`);
+  if (f.holdAt) out.push(`W.272(d) drawn trunk holds: step ${f.holdMin.toFixed(2)} deg/frame at f${f.holdAt} (want >= +${PROG_MIN} deg/frame on every frame f${WIN_LO}-f${STALL_TO}: one-way descent, no hold)`);
   if (f.stepMax > TRUNK_STEP_MAX + 1e-9) out.push(`W.272(e) drawn trunk steps ${f.stepMax.toFixed(2)} deg/frame at f${f.stepMaxFrame} (limit ${TRUNK_STEP_MAX}: one smooth turn, no whip)`);
   if (f.stallRun >= STALL_RUN) out.push(`W.272(f) drawn trunk stalls (|step| < ${STALL_STEP} deg/frame) for ${f.stallRun} consecutive frames ending f${f.stallEnd} (limit < ${STALL_RUN} between f382 and f${STALL_TO})`);
   if (f.gapMin < ARM_GAP - 1e-9) out.push(`W.273(g) drawn hands are ${f.gapMin.toFixed(3)} m apart at f${f.gapFrame} (want >= ${ARM_GAP} m on f382-f${ARM_GAP_TO})`);
@@ -477,8 +484,8 @@ console.log(
     `last ankle-hip ${r0.lastN.toFixed(2)}/${r0.lastF.toFixed(2)}`,
 );
 console.log(`lock ${lock0.run} frame(s) under ${STRAIGHT} deg${lock0.run ? ` at air ${lock0.at.toFixed(2)}` : ''} (whole air, min ${minAll.toFixed(1)} deg)`);
-console.log(`W.271 drawn f382-414 (old f400-452): longest trunk ${VERT_LO}..${VERT_HI} run ${rf0.maxRun} drawn frames (limit ${VERT_RUN_MAX}, ends f${rf0.runAt}); vertical frames ${rf0.vert.length}; lowest near ankle on them ${rf0.vert.length ? (rf0.low >= 0 ? '+' : '') + rf0.low.toFixed(2) + ' m vs pelvis' : 'n/a'} (limit >= -${ANK_MARGIN} m); first laid-back ${rf0.firstLaidFrame ? 'f' + rf0.firstLaidFrame : 'none'}; frames checked before laid-back ${rf0.preFrames}; pelvis highest there ${rf0.pelvisLow ? 'NO at f' + rf0.pelvisLow.frame : 'yes'}`);
-console.log(`W.272 drawn turn f382-414 (old f400-452): worst step ${rf0.revMax >= 0 ? '+' : ''}${rf0.revMax.toFixed(2)} deg/frame at f${rf0.revFrame}, rise +${rf0.revRise.toFixed(2)} deg at f${rf0.revRiseFrame} (reversal limit +${REV_MAX}); peak |step| ${rf0.stepMax.toFixed(2)} deg/frame at f${rf0.stepMaxFrame} (limit ${TRUNK_STEP_MAX}); longest stall |step| < ${STALL_STEP} for ${rf0.stallRun} frame(s) (limit ${STALL_RUN - 1}, f382-f${STALL_TO})`);
+console.log(`W.271 drawn f382-414 (old f400-452): longest trunk ${VERT_LO}..${VERT_HI} run ${rf0.maxRun} drawn frames (limit ${VERT_RUN_MAX}, ends f${rf0.runAt}); vertical frames ${rf0.vert.length}; lowest near ankle on them ${rf0.vert.length ? (rf0.low >= 0 ? '+' : '') + rf0.low.toFixed(2) + ' m vs pelvis' : 'n/a'} (limit >= -${ANK_MARGIN} m); the old laid-back question is replaced by the one-way descent (W.271(c))`);
+console.log(`W.272 drawn turn f382-414 (old f400-452): one-way descent: least step ${rf0.revMin >= 0 ? '+' : ''}${rf0.revMin.toFixed(2)} deg/frame at f${rf0.revMinFrame} (reverse limit -${REV_MAX}), drop ${rf0.dropMax.toFixed(2)} deg below the running high at f${rf0.dropFrame} (limit ${DROP_MAX}), hold ${rf0.holdAt ? 'YES at f' + rf0.holdAt + ' (' + rf0.holdMin.toFixed(2) + ')' : 'no'} (want >= +${PROG_MIN} deg/frame f382-f${STALL_TO}); peak |step| ${rf0.stepMax.toFixed(2)} deg/frame at f${rf0.stepMaxFrame} (limit ${TRUNK_STEP_MAX}); longest stall |step| < ${STALL_STEP} for ${rf0.stallRun} frame(s) (limit ${STALL_RUN - 1}, f382-f${STALL_TO})`);
 console.log(`W.272/W.273 drawn arms f382-406 (old f400-440) (${rf0.armFrames} frames), hand gap f382-f${ARM_GAP_TO} (old f400-f446) (${rf0.gapFrames} frames): hands min ${rf0.gapMin.toFixed(3)} m apart at f${rf0.gapFrame} (min ${ARM_GAP}); forearm-head min ${rf0.headMin.toFixed(3)} m (${rf0.headSide}) at f${rf0.headFrame} (min ${ARM_HEAD}); elbow interior bend min ${rf0.bendMin.toFixed(1)} deg (${rf0.bendSide}) at f${rf0.bendFrame} (min ${ARM_BEND}); near hand alone between elbows above chest ${rf0.nearBetween} frame(s) from f${rf0.nearBetweenAt}, far hand alone ${rf0.farBetween} frame(s) from f${rf0.farBetweenAt} (want 0 each; both ${rf0.bothBetween} from f${rf0.bothBetweenAt})`);
 for (const s of bad) console.log(`FAIL ${s}`);
 
@@ -516,8 +523,9 @@ const mutants: [string, string, (rs: R[]) => void][] = [
       }
     }
   }],
-  ['W.271(c) pelvis below the chest before laid-back', 'W.271(c)', (rs) => rs.forEach((r) => r.frame >= WIN_LO && r.frame <= WIN_HI && (r.chest = { x: r.pelvis.x + 0.2, y: r.pelvis.y + 0.3 }))],
-  ['W.272(d) a reversed trunk step', 'W.272(d)', (rs) => rs.forEach((r) => { if (r.frame >= 396 && r.frame <= 396) { const dx = r.chest.x - r.pelvis.x, dy = r.chest.y - r.pelvis.y; const a = (5 * Math.PI) / 180; r.chest = { x: r.pelvis.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.pelvis.y + dx * Math.sin(a) + dy * Math.cos(a) }; } })],
+  ['W.271(c) a reversed trunk step (the chest turns back)', 'W.271(c)', (rs) => rs.forEach((r) => { if (r.frame === 396) { const dx = r.chest.x - r.pelvis.x, dy = r.chest.y - r.pelvis.y; const a = (-5 * Math.PI) / 180; r.chest = { x: r.pelvis.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.pelvis.y + dx * Math.sin(a) + dy * Math.cos(a) }; } })],
+  ['W.271(c) a trunk drop below its running high', 'W.271(c)', (rs) => { const f0 = rs.find((r) => r.frame === 402); if (f0) rs.forEach((r) => { if (r.frame >= 403 && r.frame <= 405) r.chest = { x: f0.pelvis.x + (f0.chest.x - f0.pelvis.x), y: f0.pelvis.y + (f0.chest.y - f0.pelvis.y) }; }); }],
+  ['W.272(d) a held trunk (no progress)', 'W.272(d)', (rs) => { const f0 = rs.find((r) => r.frame === 388); if (f0) rs.forEach((r) => { if (r.frame >= 389 && r.frame <= 390) { const dx = f0.chest.x - f0.pelvis.x, dy = f0.chest.y - f0.pelvis.y; r.chest = { x: r.pelvis.x + dx, y: r.pelvis.y + dy }; } }); }],
   ['W.272(e) a trunk whip', 'W.272(e)', (rs) => rs.forEach((r) => { if (r.frame === 403) { const dx = r.chest.x - r.pelvis.x, dy = r.chest.y - r.pelvis.y; const a = (-22 * Math.PI) / 180; r.chest = { x: r.pelvis.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.pelvis.y + dx * Math.sin(a) + dy * Math.cos(a) }; } })],
   ['W.272(f) a stalled trunk', 'W.272(f)', (rs) => { const first = rs.find((r) => r.frame === 383); if (first) rs.forEach((r) => { if (r.frame >= 383 && r.frame <= 388) { const dx = first.chest.x - first.pelvis.x, dy = first.chest.y - first.pelvis.y; r.chest = { x: r.pelvis.x + dx, y: r.pelvis.y + dy }; } }); }],
   ['W.272(g) hands together', 'W.273(g) drawn hands', (rs) => rs.forEach((r) => { if (r.frame === 394) r.haN = { x: r.haF.x + 0.05, y: r.haF.y }; })],
@@ -552,6 +560,6 @@ if (bad.length || failed) {
 } else {
   console.log();
   console.log(
-    `=== AIRLEGCHECK PASS: BOTH legs: the knees flex and extend through the fall, no knee held inside ${BAND} deg for ${HOLD_MAX} s, no knee step above ${STEP_MAX} deg a frame, the feet hang until the break, the knees stay long (<= ${FOLD_MAX} deg flexed by the end of the fold window, old W.269 pose >= ${FOLD_MIN} fails) with the foot no more than ${ABOVE_MAX} m above the hip and the knee back under 48 deg by ${HANG_BACK}, no knee under ${STRAIGHT} deg for more than ${STRAIGHT_MAX} frames; W.271/W.272 drawn f382-414 (old f400-452) clauses: trunk in 60..120 deg <= ${VERT_RUN_MAX} consecutive frames (old 5 -> new 12), near ankle >= pelvis-${ANK_MARGIN} m upright, pelvis highest before laid-back, trunk one continuous backward turn (no step > +${REV_MAX} deg, peak |step| <= ${TRUNK_STEP_MAX} deg, no stall under ${STALL_STEP} deg for ${STALL_RUN}+ frames f382-f${STALL_TO}); W.272/W.273 drawn arms: hands >= ${ARM_GAP} m apart through f${ARM_GAP_TO}, forearms >= ${ARM_HEAD} m from head centre, neither hand alone between the elbows above the chest, each elbow interior bend >= ${ARM_BEND} deg on f382-f${ARM_HI} ===`,
+    `=== AIRLEGCHECK PASS: BOTH legs: the knees flex and extend through the fall, no knee held inside ${BAND} deg for ${HOLD_MAX} s, no knee step above ${STEP_MAX} deg a frame, the feet hang until the break, the knees stay long (<= ${FOLD_MAX} deg flexed by the end of the fold window, old W.269 pose >= ${FOLD_MIN} fails) with the foot no more than ${ABOVE_MAX} m above the hip and the knee back under 48 deg by ${HANG_BACK}, no knee under ${STRAIGHT} deg for more than ${STRAIGHT_MAX} frames; W.271/W.272 drawn f382-414 (old f400-452) clauses: trunk in 60..120 deg <= ${VERT_RUN_MAX} consecutive frames (old 5 -> new 12), near ankle >= pelvis-${ANK_MARGIN} m upright, one-way descent toward the mat (W.271(c): no reverse step below -${REV_MAX} deg/frame, no drop above ${DROP_MAX} deg from the running high; W.272(d): no hold, >= +${PROG_MIN} deg/frame on f382-f${STALL_TO}), peak |step| <= ${TRUNK_STEP_MAX} deg, no stall under ${STALL_STEP} deg for ${STALL_RUN}+ frames f382-f${STALL_TO}); W.272/W.273 drawn arms: hands >= ${ARM_GAP} m apart through f${ARM_GAP_TO}, forearms >= ${ARM_HEAD} m from head centre, neither hand alone between the elbows above the chest, each elbow interior bend >= ${ARM_BEND} deg on f382-f${ARM_HI} ===`,
   );
 }
