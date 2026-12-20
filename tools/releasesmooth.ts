@@ -21,10 +21,13 @@
 // builds one frame per rAF and never built two at the same instant, so its
 // frames were already right; W.102 makes the 240 Hz read agree with them.
 // It fails on:
-//   floor  the seam frame's step is below 0.80 x the mean of the 20 frames
-//          after it (the flight's own normal step): the pelvis hangs on the
-//          pole instead of leaving on the body's speed. On cca21eb 0.0119 m
-//          against 0.0191 m (0.62x); after W.102 0.0119 against 0.0113 (1.05x).
+//   floor  the seam frame's step is below 0.80 x the pole's own last step:
+//          the pelvis hangs on the pole instead of leaving on the pole's own
+//          speed. (Before W.274 piece 4B the drawn flight was the 0.625x
+//          physics, so the flight's mean ~ the pole's step and the floor read
+//          the 20-frame mean after the seam; the real-time flight is 1.6x
+//          faster than the pole's drawn line, so the floor is the pole's own
+//          step. The surge and factor gates still read the frames after.)
 //   surge  a step in the 20 frames after the seam is above 1.45 x the step
 //          before it: the one-frame catch-up. On cca21eb 0.0221/0.0119 = 1.86;
 //          after W.102 0.0120/0.0119 = 1.01.
@@ -137,13 +140,18 @@ const facts = (w: Walk): Facts => {
     }
   }
   const seamStep = rows[seam].step;
+  const prevStep = rows[seam - 1].step;
   return {
     seamT: rows[seam].t,
     seamStep,
-    prevStep: rows[seam - 1].step,
+    prevStep,
     nextStep: rows[seam + 1]?.step ?? 0,
     afterMean,
-    floorRatio: seamStep / Math.max(1e-9, afterMean),
+    // W.274 piece 4B: the drawn flight is now the physical flight (1.6x the
+    // old drawn rate), so the pole's own drawn step (the unchanged 2.06 m/s
+    // line) is no longer ~the flight's mean: the floor is the pole's own last
+    // step (the seam frame must leave on the pole's speed, not slower).
+    floorRatio: seamStep / Math.max(1e-9, prevStep),
     min,
     max,
     surge,
@@ -164,7 +172,7 @@ if (w.seam < 0) {
   const bad: string[] = [];
   if (F.floorRatio < SEAM_FLOOR - 1e-9) {
     bad.push(
-      `the seam frame steps ${f1(F.seamStep)} m, ${F.floorRatio.toFixed(2)} x the flight's own mean ${f1(F.afterMean)} m (floor ${SEAM_FLOOR}: the pelvis hangs on the pole)`,
+      `the seam frame steps ${f1(F.seamStep)} m, ${F.floorRatio.toFixed(2)} x the pole's own last step ${f1(F.prevStep)} m (floor ${SEAM_FLOOR}: the pelvis hangs on the pole)`,
     );
   }
   if (F.surge > SURGE_CEIL + 1e-9) {
@@ -180,14 +188,14 @@ if (w.seam < 0) {
 
   console.log('W.102 the drawn pelvis (root) through the release seam, 240 Hz:');
   console.log(`seam           t ${F.seamT.toFixed(4)} s   step ${f1(F.seamStep)} m   (previous ${f1(F.prevStep)}, next ${f1(F.nextStep)})`);
-  console.log(`flight mean    ${f1(F.afterMean)} m over the ${NEAR} air frames after the seam`);
+  console.log(`pole last step ${f1(F.prevStep)} m   (floor reference, W.274 piece 4B)   flight mean ${f1(F.afterMean)} m over the ${NEAR} air frames after the seam (info)`);
   console.log(`smallest step  ${f1(F.min.step)} m at t ${F.min.t.toFixed(4)} (${(F.min.t - F.seamT).toFixed(4)} s from the seam)`);
   console.log(`largest step   ${f1(F.max.step)} m at t ${F.max.t.toFixed(4)} (${(F.max.t - F.seamT).toFixed(4)} s from the seam)`);
   console.log(`surge          ${F.surge.toFixed(2)} x at t ${F.surgeAt.t.toFixed(4)};  factor ${F.factor.toFixed(2)} x at t ${F.factorAt.t.toFixed(4)}`);
 
   console.log();
   console.log('the gates:');
-  console.log(`${F.floorRatio >= SEAM_FLOOR ? 'ok  ' : 'FAIL'} floor  the seam frame is ${F.floorRatio.toFixed(2)} x the flight's mean (floor ${SEAM_FLOOR})`);
+  console.log(`${F.floorRatio >= SEAM_FLOOR ? 'ok  ' : 'FAIL'} floor  the seam frame is ${F.floorRatio.toFixed(2)} x the pole's own last step (floor ${SEAM_FLOOR})`);
   console.log(`${F.surge <= SURGE_CEIL ? 'ok  ' : 'FAIL'} surge  the worst step after the seam is ${F.surge.toFixed(2)} x the one before (ceiling ${SURGE_CEIL})`);
   console.log(`${F.factor <= FRAME_CEIL ? 'ok  ' : 'FAIL'} factor the worst step is ${F.factor.toFixed(2)} x its local mean (ceiling ${FRAME_CEIL})`);
 
@@ -217,7 +225,7 @@ if (w.seam < 0) {
   } else {
     console.log();
     console.log(
-      `=== RELEASESMOOTH PASS: the seam frame steps ${f1(F.seamStep)} m (${F.floorRatio.toFixed(2)} x the flight's own mean), no frame after it jumps above ${SURGE_CEIL} x the one before (worst ${F.surge.toFixed(2)}), no frame is above ${FRAME_CEIL} x its local mean, and a pelvis held at the seam goes red ===`,
+      `=== RELEASESMOOTH PASS: the seam frame steps ${f1(F.seamStep)} m (${F.floorRatio.toFixed(2)} x the pole's own last step), no frame after it jumps above ${SURGE_CEIL} x the one before (worst ${F.surge.toFixed(2)}), no frame is above ${FRAME_CEIL} x its local mean, and a pelvis held at the seam goes red ===`,
     );
   }
 }

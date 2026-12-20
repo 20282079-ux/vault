@@ -903,3 +903,8 @@ land f455-523, camera 1280x720.
   foam line (none below the mat top from land 0.00). Gates: 36/41 same as 2469ffb, 5
   improved (matcheck, landsteps, archcheck, collcheck, camcheck), 0 regressed.
   Air tail (f430..f454) changed: the drawn air is no longer untouched (conflict reported).
+
+## W.274 piece 4B (2026-12-20)
+Real-gravity air timing: AIR_DRAW = 1, AIR_POSE_K = 1.6, air 1.075 s / 64 drawn rows f352..f415,
+windows and caps moved by progress; seam exact; 41 gates 25/16 vs HEAD 22/19, no base-green red;
+strip audit/img/w274-4b-air-strip.png. airlegcheck stays at HEAD status.

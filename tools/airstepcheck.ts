@@ -1,8 +1,10 @@
 // W.274: THE AIR DRAWN-JOINT STEP GUARD, as a gate.
 //
-// The air's drawn joints (the W270 roll, f376..f404, and the rest of the air)
-// may step at most 0.24 m per drawn 60 Hz frame through the roll (f376..f404)
-// and 0.16 m per frame for the rest of the air (f352..f375, f405..f454). Run,
+// The air's drawn joints may step at most 0.38 m per drawn 60 Hz frame through
+// the roll (pose rows f376..f404 = drawn rows f367..f384) and 0.26 m per frame
+// for the rest of the air (drawn rows f352..f366, f385..f415). W.274 piece 4B:
+// the drawn air is the physical air (1.6x faster), so the two caps scale with
+// it (old 0.24 and 0.16 on f376..f404 and the rest of the old 103 rows). Run,
 // pole and land stay at the W.146 guard's 0.10 m hand cap (body frame).
 //
 // The numbers are the RAW drawn steps the rig's air guard measured before any
@@ -11,10 +13,10 @@ import { C, VaultSim, type Frame, type Vec } from '../src/sim';
 import { buildRig, resetDrawLimit, resetAirGuard, airGuardReport } from '../src/rig';
 
 const DT = 1 / 240;
-const ROLL_LO = 376;
-const ROLL_HI = 404;
-const CAP_ROLL = 0.24;
-const CAP_AIR = 0.16;
+const ROLL_LO = 367;
+const ROLL_HI = 384;
+const CAP_ROLL = 0.38;
+const CAP_AIR = 0.26;
 const CAP_OTHER = 0.10;
 
 const dirOf = (a: Vec, b: Vec): Vec => {

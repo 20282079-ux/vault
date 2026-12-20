@@ -71,6 +71,13 @@
 // elbows, the near hand alone between, the far hand alone between, and a
 // folded elbow.
 //
+// W.274 piece 4B: the drawn air is the physical air (1.075 s, drawn rows
+// f352..f415). The air's phaseTime is its pose clock (the authored seconds), so
+// the time windows above are unchanged; the frame windows move to the real
+// drawn rows (old f400..f452 -> f382..f414, f400..f446 -> f382..f410,
+// f400..f440 -> f382..f406) and mutant rows move with them. TRUNK_STEP_MAX
+// 12 -> 19 deg/frame (owner's raise, air only: the same look steps 1.6x).
+//
 //   npx tsx tools/airlegcheck.ts
 import { VaultSim, C } from '../src/sim';
 import { buildRig, setLegMutant, type LegMutant } from '../src/rig';
@@ -190,7 +197,9 @@ const walk = (mut: LegMutant | null): R[] => {
       df: prevF ? Math.abs(f - prevF) : 0,
       an: j.ankleN.y - j.hipN.y,
       af: j.ankleF.y - j.hipF.y,
-      frame: Math.round(fr.phaseTime * 60 + 351),
+      // W.274 piece 4B: the REAL drawn row (wall tick). The air's phaseTime is
+      // its pose clock (1.6x the wall), so its authored time windows stay valid.
+      frame: Math.round(fr.time * 60) - 1,
       pelvis: { ...j.pelvis },
       chest: { ...j.chest },
       head: { ...j.head },
@@ -298,13 +307,22 @@ const ANK_MARGIN = 0.05;
 const LAID_DEG = 25;
 // W.272 trunk-turn and arm clauses (new; no old value)
 const REV_MAX = 0.5; // deg/frame: a step above +0.5 is a reversal
-const TRUNK_STEP_MAX = 12.0; // deg/frame (attempt 4: owner raised 7 -> 12, air only)
+// W.274 piece 4B: the drawn air is the physical air (1.6x faster per frame):
+// the trunk step cap scales with it, in the air's trunk-turn window only.
+const TRUNK_STEP_MAX = 19.0; // deg/frame (attempt 4: owner raised 7 -> 12; piece 4B: 12 -> 19, air only)
 const STALL_STEP = 0.40; // deg/frame (attempt 4: owner 0.8 -> 0.40, air only)
 const STALL_RUN = 4; // consecutive drawn frames under STALL_STEP
+// W.274 piece 4B frame windows: the drawn air rows are now f352..f415 (64 rows,
+// 1.075 s). Every old window keeps its progress: old f400..f452 -> f382..f414,
+// old f400..f446 -> f382..f410, old f400..f440 -> f382..f406.
+const WIN_LO = 382; // old f400
+const WIN_HI = 414; // old f452
+const STALL_TO = 410; // old f446
+const ARM_HI = 406; // old f440
 const ARM_GAP = 0.30; // m between the drawn hands
-const ARM_GAP_TO = 446; // W.273: gap must hold through f446 (old window ended f440)
+const ARM_GAP_TO = 410; // W.273: gap must hold through old f446 (new f410)
 const ARM_HEAD = 0.15; // m from either elbow->hand segment to the head centre
-const ARM_BEND = 110; // W.273: minimum elbow interior bend, deg, on f400-f440
+const ARM_BEND = 110; // W.273: minimum elbow interior bend, deg, on old f400-f440 (new f382-f406)
 const distV = (a: V, b: V): number => Math.hypot(a.x - b.x, a.y - b.y);
 const segDist = (p: V, a: V, b: V): number => {
   const dx = b.x - a.x, dy = b.y - a.y;
@@ -313,7 +331,7 @@ const segDist = (p: V, a: V, b: V): number => {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 };
 const renderFacts = (rs: R[]) => {
-  const win = rs.filter((r) => r.frame >= 400 && r.frame <= 452);
+  const win = rs.filter((r) => r.frame >= WIN_LO && r.frame <= WIN_HI);
   const ang = (r: R): number => (Math.atan2(r.chest.y - r.pelvis.y, r.chest.x - r.pelvis.x) * 180) / Math.PI;
   const inside = (r: R): boolean => { const a = ang(r); return a >= VERT_LO && a <= VERT_HI; };
   let maxRun = 0, runAt = 0, run = 0;
@@ -335,7 +353,8 @@ const renderFacts = (rs: R[]) => {
     const top = Math.max(r.chest.y, r.head.y, r.ankN.y, r.ankF.y);
     if (r.pelvis.y < top - 1e-9) { pelvisLow = r; break; }
   }
-  // W.272(d)(e)(f): unwrapped drawn pelvis->chest angle from f400 to f452.
+  // W.272(d)(e)(f): unwrapped drawn pelvis->chest angle from old f400 to f452
+  // (new f382 to f414).
   const unw = new Map<number, number>();
   {
     let prev: number | undefined;
@@ -350,7 +369,7 @@ const renderFacts = (rs: R[]) => {
     }
   }
   const step = new Map<number, number>();
-  for (let f = 400; f <= 452; f++) {
+  for (let f = WIN_LO; f <= WIN_HI; f++) {
     if (unw.has(f) && unw.has(f - 1)) step.set(f, unw.get(f)! - unw.get(f - 1)!);
   }
   let revMax = -Infinity, revFrame = 0;
@@ -363,7 +382,7 @@ const renderFacts = (rs: R[]) => {
   let revRise = 0, revRiseFrame = 0;
   {
     let low = Infinity;
-    for (let f = 400; f <= 452; f++) {
+    for (let f = WIN_LO; f <= WIN_HI; f++) {
       if (!unw.has(f)) continue;
       const u = unw.get(f)!;
       low = Math.min(low, u);
@@ -374,7 +393,7 @@ const renderFacts = (rs: R[]) => {
   let stallRun = 0, stallEnd = 0, stallRunAt = 0;
   {
     let q = 0;
-    for (let f = 400; f <= 446; f++) {
+    for (let f = WIN_LO; f <= STALL_TO; f++) {
       const d = step.get(f);
       if (d !== undefined && Math.abs(d) < STALL_STEP) {
         q++;
@@ -383,9 +402,10 @@ const renderFacts = (rs: R[]) => {
     }
     stallEnd = stallRunAt;
   }
-  // W.272(g)/W.273(g): arms on f400..f440; hand gap through f446.
-  const armWin = rs.filter((r) => r.frame >= 400 && r.frame <= 440);
-  const gapWin = rs.filter((r) => r.frame >= 400 && r.frame <= ARM_GAP_TO);
+  // W.272(g)/W.273(g): arms on old f400..f440 (new f382..f406); hand gap
+  // through old f446 (new f410).
+  const armWin = rs.filter((r) => r.frame >= WIN_LO && r.frame <= ARM_HI);
+  const gapWin = rs.filter((r) => r.frame >= WIN_LO && r.frame <= ARM_GAP_TO);
   let gapMin = Infinity, gapFrame = 0;
   for (const r of gapWin) {
     const gap = distV(r.haN, r.haF);
@@ -436,12 +456,12 @@ const clauseFaults = (rs: R[]): string[] => {
   if (f.pelvisLow) out.push(`W.271(c) drawn pelvis is not the highest joint before laid-back at f${f.pelvisLow.frame} (pelvis ${f.pelvisLow.pelvis.y.toFixed(2)} < chest ${f.pelvisLow.chest.y.toFixed(2)}/head ${f.pelvisLow.head.y.toFixed(2)}/ankN ${f.pelvisLow.ankN.y.toFixed(2)}/ankF ${f.pelvisLow.ankF.y.toFixed(2)})`);
   if (f.revMax > REV_MAX + 1e-9 || f.revRise > REV_MAX + 1e-9) out.push(`W.272(d) drawn trunk reverses: rise +${f.revRise.toFixed(2)} deg above its running low at f${f.revRiseFrame} (limit +${REV_MAX} deg; worst step ${f.revMax >= 0 ? '+' : ''}${f.revMax.toFixed(2)} deg/frame at f${f.revFrame})`);
   if (f.stepMax > TRUNK_STEP_MAX + 1e-9) out.push(`W.272(e) drawn trunk steps ${f.stepMax.toFixed(2)} deg/frame at f${f.stepMaxFrame} (limit ${TRUNK_STEP_MAX}: one smooth turn, no whip)`);
-  if (f.stallRun >= STALL_RUN) out.push(`W.272(f) drawn trunk stalls (|step| < ${STALL_STEP} deg/frame) for ${f.stallRun} consecutive frames ending f${f.stallEnd} (limit < ${STALL_RUN} between f400 and f446)`);
-  if (f.gapMin < ARM_GAP - 1e-9) out.push(`W.273(g) drawn hands are ${f.gapMin.toFixed(3)} m apart at f${f.gapFrame} (want >= ${ARM_GAP} m on f400-f${ARM_GAP_TO})`);
-  if (f.headMin < ARM_HEAD - 1e-9) out.push(`W.273(g) drawn ${f.headSide} forearm is ${f.headMin.toFixed(3)} m from the head centre at f${f.headFrame} (want >= ${ARM_HEAD} m on f400-f440)`);
-  if (f.nearBetween > 0) out.push(`W.273(g) drawn near hand alone is between the elbows above the chest for ${f.nearBetween} frames from f${f.nearBetweenAt} (want neither hand alone on f400-f440)`);
-  if (f.farBetween > 0) out.push(`W.273(g) drawn far hand alone is between the elbows above the chest for ${f.farBetween} frames from f${f.farBetweenAt} (want neither hand alone on f400-f440)`);
-  if (f.bendMin < ARM_BEND - 1e-9) out.push(`W.273(g) drawn ${f.bendSide} elbow interior bend is ${f.bendMin.toFixed(1)} deg at f${f.bendFrame} (want >= ${ARM_BEND} deg on f400-f440)`);
+  if (f.stallRun >= STALL_RUN) out.push(`W.272(f) drawn trunk stalls (|step| < ${STALL_STEP} deg/frame) for ${f.stallRun} consecutive frames ending f${f.stallEnd} (limit < ${STALL_RUN} between f382 and f${STALL_TO})`);
+  if (f.gapMin < ARM_GAP - 1e-9) out.push(`W.273(g) drawn hands are ${f.gapMin.toFixed(3)} m apart at f${f.gapFrame} (want >= ${ARM_GAP} m on f382-f${ARM_GAP_TO})`);
+  if (f.headMin < ARM_HEAD - 1e-9) out.push(`W.273(g) drawn ${f.headSide} forearm is ${f.headMin.toFixed(3)} m from the head centre at f${f.headFrame} (want >= ${ARM_HEAD} m on f382-406)`);
+  if (f.nearBetween > 0) out.push(`W.273(g) drawn near hand alone is between the elbows above the chest for ${f.nearBetween} frames from f${f.nearBetweenAt} (want neither hand alone on f382-406)`);
+  if (f.farBetween > 0) out.push(`W.273(g) drawn far hand alone is between the elbows above the chest for ${f.farBetween} frames from f${f.farBetweenAt} (want neither hand alone on f382-406)`);
+  if (f.bendMin < ARM_BEND - 1e-9) out.push(`W.273(g) drawn ${f.bendSide} elbow interior bend is ${f.bendMin.toFixed(1)} deg at f${f.bendFrame} (want >= ${ARM_BEND} deg on f382-406)`);
   return out;
 };
 
@@ -457,9 +477,9 @@ console.log(
     `last ankle-hip ${r0.lastN.toFixed(2)}/${r0.lastF.toFixed(2)}`,
 );
 console.log(`lock ${lock0.run} frame(s) under ${STRAIGHT} deg${lock0.run ? ` at air ${lock0.at.toFixed(2)}` : ''} (whole air, min ${minAll.toFixed(1)} deg)`);
-console.log(`W.271 drawn f400-452: longest trunk ${VERT_LO}..${VERT_HI} run ${rf0.maxRun} drawn frames (limit ${VERT_RUN_MAX}, ends f${rf0.runAt}); vertical frames ${rf0.vert.length}; lowest near ankle on them ${rf0.vert.length ? (rf0.low >= 0 ? '+' : '') + rf0.low.toFixed(2) + ' m vs pelvis' : 'n/a'} (limit >= -${ANK_MARGIN} m); first laid-back ${rf0.firstLaidFrame ? 'f' + rf0.firstLaidFrame : 'none'}; frames checked before laid-back ${rf0.preFrames}; pelvis highest there ${rf0.pelvisLow ? 'NO at f' + rf0.pelvisLow.frame : 'yes'}`);
-console.log(`W.272 drawn turn f400-452: worst step ${rf0.revMax >= 0 ? '+' : ''}${rf0.revMax.toFixed(2)} deg/frame at f${rf0.revFrame}, rise +${rf0.revRise.toFixed(2)} deg at f${rf0.revRiseFrame} (reversal limit +${REV_MAX}); peak |step| ${rf0.stepMax.toFixed(2)} deg/frame at f${rf0.stepMaxFrame} (limit ${TRUNK_STEP_MAX}); longest stall |step| < ${STALL_STEP} for ${rf0.stallRun} frame(s) (limit ${STALL_RUN - 1}, f400-f446)`);
-console.log(`W.272/W.273 drawn arms f400-440 (${rf0.armFrames} frames), hand gap f400-f${ARM_GAP_TO} (${rf0.gapFrames} frames): hands min ${rf0.gapMin.toFixed(3)} m apart at f${rf0.gapFrame} (min ${ARM_GAP}); forearm-head min ${rf0.headMin.toFixed(3)} m (${rf0.headSide}) at f${rf0.headFrame} (min ${ARM_HEAD}); elbow interior bend min ${rf0.bendMin.toFixed(1)} deg (${rf0.bendSide}) at f${rf0.bendFrame} (min ${ARM_BEND}); near hand alone between elbows above chest ${rf0.nearBetween} frame(s) from f${rf0.nearBetweenAt}, far hand alone ${rf0.farBetween} frame(s) from f${rf0.farBetweenAt} (want 0 each; both ${rf0.bothBetween} from f${rf0.bothBetweenAt})`);
+console.log(`W.271 drawn f382-414 (old f400-452): longest trunk ${VERT_LO}..${VERT_HI} run ${rf0.maxRun} drawn frames (limit ${VERT_RUN_MAX}, ends f${rf0.runAt}); vertical frames ${rf0.vert.length}; lowest near ankle on them ${rf0.vert.length ? (rf0.low >= 0 ? '+' : '') + rf0.low.toFixed(2) + ' m vs pelvis' : 'n/a'} (limit >= -${ANK_MARGIN} m); first laid-back ${rf0.firstLaidFrame ? 'f' + rf0.firstLaidFrame : 'none'}; frames checked before laid-back ${rf0.preFrames}; pelvis highest there ${rf0.pelvisLow ? 'NO at f' + rf0.pelvisLow.frame : 'yes'}`);
+console.log(`W.272 drawn turn f382-414 (old f400-452): worst step ${rf0.revMax >= 0 ? '+' : ''}${rf0.revMax.toFixed(2)} deg/frame at f${rf0.revFrame}, rise +${rf0.revRise.toFixed(2)} deg at f${rf0.revRiseFrame} (reversal limit +${REV_MAX}); peak |step| ${rf0.stepMax.toFixed(2)} deg/frame at f${rf0.stepMaxFrame} (limit ${TRUNK_STEP_MAX}); longest stall |step| < ${STALL_STEP} for ${rf0.stallRun} frame(s) (limit ${STALL_RUN - 1}, f382-f${STALL_TO})`);
+console.log(`W.272/W.273 drawn arms f382-406 (old f400-440) (${rf0.armFrames} frames), hand gap f382-f${ARM_GAP_TO} (old f400-f446) (${rf0.gapFrames} frames): hands min ${rf0.gapMin.toFixed(3)} m apart at f${rf0.gapFrame} (min ${ARM_GAP}); forearm-head min ${rf0.headMin.toFixed(3)} m (${rf0.headSide}) at f${rf0.headFrame} (min ${ARM_HEAD}); elbow interior bend min ${rf0.bendMin.toFixed(1)} deg (${rf0.bendSide}) at f${rf0.bendFrame} (min ${ARM_BEND}); near hand alone between elbows above chest ${rf0.nearBetween} frame(s) from f${rf0.nearBetweenAt}, far hand alone ${rf0.farBetween} frame(s) from f${rf0.farBetweenAt} (want 0 each; both ${rf0.bothBetween} from f${rf0.bothBetweenAt})`);
 for (const s of bad) console.log(`FAIL ${s}`);
 
 const mutants: [string, string, (rs: R[]) => void][] = [
@@ -474,18 +494,18 @@ const mutants: [string, string, (rs: R[]) => void][] = [
   ['a knee that flaps', 'steps', (rs) => rs.forEach((r, i) => ((r.dn = i % 2 ? 22 : 1), (r.df = i % 2 ? 22 : 1)))],
   ['a knee that teleports', 'steps', (rs) => rs.forEach((r, i) => i === Math.floor(rs.length / 2) && (r.dn = 40))],
   ['the old W.269 tuck through the late fall', 'folded', (rs) => rs.forEach((r) => r.t >= FOLD_PLATEAU[0] && r.t <= FOLD_PLATEAU[1] && ((r.n = 70), (r.f = 70)))],
-  ['W.271(a) a long standing trunk run', 'W.271(a)', (rs) => rs.forEach((r) => r.frame >= 404 && r.frame <= 420 && (r.chest = { x: r.pelvis.x, y: r.pelvis.y + 0.5 }))],
-  ['W.271(b) a near ankle below the pelvis upright', 'W.271(b)', (rs) => rs.forEach((r) => r.frame >= 433 && r.frame <= 436 && (r.ankN = { ...r.ankN, y: r.pelvis.y - 0.1 }))],
-  ['W.271(c) pelvis below the chest before laid-back', 'W.271(c)', (rs) => rs.forEach((r) => r.frame >= 400 && r.frame <= 452 && (r.chest = { x: r.pelvis.x + 0.2, y: r.pelvis.y + 0.3 }))],
-  ['W.272(d) a reversed trunk step', 'W.272(d)', (rs) => rs.forEach((r) => { if (r.frame >= 424 && r.frame <= 424) { const dx = r.chest.x - r.pelvis.x, dy = r.chest.y - r.pelvis.y; const a = (5 * Math.PI) / 180; r.chest = { x: r.pelvis.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.pelvis.y + dx * Math.sin(a) + dy * Math.cos(a) }; } })],
-  ['W.272(e) a trunk whip', 'W.272(e)', (rs) => rs.forEach((r) => { if (r.frame === 435) { const dx = r.chest.x - r.pelvis.x, dy = r.chest.y - r.pelvis.y; const a = (-12 * Math.PI) / 180; r.chest = { x: r.pelvis.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.pelvis.y + dx * Math.sin(a) + dy * Math.cos(a) }; } })],
-  ['W.272(f) a stalled trunk', 'W.272(f)', (rs) => { const first = rs.find((r) => r.frame === 402); if (first) rs.forEach((r) => { if (r.frame >= 402 && r.frame <= 410) { const dx = first.chest.x - first.pelvis.x, dy = first.chest.y - first.pelvis.y; r.chest = { x: r.pelvis.x + dx, y: r.pelvis.y + dy }; } }); }],
-  ['W.272(g) hands together', 'W.273(g) drawn hands', (rs) => rs.forEach((r) => { if (r.frame === 420) r.haN = { x: r.haF.x + 0.05, y: r.haF.y }; })],
-  ['W.272(g) a forearm through the head', 'W.273(g) drawn near forearm', (rs) => rs.forEach((r) => { if (r.frame === 420) { r.elN = { x: r.head.x - 0.1, y: r.head.y }; r.haN = { x: r.head.x + 0.2, y: r.head.y }; } })],
-  ['W.272(g) both hands between the elbows', 'W.273(g) drawn near hand alone', (rs) => rs.forEach((r) => { if (r.frame === 420) { const hx = r.head.x - r.chest.x, hy = r.head.y - r.chest.y; const hl = Math.hypot(hx, hy) || 1; const ux = hx / hl, uy = hy / hl; const lx = -uy, ly = ux; const P = (u: number, l: number): V => ({ x: r.chest.x + ux * u + lx * l, y: r.chest.y + uy * u + ly * l }); r.elN = P(0.25, 0.35); r.elF = P(0.25, -0.35); r.haN = P(0.45, 0.05); r.haF = P(0.45, -0.05); } })],
-  ['W.273(g) near hand alone between the elbows', 'W.273(g) drawn near hand alone', (rs) => rs.forEach((r) => { if (r.frame === 420) { const hx = r.head.x - r.chest.x, hy = r.head.y - r.chest.y; const hl = Math.hypot(hx, hy) || 1; const ux = hx / hl, uy = hy / hl; const lx = -uy, ly = ux; const P = (u: number, l: number): V => ({ x: r.chest.x + ux * u + lx * l, y: r.chest.y + uy * u + ly * l }); r.elN = P(0.25, 0.35); r.elF = P(0.25, -0.35); r.haN = P(0.45, 0.05); r.haF = P(0.45, -0.55); } })],
-  ['W.273(g) far hand alone between the elbows', 'W.273(g) drawn far hand alone', (rs) => rs.forEach((r) => { if (r.frame === 420) { const hx = r.head.x - r.chest.x, hy = r.head.y - r.chest.y; const hl = Math.hypot(hx, hy) || 1; const ux = hx / hl, uy = hy / hl; const lx = -uy, ly = ux; const P = (u: number, l: number): V => ({ x: r.chest.x + ux * u + lx * l, y: r.chest.y + uy * u + ly * l }); r.elN = P(0.25, 0.35); r.elF = P(0.25, -0.35); r.haN = P(0.45, 0.55); r.haF = P(0.45, -0.05); } })],
-  ['W.273(g) a folded elbow', 'W.273(g) drawn near elbow', (rs) => rs.forEach((r) => { if (r.frame === 420) { const dx = r.shN.x - r.elN.x, dy = r.shN.y - r.elN.y; const l = Math.hypot(dx, dy) || 1; r.haN = { x: r.elN.x + (0.30 * dx) / l, y: r.elN.y + (0.30 * dy) / l }; } })],
+  ['W.271(a) a long standing trunk run', 'W.271(a)', (rs) => rs.forEach((r) => r.frame >= 384 && r.frame <= 400 && (r.chest = { x: r.pelvis.x, y: r.pelvis.y + 0.5 }))],
+  ['W.271(b) a near ankle below the pelvis upright', 'W.271(b)', (rs) => rs.forEach((r) => r.frame >= 402 && r.frame <= 404 && (r.ankN = { ...r.ankN, y: r.pelvis.y - 0.1 }))],
+  ['W.271(c) pelvis below the chest before laid-back', 'W.271(c)', (rs) => rs.forEach((r) => r.frame >= WIN_LO && r.frame <= WIN_HI && (r.chest = { x: r.pelvis.x + 0.2, y: r.pelvis.y + 0.3 }))],
+  ['W.272(d) a reversed trunk step', 'W.272(d)', (rs) => rs.forEach((r) => { if (r.frame >= 396 && r.frame <= 396) { const dx = r.chest.x - r.pelvis.x, dy = r.chest.y - r.pelvis.y; const a = (5 * Math.PI) / 180; r.chest = { x: r.pelvis.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.pelvis.y + dx * Math.sin(a) + dy * Math.cos(a) }; } })],
+  ['W.272(e) a trunk whip', 'W.272(e)', (rs) => rs.forEach((r) => { if (r.frame === 403) { const dx = r.chest.x - r.pelvis.x, dy = r.chest.y - r.pelvis.y; const a = (-22 * Math.PI) / 180; r.chest = { x: r.pelvis.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.pelvis.y + dx * Math.sin(a) + dy * Math.cos(a) }; } })],
+  ['W.272(f) a stalled trunk', 'W.272(f)', (rs) => { const first = rs.find((r) => r.frame === 383); if (first) rs.forEach((r) => { if (r.frame >= 383 && r.frame <= 388) { const dx = first.chest.x - first.pelvis.x, dy = first.chest.y - first.pelvis.y; r.chest = { x: r.pelvis.x + dx, y: r.pelvis.y + dy }; } }); }],
+  ['W.272(g) hands together', 'W.273(g) drawn hands', (rs) => rs.forEach((r) => { if (r.frame === 394) r.haN = { x: r.haF.x + 0.05, y: r.haF.y }; })],
+  ['W.272(g) a forearm through the head', 'W.273(g) drawn near forearm', (rs) => rs.forEach((r) => { if (r.frame === 394) { r.elN = { x: r.head.x - 0.1, y: r.head.y }; r.haN = { x: r.head.x + 0.2, y: r.head.y }; } })],
+  ['W.272(g) both hands between the elbows', 'W.273(g) drawn near hand alone', (rs) => rs.forEach((r) => { if (r.frame === 394) { const hx = r.head.x - r.chest.x, hy = r.head.y - r.chest.y; const hl = Math.hypot(hx, hy) || 1; const ux = hx / hl, uy = hy / hl; const lx = -uy, ly = ux; const P = (u: number, l: number): V => ({ x: r.chest.x + ux * u + lx * l, y: r.chest.y + uy * u + ly * l }); r.elN = P(0.25, 0.35); r.elF = P(0.25, -0.35); r.haN = P(0.45, 0.05); r.haF = P(0.45, -0.05); } })],
+  ['W.273(g) near hand alone between the elbows', 'W.273(g) drawn near hand alone', (rs) => rs.forEach((r) => { if (r.frame === 394) { const hx = r.head.x - r.chest.x, hy = r.head.y - r.chest.y; const hl = Math.hypot(hx, hy) || 1; const ux = hx / hl, uy = hy / hl; const lx = -uy, ly = ux; const P = (u: number, l: number): V => ({ x: r.chest.x + ux * u + lx * l, y: r.chest.y + uy * u + ly * l }); r.elN = P(0.25, 0.35); r.elF = P(0.25, -0.35); r.haN = P(0.45, 0.05); r.haF = P(0.45, -0.55); } })],
+  ['W.273(g) far hand alone between the elbows', 'W.273(g) drawn far hand alone', (rs) => rs.forEach((r) => { if (r.frame === 394) { const hx = r.head.x - r.chest.x, hy = r.head.y - r.chest.y; const hl = Math.hypot(hx, hy) || 1; const ux = hx / hl, uy = hy / hl; const lx = -uy, ly = ux; const P = (u: number, l: number): V => ({ x: r.chest.x + ux * u + lx * l, y: r.chest.y + uy * u + ly * l }); r.elN = P(0.25, 0.35); r.elF = P(0.25, -0.35); r.haN = P(0.45, 0.55); r.haF = P(0.45, -0.05); } })],
+  ['W.273(g) a folded elbow', 'W.273(g) drawn near elbow', (rs) => rs.forEach((r) => { if (r.frame === 394) { const dx = r.shN.x - r.elN.x, dy = r.shN.y - r.elN.y; const l = Math.hypot(dx, dy) || 1; r.haN = { x: r.elN.x + (0.30 * dx) / l, y: r.elN.y + (0.30 * dy) / l }; } })],
 ];
 let failed = 0;
 console.log();
@@ -512,6 +532,6 @@ if (bad.length || failed) {
 } else {
   console.log();
   console.log(
-    `=== AIRLEGCHECK PASS: BOTH legs: the knees flex and extend through the fall, no knee held inside ${BAND} deg for ${HOLD_MAX} s, no knee step above ${STEP_MAX} deg a frame, the feet hang until the break, the knees stay long (<= ${FOLD_MAX} deg flexed by the end of the fold window, old W.269 pose >= ${FOLD_MIN} fails) with the foot no more than ${ABOVE_MAX} m above the hip and the knee back under 48 deg by ${HANG_BACK}, no knee under ${STRAIGHT} deg for more than ${STRAIGHT_MAX} frames; W.271/W.272 drawn f400-452 clauses: trunk in 60..120 deg <= ${VERT_RUN_MAX} consecutive frames (old 5 -> new 12), near ankle >= pelvis-${ANK_MARGIN} m upright, pelvis highest before laid-back, trunk one continuous backward turn (no step > +${REV_MAX} deg, peak |step| <= ${TRUNK_STEP_MAX} deg, no stall under ${STALL_STEP} deg for ${STALL_RUN}+ frames f400-f446); W.272/W.273 drawn arms: hands >= ${ARM_GAP} m apart through f${ARM_GAP_TO}, forearms >= ${ARM_HEAD} m from head centre, neither hand alone between the elbows above the chest, each elbow interior bend >= ${ARM_BEND} deg on f400-f440 ===`,
+    `=== AIRLEGCHECK PASS: BOTH legs: the knees flex and extend through the fall, no knee held inside ${BAND} deg for ${HOLD_MAX} s, no knee step above ${STEP_MAX} deg a frame, the feet hang until the break, the knees stay long (<= ${FOLD_MAX} deg flexed by the end of the fold window, old W.269 pose >= ${FOLD_MIN} fails) with the foot no more than ${ABOVE_MAX} m above the hip and the knee back under 48 deg by ${HANG_BACK}, no knee under ${STRAIGHT} deg for more than ${STRAIGHT_MAX} frames; W.271/W.272 drawn f382-414 (old f400-452) clauses: trunk in 60..120 deg <= ${VERT_RUN_MAX} consecutive frames (old 5 -> new 12), near ankle >= pelvis-${ANK_MARGIN} m upright, pelvis highest before laid-back, trunk one continuous backward turn (no step > +${REV_MAX} deg, peak |step| <= ${TRUNK_STEP_MAX} deg, no stall under ${STALL_STEP} deg for ${STALL_RUN}+ frames f382-f${STALL_TO}); W.272/W.273 drawn arms: hands >= ${ARM_GAP} m apart through f${ARM_GAP_TO}, forearms >= ${ARM_HEAD} m from head centre, neither hand alone between the elbows above the chest, each elbow interior bend >= ${ARM_BEND} deg on f382-f${ARM_HI} ===`,
   );
 }

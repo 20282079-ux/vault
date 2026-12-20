@@ -1107,7 +1107,14 @@ export const SUPINE_ANGLE = FLYAWAY_ANGLE - LAND_SETTLE;
 // near-constant fall through the flight because that is what the catch, the
 // settle and the crossing need. matcheck prints the air's own rise as its own
 // line; only the land frames decide the mat's pass.
-export const AIR_DRAW = 1.6;
+// W.274 piece 4B: THE DRAWN AIR IS THE PHYSICAL AIR. Real gravity wins: the
+// drawn air lasts the ballistic fall (1.078 s, ~65 frames at 60 Hz), not 1.6x
+// it. The pose tables stay on their authored clock: the air's stage clock
+// (stageTime/airTime, carried in Frame.phaseTime) runs AIR_POSE_K times the
+// wall clock, so every table and window still sees the same progress and only
+// the wall speed changes. Frame.time stays the wall clock.
+export const AIR_DRAW = 1;
+export const AIR_POSE_K = 1.6;
 /** Pass K, measured and NOT used: how fast the drawn clock would settle into the flight's slow motion. The
  *  release is a change of constraint, not a change of speed: the first frames
  *  of the flight are drawn at the pole's own rate and the 1.6x dilation eases
@@ -2126,6 +2133,9 @@ export class VaultSim {
   /** Pass L: the attempt clock at the turn, so the release's vertical lead
    *  (RELEASE_LEAD) is keyed to the turn and not to wall time. */
   private turnWall = -1;
+  /** W.274 piece 4B: the turn's pose clock (air: AIR_POSE_K x wall), so the
+   *  release lead is the same offset per progress at the new air speed. */
+  private turnPoseT = 0;
   released = false;
   releaseAge = 0;
   /** the drawn knees' tuck through the flyaway roll: a turn taken with the legs
@@ -2555,6 +2565,7 @@ export class VaultSim {
     this.turnT = -1;
     this.releaseTimer = -1;
     this.turnWall = -1;
+    this.turnPoseT = 0;
     this.released = false;
     this.releaseAge = 0;
     this.chestK = 0;
@@ -3586,6 +3597,7 @@ export class VaultSim {
       // and the push are the practiced values at every tap quality
       this.turnT = C.TURN_IDEAL;
       this.turnWall = this.time;
+    this.turnPoseT = 0;
       this.bendKick = Math.min(this.bendKick, -0.22);
       this.dTarget = 0.88;
       const ready = clamp((this.phi + 0.16) / 0.26, 0, 1) * clamp((this.psi - 1.55) / 0.7, 0, 1);
@@ -3914,7 +3926,7 @@ export class VaultSim {
     // arrives at the mat's own -112 deg on the frame the foam is reached, and
     // every attempt finishes its turn at its own contact instead of holding a
     // tail.
-    this.airTurnT = Math.max(0.5, fallT * AIR_DRAW);
+    this.airTurnT = Math.max(0.5, fallT * AIR_POSE_K);
     // PASS W.5: the drawn hips reach the bar's plane at 0.26 of the drawn fall
     // on every rung (measured at 4.60-6.05). The lay-out starts exactly there:
     // any earlier and the crosscheck pose is already rising over the bar, any
@@ -4100,7 +4112,9 @@ export class VaultSim {
     // is integrated AIR_DRAW times slower inside it. Same parabola, stretched
     // over the drawn flight: peak, CM at the plane and the mat pose are the
     // numbers they were; the viewer gets 1.6 times as long to read the turn.
-    this.airTime += dt;
+    // W.274 piece 4B: the pose clock runs AIR_POSE_K times the wall clock, so
+    // the drawn turn (airTurnT, authored seconds) still finishes at the contact.
+    this.airTime += dt * AIR_POSE_K;
     // Pass K: the clock is Pass J's own 1.6x, unchanged. An eased clock (1x at
     // the release, settling to 1.6x) smooths the drawn CM's dilation step, but
     // it samples the fall at a different phase: the torso crossed the bar
@@ -4292,7 +4306,9 @@ export class VaultSim {
       // this ceiling for 13 frames, which made its peak/mean 3.11x; 6.75
       // keeps the approved 6.8 fact and the same layout, and brings the
       // peak/mean to 3.10x without touching the swing or the roll's ends.
-      const maxStep = (6.75 * D2R) * (this.stepDt / (1 / 60));
+      // W.274 piece 4B: the ceiling is per POSE 60 Hz frame (the authored roll's
+      // own clock), so it scales with the pose clock, not the wall step.
+      const maxStep = (6.75 * D2R) * ((this.stepDt * AIR_POSE_K) / (1 / 60));
       const dA = this.bodyAng - this.attPrev;
       if (Math.abs(dA) > maxStep) this.bodyAng = this.attPrev + Math.sign(dA) * maxStep;
     }
@@ -4749,7 +4765,7 @@ export class VaultSim {
       peakHand: this.peakHand,
       // the flight's real length, not its drawn one: the HUD should not claim
       // the athlete was in the air for the slow motion's seconds
-      airTime: this.airTime / AIR_DRAW,
+      airTime: this.airTime / AIR_POSE_K,
       landingSpeed: this.landingSpeed,
       reason: this.barHit ? 'bar' : cleared ? 'clean' : 'short',
     };
@@ -4978,11 +4994,31 @@ export class VaultSim {
    *  flight's own path over 0.30 s, flat at both ends. It runs after every
    *  other root write (the lead included), so the first frame after the
    *  release is the pole's line continued exactly one display frame. */
+  /** W.274 piece 4B: the pose clock (air: AIR_POSE_K x wall, continuous from
+   *  the release). The release hand-overs (seamBlend, cmSeam) are drawn offsets
+   *  authored on the drawn air clock, so they read this clock: the drawn pose
+   *  keeps its old shape at the new speed. */
+  private poseClock(): number {
+    if (this.stage === 'air') return this.time + this.airTime * (1 - 1 / AIR_POSE_K);
+    return this.time;
+  }
   private seamBlend(root: Vec): Vec {
     const ref = this.seamRef;
     if (!ref) return root;
     if (this.stage !== 'air' && this.stage !== 'land') return root;
-    const dtR = this.time - ref.t;
+    // W.274 piece 4B: the hand-over is authored on the drawn air progress
+    // (the old wall = the new pose clock: the 0.63 window, the old shape sped
+    // up 1.6x). The pole's drawn line is a wall line: its speed reads
+    // ref.v / K per pose second and its pre-release gap (release - ref.t, the
+    // pole's last 60 Hz row to the release) is wall, not pose: the g0 term
+    // keeps the line exactly the pole's wall line, so the drawn root leaves
+    // on the pole's own wall velocity (releasesmooth, seamcheck) and lands on
+    // the real flight path.
+    const now = this.poseClock();
+    const kS = this.stage === 'air' ? AIR_POSE_K : 1;
+    const relT = this.stage === 'air' ? this.time - this.airTime / AIR_POSE_K : now;
+    const g0 = relT - ref.t;
+    const dtR = now - ref.t;
     if (dtR < 0) return root;
     // PASS W.88: THE LAUNCH LINE. The flight's drawn root leaves the pole's
     // last DRAWN frame on the pole's own drawn SPEED (2.02, 2.34 m/s) and
@@ -5005,11 +5041,11 @@ export class VaultSim {
     // whole window by construction.
     if (seamMutant === 'vy') return root;
     const T = seamMutant === 'window' ? 0.09 : 0.63;
-    const px = ref.x + ref.vx * dtR;
-    const py = ref.y + ref.vy * dtR;
+    const px = ref.x + (ref.vx / kS) * dtR + ref.vx * g0 * (1 - 1 / kS);
+    const py = ref.y + (ref.vy / kS) * dtR + ref.vy * g0 * (1 - 1 / kS);
     if (!this.seamB0) {
       // the seam's own frame: the pole's line, continued exactly one frame
-      this.seamB0 = { t: this.time, x: root.x, y: root.y };
+      this.seamB0 = { t: now, x: root.x, y: root.y };
       this.seamD0 = { x: px - root.x, y: py - root.y };
       // PASS W.102: the guard's mutant - the pelvis holds the pole's last
       // frame the CALLER read (lastFrameRoot carries a different drawn offset,
@@ -5020,7 +5056,7 @@ export class VaultSim {
       }
       return { x: px, y: py };
     }
-    const tau = this.time - this.seamB0.t;
+    const tau = now - this.seamB0.t;
     // PASS W.102: THE SAME INSTANT, BUILT TWICE. stepAir builds the frame for
     // its own checks and the caller then builds the one it reads, at the same
     // this.time. The surplus used to be captured on that second build with
@@ -5038,7 +5074,7 @@ export class VaultSim {
       }
       return { x: root.x + this.seamD0!.x, y: root.y + this.seamD0!.y };
     }
-    if (tau >= T || this.time - this.seamB0.t >= T) {
+    if (tau >= T || now - this.seamB0.t >= T) {
       this.seamB0 = null;
       this.seamSurplus = null;
       this.seamD0 = null;
@@ -5048,8 +5084,8 @@ export class VaultSim {
     if (!this.seamSurplus) {
       const dts = tau;
       this.seamSurplus = {
-        x: ref.vx - (root.x - this.seamB0.x) / dts,
-        y: ref.vy - (root.y - this.seamB0.y) / dts,
+        x: ref.vx / kS - (root.x - this.seamB0.x) / dts,
+        y: ref.vy / kS - (root.y - this.seamB0.y) / dts,
       };
     }
     const u = tau / T;
@@ -5605,7 +5641,7 @@ export class VaultSim {
       // instead of stopping them on the one frame it changes stage. It is a
       // draw offset only: the physical stance, the grip and the arc are the
       // pole's own, and it is gone before the swing starts.
-      if (this.turnWall >= 0) root = { x: root.x, y: root.y + monoCubic(RELEASE_LEAD, this.time - this.turnWall) };
+      if (this.turnWall >= 0) root = { x: root.x, y: root.y + monoCubic(RELEASE_LEAD, this.turnPoseT) };
       root = this.seamBlend(root);
       // PASS S: THE PRESS. The owner's side-view read of the published build:
       // "the elbows never press straight ... the vaulter leaves the pole with
@@ -6023,7 +6059,7 @@ export class VaultSim {
       // The flight's root is the CM's, and the pole's last drawn root is
       // wherever its grip solve left it: seamBlend (below) is the only hand-over
       // on this branch now that the plant's seamOffset is pole-side only.
-      if (this.turnWall >= 0) root = { x: root.x, y: root.y + monoCubic(RELEASE_LEAD, this.time - this.turnWall) };
+      if (this.turnWall >= 0) root = { x: root.x, y: root.y + monoCubic(RELEASE_LEAD, this.turnPoseT) };
       // PASS W.88: THE LAUNCH LINE. The flight's drawn root leaves the pole on
       // the pole's own last drawn VELOCITY line and is blended onto its own
       // path over 0.30 s (flat at both ends, see seamBlend). Without this the
@@ -7099,7 +7135,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         // W.112 #2: the seam's hands drift slowly (one 0.18 s curve, not noise)
         // so the elbow keeps moving across the seam. Same phase both sides, so
         // the air's last frame and the land's first are the same pose.
-        const pulse = 0.020 * seamW * Math.sin((2 * Math.PI * this.time) / 0.18);
+        const pulse = 0.020 * seamW * Math.sin((2 * Math.PI * this.poseClock()) / 0.18);
         handFreeNear = { x: handFreeNear.x, y: handFreeNear.y + pulse };
         handFreeFar = { x: handFreeFar.x, y: handFreeFar.y - pulse };
       }
@@ -7290,10 +7326,13 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       const I1 = E * (u - 2 * u * u + u * u * u);
       if (!this.cmSeam.set && I1 > 1e-3) {
         // the frame the solve is anchored on: its own time and the shape there
-        const dtw = Math.max(1e-4, this.time - this.cmSeam.t0);
+        // W.274 piece 4B: the pose clock runs AIR_POSE_K x wall in the air, so
+        // the pole's drawn wall CM rate reads v / K per pose second here: the
+        // drawn CM leaves on the pole's own wall velocity, same as the root.
+        const dtw = Math.max(1e-4, this.poseClock() - this.cmSeam.t0);
         this.cmSeam.s = {
-          x: (this.cmSeam.x0 + this.cmSeam.v.x * dtw - this.cm.x) / I1,
-          y: (this.cmSeam.y0 + this.cmSeam.v.y * dtw - this.cm.y) / I1,
+          x: (this.cmSeam.x0 + (this.cmSeam.v.x / AIR_POSE_K) * dtw - this.cm.x) / I1,
+          y: (this.cmSeam.y0 + (this.cmSeam.v.y / AIR_POSE_K) * dtw - this.cm.y) / I1,
         };
         this.cmSeam.set = true;
       }
@@ -7442,6 +7481,17 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       ankleFar = lerp(ankleFar, hang, kA);
     } else if (this.openSeed) {
       this.openSeed = null;
+    }
+    // W.274 piece 4B: THE AIR'S HAND SKIN STAYS ON OR ABOVE THE MAT'S TOP LINE.
+    // The catch hand reaches for the pad before the contact; the pair/head
+    // pushes above could take its centre back under the line, and the last air
+    // frames showed the near hand's capsule at 0.766. Hold the centre so the
+    // hand capsule's own skin is >= the surface + 0.002 in the air (the land's
+    // hands are the pose's own joints, untouched).
+    if (st === 'air') {
+      const handFloor = this.landSurface + LIMB.hand + 0.002;
+      if (handFreeNear && handFreeNear.y < handFloor) handFreeNear = { x: handFreeNear.x, y: handFloor };
+      if (handFreeFar && handFreeFar.y < handFloor) handFreeFar = { x: handFreeFar.x, y: handFloor };
     }
     // W.151: THE FLIGHT'S HAND TARGET IS NOT CLAMPED IN WORLD SPACE. Measured:
     // the drawn root moves 1.6-1.7 cm a 240 Hz frame through the fall (2.6 near
@@ -8131,7 +8181,11 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // stageTime, follow the slow flight for free. The run, plant, pole and swing
     // are stepped exactly as before.
     this.time += dt;
-    this.stageTime += dt;
+    // W.274 piece 4B: the air's stage clock is its pose clock (AIR_POSE_K x
+    // the wall clock); run, pole and land stay on the wall clock.
+    this.stageTime += this.stage === 'air' ? dt * AIR_POSE_K : dt;
+    // W.274 piece 4B: the turn's own pose clock for the release lead.
+    if (this.turnWall >= 0) this.turnPoseT += before === 'air' ? dt * AIR_POSE_K : dt;
     if (this.released) this.releaseAge += dt;
     this.frameCache = null;
     if (this.stage === 'run') this.updateRun(dt);

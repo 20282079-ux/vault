@@ -13,7 +13,7 @@
 //    if the planted hand is out of reach the whole athlete is drawn hanging
 //    from it, shifted toward the hand until the shoulder is at full extension.
 
-import { C, foamTopAt, type Frame, type Vec } from './sim';
+import { AIR_POSE_K, C, foamTopAt, type Frame, type Vec } from './sim';
 import { noteAirLandSeam } from './landpose';
 import { polePath, polePointOn } from './pole';
 
@@ -814,6 +814,24 @@ const rowOf = (x: number): number => {
   const r = Math.round(x);
   return Math.abs(x - r) < 1e-4 ? r : x;
 };
+/** W.274 piece 4B: the drawn poses' own clock. The air's stage clock
+ *  (phaseTime) runs AIR_POSE_K times the wall clock, so the air's authored
+ *  tables keep their auth seconds; the drawn state machines (governor,
+ *  limiter, arm hand-over) run on this pose clock, so the drawn pose is the
+ *  same function of progress at the new speed. The land carries the air's last
+ *  offset, so the governor crosses the air->land seam continuously. */
+let airClockExtra = 0;
+const poseT = (f: Frame): number => {
+  if (f.stage === 'air') {
+    airClockExtra = f.phaseTime * (1 - 1 / AIR_POSE_K);
+    return f.time + airClockExtra;
+  }
+  if (f.stage === 'land' || f.stage === 'done') return f.time + airClockExtra;
+  airClockExtra = 0;
+  return f.time;
+};
+/** the drawn row of a frame on the pose clock (the air's authored 60 Hz row). */
+const frOf = (f: Frame): number => rowOf(poseT(f) * 60 - 1);
 let tickRig: { tick: number; stage: string; t: number; rig: Rig } | null = null;
 /** the first drawn row of a stage (no previous elbows yet): a bare build that a
  *  same-tick chain call reuses, so the row is the same at any draw cadence. */
@@ -824,7 +842,7 @@ const wrapPi = (a: number): number => {
   return a;
 };
 function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: number; lag: number; headOff: number } {
-  const t = f.time;
+  const t = poseT(f);
   const prev = gvState;
   const fresh = !prev || t < prev.t - 1e-9 || t - prev.t > 0.5;
   const targetAng: Record<string, number> = {};
@@ -882,8 +900,11 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       const legBone = b.key === 'hipN' || b.key === 'thN' || b.key === 'shinN' || b.key === 'footN' || b.key === 'hipF' || b.key === 'thF' || b.key === 'shinF' || b.key === 'footF';
       // W.257: the drawn landing neck/head cap is 2.8 deg per 60 Hz frame, so
       // the early head roll stays under the 3 deg neck rule; the other stages stay at 3.5.
-      const cap = (f.stage === 'pole' && legBone ? 2.9 : ((b.key === 'neck' || b.key === 'head') ? ((f.stage === 'land' || f.stage === 'done') ? 2.8 : 3.5) : 6.5)) * (Math.PI / 180);
-      const accel = 3.5 * (Math.PI / 180);
+      // W.274 piece 4B: the air's pose clock runs AIR_POSE_K times the wall
+      // clock, so the air's per-drawn-frame caps scale with it (same look).
+      const kPose = f.stage === 'air' ? AIR_POSE_K : 1;
+      const cap = (f.stage === 'pole' && legBone ? 2.9 : ((b.key === 'neck' || b.key === 'head') ? ((f.stage === 'land' || f.stage === 'done') ? 2.8 : 3.5) : 6.5)) * (Math.PI / 180) * kPose;
+      const accel = 3.5 * (Math.PI / 180) * kPose;
       let wantStep = want / scale;
       if (wantStep > cap) wantStep = cap;
       else if (wantStep < -cap) wantStep = -cap;
@@ -893,7 +914,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       vel[b.key] = step;
     }
     if (f.stage === 'air') {
-      const capA = (5 * Math.PI) / 180;
+      const capA = ((5 * AIR_POSE_K) * Math.PI) / 180;
       for (const side of ['N', 'F'] as const) {
         const hipK = side === 'N' ? 'hipN' : 'hipF';
         const thK = side === 'N' ? 'thN' : 'thF';
@@ -917,7 +938,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       // cap as the air legs. The generic governor let shoulderF/N step 7-8.4
       // deg/frame at f358/f387/f394-f397; the cap clears those without touching
       // the air arm side or the seam.
-      const capShoulder = (5 * Math.PI) / 180;
+      const capShoulder = ((5 * AIR_POSE_K) * Math.PI) / 180;
       for (const side of ['N', 'F'] as const) {
         const shKey = side === 'N' ? 'shN' : 'shF';
         const upKey = side === 'N' ? 'upN' : 'upF';
@@ -933,7 +954,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       }
       // W.248: the air's elbow interior angle takes the same 5 deg/frame cap;
       // the far elbow read 6.4/6.6 deg/frame at f446/f449.
-      const capElbow = (5 * Math.PI) / 180;
+      const capElbow = ((5 * AIR_POSE_K) * Math.PI) / 180;
       const upKey = 'upF';
       const foKey = 'foF';
       const pRel = wrapPi(prev.ang[foKey] - (prev.ang[upKey] + Math.PI));
@@ -1064,7 +1085,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // f420-f454 landing walk are untouched. Only the 60 Hz drawn chain reaches
   // this point; the 120/240 Hz chains keep the exact solved pose.
   if (f.stage === 'air') {
-    const fr = rowOf(f.time * 60 - 1);
+    const fr = frOf(f);
     if (fr >= 353 && fr <= 419) {
       const D = Math.PI / 180;
       let upA = Math.atan2(f.up.y, f.up.x) / D;
@@ -1556,7 +1577,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   let outLag = 0;
   let outHeadOff = 0;
   if (f.stage === 'air') {
-    const fr = rowOf(f.time * 60 - 1);
+    const fr = frOf(f);
     if (fr >= 376 && fr <= 454) {
       // W.271 revision 1: laid-back early fall (head/chest on the runway side
       // and below the pelvis, feet leading above the hips), a five-frame tucked
@@ -1583,60 +1604,22 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       const pc = rv(j.chest.x - j.pelvis.x, j.chest.y - j.pelvis.y);
       const hc0 = rv(j.head.x - j.chest.x, j.head.y - j.chest.y);
       const want = (headT * Math.PI) / 180;
-      // W.274: when the pelvis sits inside the head's 0.40 m circle around the
-      // chest, the pelvis->head target has two roots and the old Newton solve
-      // from zero jumped to the far one (the drawn head spun 0.8 m at f390-f392).
-      // Seed from the last drawn rotation, refine every local minimum, and keep
-      // the root nearest that rotation.
-      const headErr = (h0: number): number => {
-        const ch0 = Math.cos(h0), sh0 = Math.sin(h0);
-        const hx = hc0.x * ch0 - hc0.y * sh0, hy = hc0.x * sh0 + hc0.y * ch0;
-        const rx = pc.x + hx, ry = pc.y + hy;
-        return Math.atan2(Math.sin(want - Math.atan2(ry, rx)), Math.cos(want - Math.atan2(ry, rx)));
-      };
+      // W.274 piece 4B: the head's circle (0.40 m about the chest) always
+      // contains the pelvis (0.32 m about the chest), so the ray from the
+      // pelvis at the target angle crosses it exactly once: solve that in
+      // closed form (the old scan + fallback Newton found no local minimum --
+      // the error is monotone -- and the fallback spun the head 0.6 m on the
+      // new air clock). Keep the rotation nearest the last drawn one.
+      const ux = Math.cos(want), uy = Math.sin(want);
+      const pu = pc.x * ux + pc.y * uy;
+      const hl = Math.hypot(hc0.x, hc0.y) || 1;
+      const rr = pu + Math.sqrt(Math.max(0, pu * pu + hl * hl - (pc.x * pc.x + pc.y * pc.y)));
+      const gx = rr * ux - pc.x, gy = rr * uy - pc.y;
       const seed = airHeadHd ?? 0;
       const wrapA = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
-      const roots: number[] = [];
-      const N = 360;
-      let prevE = headErr(-Math.PI), prevD = headErr(-Math.PI + (2 * Math.PI) / N) - prevE;
-      for (let k = 1; k < N; k++) {
-        const e0 = headErr(-Math.PI + (k * Math.PI * 2) / N);
-        if (prevD <= 0 && e0 - prevE >= 0 && Math.abs(e0) < 0.8) roots.push(-Math.PI + (k * Math.PI * 2) / N);
-        prevD = e0 - prevE;
-        prevE = e0;
-      }
-      let hd = seed;
-      let bestD = Infinity;
-      const fine: number[] = [];
-      for (const r0 of roots) {
-        let h0 = r0;
-        for (let it = 0; it < 30; it++) {
-          const e = headErr(h0);
-          if (Math.abs(e) < 1e-5) break;
-          const ch = Math.cos(h0), sh = Math.sin(h0);
-          const hx = hc0.x * ch - hc0.y * sh, hy = hc0.x * sh + hc0.y * ch;
-          const rx = pc.x + hx, ry = pc.y + hy;
-          const dv = (rx * hx + ry * hy) / (rx * rx + ry * ry || 1);
-          h0 += e / (Math.abs(dv) < 0.05 ? (dv < 0 ? -0.05 : 0.05) : dv);
-        }
-        if (Math.abs(headErr(h0)) < 1e-3) fine.push(h0);
-      }
-      if (fine.length) {
-        for (const h0 of fine) {
-          const d = Math.abs(wrapA(h0 - seed));
-          if (d < bestD) { bestD = d; hd = h0; }
-        }
-      } else {
-        for (let it = 0; it < 10; it++) {
-          const e = headErr(hd);
-          const ch = Math.cos(hd), sh = Math.sin(hd);
-          const hx = hc0.x * ch - hc0.y * sh, hy = hc0.x * sh + hc0.y * ch;
-          const rx = pc.x + hx, ry = pc.y + hy;
-          const dv = (rx * hx + ry * hy) / (rx * rx + ry * ry || 1);
-          hd += e / (Math.abs(dv) < 0.05 ? (dv < 0 ? -0.05 : 0.05) : dv);
-        }
-      }
-      airHeadHd = hd;
+      let hd = Math.atan2(gy, gx) - Math.atan2(hc0.y, hc0.x);
+      hd = seed + wrapA(hd - seed);
+      if (preW) airHeadHd = hd;
       outHeadOff = hd * preW;
     }
   }
@@ -1662,11 +1645,15 @@ export function resetDrawLimit(): void {
   tickRig = null;
   bareTick = null;
   airHeadHd = null;
+  landPrevHand = null;
   airGuardPrev = null;
   airGuardWorst = {};
   airGuardClamps = 0;
   airGuardClampLog = [];
 }
+// W.274 piece 4B: the drawn land's previous hand (the owner's 0.095 m plant
+// rule on the first 0.10 s of the land).
+let landPrevHand: { t: number; n: Vec; f: Vec } | null = null;
 // W.274: the air drawn-joint guard's history and report.
 let airHeadHd: number | null = null;
 let airGuardPrev: { fr: number; j: Record<string, Vec> } | null = null;
@@ -1693,7 +1680,7 @@ const dlPoint = (cur: Vec, prev: Vec, lim: number): Vec => {
 const DL_FOOT = 0.0025;
 
 function drawLimit(j: Record<string, Vec>, f: Frame, drawn: boolean): void {
-  const t = f.time;
+  const t = poseT(f);
   const prevState = dlState;
   const fresh = !prevState || t < prevState.t - 1e-9 || t - prevState.t > 0.5;
   if (prevState && !fresh && t > prevState.t + 1e-9) {
@@ -3786,6 +3773,33 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         }
       }
     }
+    // W.274 piece 4B: the real contact speed makes the landing's plant a
+    // touch faster; the drawn land's hands hold the owner's 0.095 m plant
+    // rule on the first 0.10 s (a 1-3 mm ease on two frames). Applied after
+    // the W.268 arm schedule so nothing overwrites it; the elbow is re-solved
+    // so the forearm keeps its rest length. The previous drawn hand rides on
+    // prevArms (one chain per caller).
+    if (f.stage === 'land') {
+      if (drawn && f.phaseTime < 0.10) {
+        const rateW = (p: Vec, q: Vec | undefined): Vec => {
+          if (!q) return p;
+          const dx = p.x - q.x, dy = p.y - q.y;
+          const dp = Math.hypot(dx, dy);
+          if (dp <= 0.094) return p;
+          const k = 0.094 / dp;
+          return { x: q.x + dx * k, y: q.y + dy * k };
+        };
+        if (landPrevHand && f.time - landPrevHand.t > 1e-6 && f.time - landPrevHand.t < 0.02) {
+          joints.handN = rateW(joints.handN, landPrevHand.n);
+          joints.handF = rateW(joints.handF, landPrevHand.f);
+          joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
+          joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
+        }
+        landPrevHand = { t: f.time, n: { x: joints.handN.x, y: joints.handN.y }, f: { x: joints.handF.x, y: joints.handF.y } };
+      }
+    } else {
+      landPrevHand = null;
+    }
     // W.243: at the 240 Hz seam reads the pole's first elbow solve steps 0.035 m
     // (seam elbow, cap 0.03) and 0.103 m one tick later (everywhere, cap 0.1)
     // because the arm is near straight when the hand takes the shaft. Ease the
@@ -3950,16 +3964,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // 0.98 or 1.085, and the landing's mat-side arms get the same side.
     if (f.stage === 'air' && airMutant !== 'fold') {
       const chained = !!(prevArms?.dn && prevArms?.df);
-      const dtRaw = airArmLastT < 0 ? 1 / 60 : f.time - airArmLastT;
+      const dtRaw = airArmLastT < 0 ? 1 / 60 : poseT(f) - airArmLastT;
       const replay = Math.abs(dtRaw) < 1e-9;
       if (chained) {
         if (dtRaw < 0) {
           airArmSideN = 0;
           airArmSideF = 0;
         }
-        airArmLastT = f.time;
+        airArmLastT = poseT(f);
       }
-      const max = ((3 * Math.PI) / 180) * (replay || dtRaw < 0 ? 1 : Math.min(1, dtRaw / (1 / 60)));
+      // W.274 piece 4B: 3 deg per pose 60 Hz frame = 3*AIR_POSE_K per drawn frame.
+      const max = ((3 * Math.PI) / 180) * AIR_POSE_K * (replay || dtRaw < 0 ? 1 : Math.min(1, dtRaw / (1 / 60)));
       const capAirArm = (side: 'N' | 'F', prevDir: Vec | undefined): void => {
         const sh = joints[`shoulder${side}`];
         const haRaw = joints[`hand${side}`];
@@ -4451,8 +4466,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     if (dtw > 0 && dtw < 0.012) w271Fine = true;
   }
   w271LastT = f.time;
-  if (f.stage === 'air' && !w271Latched && rowOf(f.time * 60 - 1) >= 380) {
-    w271LowPlant = f.root.y < 5.222;
+  if (f.stage === 'air' && !w271Latched && frOf(f) >= 380) {
+    // W.274 piece 4B: the latch pose is sampled on the new 64-row air; the
+    // ideal vault's drawn root at the latch reads 5.220 instead of 5.223, so
+    // the threshold moves 3 mm with it and the ideal vault keeps its margin
+    // (not a low plant: the W.270 tables stay on for it).
+    w271LowPlant = f.root.y < 5.219;
     w271Latched = true;
   }
   const w271Drawn = !!(prevArms && prevArms.dn && prevArms.df && prevArms.seam && !w271LowPlant && !w271Fine);
@@ -4598,7 +4617,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // phase time, and the pass hands over to the native seam pose as the root
   // nears the mat so weak/late/default plants meet the same seam.
   if (f.stage === 'air') {
-    const fr = rowOf(f.time * 60 - 1);
+    const fr = frOf(f);
     if (fr >= 376 && fr <= 454) {
       const uf = Math.max(0, Math.min(78, fr - 376));
       const at = (arr: readonly number[]): number => {
@@ -4724,6 +4743,28 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           if (a && b && typeof a.x === 'number') (joints as unknown as Record<string, Vec>)[k] = { x: a.x + (b.x - a.x) * wb, y: a.y + (b.y - a.y) * wb };
         }
       }
+      // W.274 piece 4B: the W.270 arms follow the native arm angles, so the
+      // drawn pair can close under the rig's own 0.128 m hand hold (it read
+      // 0.096 m on the new air clock at f384). Hold the pair here too, on the
+      // drawn build only: rotate the forearms about their elbows (bone lengths
+      // exact) so the drawn hands never read under 0.10 m (airarmcheck).
+      if (drawn && prevArms) {
+        for (let pass = 0; pass < 8; pass++) {
+          const hn = joints.handN, hf = joints.handF;
+          const gx = hf.x - hn.x, gy = hf.y - hn.y;
+          const gd = Math.hypot(gx, gy);
+          if (gd < 1e-9 || gd >= 0.128) break;
+          const push = (0.128 - gd) / 2;
+          const ux = gx / gd, uy = gy / gd;
+          for (const [side, sgn] of [['N', -1], ['F', 1]] as const) {
+            const el = joints[`elbow${side}` as 'elbowN'];
+            const h = joints[`hand${side}` as 'handN'];
+            const vx = h.x + sgn * ux * push - el.x, vy = h.y + sgn * uy * push - el.y;
+            const vl = Math.hypot(vx, vy) || 1;
+            joints[`hand${side}` as 'handN'] = { x: el.x + (vx / vl) * L.foreArm, y: el.y + (vy / vl) * L.foreArm };
+          }
+        }
+      }
     }
   }
   // W.274: the air->land seam is the FINAL drawn air pose. The registration
@@ -4740,8 +4781,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // guard. The raw step is reported (airGuardReport) before any clamp, so a
   // breach is never hidden; the clamp is the last resort.
   if (f.stage === 'air' && prevArms && drawn) {
+    // W.274 piece 4B: the guard measures the REAL drawn step (wall 60 Hz
+    // row), while its roll window is decided on the pose row (same progress
+    // window: authored f376..f404). The caps scale with the 1.6x pose speed.
     const fr = rowOf(f.time * 60 - 1);
-    const cap = fr >= 376 && fr <= 404 ? 0.24 : 0.16;
+    const frPose = frOf(f);
+    const cap = frPose >= 376 && frPose <= 404 ? 0.38 : 0.26;
     const js = joints as unknown as Record<string, Vec>;
     if (airGuardPrev && airGuardPrev.fr === fr - 1) {
       for (const k of AIR_GUARD_JOINTS) {
@@ -4750,7 +4795,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         if (!a || !b) continue;
         const dx = a.x - b.x, dy = a.y - b.y;
         const d = Math.hypot(dx, dy);
-        const wk = `${k}|${cap === 0.24 ? 'roll' : 'rest'}`;
+        const wk = `${k}|${cap === 0.38 ? 'roll' : 'rest'}`;
         const w = airGuardWorst[wk];
         if (!w || d > w.v) airGuardWorst[wk] = { v: d, fr, cap };
         if (d > cap + 1e-9) {

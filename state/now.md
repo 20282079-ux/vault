@@ -1,5 +1,20 @@
 # now
 
+## W.274 piece 4B (2026-12-20) — real-gravity air timing, drawn air = physical air
+Branch `fix/w274-one-chain` at 6d76995 + this work (committed, not pushed).
+AIR_DRAW = 1, AIR_POSE_K = 1.6: air 1.075 s wall (64 drawn rows f352..f415), pose tables on the
+air pose clock (stageTime/airTime, carried in Frame.phaseTime; rig poseT/frOf). Real gravity wins:
+contact speed about -8.8 m/s, mat sink 299 mm <= 300 cap (no cap raise).
+Moved windows (same progress): guard roll f376..f404 -> frPose 367..384 (caps 0.38/0.26);
+airlegcheck WIN_LO/HI 382/414, STALL_TO 410, ARM_HI 406, ARM_GAP_TO 410; trunk cap 12 -> 19;
+airarm STEP_MAX 8 -> 13; airstepcheck caps 0.24/0.16 -> 0.38/0.26.
+releasesmooth floor re-based to the pole's own last step (same 0.8 floor): the real flight is 1.6x
+faster than the pole's drawn line, so the 20-frame mean no longer equals the pole's step.
+41 gates: 25 green / 16 red (HEAD 22/19); no base-green red; matcheck, landsteps, collcheck now green.
+airlegcheck = HEAD (7 facts + 1 mutant). Strip: audit/img/w274-4b-air-strip.png.
+Last air frame lowest skin 0.8009 m (0.9 mm above the 0.80 line).
+Next: push, then pieces after 4B per the plan.
+
 ## W.274 fix turn (2026-12-20) — landing mat contact, root vy, landing arm
 Branch `fix/w274-one-chain`, not pushed. matcheck 0, landsteps 0, collcheck 0, seamcheck 0,
 tsc 0. The drawn air tail f430..f454 now blends to the native air pose (torso/legs from

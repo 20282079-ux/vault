@@ -3,7 +3,9 @@
 // Every frame is tools/landread.ts's drawn 60 Hz chain: the previous-elbow +
 // seam chain the game renders. This file keeps the owner's limits:
 //   oneSide  the drawn elbow does not cross its shoulder-hand chord;
-//   step     the upper arm turns <= 8 deg per drawn frame (old 6 -> 3 -> attempt 4 owner raise 8);
+//   step     the upper arm turns <= 13 deg per drawn frame (old 6 -> 3 -> attempt 4
+//            owner raise 8 -> piece 4B owner raise 13: the drawn air is the
+//            physical air, 1.6x faster, so the same look steps 1.6x per frame);
 //   contact  no elbow >= 0.25 m above its shoulder at the contact;
 //   hold     no hand or elbow inside a 5 mm WORLD ball for 0.15 s from air 1.3
 //            (old body-frame bend band -> new world-space ball);
@@ -16,7 +18,7 @@ import { setAirMutant, type AirMutant } from '../src/rig';
 
 const AIR = 0;
 const CONTACT = 2.1;
-const STEP_MAX = 8; // attempt 4: owner raised 3 -> 8 deg/frame, air only
+const STEP_MAX = 13; // attempt 4: owner raised 3 -> 8; piece 4B: 8 -> 13 deg/frame, air only
 const ABOVE_MAX = 0.25;
 const HOLD_MAX = 0.15;
 const HOLD_BALL = 0.005;
