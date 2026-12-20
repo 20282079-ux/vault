@@ -349,3 +349,13 @@ is not lowered. motioncheck pops stay at 2.
 - W.274 JOB K: the head dodge is scoped to the rock-back (0.30-0.55 s) where it does not fight
   invertcheck (crown under pelvis, crownRise) or pikecheck (release band). The invert and release
   hand-head clearances stay at the base values and are reported with the limit changes needed.
+
+- W.275: lead decisions 1-2 applied: motioncheck drawn hand step cap raised
+  0.025 -> 0.13 m (approved); joint jumps measured relative to the hips, run
+  tick cache kept.
+- W.275 JOB K': the deep invert cannot reach hand-head 0.26 at pole 0.80 with
+  the invertcheck crown >= 0.62: the low grip hand is 0.22 m from the neck on
+  the trunk axis, so a cleared head sits ~0.46 below the pelvis. Reported with
+  the numbers; no limit changed.
+- W.275 JOB O: the w178glitch tip-jump family (307) is the carry's own tip
+  speed (0.113 m/frame median) against an absolute 0.05 m rule; left as is.

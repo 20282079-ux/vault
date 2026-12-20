@@ -934,3 +934,21 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
   hand-head 0.26 -> 0.08 at the invert.
 - 41 gates on the final tree: 32 green / 9 red. All 31 base-green gates green; tuckcheck new
   green; headcheck red (1 fact). No gate limit changed.
+
+## W.275 (2026-12-20) — branch w275-next on c80b4f8 (cbd936b rules, 6ceb3ea N, d8195f6 P, f30ad8c O, a0377d6 M; K' not committed)
+
+- Rules (lead decisions 1-2): motioncheck drawn hand cap RAISED 0.025 -> 0.13 m
+  (measure unchanged); joint step relative to the hips, 0.12 m/frame kept, run
+  tick cache kept. motioncheck 24 -> 17 problems, no run->run jumps.
+- JOB M: airshape PASS (near 53.6, far 61.3, span 0.53, hand-head 0.33, hold
+  0.127 s); airarmcheck, airlegcheck, landsteps, seamarm, seamcheck, posecheck
+  PASS; w178glitch 480 -> 483.
+- JOB N: footcheck PASS (hinge from the drawn shin/toe vectors; 3/3 mutants).
+- JOB O: w178glitch 509 -> 480 (chest-shoulder bone kept in the air tail; 98 ->
+  69 bone frames). Families: tip jump 307 (rule issue), bone 98, angle pop 95.
+- JOB P: TAKEOFF_BLEND 0.18 -> 0.24 s; anklecheck 6.67 -> 5.62 deg/frame PASS.
+- JOB K': blocked. hand-head 0.081 at pole 0.81; the low grip is 0.22 m from
+  the neck at 17 deg off the trunk; 0.26 clearance forces the crown to 0.46
+  (max straight reach 0.722 m). Needed: narrower invert grip or invertcheck
+  crown 0.62 -> 0.46 + crownRise 0.002 -> 0.025 with pikecheck 160 -> 159.4,
+  or headcheck hand-head 0.26 -> 0.08 at the invert.

@@ -1,5 +1,88 @@
 # now
 
+## W.275 (2026-12-20) — branch w275-next, on top of c80b4f8
+
+Commits (one per job, not pushed): cbd936b motioncheck rules (lead decisions 1-2),
+6ceb3ea JOB N, d8195f6 JOB P, f30ad8c JOB O, a0377d6 JOB M, then this state commit.
+JOB K' is not committed (blocked, see below).
+41 gates on the final tree: 35 green / 6 red. Red: motioncheck (17 problems,
+rule-set per lead decisions 1-2), turncheck, swingtime, formcheck, w178glitch
+(483), headcheck (hand-head 0.081 at pole 0.81). New green: airshape, footcheck,
+anklecheck (were red); tuckcheck and posecheck stay green.
+
+### Lead decisions 1-2 (cbd936b) — motioncheck
+- RAISED LIMIT (approved by lead): drawn hand step cap 0.025 -> 0.13 m per
+  240 Hz sample. Measure unchanged (drawn chain, prevArms threaded, relative to
+  its own shoulder). 60 Hz turn cap unchanged.
+- Drawn joint-jump rule measures each joint relative to the hips (the hip
+  midpoint); relative cap 0.12 m/frame kept. The run's 60 Hz tick cache stays.
+- motioncheck 24 -> 17 problems: all run->run 37-38 cm joint jumps gone; hand
+  facts: only early swing 31.29 cm @0.447 near > 0.13; turn facts unchanged
+  (8.7-11.8 deg vs 6.8). Remaining joint jumps are air->air pops relative to
+  the hips: toeN 22 cm #1451, toeF 40 cm #1495, handN 47 cm #1483.
+
+### JOB M (a0377d6) — late-air arms open and clear of the head: airshape PASS
+- airshape was 4 red: near elbow 82.1 deg at air 1.70, far 90.6 at 1.62 (want
+  72/85), hand-shoulder 0.439 (want 0.44), hand-head 0.22 at 1.67 (want 0.30).
+- Cause: near tail polar path closed to r 0.462 at the seam; far arm angle
+  blend to the native folded arm. Both arms now hold r 0.535-0.590, near phi
+  101.6 -> 22 evenly (3.6 deg/row), far phi 40 -> -10; hands >= 0.30 apart
+  and >= 0.30 from the head.
+- airshape PASS: near elbow 53.6, far 61.3, hand-shoulder min 0.53,
+  hand-head min 0.33, hold 0.127 s. airarmcheck PASS (upper-arm step 9.4 deg,
+  elbow 0.22 m at the contact), airlegcheck PASS (hands >= 0.30), landsteps,
+  seamarm, seamcheck, posecheck PASS. motioncheck 17. w178glitch 480 -> 483.
+  (airstepcheck, not one of the 41: near hand 0.279 at f412 > 0.26, 3 clamps.)
+
+### JOB N (6ceb3ea) — footcheck: ankle hinge from the drawn shin/toe vectors
+- The hinge read a stored label, so a toe flipped 180 deg on the shin read
+  153-171 deg and passed (2/3 mutants). Now computed from the drawn geometry;
+  mutants break the vectors. footcheck PASS, 3/3 zeroing mutants; real flight
+  unchanged (hinge 107..180, foot vs travel 97 deg at t=2.16).
+
+### JOB O (f30ad8c) — w178glitch families, largest fixed
+- Base families (485 drawn frames, 509 problems): tip jump 307, bone length
+  98, angle pop 95, seam position 3, joint pop 3, limb through the torso 2,
+  seam speed 1.
+- Tip jump 307: the carried pole tip's step against the body (its own median
+  0.113 m/frame, absolute 0.05 m rule): the carry's real speed; a rule issue,
+  not a pose defect, not touched (needs lead).
+- Bone length 98: the air tail blended the drawn shoulder toward the native
+  shoulder (on the native chest) while the chest stayed on the drawn trunk
+  path: chest-shoulderN/F stretched 0.154 -> 0.176 m at f408 (2.18 cm, 35+15
+  frames). Fixed: the blended shoulder turns about the drawn chest at the
+  drawn bone length. w178glitch 509 -> 480; bone length 98 -> 69 (largest
+  now 1.31 cm at f260, the run, base defect). After M: 483.
+
+### JOB P (d8195f6) — anklecheck 6.67 -> 5.62 deg/frame
+- TAKEOFF_BLEND 0.18 -> 0.24 s: the near foot pitch ramps 122 deg over the
+  blend; peak 6.67 at 0.117 s -> 5.62 at 0.220 s (limit 6.5). anklecheck PASS;
+  posecheck, runcheck, footcheck, airfootcheck, seamcheck, landsteps, pincheck,
+  kneedir, legcheck, chaincheck, carrycheck, landread, releasesmooth,
+  polecheck PASS.
+
+### JOB K' — blocked (not committed)
+- headcheck on the final tree: hand-head 0.081 m at pole 0.81 (want 0.26);
+  rows 0.70: 0.277, 0.80: 0.084, 0.90: 0.311; look-up 24.5, reversals 3
+  (0.08 s), snap 3.7, torso 0.157, shoulders 0.139, arms 0.018.
+  invertcheck PASS (crown 0.67, crownRise 0.0 cm), pikecheck PASS (0.96:
+  169.6/170.5/170.1), bodycheck, chaincheck PASS.
+- Why a deep invert cannot reach it: at pole 0.80 the low grip hand sits 0.22 m
+  from the neck at 17 deg off the trunk axis; the head (0.232 m from the neck)
+  needs >= 74 deg off the hand's bearing for 0.26 m clearance. The rig's full
+  straight reach pelvis->chest 0.321 + neck 0.169 + head 0.232 = 0.722 m, so
+  the crown can deepen at most 0.67 -> 0.72 (+0.05); at 74 deg off the axis
+  the crown is 0.46-0.47 (0.321*cos34 + 0.169 + 0.232*cos74 = 0.47).
+- Numbers tried: full-pole dodge with no crown limit: hand-head 0.304 at 0.80
+  with crown 0.46 -> invertcheck FAIL (crown < 0.62, crownRise dip 2.4 cm) and
+  pikecheck release 159.4 < 160. Dodge limited to crown >= 0.62: best 0.230 at
+  0.762, 0.250 at 0.800, 0.259 at 0.808; 0.80 stays 0.084 until 0.77.
+  Rock-back-only dodge (W.274, kept): 0.265 at 0.49.
+- Needed: lower the grip width at the invert, or let the invertcheck crown
+  0.62 -> 0.46 and crownRise 0.002 -> 0.025 with pikecheck release 160 -> 159.4
+  (then hand-head 0.304 at 0.80 and 0.265 at 0.96), or headcheck hand-head
+  0.26 -> 0.08 at the invert. No limit was changed.
+
 ## W.274 jobs H/I/J/K (2026-12-20) — branch w274-next, on top of 5b25645
 
 Commits (one per job, not pushed): 6a9d506 H, be781b1 J, 9c031c4 K. JOB I is not committed (blocked, see below).
