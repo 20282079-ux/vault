@@ -231,6 +231,7 @@ export function measureLandAngles(j: LandJoints, up: Vec): LandAngles {
 }
 
 let lastAir: LandSeam | null = null;
+let lastAirAt = -1;
 
 /** W.119h: the free arm's 0.50 key IS the IK's own output at 0.50, derived once
  *  per seam and cached. The 0.50-1e-6 pose is the IK's last frame (the switch is
@@ -351,9 +352,10 @@ export function freeTriple50(seam: LandSeam, pad?: (x: number, cx: number) => nu
 
 /** buildRig calls this on every air frame. The x of each contact and the pad
  *  function are measured here, not typed. */
-export function noteAirLandSeam(j: LandJoints, root: Vec, up: Vec, padAt: (x: number, cx: number) => number): void {
+export function noteAirLandSeam(j: LandJoints, root: Vec, up: Vec, padAt: (x: number, cx: number) => number, atTime?: number): void {
   const bones = {} as Record<BoneKey, number>;
   for (const [k, a, b] of BONES) bones[k] = len(sub(j[b], j[a]));
+  lastAirAt = atTime ?? -1;
   lastAir = {
     angles: measureLandAngles(j, norm(up)), root: { x: root.x, y: root.y }, up: norm(up), joints: j, bones,
     contacts: {
@@ -727,9 +729,17 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
     const rawAnkle = sub(toe2, mul(footDir, boneFoot));
     const ankle2 = add(hip, norm(sub(rawAnkle, hip)), chord);
     const toe3 = add(ankle2, footDir, boneFoot);
-    const sideK = h === 'N'
-      ? sgn(sub(s.ankleN, s.hipN), sub(s.kneeN, s.hipN)) || 1
-      : sgn(sub(s.ankleF, s.hipF), sub(s.kneeF, s.hipF)) || 1;
+    // W.274: a nearly straight seam leg (the knee within 3 cm of the hip->ankle
+    // chord) has no usable side in the cross product; it takes the body's UP
+    // side (the knees-up catch), so the landing's near knee cannot solve onto
+    // the mat side (the thigh then sat 8 cm inside the dented foam at 0.14-0.22).
+    const kneeSide = (hp: Vec, kn: Vec, an: Vec): number => {
+      const ch = sub(an, hp);
+      const off = cross(ch, sub(kn, hp)) / (len(ch) || 1);
+      if (Math.abs(off) >= 0.03) return Math.sign(off) || 1;
+      return Math.sign(cross(ch, up)) || 1;
+    };
+    const sideK = kneeSide(h === 'N' ? s.hipN : s.hipF, h === 'N' ? s.kneeN : s.kneeF, h === 'N' ? s.ankleN : s.ankleF);
     const knee2 = solve2(hip, ankle2, boneHip, boneShin, sideK);
     return { knee: knee2, ankle: ankle2, toe: toe3 };
   };
@@ -751,6 +761,11 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
 
 /** The one landing curve. `seam` is the air's last drawn frame; `padAt` is the
  *  live foam (the sim passes its dent). At 0.000 the seam is returned exactly. */
+/** W.274: true when the air seam was noted for the 60 Hz tick containing `t`. */
+export function airSeamAtTick(t: number): boolean {
+  return lastAir !== null && lastAirAt >= 0 && Math.abs(lastAirAt - Math.floor(t * 60 + 1e-6) / 60) < 1e-4;
+}
+
 export function landPose(
   t: number,
   seam?: LandSeam | null,
@@ -764,7 +779,10 @@ export function landPose(
     // W.249: the near arm is on its +1 chest-normal side from land 0 too, so
     // the first seam blend step does not have to cross the chord (the air->land
     // hand-over itself is the reported older seam, not an inside-land step).
-    const j0 = { ...from.joints };
+    // W.274: a DEEP copy: the sim hands lp.joints.handN/F to its own IK and
+    // the seam's joints must not alias them.
+    const j0 = {} as typeof from.joints;
+    for (const k of Object.keys(from.joints) as (keyof typeof from.joints)[]) j0[k] = { x: from.joints[k].x, y: from.joints[k].y };
     if (j0.shoulderN && j0.handN && j0.chest && j0.pelvis) {
       const upB = norm(from.up);
       const sCh = norm(sub(from.joints.chest, from.joints.pelvis));

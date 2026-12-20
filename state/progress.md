@@ -885,3 +885,21 @@ land f455-523, camera 1280x720.
   carries the stance's lastLift (knee step 0.675 -> 0.224 rad).
 - Verified: tsc 0; runcheck, carrycheck, gripcheck, camcheck, chaincheck, kneedir
   PASS. Gates in audit/gates-after4.txt.
+
+## W.274 fix turn (2026-12-20): landing mat contact, root vy, landing arm (fix/w274-one-chain)
+- sim.ts: at the contact trigger the air seam is registered (one stateful air build with a
+  dummy prevArms; skipped when a drawn air build already noted the seam for this 60 Hz tick).
+  It replaces the missing seam that gave the 240 Hz chains a 0.88 m root and the 62 cm clip.
+- rig.ts: W.268 land arm table restored to the base 207ee7a table; the W.274 seam re-note
+  block in the land copy removed (W.116 uses f.landPose); seam registration deep-copies its
+  joints (no aliasing with the rig's live joints); the drawn air tail (f430..f454) blends
+  the torso and legs to the native air pose and the arms follow the native arm through the
+  W270 window (W270 arm table ends at 251 deg, hands 0.34 m at the seam: the clip).
+- landpose.ts: kneeSide (a nearly straight seam knee takes the body's up side); deep copy
+  of the seam joints at land 0.000; noteAirLandSeam takes the air time; airSeamAtTick().
+- Result (no cap changed): matcheck 0, landsteps 0, collcheck 0 (0 problems), seamcheck 0,
+  tsc 0. Root vy: -5.50 (air) -> -5.52 (contact) -> -5.33, -4.97, -4.63 (land 3 frames).
+  Sink 262 mm, bottom 0.221 s, still 0.0 mm, worst skin 6 mm below the 60 Hz measured
+  foam line (none below the mat top from land 0.00). Gates: 36/41 same as 2469ffb, 5
+  improved (matcheck, landsteps, archcheck, collcheck, camcheck), 0 regressed.
+  Air tail (f430..f454) changed: the drawn air is no longer untouched (conflict reported).

@@ -1,5 +1,5 @@
 import { bendBy, buildRig, chordBend, girdleAt, GRIP_IK_CLAMP, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, PRESS_ANGLE_FROM, PRESS_ANGLE_STOP, shinDir, thighDir } from './rig';
-import { landPose } from './landpose';
+import { airSeamAtTick, landPose } from './landpose';
 
 /** W.151 probe only: name a pipeline stage to skip it (env W151_SKIP). */
 
@@ -4352,6 +4352,28 @@ export class VaultSim {
       this.landSinkA = onFoam ? clamp(0.2 + 0.09 * this.landImpact, MAT_SINK_MIN, MAT_SINK_MAX) : 0.03;
       this.landSinkQ = clamp((v0d * this.landSinkT) / this.landSinkA - 1, 1.2, 8);
       this.landRootY0 = frame.root.y;
+      // W.274: THE LANDING'S SEAM IS THE CONTACT FRAME. Register this frame's
+      // own drawn pose as the air->land seam, rooted at the contact frame's
+      // root: the landing continues the contact frame's root (root vy stays
+      // continuous with the air) and starts from the pose the sim's air frame
+      // had here, in every chain (the 240 Hz tools, the drawn game chain and
+      // the collision scenarios). Without it a chain that does not draw the
+      // air had no seam: the land pose fell back to pad + ROOT_SKIN at root x
+      // 0.78 (a 4.4 m jump) with the hands 0.5 m through the foam.
+      {
+        // A COPY: the rig's live joint object is reused by later builds, and
+        // the seam must keep this frame's pose.
+        // W.274: one air build with a dummy prevArms: that turns on the rig's
+        // own seam registration (the pre-guard pose, refreshed in place to the
+        // pose after the air tables - the same seam the baseline had), while
+        // drawn=false keeps the final (post-guard) registration off. The bare
+        // build gave the toe at 4.74 (+14 cm at land 0.004) and the knee on
+        // the chord's low side; the post-guard pose did the same.
+        // Skip it when a drawn air build already noted the seam for this tick
+        // (the 60 Hz chain): that seam is the drawn f454's pose (toe 4.60) and
+        // the bare rail's pre-guard pose has the toe at 4.79.
+        if (!airSeamAtTick(frame.time)) buildRig(frame, { n: { x: 0, y: 0 }, f: { x: 0, y: 0 } } as never, false);
+      }
       this.matDent = 0;
       this.flexAt = { n: -1, f: -1 };
       this.landY = this.cm.y;

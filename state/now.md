@@ -1,5 +1,15 @@
 # now
 
+## W.274 fix turn (2026-12-20) — landing mat contact, root vy, landing arm
+Branch `fix/w274-one-chain`, not pushed. matcheck 0, landsteps 0, collcheck 0, seamcheck 0,
+tsc 0. The drawn air tail f430..f454 now blends to the native air pose (torso/legs from
+f430; arms follow the native arm through the W270 window). That changes the air, which the
+brief said to keep: the W270 tail pose is 0.1-0.6 m below the mat top at the seam, so the
+seam and the clip cannot both pass with the air untouched. No cap was changed. Remaining
+reds are the same 14 as at 2469ffb (tuckcheck, posecheck, airshape, motioncheck, formcheck,
+turncheck, swingtime, w178glitch, airfootcheck, footcheck, anklecheck, headcheck,
+apexcheck, airlegcheck).
+
 ## W.274 piece 4+5 attempt 4 (2026-12-20): branch reset to 207ee7a; named caps raised; blockers found
 Branch `fix/w274-one-chain` reset to the 207ee7a tree (b09c29d/6dbf840 dropped). Not pushed.
 Done: tools/airlegcheck.ts TRUNK_STEP_MAX 7 -> 12 deg/frame; tools/airarmcheck.ts STEP_MAX 3 -> 8 deg/frame

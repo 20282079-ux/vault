@@ -14,7 +14,7 @@
 //    from it, shifted toward the hand until the shoulder is at full extension.
 
 import { C, foamTopAt, type Frame, type Vec } from './sim';
-import { noteAirLandSeam, landPose, lastAirSeam } from './landpose';
+import { noteAirLandSeam } from './landpose';
 import { polePath, polePointOn } from './pole';
 
 export const L = {
@@ -1742,7 +1742,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // the tick, not of the call cadence.
   const fTick = tickOf(f.time);
   const fT = f.time;
-  let landSeamDrawn: ReturnType<typeof lastAirSeam> = null;
   if (prevArms && drawn) {
     // W.274: one row per tick, keyed by the tick alone: a stage change inside
     // a tick (the air starts at t=5.8708, mid tick 352) must not build a second
@@ -3102,28 +3101,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // may overwrite a joint after this. The pose builds all 17 joints from the
   // 17 angles and the constant bone lengths; this block only copies them.
   if (f.landPose && (f.stage === 'land' || f.stage === 'done') && f.landPose.joints) {
-    let lpNow = f.landPose!;
-    // W.274: the landing's first five frames come from the DRAWN air seam (the
-    // drawn last air pose), not from whatever air pose the sim's own landPose
-    // call last registered. The old seam made the hand jump 1 m and the toe
-    // 0.5 m at land 0.004. Only the stage-change frame carries prevArms.seam;
-    // the later entry frames reuse the seam registered from it.
-    {
-      const ltW = f.stage === 'done' ? 1.15 : f.phaseTime;
-      const ds = prevArms?.seam;
-      if (ltW < 0.083) {
-        const padW = (x: number, cx: number): number => foamTopAt(x, f.matDent, cx);
-        if (ds && ds.stage === 'air' && ds.pose && ds.root && ds.up) {
-          noteAirLandSeam({ ...ds.pose } as unknown as typeof joints, ds.root, ds.up, padW);
-        }
-        const seamNow = lastAirSeam();
-        if (seamNow && seamNow.joints) {
-          const sinkNow = Math.max(0, seamNow.root.y - lpNow.root.y);
-          const re = landPose(ltW, seamNow, padW, () => sinkNow);
-          if (re.joints) { lpNow = re; landSeamDrawn = seamNow; }
-        }
-      }
-    }
+    const lpNow = f.landPose!;
+    // W.274: the seam is the sim's own contact-frame pose (registered by the
+    // contact trigger through noteAirLandSeam), not the drawn air tick: the
+    // land root continues the contact frame's root and the drawn air's tail
+    // ends in that same native pose.
     const p = lpNow.joints!;
     for (const k of Object.keys(p) as (keyof Joints)[]) joints[k] = { x: p[k].x, y: p[k].y };
     // W.256: DRAWN landing arms and head, independent of the late-air seam.
@@ -3462,7 +3444,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   let regAir: Record<string, Vec> | null = null;
   if (f.stage === 'air' && prevArms) {
     regAir = { ...joints } as unknown as Record<string, Vec>;
-    noteAirLandSeam(regAir as unknown as typeof joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx));
+    noteAirLandSeam(regAir as unknown as typeof joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx), f.time);
   }
 
   // W.149: THE NO-SWING RE-SEED. The input can leave a body at the crossing that
@@ -3781,56 +3763,22 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // side, comes down to the foam by f478 and the arm lies out along the mat
       // past the head. Both hands end on the foam, 1.18 m apart.
       const ARM_T0 = 0.004166666666666667;
-      const TH_N = [-158,-168.62,-175.07,-177.29,-178.16,-181.6,-186.14,-192.19,-199.21,-206.19,-213.72,-221.42,-229.43,-237.51,-244.77,-252.04,-259.37,-264.16,-258.19,-252.22,-246.26,-240.28,-234.23,-228.19,-222.22,-216.23,-210.25,-204.31,-199.88,-196,-192.27,-191.22,-190.17,-189.12,-188.07,-187.02,-185.98,-184.93,-183.88,-182.83,-181.78,-180.73,-179.68,-178.63,-177.59,-176.54,-175.49,-174.44,-173.39,-172.34,-171.29,-170.24,-169.2,-168.15,-167.1,-166.05,-165,-165,-165,-165,-165,-165,-165,-165,-165,-165,-165,-165,-165];
-      const PH_N = [-107,-107.44,-107.7,-107.8,-107.83,-107.97,-108.16,-108.41,-108.7,-108.99,-109.3,-109.62,-109.95,-110.28,-110.58,-110.88,-111.18,-111.38,-112.58,-113.78,-115,-116.24,-117.41,-118.58,-119.81,-121.06,-122.33,-123.58,-126.85,-130.71,-134.71,-136.25,-137.75,-139.23,-140.67,-142.09,-143.49,-144.86,-146.21,-147.55,-148.86,-150.16,-151.44,-152.71,-153.96,-155.19,-156.42,-157.63,-158.83,-160.01,-161.19,-162.35,-163.5,-164.64,-165.77,-166.89,-168,-168,-168,-168,-168,-168,-168,-168,-168,-168,-168,-168,-168];
-      const TH_F = [-124,-115.92,-109.39,-103.76,-97.21,-89.7,-86.66,-82.9,-78.72,-74.36,-69.47,-64.81,-60.32,-56,-52.01,-48.02,-44.01,-40.01,-36.01,-32.02,-28.91,-28.54,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17,-28.17];
+      const TH_N = [19.2349, 20.1281, 20.5806, 20.8826, 21.6351, 23.3763, 24.757, 25.998, 29.337, 37.174, 45.059, 52.95, 60.9284, 68.191, 75.4675, 82.7063, 89.7331, 95.8371, 101.807, 107.775, 113.74, 119.718, 125.765, 131.81, 137.782, 143.766, 149.755, 155.685, 160.123, 164.002, 167.732, 168.780769, 169.829538, 170.878308, 171.927077, 172.975846, 174.024615, 175.073385, 176.122154, 177.170923, 178.219692, 179.268462, 180.317231, 181.366, 182.414769, 183.463538, 184.512308, 185.561077, 186.609846, 187.658615, 188.707385, 189.756154, 190.804923, 191.853692, 192.902462, 193.951231, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0];
+      const PH_N = [-69.1793, -78.3031, -87.8469, -97.5629, -106.829, -115.088, -124.207, -133.193, -139.23, -138.489, -138.3, -133.546, -125.618, -119.793, -115.006, -111.861, -110.502, -111.383, -112.584, -113.781, -114.999, -116.242, -117.411, -118.575, -119.814, -121.063, -122.327, -123.577, -126.848, -130.709, -134.714, -136.249462, -137.752502, -139.225319, -140.670375, -142.089804, -143.485471, -144.859011, -146.211867, -147.545313, -148.860487, -150.158398, -151.439952, -152.705959, -153.957147, -155.19417, -156.41762, -157.628025, -158.825867, -160.011576, -161.185542, -162.348114, -163.499608, -164.640305, -165.770458, -166.89029, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0];
+      const TH_F = [-45.09368, -43.960873, -42.828067, -41.69526, -40.562453, -39.429647, -38.29684, -37.164033, -36.031227, -34.89842, -33.765613, -32.632807, -31.5, -31.5, -31.130499, -30.760998, -30.391497, -30.021996, -29.652494, -29.282993, -28.913492, -28.543991, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449];
       // Far rest hand sits on the raised head-side foam (surface 0.604 m):
       // phi 11.0 deg from index 22 on keeps its skin >= 0.005 m above it.
-      const PH_F = [-76,-68.45,-62.35,-57.09,-50.97,-43.95,-41.11,-37.6,-33.69,-29.62,-25.05,-20.69,-16.5,-12.47,-8.73,-5.01,-1.26,2.48,6.21,9.95,12.85,11.71,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11];
-      // W.274: THE ENTRY FRAMES START FROM THE DRAWN SEAM ARM. The first keys
-      // of both schedules are measured FROM the drawn air seam (lpNow.seam):
-      // the near arm turns by <= 10.6 deg a frame and the far by <= 8.1 deg,
-      // so the hands step 0.077 / 0.092 m at land 0.021 (caps 0.095 / 0.05)
-      // and the shoulder and elbow interiors stay under 16 / 12 deg a frame.
-      // A chain whose drawn air pose is the base one anchors on THAT seam.
-      const EN_N = [-0.0,0.1,0.1608,0.1817,0.1899,0.2223,0.2651,0.3221,0.3882,0.4539,0.5249,0.5974,0.6729,0.749,0.8174,0.8858,0.9549,1.0];
-      const EN_F = [0.0,0.085,0.1536,0.2129,0.2817,0.3607,0.3927,0.4322,0.4762,0.522,0.5735,0.6225,0.6697,0.7151,0.7571,0.799,0.8412,0.8833,0.9253,0.9673,1.0];
+      const PH_F = [38.05724, 38.59442, 38.61109, 38.134873, 36.912093, 34.498368, 31.107708, 29.575226, 29.208632, 27.938431, 26.416331, 24.780648, 22.976464, 23.130675, 22.592685, 21.441487, 19.864289, 18.0441, 16.156446, 14.369456, 12.845926, 11.708439, 10.999994, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0];
       if (ltArm >= 0) {
         const k = Math.max(0, Math.min(68, (ltArm - ARM_T0) * 60));
         const i = Math.min(67, Math.floor(k));
         const w = k - i;
-        const sj2 = (landSeamDrawn ?? lastAirSeam())?.joints;
         for (const side of ['N', 'F'] as const) {
           const sh = joints[`shoulder${side}` as 'shoulderN'];
           const TH = side === 'N' ? TH_N : TH_F;
           const PH = side === 'N' ? PH_N : PH_F;
-          const K = side === 'N' ? 17 : 20;
-          const S = side === 'N' ? EN_N : EN_F;
-          let th0 = (TH[0] * Math.PI) / 180;
-          let ph0 = (PH[0] * Math.PI) / 180;
-          if (sj2) {
-            const sEl = sj2[`elbow${side}` as 'elbowN'];
-            const sSh = sj2[`shoulder${side}` as 'shoulderN'];
-            const sHa = sj2[`hand${side}` as 'handN'];
-            if (sEl && sSh && sHa) {
-              th0 = Math.atan2(sEl.y - sSh.y, sEl.x - sSh.x);
-              ph0 = Math.atan2(sHa.y - sEl.y, sHa.x - sEl.x);
-            }
-          }
-          const thK = (TH[K] * Math.PI) / 180;
-          const phK = (PH[K] * Math.PI) / 180;
-          let th: number;
-          let ph: number;
-          if (k < K) {
-            const p = S[i] + (S[i + 1] - S[i]) * w;
-            th = th0 + wrapPi(thK - th0) * p;
-            ph = ph0 + wrapPi(phK - ph0) * p;
-          } else {
-            const mTh = Math.round((th0 + wrapPi(thK - th0) - thK) / (2 * Math.PI));
-            const mPh = Math.round((ph0 + wrapPi(phK - ph0) - phK) / (2 * Math.PI));
-            th = ((TH[i] + (TH[i + 1] - TH[i]) * w) * Math.PI) / 180 + mTh * 2 * Math.PI;
-            ph = ((PH[i] + (PH[i + 1] - PH[i]) * w) * Math.PI) / 180 + mPh * 2 * Math.PI;
-          }
+          const th = ((TH[i] + (TH[i + 1] - TH[i]) * w) * Math.PI) / 180;
+          const ph = ((PH[i] + (PH[i + 1] - PH[i]) * w) * Math.PI) / 180;
           const el = { x: sh.x + Math.cos(th) * L.upperArm, y: sh.y + Math.sin(th) * L.upperArm };
           const ha = { x: el.x + Math.cos(ph) * L.foreArm, y: el.y + Math.sin(ph) * L.foreArm };
           joints[`elbow${side}` as 'elbowN'] = el;
@@ -4570,6 +4518,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       regAir[k] = { x: q.x + (wMoved ? wdx : 0), y: q.y + (wMoved ? wdy : 0) };
     }
   }
+  // W.274: THE NATIVE AIR POSE. Captured right before the drawn torso tilt and
+  // the W270 tables; the drawn tail eases into it from f430 so the drawn seam
+  // is the pose the sim's own air frame has at the contact.
+  const nativeAirJ: Record<string, Vec> = {};
+  for (const k of Object.keys(joints) as (keyof Joints)[]) {
+    const q = joints[k] as unknown as Vec | undefined;
+    if (q && typeof q.x === 'number') nativeAirJ[String(k)] = { x: q.x, y: q.y };
+  }
   // W.263: turn the drawn upper body (chest/spine/neck/head/shoulders and the
   // renderer's body frame) about the pelvis by airTilt. The upper arms follow
   // only by airLag, within the W.113 3 deg/frame cap; the forearms turn to the
@@ -4723,8 +4679,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         rotSh('shoulderN', at(W270_SHN));
       }
       const armT = (['N', 'F'] as const).map((side) => {
-        const ua = (side === 'N' ? at(W270_UN) : at(W270_UF)) * D;
-        const fa = (side === 'N' ? at(W270_FN) : at(W270_FF)) * D;
+        // W.274: the arms follow the native air arm through the W270 window.
+        // The W270 arm table ends at 251 deg (the dive arm; hands 0.34 m at
+        // the seam, 0.46 m under the mat top) and swings 5 deg/frame of its
+        // own near f425, so a hand-over blend on top of it broke airarmcheck
+        // (15.5 then 10.1 deg/frame). The native arm is the seam arm (18 deg,
+        // hands 0.95) and turns smoothly, so the drawn seam lands on it.
+        const nsh = nativeAirJ[`shoulder${side}`];
+        const nel = nativeAirJ[`elbow${side}`];
+        const nha = nativeAirJ[`hand${side}`];
+        const ua = nsh && nel ? Math.atan2(nel.y - nsh.y, nel.x - nsh.x) : (side === 'N' ? at(W270_UN) : at(W270_UF)) * D;
+        const fa = nel && nha ? Math.atan2(nha.y - nel.y, nha.x - nel.x) : (side === 'N' ? at(W270_FN) : at(W270_FF)) * D;
         const sh = joints[`shoulder${side}` as 'shoulderN'];
         const oldEl = joints[`elbow${side}` as 'elbowN'];
         const oldHa = joints[`hand${side}` as 'handN'];
@@ -4743,6 +4708,21 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const ha = { x: el.x + Math.cos(fA) * L.foreArm, y: el.y + Math.sin(fA) * L.foreArm };
         joints[`elbow${side}` as 'elbowN'] = el;
         joints[`hand${side}` as 'handN'] = ha;
+      }
+      // W.274: THE TAIL HANDS OVER TO THE NATIVE AIR POSE. The tail tables put
+      // the drawn body 0.1-0.6 m below the foam top before the contact (the
+      // seam the landing then started from: the 60 Hz clip). From f430 the
+      // drawn torso and legs ease into the native pose, so every drawn skin
+      // point stays on/above the mat top in the air and the seam is on it.
+      const TL0 = 430;
+      if (fr >= TL0) {
+        const wt = Math.max(0, Math.min(1, (fr - TL0) / (454 - TL0)));
+        const wb = wt * wt * (3 - 2 * wt);
+        for (const k of Object.keys(nativeAirJ)) {
+          const a = (joints as unknown as Record<string, Vec>)[k];
+          const b = nativeAirJ[k];
+          if (a && b && typeof a.x === 'number') (joints as unknown as Record<string, Vec>)[k] = { x: a.x + (b.x - a.x) * wb, y: a.y + (b.y - a.y) * wb };
+        }
       }
     }
   }
@@ -4785,9 +4765,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     for (const k of AIR_GUARD_JOINTS) snap[k] = { ...js[k] };
     airGuardPrev = { fr, j: snap };
   }
-  if (f.stage === 'air' && prevArms) {
-    const fin = { ...joints } as unknown as typeof joints;
-    noteAirLandSeam(fin, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx));
+  if (f.stage === 'air' && prevArms && drawn) {
+    // W.274: a DEEP copy: the seam's joints must not alias the rig's live
+    // joint objects (the next build reuses/overwrites them, which moved the
+    // seam's knee 11 cm between the contact and the first land pose).
+    const fin = {} as Record<string, Vec>;
+    for (const k of Object.keys(joints) as (keyof typeof joints)[]) fin[String(k)] = { x: joints[k].x, y: joints[k].y };
+    noteAirLandSeam(fin as unknown as typeof joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx), f.time);
   }
   if (prevArms) {
     const od = (a: Vec, b: Vec): Vec => {
