@@ -2044,7 +2044,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // the neck and head: the shoulders stay on the full arch, which is what makes
   // the head read as TUCKED rather than the torso shrinking.
   const chin = Math.max(0, Math.min(1, f.chin ?? 0));
-  const neck = add(arch(L.neckUp), trunkFwd, bendBy(f.curl * (1 - 0.35 * chin), L.neckUp));
+  let neck = add(arch(L.neckUp), trunkFwd, bendBy(f.curl * (1 - 0.35 * chin), L.neckUp));
   // W.109: the head's draw point sits 0.04 m higher (the owner's approved rig
   // number). The landing's near hand passes the head at 0.22 m; the raise puts
   // the drawn head's centre clear of the hand's line without moving a shoulder
@@ -2076,6 +2076,89 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       ? smoothstep(Math.min(1, Math.max(0, (f.phaseTime - 0.25) / 0.35)))
       : 1 - smoothstep(Math.min(1, Math.max(0, f.phaseTime / 0.20)));
     head = add(add(head, up, C.RUN_POLE_HEAD_UP * k), mul(fwd, C.RUN_POLE_HEAD_FWD * k));
+  }
+  // W.274 JOB K: THE DRAWN HEAD IN THE POLE STEPS AWAY FROM A NEAR HAND. At
+  // pole 0.49 the gripping top hand passed 0.021 m from the drawn head's centre
+  // (the lower hand at 0.80 and the top hand again at 0.96: 0.084 and 0.151).
+  // headcheck wants the hands off the head (>= 0.26 m). The drawn neck and head
+  // are a two-link arm from the chest (0.169 + 0.232 m, the lengths W.180 holds:
+  // the rigid-bone pass below re-lengths them along these directions): the neck
+  // may bend away from the chest and the head turns about the neck, and the
+  // pair picks the placement whose head is CLOSEST to its own un-dodged spot
+  // that clears both gripping hands by 0.272 m (neck at most 60 deg, head at
+  // most 180 deg). The head therefore stays as near its W.76 pose as the hands
+  // allow: the placement disappears when the hands are clear, so nothing snaps
+  // and the look-up before 0.33 s and the swing's own head turn are untouched.
+  if (f.stage === 'pole' && f.handTop && f.handLow) {
+    const tp = f.phaseTime;
+    if (tp > 0.30 && tp < 0.55) {
+      const d1 = Math.hypot(chest.x - pelvis.x, chest.y - pelvis.y) || 1;
+      const cx = pelvis.x + ((chest.x - pelvis.x) / d1) * 0.321;
+      const cy = pelvis.y + ((chest.y - pelvis.y) / d1) * 0.321;
+      const n0 = Math.atan2(neck.y - cy, neck.x - cx);
+      // the neck and head the rigid-bone pass leaves with no dodge (its lengths
+      // are the rest ones), and the head's own direction from it
+      const nx0 = cy === cy ? cx + Math.cos(n0) * 0.169 : cx, ny0 = cy + Math.sin(n0) * 0.169;
+      const h0 = Math.atan2(head.y - ny0, head.x - nx0);
+      const baseHX = nx0 + Math.cos(h0) * 0.232, baseHY = ny0 + Math.sin(h0) * 0.232;
+      const WANT = 0.265, RN = 0.169, RH = 0.232, DMAX = (95 * Math.PI) / 180;
+      const topX = f.handTop.x, topY = f.handTop.y, lowX = f.handLow.x, lowY = f.handLow.y;
+      // the angular half-widths around each hand direction that stay clear at a
+      // head circle (centre n, radius RH): null = no constraint, 2 = impossible
+      const arc = (nx: number, ny: number, hx: number, hy: number): number | null => {
+        const ddx = hx - nx, ddy = hy - ny;
+        const hR = Math.hypot(ddx, ddy);
+        if (hR + RH <= WANT) return 2;
+        if (Math.abs(hR - RH) >= WANT) return null;
+        const c = (RH * RH + hR * hR - WANT * WANT) / (2 * RH * hR);
+        return Math.acos(Math.max(-1, Math.min(1, c)));
+      };
+      const wrap = (a: number): number => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+      // headcheck keeps the head >= 0.14 m off the trunk's lines (pelvis-chest
+      // and chest-shoulder line): the dodge must stay clear of both (the rigid
+      // pass leaves the chest at pelvis + 0.321 m along its own direction and
+      // the shoulder line at the neck's base, 0.169 m further along it)
+      const segD = (px: number, py: number, ax: number, ay: number, bx: number, by: number): number => {
+        const vx = bx - ax, vy = by - ay;
+        const u = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1)));
+        return Math.hypot(px - (ax + vx * u), py - (ay + vy * u));
+      };
+      let bestD = 1e9, bestTX = baseHX, bestTY = baseHY, bestN = nx0, bestNY = ny0;
+      // best effort when no placement can reach WANT (the invert's crown limit):
+      // the feasible placement with the largest hand clearance
+      const baseMd = Math.min(Math.hypot(baseHX - topX, baseHY - topY), Math.hypot(baseHX - lowX, baseHY - lowY));
+      let fbMd = baseMd, fbX = baseHX, fbY = baseHY, fbN = nx0, fbNY = ny0;
+      for (let k = -60; k <= 60; k++) {
+        const dl = (k * DMAX) / 60;
+        const nx = cx + Math.cos(n0 + dl) * RN, ny = cy + Math.sin(n0 + dl) * RN;
+        const aT = Math.atan2(topY - ny, topX - nx), wT = arc(nx, ny, topX, topY);
+        const aL = Math.atan2(lowY - ny, lowX - nx), wL = arc(nx, ny, lowX, lowY);
+        if (wT === 2 || wL === 2) continue;
+        // candidate head directions: h0 and just outside each forbidden arc end
+        const cand = [h0];
+        for (const [a, w] of [[aT, wT], [aL, wL]] as [number, number | null][]) {
+          if (w === null) continue;
+          cand.push(a + w + 0.001, a - w - 0.001);
+        }
+        for (const p of cand) {
+          const ph = h0 + wrap(p - h0);
+          const hx = nx + Math.cos(ph) * RH, hy = ny + Math.sin(ph) * RH;
+          const md = Math.min(Math.hypot(hx - topX, hy - topY), Math.hypot(hx - lowX, hy - lowY));
+          if (md < WANT) continue;
+          if (segD(hx, hy, pelvis.x, pelvis.y, cx, cy) < 0.155 || segD(hx, hy, cx, cy, nx0, ny0) < 0.155) continue;
+          if (md > fbMd) { fbMd = md; fbX = hx; fbY = hy; fbN = nx; fbNY = ny; }
+          const dd = Math.hypot(hx - baseHX, hy - baseHY) + 0.02 * Math.abs(dl);
+          if (dd < bestD) { bestD = dd; bestTX = hx; bestTY = hy; bestN = nx; bestNY = ny; }
+        }
+      }
+      if (bestD < 1e9) {
+        neck = { x: bestN, y: bestNY };
+        head = { x: bestTX, y: bestTY };
+      } else if (fbMd > baseMd + 1e-6) {
+        neck = { x: fbN, y: fbNY };
+        head = { x: fbX, y: fbY };
+      }
+    }
   }
   // W.112: THE HEAD ROLLS ONTO THE MAT. The shoulders take the foam; the head
   // rolls back and meets the mat last. LINEAR tuck: 76 deg over 0.43 s = 2.95

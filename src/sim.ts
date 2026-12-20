@@ -608,14 +608,23 @@ function curlSolveAt(psi: number, t = 0): number {
  *  line (a 4 deg/frame cap at 60 Hz allows 34.5 deg in 0.15 s and no faster),
  *  so the head is looking up 15-25 deg by 0.15 s - the plant's own end.
  */
+// W.274 JOB K: the drawn head's turn in the pole. The look-up's top key reads
+// 24.0 (the drawn head-vs-trunk at 0.15 measured 25.46 with the 25 key: the
+// shoulder line adds 0.4-0.6 deg) so the plant's look-up stays inside 15-25.
+// The 0.52/0.55 double key is gone (it made a 0.5 deg peak then a dip and a
+// +0.03 deg blip: two of headcheck's five reversals): one rise to the tuck's
+// 51 at 0.55, the linear tuck down to 10, the linear drop-back rise to 25 at
+// 0.84, then the LINEAR return to the W.76 11.5 at 0.98 (the smooth 0.84..
+// 0.958 segment peaked at -4.02 deg/frame with the turn's 20 deg ease-out on
+// top of it). The head is at the W.76 11.5 from 0.98 on, so the release is
+// untouched. Reversals: 0.55, 0.76, 0.84 = 3.
 const HEAD_TURN: [number, number][] = [
   [0.0, -9.5],
-  [0.15, 25],
-  [0.52, 52],
+  [0.15, 24.0],
   [0.55, 51],
   [0.76, 10],
   [0.84, 25],
-  [0.958, 11.5],
+  [0.98, 11.5],
 ];
 function headPitchAt(t: number): number {
   const D2R = Math.PI / 180;
@@ -628,7 +637,7 @@ function headPitchAt(t: number): number {
       // a 4 deg/frame cap is a speed cap, so where the head must travel far
       // in a short window it runs at one steady speed instead of a
       // smoothstep's 1.5x peak
-      const u = i === 1 || i === 4 || i === 5 ? clamp((t - t0) / (t1 - t0), 0, 1) : smooth(clamp((t - t0) / (t1 - t0), 0, 1));
+      const u = i === 1 || i === 3 || i === 4 || i === 5 ? clamp((t - t0) / (t1 - t0), 0, 1) : smooth(clamp((t - t0) / (t1 - t0), 0, 1));
       return lerp(v0, v1, u) * D2R;
     }
   }
