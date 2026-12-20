@@ -15,7 +15,7 @@
 //   4  a limb through the torso or the other limb and back within two frames
 //   5  a stage seam (run->pole, pole->air, air->land) with a > 0.02 m position
 //      jump or a > 25% speed jump in one frame
-//   6  the pole's tip jumping > 0.05 m, or a hand sliding along the shaft
+//   6  the pole's tip jumping > 0.05 m against the chest and > 3x its own median (W.276), or a hand sliding along the shaft
 //      > 0.002 m/frame outside the slide's window
 //   7  a limb to zero length, NaN, or a joint flipping > 120 deg in one frame
 import { C, VaultSim, type Frame, type Vec } from '../src/sim';
@@ -238,7 +238,12 @@ export function analyze(rows: GFrame[]): Problem[] {
   for (let i = 1; i < N; i++) {
     const r = rows[i];
     const p = rows[i - 1];
-    tipSeries[i] = Math.hypot(r.tip.x - p.tip.x - (r.j.pelvis.x - p.j.pelvis.x), r.tip.y - p.tip.y - (r.j.pelvis.y - p.j.pelvis.y));
+    // W.276 JOB Q: the carried pole tip's step is measured relative to the
+    // DRAWN CHEST (its own body), not the pelvis: the carry swings the pole
+    // about the chest, and relative to the pelvis the tip read its own carry
+    // speed (median 0.113 m/frame) against a fixed 0.05 m cap (307 of 483
+    // problems were the carry itself).
+    tipSeries[i] = Math.hypot(r.tip.x - p.tip.x - (r.j.chest.x - p.j.chest.x), r.tip.y - p.tip.y - (r.j.chest.y - p.j.chest.y));
   }
   for (let i = 1; i < N; i++) {
     const r = rows[i];
@@ -250,9 +255,15 @@ export function analyze(rows: GFrame[]): Problem[] {
       else if (Math.abs(now - was) > 0.001) push(r, 'bone length', `${String(a)}-${String(b)}`, Math.abs(now - was), 0, 0, `${was.toFixed(3)} -> ${now.toFixed(3)} m`);
     }
     const tipStep = tipSeries[i];
-    if (tipStep > 0.05) {
+    // W.276 JOB Q (rule moved): old: tip step > 0.05 m against the pelvis,
+    // fixed. New: > 0.05 m against the drawn chest AND more than 3x the local
+    // median (+-30 frames): a real jump is a step that stands out from the
+    // carry's own motion. Bone-length and seam checks stay as they are.
+    {
       const med = medianAround(tipSeries, i);
-      push(r, 'tip jump', 'tip', tipStep, med, med > 1e-9 ? tipStep / med : 0, `${tipStep.toFixed(3)} m against the body, its own ${med.toFixed(3)} m`);
+      if (tipStep > 0.05 && tipStep > 3 * med) {
+        push(r, 'tip jump', 'tip', tipStep, med, med > 1e-9 ? tipStep / med : 0, `${tipStep.toFixed(3)} m against the chest, its own ${med.toFixed(3)} m`);
+      }
     }
     if (r.handTop && p.handTop && r.handLow && p.handLow) {
       const shaft = (g: GFrame): { d: Vec; o: Vec } => {
