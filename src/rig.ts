@@ -4730,7 +4730,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         rotSh('shoulderF', at(W270_SHX) + at(W270_SHF));
         rotSh('shoulderN', at(W270_SHN));
       }
-      const armT = (['N', 'F'] as const).map((side) => {
+      const armT = (['F', 'N'] as const).map((side) => {
         // W.274: the arms follow the native air arm through the W270 window.
         // The W270 arm table ends at 251 deg (the dive arm; hands 0.34 m at
         // the seam, 0.46 m under the mat top) and swings 5 deg/frame of its
@@ -4812,7 +4812,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             // own hand step is at the 0.26 m/frame cap; the seam row (fr 454,
             // outside this block) is the exact native arm.
             const wbU = side === 'N'
-              ? Math.max(0, Math.min(1, (fr - 438) / 14.25))
+              ? Math.max(0, Math.min(1, (fr - 437.5) / (452.25 - 437.5)))
               : Math.max(0, Math.min(1, (fr - 437.5) / 10.5));
             const wbF2 = wbU;
             const nsh = nativeAirJ[`shoulder${side}`];
@@ -4820,6 +4820,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             const nha = nativeAirJ[`hand${side}`];
             if (nsh && nel && nha) {
               shO = { x: shO.x + (nsh.x - shO.x) * wb, y: shO.y + (nsh.y - shO.y) * wb };
+              if (side === 'N') {
+                // near tail: a world-space hand path solved by IK, no angle lerp
+                return { side, ua: uaO, fa: faO, sh: shO, oUA, oFA, nTail: wbU };
+              }
               const uNat = Math.atan2(nel.y - nsh.y, nel.x - nsh.x);
               const fNat = Math.atan2(nha.y - nel.y, nha.x - nel.x);
               uaO = mixA(uaO, uNat, wbU);
@@ -4827,7 +4831,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             }
           }
         }
-        return { side, ua: uaO, fa: faO, sh: shO, oUA, oFA };
+        return { side, ua: uaO, fa: faO, sh: shO, oUA, oFA, nTail: 0 };
       });
       for (const t0 of armT) {
         const { side, ua, fa, sh, oUA, oFA } = t0;
@@ -4836,8 +4840,39 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const aw = startW * endW;
         const uA = aw >= 1 ? ua : mixA(oUA, ua, aw);
         const fA = aw >= 1 ? fa : mixA(oFA, fa, aw);
-        const el = { x: sh.x + Math.cos(uA) * L.upperArm, y: sh.y + Math.sin(uA) * L.upperArm };
-        const ha = { x: el.x + Math.cos(fA) * L.foreArm, y: el.y + Math.sin(fA) * L.foreArm };
+        let el = { x: sh.x + Math.cos(uA) * L.upperArm, y: sh.y + Math.sin(uA) * L.upperArm };
+        let ha = { x: el.x + Math.cos(fA) * L.foreArm, y: el.y + Math.sin(fA) * L.foreArm };
+        if (t0.nTail > 0 && side === 'N' && nativeAirJ.handN && nativeAirJ.pelvis && nativeAirJ.handF) {
+          // W.274 piece 6 job 6 (attempt 1): the near hand rides a curve in world
+          // space from its arc hold hand (h0, calculated with the same blended
+          // shoulder) to the native hand at this frame, bending away from the
+          // far hand first; the arm is solved to that target (2-bone IK, near
+          // elbow side +1). No angle lerp.
+          const q = t0.nTail;
+          const h0w = ha;
+          const hnw = { x: joints.pelvis.x + (nativeAirJ.handN.x - nativeAirJ.pelvis.x), y: joints.pelvis.y + (nativeAirJ.handN.y - nativeAirJ.pelvis.y) };
+          // polar path about the shoulder: the hand swings from the hold angle
+          // down the near side to the native hand angle; radius eases from the
+          // hold chord to the native chord. Linear in q (monotonic).
+          const r0p = Math.hypot(h0w.x - sh.x, h0w.y - sh.y);
+          const p0p = Math.atan2(h0w.y - sh.y, h0w.x - sh.x);
+          const rnp = Math.hypot(hnw.x - sh.x, hnw.y - sh.y);
+          const pnp = Math.atan2(hnw.y - sh.y, hnw.x - sh.x);
+          const rT = r0p + (rnp - r0p) * q;
+          const pT = p0p + wrapPi(pnp - p0p) * q;
+          const Hx = sh.x + Math.cos(pT) * rT;
+          const Hy = sh.y + Math.sin(pT) * rT;
+          let vx = Hx - sh.x, vy = Hy - sh.y;
+          const dd = Math.hypot(vx, vy) || 1e-6;
+          const c = Math.max(0.05, Math.min(L.upperArm + L.foreArm - 0.004, dd));
+          vx *= c / dd; vy *= c / dd;
+          const eA = Math.atan2(vy, vx);
+          const cb = Math.max(-1, Math.min(1, (L.upperArm * L.upperArm + c * c - L.foreArm * L.foreArm) / (2 * L.upperArm * c)));
+          const beta = Math.acos(cb);
+          const uA2 = eA + beta;
+          el = { x: sh.x + Math.cos(uA2) * L.upperArm, y: sh.y + Math.sin(uA2) * L.upperArm };
+          ha = { x: sh.x + vx, y: sh.y + vy };
+        }
         joints[`elbow${side}` as 'elbowN'] = el;
         joints[`hand${side}` as 'handN'] = ha;
         joints[`shoulder${side}` as 'shoulderN'] = sh;
