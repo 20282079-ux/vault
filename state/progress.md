@@ -908,3 +908,7 @@ land f455-523, camera 1280x720.
 Real-gravity air timing: AIR_DRAW = 1, AIR_POSE_K = 1.6, air 1.075 s / 64 drawn rows f352..f415,
 windows and caps moved by progress; seam exact; 41 gates 25/16 vs HEAD 22/19, no base-green red;
 strip audit/img/w274-4b-air-strip.png. airlegcheck stays at HEAD status.
+
+## W.274 piece 5 (2026-12-20)
+Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); stale rules scaled x1.6
+(turncheck air 7.5->12, archcheck spine 4->6.4, swingtime 2.2->1.55, 7.60->6.95); 41 gates 25/16.

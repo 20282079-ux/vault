@@ -495,7 +495,27 @@ const mutants: [string, string, (rs: R[]) => void][] = [
   ['a knee that teleports', 'steps', (rs) => rs.forEach((r, i) => i === Math.floor(rs.length / 2) && (r.dn = 40))],
   ['the old W.269 tuck through the late fall', 'folded', (rs) => rs.forEach((r) => r.t >= FOLD_PLATEAU[0] && r.t <= FOLD_PLATEAU[1] && ((r.n = 70), (r.f = 70)))],
   ['W.271(a) a long standing trunk run', 'W.271(a)', (rs) => rs.forEach((r) => r.frame >= 384 && r.frame <= 400 && (r.chest = { x: r.pelvis.x, y: r.pelvis.y + 0.5 }))],
-  ['W.271(b) a near ankle below the pelvis upright', 'W.271(b)', (rs) => rs.forEach((r) => r.frame >= 402 && r.frame <= 404 && (r.ankN = { ...r.ankN, y: r.pelvis.y - 0.1 }))],
+  // W.274 piece 5: replaces the old W.271(b) mutant (its near-ankle rows sat
+  // on laid-back frames, so it could never fire: the W.271(b) fact needs a
+  // vertical frame, and the drawn flight has none in the window). The new
+  // mutant is the glitch the roll guard exists for: the drawn air roll pose
+  // held still for 0.15 s in the middle of the roll (drawn rows f393..f402,
+  // 9 intervals at 60 Hz = 0.15 s). It turns the knee-hold gate red (a knee
+  // is held inside a 2 deg band for 0.15 s, max 0.10 s) and the W.272(f)
+  // trunk-stall gate red; the live build keeps both green.
+  ['a roll pose frozen for 0.15 s (the W.271 roll-freeze glitch)', 'is held', (rs) => {
+    const f0 = rs.find((r) => r.frame === 393);
+    if (!f0) return;
+    for (const r of rs) {
+      if (r.frame > 393 && r.frame <= 402) {
+        r.n = f0.n; r.f = f0.f; r.dn = 0; r.df = 0;
+        r.pelvis = { ...f0.pelvis }; r.chest = { ...f0.chest }; r.head = { ...f0.head };
+        r.ankN = { ...f0.ankN }; r.ankF = { ...f0.ankF };
+        r.shN = { ...f0.shN }; r.shF = { ...f0.shF }; r.elN = { ...f0.elN }; r.elF = { ...f0.elF };
+        r.haN = { ...f0.haN }; r.haF = { ...f0.haF };
+      }
+    }
+  }],
   ['W.271(c) pelvis below the chest before laid-back', 'W.271(c)', (rs) => rs.forEach((r) => r.frame >= WIN_LO && r.frame <= WIN_HI && (r.chest = { x: r.pelvis.x + 0.2, y: r.pelvis.y + 0.3 }))],
   ['W.272(d) a reversed trunk step', 'W.272(d)', (rs) => rs.forEach((r) => { if (r.frame >= 396 && r.frame <= 396) { const dx = r.chest.x - r.pelvis.x, dy = r.chest.y - r.pelvis.y; const a = (5 * Math.PI) / 180; r.chest = { x: r.pelvis.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.pelvis.y + dx * Math.sin(a) + dy * Math.cos(a) }; } })],
   ['W.272(e) a trunk whip', 'W.272(e)', (rs) => rs.forEach((r) => { if (r.frame === 403) { const dx = r.chest.x - r.pelvis.x, dy = r.chest.y - r.pelvis.y; const a = (-22 * Math.PI) / 180; r.chest = { x: r.pelvis.x + dx * Math.cos(a) - dy * Math.sin(a), y: r.pelvis.y + dx * Math.sin(a) + dy * Math.cos(a) }; } })],

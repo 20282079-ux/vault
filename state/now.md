@@ -1,5 +1,15 @@
 # now
 
+## W.274 piece 5 (2026-12-20) — triage of the 16 reds, roll-freeze mutant
+Tools only (src = c42875a): airlegcheck W.271(b) mutant replaced by the roll-freeze mutant (drawn rows
+f393..f402 held, 0.15 s): turns the knee-hold gate + W.272(f) trunk stall red; live keeps both green.
+Stale-rule fixes (x1.6 from the old 0.625x air): turncheck air trunk cap 7.5 -> 12 (new AIR_PITCH_MAX,
+seam keeps 7.5); archcheck spine step 4 -> 6.4; swingtime back waits 2.2 -> 1.55 and back at 7.60 -> 6.95.
+41 gates: 25/16 (same split); no base-green red. Strip not changed: the air arm fold, the tail trunk
+reversal and the splayed legs in the roll are real pose defects in the air hand targets / W270 tables
+and the W.274 tail blend; they need a pose re-author. airlegcheck: 5 arm facts, airshape: 5 arm facts,
+airfootcheck 1: open. Base defects (run gait, camera, pole, clearance): unchanged from W.273 audit.
+
 ## W.274 piece 4B (2026-12-20) — real-gravity air timing, drawn air = physical air
 Branch `fix/w274-one-chain` at 6d76995 + this work (committed, not pushed).
 AIR_DRAW = 1, AIR_POSE_K = 1.6: air 1.075 s wall (64 drawn rows f352..f415), pose tables on the

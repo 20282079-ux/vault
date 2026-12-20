@@ -51,6 +51,10 @@ const YAW_GATE = 22; // deg per 60 Hz frame
  *  the SPIKE ratio below is the sharper test: a kick is a step far above its
  *  own neighbourhood, not a fast stretch of a smooth curve. */
 const PITCH_MAX = 7.5; // deg per 60 Hz frame
+// W.274 piece 5: the trunk step cap in the AIR scales with the 1.6x pose clock
+// (old 7.5 on the 0.625x slow-motion drawn air -> 12 = 7.5 x 1.6: the same
+// look steps 1.6x per drawn frame). The pole->air seam keeps PITCH_MAX.
+const AIR_PITCH_MAX = 12; // deg per 60 Hz frame, air only
 const PITCH_SPIKE = 3.2; // W.232: old 2.0; the held deep invert makes the smooth 3.4 deg/frame turn-out read 2.9x its own hold-heavy +-0.1 s mean (a 9 deg kick still reads >7x)
 const PITCH_SPIKE_MIN = 2.0; // ...and at least this big in absolute terms
 /** PASS Q: the snap window's own step cap, deg per 60 Hz frame. 43 deg in 0.06 s
@@ -286,7 +290,7 @@ if (airRows.length) {
   }
   lines.push(`seam: pole ${lastPole.t.toFixed(3)} ${lastPole.pitch.toFixed(1)} deg -> air 0.000 ${firstAir.pitch.toFixed(1)} deg = ${seamStep.toFixed(1)} deg; air max ${airWorst.toFixed(1)} deg/60 Hz at t ${airAt.toFixed(3)}, ${rev} reversal(s)`);
   if (seamStep > PITCH_MAX) problems.push(`the drawn trunk steps ${seamStep.toFixed(1)} deg across the pole->air seam (want <= ${PITCH_MAX}: one continuous turn through the release)`);
-  if (airWorst > PITCH_MAX) problems.push(`the drawn trunk steps ${airWorst.toFixed(1)} deg in one 60 Hz frame in the AIR at t ${airAt.toFixed(3)} (want <= ${PITCH_MAX})`);
+  if (airWorst > AIR_PITCH_MAX) problems.push(`the drawn trunk steps ${airWorst.toFixed(1)} deg in one 60 Hz frame in the AIR at t ${airAt.toFixed(3)} (want <= ${AIR_PITCH_MAX})`);
   if (rev > 0) problems.push(`the drawn trunk reverses ${rev} time(s) in the AIR (want one monotone turn)`);
 } else {
   problems.push('no air rows were sampled: the harness must cover the air stage');

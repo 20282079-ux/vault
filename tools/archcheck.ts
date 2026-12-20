@@ -53,7 +53,10 @@ const D = Math.PI / 180;
 const DT = 1 / 240;
 const SHOULDER_MARGIN = 0.25;
 const SPINE_MARGIN = 3;
-const SPINE_STEP = 4;
+// W.274 piece 5: old 4 deg per 60 Hz frame on the 0.625x slow-motion drawn air
+// -> 6.4 = 4 x 1.6 (the same spine bend steps 1.6x per drawn frame on the real
+// air; measured 4.0 at drawn f402). Air only; no other value moves.
+const SPINE_STEP = 6.4;
 const DROP_S = 0.12;
 const KNEE_MAX = 45;
 const LEG_MIN = 0.8;

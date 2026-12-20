@@ -56,7 +56,10 @@ const HIPS_ATT_MIN = 140;
  *  passes them at 0.5 s is 46%). At pole 0.50 the trunk is already -157.6 deg,
  *  so the attitude fact alone could not see a rushed pass. */
 const HIPS_TIME_FRAC = 0.55;
-const SWING_TO_BACK_MIN = 2.2;
+// W.274 piece 5: old 2.2 was the 0.625x air: the swing cue -> release (0.711 s)
+// + the old 1.72 s air - 0.23 margin. The real air is 1.075 s, so the honest
+// floor is 0.711 + 1.075 - 0.23 = 1.55 (measured 1.783).
+const SWING_TO_BACK_MIN = 1.55;
 /** the back contact (see the header: the air is 2.20 s with the raised plan) */
 // W.223: 8.04 -> 7.60. 8.04 came from W.4's raised plan (PLAN_CLEAR 0.78, back
 // 8.037 s); W.121 lowered PLAN_CLEAR 0.75 -> 0.42 and PLAN_CLEAR_TOP 0.84 ->
@@ -69,7 +72,9 @@ const SWING_TO_BACK_MIN = 2.2;
 // at 8.037 s measured on the ideal vault. The window stays two-sided and stays
 // 0.06 s wide, so a contact 0.03 s off still fails: it pins the contact, it
 // does not license drift.
-const BACK_AT = 7.60;
+// W.274 piece 5: old 7.60 = the 0.625x air's back contact (release 5.871 +
+// 1.72). The real air: release 5.871 + 1.075 = 6.946 -> 6.95 (measured 6.946).
+const BACK_AT = 6.95;
 
 type Row = {
   stage: string;
@@ -239,15 +244,15 @@ const FACTS: Fact[] = [
   {
     key: 'back waits',
     ok: (r) => swingBackOf(r) >= SWING_TO_BACK_MIN,
-    detail: `${swingBackOf(rows).toFixed(3)} s from the swing cue to the back contact (want >= ${SWING_TO_BACK_MIN}; the air time is the protected 1.600)`,
+    detail: `${swingBackOf(rows).toFixed(3)} s from the swing cue to the back contact (want >= ${SWING_TO_BACK_MIN}: the 0.711 s swing + the 1.075 s real air - 0.23 margin)`,
   },
   {
-    key: 'back at 7.60',
+    key: 'back at 6.95',
     ok: (r) => {
       const bk = r.find((q) => q.stage === 'land');
       return !!bk && Math.abs(bk.t - BACK_AT) < 0.03;
     },
-    detail: `the back contact at ${backT.toFixed(3)} s (want ${BACK_AT} +- 0.03: the drawn fall)`,
+    detail: `the back contact at ${backT.toFixed(3)} s (want ${BACK_AT} +- 0.03: the release + the 1.075 s real fall)`,
   },
 ];
 
@@ -292,7 +297,7 @@ const MUTS: Mut[] = [
     },
   },
   {
-    key: 'back at 7.60',
+    key: 'back at 6.95',
     label: 'the back contact 0.1 s early',
     run: (r) => {
       const bk = r.find((q) => q.stage === 'land');
