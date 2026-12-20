@@ -8367,8 +8367,8 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     const baseAtt = (Math.atan2(-f.up.x, f.up.y) * 180) / Math.PI;
     let w: number;
     if (t < 0.229) w = Math.max(0, Math.min(1, (134.25 - baseAtt) / 30));
-    else if (p <= 0.125) w = 1;
-    else w = 1 - smooth((p - 0.125) / 0.10);
+    else if (p <= 0.13) w = 1;
+    else w = 1 - smooth((p - 0.13) / 0.095);
     if (w > 0) {
       const aOld = Math.atan2(-f.up.x, f.up.y);
       const a = aOld + B * w;
