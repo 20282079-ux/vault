@@ -171,8 +171,9 @@ export const C = {
   /** W.185: the drawn shaft's direction may turn at most this much a 1/240 s
    *  frame (order 6). 0.25 deg was the owner's ceiling; a 4-frame ease. */
   POLE_DRAW_RATE: (0.25 * Math.PI) / 180,
-  RUN_DRAW_LEAN_START: 1.0, // drawn trunk lean at the first frame (deg)
+  RUN_DRAW_LEAN_START: 13.5, // drawn trunk lean at the first frame (deg)
   RUN_DRAW_LEAN_END: 3.5, // ... and at the plant (deg: must match plantLean so the seam and catch hold)
+  RUN_DRAW_LEAN_EASE: 0.05, // plantT where the forward drive lean starts easing upright
   RUN_ARM_SWING: 0.055, // W.231: once-per-stride draw swing of the carry hand (m)
   RUN_ARM_PHASE: 0.88, // ... so the free/far arm swings opposite the near leg
   RUN_CARRY_ROLL: 0.12, // the per-stride roll, rad (was 0.5): 0.5 swung the
@@ -714,13 +715,13 @@ const SWING_THIGH: readonly [number, number][] = [
   [0, -9],
   [0.07, 0],
   [0.15, 14],
-  [0.24, 38],
-  [0.33, 68],
-  [0.42, 93],
-  [0.50, 105],
-  [0.58, 102],
-  [0.66, 86],
-  [0.74, 62],
+  [0.24, 40],
+  [0.33, 73],
+  [0.42, 99],
+  [0.50, 112],
+  [0.58, 109],
+  [0.66, 92],
+  [0.74, 66],
   [0.82, 41],
   [0.90, 29],
   [0.96, 25],
@@ -3036,6 +3037,7 @@ export class VaultSim {
     const rise = (1 - C.RUN_CARRY_RISE_MIX) * lift + C.RUN_CARRY_RISE_MIX * smooth(lift);
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
     const bob = Math.cos(4 * Math.PI * (phase - 0.12)) * 0.012 * (1 - e);
+    const drawLean = (C.RUN_DRAW_LEAN_END + (C.RUN_DRAW_LEAN_START - C.RUN_DRAW_LEAN_END) * (1 - smooth(clamp((this.plantT() - C.RUN_DRAW_LEAN_EASE) / (1 - C.RUN_DRAW_LEAN_EASE - 0.01), 0, 1)))) * D2R;
     return {
       // PASS R: the carry hand rides 0.48 m forward of the hip — the forearm
       // forward off a folded elbow, the way the pole is carried, and far
@@ -3083,7 +3085,11 @@ export class VaultSim {
       // rise below, not a wider bow: 0.22 was tried and left the chord at
       // 0.149 m when the hand passed the shoulder. The bow is 0 at the plant
       // (sin(pi*1) = 0), so the catch and the hand-over do not move.
-      x: this.hipX + lerp(this.carryOverride?.x0 ?? C.RUN_CARRY_X0, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + C.RUN_CARRY_BOW * Math.sin(Math.PI * lift) * (1 - 0.5 * lift) + C.RUN_ARM_SWING * Math.sin(2 * Math.PI * (phase - C.RUN_ARM_PHASE)) * (1 - e),
+      // W.274: the trunk now drives forward at the carry (up to 13.5 deg), so the
+      // chest comes over the pole: carry the hand 0.50*sin(lean) further forward
+      // of the hip (0.03-0.12 m, fading as the lift takes the hand to the grip)
+      // so the shaft keeps its clearance from the leaned trunk.
+      x: this.hipX + lerp(this.carryOverride?.x0 ?? C.RUN_CARRY_X0, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + C.RUN_CARRY_BOW * Math.sin(Math.PI * lift) * (1 - 0.5 * lift) + C.RUN_ARM_SWING * Math.sin(2 * Math.PI * (phase - C.RUN_ARM_PHASE)) * (1 - e) + 0.50 * Math.sin(drawLean) * (1 - e),
       y: lerp(this.hipY + (this.carryOverride?.y0 ?? C.RUN_CARRY_Y0), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
@@ -5074,7 +5080,11 @@ export class VaultSim {
       // W.231: the DRAWN trunk lean (upright at the start, smoothly forward into
       // the plant). It is a draw curve; root/up and the plant solve stay on
       // this.lean so the W228 root chain, the catch and the physics do not move.
-      frameLean = (C.RUN_DRAW_LEAN_START + (C.RUN_DRAW_LEAN_END - C.RUN_DRAW_LEAN_START) * smooth(clamp((this.plantT() - 0.03) / 0.90, 0, 1))) * D2R;
+      // W.274: a real sprint carry drives forward (~13.5 deg at the start) and
+      // eases upright toward the plant. Old curve: 1.0 -> 3.5 deg grew into the
+      // plant (the upright walk the audit flagged). The end stays 3.5 deg so the
+      // pole seam and the plant solve are unchanged.
+      frameLean = (C.RUN_DRAW_LEAN_END + (C.RUN_DRAW_LEAN_START - C.RUN_DRAW_LEAN_END) * (1 - smooth(clamp((this.plantT() - C.RUN_DRAW_LEAN_EASE) / (1 - C.RUN_DRAW_LEAN_EASE - 0.01), 0, 1)))) * D2R;
       up = { x: Math.sin(lean), y: Math.cos(lean) };
       fwd = { x: Math.cos(lean), y: -Math.sin(lean) };
       // the pelvis rides a touch below the simulated hip so the 0.90 m legs can

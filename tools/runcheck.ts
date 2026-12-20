@@ -224,6 +224,8 @@ type Metrics = {
   leanFirst: number;
   leanLast: number;
   leanMaxBack: number;
+  leanMin: number;
+  leanStepMax: number;
   leanStepMax5: number;
   leanLast5Grow: number;
   hipFlexMin: number;
@@ -380,7 +382,13 @@ function measure(rows: Row[]): Metrics {
   const leanFirst = rows[0].lean;
   const leanLast = rows[rows.length - 1].lean;
   let leanMaxBack = 0;
-  for (let i = 1; i < rows.length; i++) leanMaxBack = Math.max(leanMaxBack, rows[i - 1].lean - rows[i].lean);
+  let leanStepMax = 0;
+  let leanMin = Infinity;
+  for (const r of rows) leanMin = Math.min(leanMin, r.lean);
+  for (let i = 1; i < rows.length; i++) {
+    leanMaxBack = Math.max(leanMaxBack, rows[i - 1].lean - rows[i].lean);
+    leanStepMax = Math.max(leanStepMax, Math.abs(rows[i].lean - rows[i - 1].lean));
+  }
   const last5Start = strikes.length >= 6 ? strikes[strikes.length - 6].t0 : rows[0].t;
   const last5Rows = rows.filter((r) => r.t >= last5Start);
   let leanStepMax5 = 0;
@@ -462,6 +470,8 @@ function measure(rows: Row[]): Metrics {
     leanFirst,
     leanLast,
     leanMaxBack,
+    leanMin,
+    leanStepMax,
     leanStepMax5,
     leanLast5Grow,
     hipFlexMin,
@@ -527,9 +537,11 @@ const FACTS: Fact[] = [
     detail: (m) => `pelvis minimum is ${m.pelvisPhaseWorst.toFixed(3)} s from mid-stance at the worst step (want within 0.04 s)`,
   },
   {
-    key: 'lean upright start',
-    ok: (m) => m.leanFirst <= 3,
-    detail: (m) => `first-frame trunk lean ${m.leanFirst.toFixed(1)} deg (want <= 3: upright)`,
+    // W.274: moved from 'lean upright start' (<= 3 deg, written for the old
+    // upright walk): a sprint carry drives forward 10-15 deg at the start.
+    key: 'lean forward start',
+    ok: (m) => m.leanFirst >= 10 && m.leanFirst <= 15,
+    detail: (m) => `first-frame trunk lean ${m.leanFirst.toFixed(1)} deg (want 10-15: forward drive; was <= 3 for the upright gait)`,
   },
   {
     key: 'lean forward at plant',
@@ -537,14 +549,21 @@ const FACTS: Fact[] = [
     detail: (m) => `last run-frame trunk lean ${m.leanLast.toFixed(1)} deg (want 3-14: forward into the plant)`,
   },
   {
-    key: 'lean never backward',
-    ok: (m) => m.leanMaxBack <= 0.2,
-    detail: (m) => `largest backward trunk step ${m.leanMaxBack.toFixed(2)} deg/frame (want <= 0.2: no reversal)`,
+    // W.274: moved from 'lean never backward' (largest backward step <= 0.2
+    // deg/frame, written when the lean only grew 1 -> 3.5 deg). Now the lean
+    // eases upright toward the plant, so the fact is: it always stays forward
+    // (>= 2 deg, never through vertical) and no frame steps it over 2 deg.
+    key: 'lean always forward, smooth',
+    ok: (m) => m.leanMin >= 2 && m.leanStepMax <= 2,
+    detail: (m) => `minimum trunk lean ${m.leanMin.toFixed(1)} deg, largest trunk step ${m.leanStepMax.toFixed(2)} deg/frame (want >= 2 deg forward throughout, <= 2 deg/frame; was max backward step <= 0.2)`,
   },
   {
-    key: 'lean grows last 5',
-    ok: (m) => m.leanStepMax5 <= 2 && m.leanLast5Grow >= 1,
-    detail: (m) => `last 5 strides lean grows ${m.leanLast5Grow.toFixed(1)} deg, worst frame step ${m.leanStepMax5.toFixed(2)} deg (want >= 1 deg growth, <= 2 deg/frame)`,
+    // W.274: moved from 'lean grows last 5' (>= 1 deg growth into the plant,
+    // written for the old gait that started upright): the drive lean now eases
+    // upright toward the plant, so the last 5 strides must ease by >= 2 deg.
+    key: 'lean eases toward plant',
+    ok: (m) => m.leanStepMax5 <= 2 && m.leanLast5Grow <= -2,
+    detail: (m) => `last 5 strides lean eases ${m.leanLast5Grow.toFixed(1)} deg toward the plant, worst frame step ${m.leanStepMax5.toFixed(2)} deg (want <= -2 deg easing, <= 2 deg/frame; was >= 1 deg growth)`,
   },
   {
     key: 'hip flexion >= 90',
@@ -638,7 +657,10 @@ mut('a walk (all feet planted)', rows.map((r) => ({ ...r, pN: true, pF: true, j:
 mut('a foot sliding 2 cm while planted', rows.map((r, i) => ({ ...r, j: { ...r.j, ankleN: { ...r.j.ankleN, x: r.j.ankleN.x + (r.pN ? i * 0.002 : 0) } } })), ['foot slide']);
 mut('a flat pelvis', rows.map((r) => ({ ...r, j: { ...r.j, pelvis: { ...r.j.pelvis, y: 0.94 } } })), ['pelvis bob']);
 mut('pelvis high at mid-stance', rows.map((r) => ({ ...r, j: { ...r.j, pelvis: { ...r.j.pelvis, y: r.j.pelvis.y + 0.02 * Math.sin(2 * Math.PI * (r.t - rows[0].t) * 2.4) } } })), ['pelvis low mid-stance', 'pelvis bob']);
-mut('a backward trunk', rows.map((r) => ({ ...r, lean: r.lean - 10 * r.t * r.t })), ['lean never backward', 'lean forward at plant', 'lean grows last 5']);
+// W.274: keys follow the renamed lean facts; the old upright 1 deg trunk is a mutant too.
+mut('a backward trunk', rows.map((r) => ({ ...r, lean: r.lean - 10 * r.t * r.t })), ['lean always forward, smooth', 'lean forward at plant']);
+mut('a lean that grows into the plant (old gait)', rows.map((r) => ({ ...r, lean: 3.5 + 10 * (r.t / 4.78) })), ['lean forward start', 'lean eases toward plant']);
+mut('an upright trunk (the old gait)', rows.map((r) => ({ ...r, lean: 1 })), ['lean forward start', 'lean always forward, smooth', 'lean forward at plant']);
 mut('a low knee drive', rows.map((r) => ({ ...r, j: { ...r.j, kneeN: { ...r.j.kneeN, y: r.j.hipN.y - 0.2 } } })), ['hip flexion >= 90']);
 mut('a straight rigid free arm', rows.map((r) => ({ ...r, j: { ...r.j, elbowF: { ...r.j.elbowF, x: r.j.shoulderF.x + (r.j.handF.x - r.j.shoulderF.x) * 0.5, y: r.j.shoulderF.y + (r.j.handF.y - r.j.shoulderF.y) * 0.5 } } })), ['arm elbow bent, not rigid']);
 mut('a free arm through the trunk', rows.map((r) => ({ ...r, sideElF: -0.05, sideHaF: -0.02 })), ['arm does not cross body']);
