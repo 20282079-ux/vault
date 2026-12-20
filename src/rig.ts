@@ -2089,9 +2089,16 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // most 180 deg). The head therefore stays as near its W.76 pose as the hands
   // allow: the placement disappears when the hands are clear, so nothing snaps
   // and the look-up before 0.33 s and the swing's own head turn are untouched.
+  // W.276 JOB R: the same two-link dodge now also covers the invert and the
+  // release (pole 0.70..1.02), where the top hand passes the drawn head at
+  // 0.084 (the invert) and 0.156 (the release). In the invert (tp <= 0.844,
+  // the crown-under-pelvis and crownRise windows of invertcheck) the dodge
+  // keeps the crown at least as deep as the undodged one and never under
+  // 0.625 m; the head then steps sideways and down, which also opens the pike
+  // (pikecheck reads the trunk as hip->crown).
   if (f.stage === 'pole' && f.handTop && f.handLow) {
     const tp = f.phaseTime;
-    if (tp > 0.30 && tp < 0.55) {
+    if ((tp > 0.30 && tp < 0.55) || (tp > 0.70 && tp < 1.02)) {
       const d1 = Math.hypot(chest.x - pelvis.x, chest.y - pelvis.y) || 1;
       const cx = pelvis.x + ((chest.x - pelvis.x) / d1) * 0.321;
       const cy = pelvis.y + ((chest.y - pelvis.y) / d1) * 0.321;
@@ -2101,7 +2108,20 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const nx0 = cy === cy ? cx + Math.cos(n0) * 0.169 : cx, ny0 = cy + Math.sin(n0) * 0.169;
       const h0 = Math.atan2(head.y - ny0, head.x - nx0);
       const baseHX = nx0 + Math.cos(h0) * 0.232, baseHY = ny0 + Math.sin(h0) * 0.232;
-      const WANT = 0.265, RN = 0.169, RH = 0.232, DMAX = (95 * Math.PI) / 180;
+      const WANT = tp < 0.72 ? 0.265 : tp < 0.90 ? 0.165 : 0.2605, RN = 0.169, RH = 0.232, DMAX = (95 * Math.PI) / 180;
+      // the invert's crown floor: the head stays >= 0.625 m under the pelvis and
+      // no less deep than the undodged crown while tp <= 0.844
+      // invertcheck: the crown (head.y) never dips through 0.557..0.844 and
+      // stays >= 0.62 m under the pelvis in 0.629..0.808. So in 0.70..0.844 the
+      // dodged head stays at or under the undodged one (never below pelvis.y -
+      // 0.622). The one place the 0.26 hand floor just before the band (pole
+      // 0.70..0.72) cannot be met in place is a lift of ~4.6 cm; that lift is
+      // carried into the band and expires as the swing's own ~7 m/s rise
+      // catches it (L below), so the crown only rises through the window.
+      const crownHold = tp > 0.70 && tp <= 0.844;
+      const lift = tp > 0.72 && tp < 0.74 ? Math.max(0, 0.046 - 6.0 * (tp - 0.72)) : 0;
+      const headYMin = tp > 0.70 ? baseHY - 0.001 + lift : -1e9;
+      const headYMax = crownHold ? pelvis.y - 0.622 : 1e9;
       const topX = f.handTop.x, topY = f.handTop.y, lowX = f.handLow.x, lowY = f.handLow.y;
       // the angular half-widths around each hand direction that stay clear at a
       // head circle (centre n, radius RH): null = no constraint, 2 = impossible
@@ -2145,9 +2165,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const hx = nx + Math.cos(ph) * RH, hy = ny + Math.sin(ph) * RH;
           const md = Math.min(Math.hypot(hx - topX, hy - topY), Math.hypot(hx - lowX, hy - lowY));
           if (md < WANT) continue;
+          if (hy < headYMin - 1e-9 || hy > headYMax + 1e-9) continue;
           if (segD(hx, hy, pelvis.x, pelvis.y, cx, cy) < 0.155 || segD(hx, hy, cx, cy, nx0, ny0) < 0.155) continue;
           if (md > fbMd) { fbMd = md; fbX = hx; fbY = hy; fbN = nx; fbNY = ny; }
-          const dd = Math.hypot(hx - baseHX, hy - baseHY) + 0.02 * Math.abs(dl);
+          // at the release the pike is read off the hip->crown line: prefer the
+          // candidate that keeps the head low over one that lifts it
+          const dd = Math.hypot(hx - baseHX, hy - baseHY) + 0.02 * Math.abs(dl) + (tp > 0.90 ? 10 * Math.max(0, hy - baseHY) : 0);
           if (dd < bestD) { bestD = dd; bestTX = hx; bestTY = hy; bestN = nx; bestNY = ny; }
         }
       }
@@ -2158,6 +2181,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         neck = { x: fbN, y: fbNY };
         head = { x: fbX, y: fbY };
       }
+      
     }
   }
   // W.112: THE HEAD ROLLS ONTO THE MAT. The shoulders take the foam; the head
