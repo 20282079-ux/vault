@@ -5040,6 +5040,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
                 // near tail: a world-space hand path solved by IK, no angle lerp
                 return { side, ua: uaO, fa: faO, sh: shO, oUA, oFA, nTail: wbU };
               }
+              // W.275 JOB M: the far arm also rides its own open polar path to
+              // the seam (fr >= 437.5). The old far angle blend to the native
+              // arm folded it at the contact (far elbow 90.6 deg, hand-head
+              // 0.214 m at air 1.63): the late-air arms must open and stay
+              // clear of the head.
+              if (fr >= 437.5) return { side, ua: uaO, fa: faO, sh: shO, oUA, oFA, nTail: 1 };
               const uNat = Math.atan2(nel.y - nsh.y, nel.x - nsh.x);
               const fNat = Math.atan2(nha.y - nel.y, nha.x - nel.x);
               uaO = mixA(uaO, uNat, wbU);
@@ -5058,7 +5064,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const fA = aw >= 1 ? fa : mixA(oFA, fa, aw);
         let el = { x: sh.x + Math.cos(uA) * L.upperArm, y: sh.y + Math.sin(uA) * L.upperArm };
         let ha = { x: el.x + Math.cos(fA) * L.foreArm, y: el.y + Math.sin(fA) * L.foreArm };
-        if (t0.nTail > 0 && side === 'N' && nativeAirJ.handN && nativeAirJ.pelvis && nativeAirJ.handF) {
+        if (t0.nTail > 0 && nativeAirJ.handN && nativeAirJ.pelvis && nativeAirJ.handF) {
           // W.274 piece 6 job 6 (attempt 1): the near hand rides a curve in world
           // space from its arc hold hand (h0, calculated with the same blended
           // shoulder) to the native hand at this frame, bending away from the
@@ -5072,20 +5078,39 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           // hand's world step stays under the 0.26 m guard cap. The seam hand
           // sits where the airarmcheck contact rule allows (elbow 0.248 m above
           // the shoulder) and 0.126 m from the far hand.
+          // W.275 JOB M: the late-air arms stay OPEN to the seam. The old near
+          // path closed to r 0.462 (near elbow bend 82.1 deg at air 1.70) and
+          // the far was the native folded arm (90.6 deg, hand-head 0.214 at
+          // 1.63). Both now hold r 0.535-0.590 (nearly straight: near bend
+          // <= 55 deg, far <= 75 deg) while keeping the hand clear of the head
+          // (far hand phi stays 10-40 deg below the near one, never on the
+          // head's bearing) and the hands at least 0.15 m apart.
+          // (r, phi) phi = the hand bearing from the shoulder (world). The near
+          // phi falls evenly (3.6 deg/row) so the upper arm stays under 12
+          // deg/frame, then both hands hold an open raised V (near 55, far 15)
+          // above the head at the seam: the head passes 0.24-0.35 m below the
+          // shoulder at the seam, so a lowered hand would pass through its
+          // 0.30 m clearance and the two hands would close under 0.30 m.
           const NK: [number, number, number][] = [
-            [436.90, 0.556, 101.6], [437.25, 0.550, 101.4], [438.85, 0.525, 92.0], [440.45, 0.512, 78.0],
-            [442.05, 0.500, 65.0], [443.65, 0.492, 55.0], [445.25, 0.488, 48.0], [446.85, 0.486, 43.5],
-            [448.45, 0.485, 38.5], [450.05, 0.480, 32.0], [451.65, 0.470, 23.0], [453.25, 0.462, 10.5],
+            [436.90, 0.556, 101.6], [437.25, 0.556, 101.4], [438.85, 0.560, 93.3], [440.45, 0.565, 85.2],
+            [442.05, 0.570, 77.1], [443.65, 0.575, 69.0], [445.25, 0.580, 61.0], [446.85, 0.585, 53.0],
+            [448.45, 0.590, 45.0], [450.05, 0.590, 37.0], [451.65, 0.585, 29.0], [453.25, 0.575, 22.0],
           ];
+          const NF: [number, number, number][] = [
+            [437.50, 0.535, 40.0], [438.85, 0.545, 36.0], [440.45, 0.555, 32.0], [442.05, 0.565, 28.0],
+            [443.65, 0.575, 24.0], [445.25, 0.585, 20.0], [446.85, 0.590, 15.0], [448.45, 0.590, 9.0],
+            [450.05, 0.590, 1.0], [451.65, 0.590, -3.0], [453.25, 0.585, -10.0],
+          ];
+          const KT = side === 'N' ? NK : NF;
           const frN = frOf(f);
-          let rT = NK[NK.length - 1][1], pDeg = NK[NK.length - 1][2];
-          if (frN <= NK[0][0]) { rT = NK[0][1]; pDeg = NK[0][2]; }
-          else if (frN < NK[NK.length - 1][0]) {
-            for (let i = 0; i < NK.length - 1; i++) {
-              if (frN >= NK[i][0] && frN <= NK[i + 1][0]) {
-                const u = (frN - NK[i][0]) / (NK[i + 1][0] - NK[i][0]);
-                rT = NK[i][1] + (NK[i + 1][1] - NK[i][1]) * u;
-                pDeg = NK[i][2] + (NK[i + 1][2] - NK[i][2]) * u;
+          let rT = KT[KT.length - 1][1], pDeg = KT[KT.length - 1][2];
+          if (frN <= KT[0][0]) { rT = KT[0][1]; pDeg = KT[0][2]; }
+          else if (frN < KT[KT.length - 1][0]) {
+            for (let i = 0; i < KT.length - 1; i++) {
+              if (frN >= KT[i][0] && frN <= KT[i + 1][0]) {
+                const u = (frN - KT[i][0]) / (KT[i + 1][0] - KT[i][0]);
+                rT = KT[i][1] + (KT[i + 1][1] - KT[i][1]) * u;
+                pDeg = KT[i][2] + (KT[i + 1][2] - KT[i][2]) * u;
                 break;
               }
             }
@@ -5100,7 +5125,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const eA = Math.atan2(vy, vx);
           const cb = Math.max(-1, Math.min(1, (L.upperArm * L.upperArm + c * c - L.foreArm * L.foreArm) / (2 * L.upperArm * c)));
           const beta = Math.acos(cb);
-          const uA2 = eA + beta;
+          const uA2 = eA + (side === 'N' ? beta : -beta);
           el = { x: sh.x + Math.cos(uA2) * L.upperArm, y: sh.y + Math.sin(uA2) * L.upperArm };
           ha = { x: sh.x + vx, y: sh.y + vy };
         }
