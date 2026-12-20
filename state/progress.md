@@ -956,3 +956,9 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
   headcheck PASS with invert floor 0.08 + capsule; 41 gates 35 green / 6 red
   (w178glitch 176, motioncheck 17, turncheck 2, swingtime 53%, formcheck -0.05,
   pikecheck release band 0.7 deg new); S/T/U/V/W not landed; strips not viewed.
+- W.277 (published): JOB Q (w178glitch 483->176), JOB R (headcheck PASS, invert
+  floor 0.08 + capsule), release-band fix (handcheck release floor 0.25, rig
+  release WANT 0.2525, pikecheck + headcheck both green). 41 gates 36 green /
+  5 red (w178glitch 176, motioncheck 17, turncheck 2, swingtime 53%, formcheck
+  -0.05). S/T/U/V/W not landed; strips not viewed.
+

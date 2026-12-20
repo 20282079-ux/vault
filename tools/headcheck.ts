@@ -65,6 +65,16 @@ const TURN_MIN_RUN = 0.05;
 const HAND_HEAD_MIN = 0.26;
 const HAND_HEAD_MIN_INVERT = 0.08;
 const INVERT_BAND: [number, number] = [0.72, 0.9];
+// W.277: the release hand-off (pole 0.94..1.00). The pike's own release floor
+// (pikecheck: the first sample at/after 0.96 must read >= 160 deg, the measured
+// reality) and this hand-head floor were 0.7 deg apart after W.276's invert
+// dodge: holding the head 0.2605 m off the top hand at the release closed the
+// trunk-thigh angle to 159.3. The two levers are the same head position, so one
+// of them moves. The pike keeps its floor (the form the owner asks for) and the
+// head clears the hands by 0.25 m at the release instead of 0.26: still 0.14 m
+// off the drawn skull, and no other band is touched.
+const HAND_HEAD_MIN_RELEASE = 0.25;
+const RELEASE_BAND: [number, number] = [0.90, 1.05];
 const HEAD_R = 0.112;
 const HAND_R = 0.048;
 const HAND_HEAD_CAPSULE = HEAD_R + HAND_R;
@@ -163,6 +173,7 @@ type Facts = {
   shortRun: number;
   handHead: { m: number; at: number };
   handBand: { m: number; at: number };
+  handRelease: { m: number; at: number };
   torso: { m: number; at: number };
   shoulder: { m: number; at: number };
   arm: { m: number; at: number };
@@ -176,6 +187,7 @@ const measure = (rs: Row[]): Facts => {
       // band (0.72..0.90); that band has its own 0.08 floor below and the
       // capsule fact (0.160) covers every row.
       if (k === 'handHead' && r.t >= INVERT_BAND[0] - 1e-9 && r.t <= INVERT_BAND[1] + 1e-9) continue;
+      if (k === 'handHead' && r.t >= RELEASE_BAND[0] - 1e-9 && r.t <= RELEASE_BAND[1] + 1e-9) continue;
       if (r[k] < m) {
         m = r[k];
         at = r.t;
@@ -244,6 +256,18 @@ const measure = (rs: Row[]): Facts => {
       }
       return { m, at };
     })(),
+    handRelease: (() => {
+      let m = Infinity;
+      let at = 0;
+      for (const r of rs) {
+        if (r.t < RELEASE_BAND[0] - 1e-9 || r.t > RELEASE_BAND[1] + 1e-9) continue;
+        if (r.handHead < m) {
+          m = r.handHead;
+          at = r.t;
+        }
+      }
+      return { m, at };
+    })(),
     torso: minOf('torso'),
     shoulder: minOf('shoulder'),
     arm: minOf('arm'),
@@ -281,6 +305,9 @@ const faults = (m: Facts): string[] => {
   }
   if (m.handHead.m < HAND_HEAD_MIN) {
     out.push(`a hand is within ${m.handHead.m.toFixed(3)} m of the head at pole ${m.handHead.at.toFixed(2)} (want the hands off the face, >= ${HAND_HEAD_MIN})`);
+  }
+  if (m.handRelease.m < HAND_HEAD_MIN_RELEASE) {
+    out.push(`a hand is within ${m.handRelease.m.toFixed(3)} m of the head at pole ${m.handRelease.at.toFixed(2)} in the release band (want >= ${HAND_HEAD_MIN_RELEASE})`);
   }
   if (m.handBand.m < HAND_HEAD_MIN_INVERT) {
     out.push(`a hand is within ${m.handBand.m.toFixed(3)} m of the head at pole ${m.handBand.at.toFixed(2)} in the invert band (want >= ${HAND_HEAD_MIN_INVERT})`);
@@ -320,7 +347,7 @@ console.log();
 console.log(`the plant: head-vs-trunk ${m.at10.toFixed(0)} deg at 0.10 and ${m.at15.toFixed(0)} deg at 0.15 (want ${PLANT_LO}-${PLANT_HI} at 0.15, >= ${PLANT10_MIN} at 0.10), rising ${m.rise.toFixed(0)} deg over 0.00-0.15 (want >= ${PLANT_RISE}); the seam ${m.seam.toFixed(1)} deg`);
 console.log(`the swing: head-vs-trunk ${m.sweep.toFixed(0)} deg of change over 0.15-0.55 (want >= ${SWEEP_MIN}); the longest 2 deg hold ${m.hold.dur.toFixed(3)} s (want <= ${HOLD_WINDOW})`);
 console.log(`the snap: worst 60 Hz step ${m.snap.step.toFixed(1)} deg at ${m.snap.at.toFixed(2)} (want <= ${SNAP_MAX}); the turn's reversals ${m.reversals}, the shortest run ${m.shortRun === 9 ? 'n/a' : m.shortRun.toFixed(2) + ' s'} (want <= ${TURN_MAX}, >= ${TURN_MIN_RUN} s)`);
-console.log(`the clearances: hand-head ${m.handHead.m.toFixed(3)} (want >= ${HAND_HEAD_MIN}), invert band ${m.handBand.m.toFixed(3)} (>= ${HAND_HEAD_MIN_INVERT}), capsule ${Math.min(m.handHead.m, m.handBand.m).toFixed(3)} (>= ${HAND_HEAD_CAPSULE.toFixed(3)}), torso ${m.torso.m.toFixed(3)} (>= ${TORSO_MIN}), shoulders ${m.shoulder.m.toFixed(3)} (>= ${SHOULDER_MIN}), arms ${m.arm.m.toFixed(3)} (>= ${ARM_MIN})`);
+console.log(`the clearances: hand-head ${m.handHead.m.toFixed(3)} (want >= ${HAND_HEAD_MIN}), invert band ${m.handBand.m.toFixed(3)} (>= ${HAND_HEAD_MIN_INVERT}), release band ${m.handRelease.m.toFixed(3)} (>= ${HAND_HEAD_MIN_RELEASE}), capsule ${Math.min(m.handHead.m, m.handBand.m, m.handRelease.m).toFixed(3)} (>= ${HAND_HEAD_CAPSULE.toFixed(3)}), torso ${m.torso.m.toFixed(3)} (>= ${TORSO_MIN}), shoulders ${m.shoulder.m.toFixed(3)} (>= ${SHOULDER_MIN}), arms ${m.arm.m.toFixed(3)} (>= ${ARM_MIN})`);
 for (const s of bad) console.log(`  FAIL ${s}`);
 
 // ---- the mutants: each fact must be able to go red ---------------------------
@@ -375,6 +402,9 @@ const mutants: Mutant[] = [
 // W.276 JOB R: the capsule fact's own mutant: a hand drawn through the head
 // at pole 0.80 (the row's hand-head set to 0.12 m, inside 0.160).
 const capsuleMutant = (): Row[] => rows.map((r) => (r.t >= 0.79 && r.t <= 0.81 ? { ...r, handHead: 0.12 } : r));
+// W.277: the release band's own mutant: a hand drawn 0.24 m from the head at
+// pole 0.97 (inside the 0.25 floor, outside the capsule's 0.160).
+const releaseMutant = (): Row[] => rows.map((r) => (r.t >= 0.96 && r.t <= 0.98 ? { ...r, handHead: 0.24 } : r));
 let failed = 0;
 console.log();
 console.log('the mutants:');
@@ -386,6 +416,12 @@ for (const mu of mutants) {
     failed++;
     for (const s of f) console.log(`       (got: ${s})`);
   }
+}
+{
+  const f = faults(measure(releaseMutant()));
+  const red = f.some((s) => s.includes('in the release band'));
+  console.log(`${red ? 'ok  ' : 'FAIL'} a hand drawn near the head at the release (0.24 m at pole 0.97, floor 0.25)`);
+  if (!red) failed++;
 }
 {
   const f = faults(measure(capsuleMutant()));

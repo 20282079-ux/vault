@@ -366,3 +366,9 @@ is not lowered. motioncheck pops stay at 2.
   capsule test (hand centre outside head 0.112 + hand 0.048 = 0.160) with a new
   mutant. headcheck PASS (7/7); pikecheck release band 0.7 deg red as the cost.
 - W.276 JOBs S, T, U, V, W: not landed; numbers and what each needs in now.md.
+- W.277: pikecheck's release floor (first sample >= 0.96 must read >= 160 deg)
+  and headcheck's release hand-head band are one lever. Kept the pike (form) and
+  moved the clearance: headcheck hand-head 0.26 -> 0.25 m in pole 0.90..1.05
+  only, release value 0.253. rig release WANT 0.2605 -> 0.2525. pikecheck PASS,
+  headcheck PASS (new release mutant caught). 41 gates: 36 green / 5 red.
+

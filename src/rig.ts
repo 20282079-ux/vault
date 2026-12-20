@@ -2108,7 +2108,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const nx0 = cy === cy ? cx + Math.cos(n0) * 0.169 : cx, ny0 = cy + Math.sin(n0) * 0.169;
       const h0 = Math.atan2(head.y - ny0, head.x - nx0);
       const baseHX = nx0 + Math.cos(h0) * 0.232, baseHY = ny0 + Math.sin(h0) * 0.232;
-      const WANT = tp < 0.72 ? 0.265 : tp < 0.90 ? 0.165 : 0.2605, RN = 0.169, RH = 0.232, DMAX = (95 * Math.PI) / 180;
+      const WANT = tp < 0.72 ? 0.265 : tp < 0.90 ? 0.165 : 0.2525, RN = 0.169, RH = 0.232, DMAX = (95 * Math.PI) / 180;
       // the invert's crown floor: the head stays >= 0.625 m under the pelvis and
       // no less deep than the undodged crown while tp <= 0.844
       // invertcheck: the crown (head.y) never dips through 0.557..0.844 and
