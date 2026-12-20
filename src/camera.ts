@@ -218,18 +218,20 @@ function takeoffIn(sim: VaultSim): number {
   return (C.TAKEOFF_HIP_X - sim.hipX) / Math.max(1, sim.speed);
 }
 
-/** 0 far from the plant, 1 by the time the plant cue window opens: the shot
- *  widens progressively instead of snapping to the box. The box joins the
- *  shot on a window wide enough to hold the athlete and the box at a readable
- *  size; at a near-square window a shot with both is a 12 m frame and a 6%
- *  speck, so it keeps the athlete and lets the box (and its ring) leave the
- *  frame instead. */
-function plantBlend(sim: VaultSim, view: Viewport): number {
-  // Framing both would shrink the athlete below the 8% plant floor on a
-  // near-square window, so there it keeps the athlete and the runway instead.
-  if (sim.stage !== 'run' || view.W / view.H < 0.9) return 0;
-  return smooth(clamp((1.8 - takeoffIn(sim)) / 1.1, 0, 1));
-}
+/** W.274b: how far ahead of the hip the run's frame centre rides (m). The old
+ *  lead point lerped in WORLD space from hipX + lead to the fixed plant box:
+ *  as the hip closed on the box the lerp swept the goal centre 14 m in 1.1 s
+ *  (probe: pan 30 cm/frame at f205, zoom 3.13%/frame at f197). The lead is now
+ *  a constant offset from the hip, so the frame centre moves at exactly the
+ *  hip's own speed, and the plant approach is a ramp (see cameraGoal). The
+ *  value matches the pole stage's first plant frame (cx - hipX ~ 2.45 m), so
+ *  the stage hand-off is continuous. */
+const RUN_LEAD = 2.45;
+/** the run's stage seconds at which the plant ramp completes: just before the
+ *  plant window opens (runT = PLANT_OPEN). The ramp spans the whole approach,
+ *  so neither the zoom (~0.3%/frame) nor the height ease (~0.8 cm/frame) can
+ *  step, and the box and bar are in the safe shot when the window opens. */
+const RUN_RAMP_S = 4.3;
 
 /** the middle of the drawn body, exactly as the framing measures it */
 function bodyCentre(f: Frame): Vec {
@@ -322,19 +324,12 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
   // Lead by screen share instead: less runway ahead on a narrow screen, more
   // on a wide one, so the athlete keeps the same size everywhere.
   const wide = clamp((view.W / view.H - 0.45) / 0.95, 0, 1); // 0 near-square, 1 at 16:9+
-  const lead = lerp(1.4, 3.0, wide);
   if (sim.stage === 'run') {
-    // lead the athlete so the runway ahead stays in view; the athlete sits a
-    // third from the left instead of dead centre, and still fills the screen
-    // the plant cue is a ring drawn on the box: the shot has to hold the box
-    // while that window is live, or the player is timing a tap at nothing
-    const blend = plantBlend(sim, view);
-    grow(
-      b,
-      lerp(sim.hipX + lead, C.BOX_X + 0.35, blend),
-      lerp(0.5, 0.15, blend),
-      lerp(0.45, 0.55, blend),
-    );
+    // W.274b: the lead point is an offset from the hip (RUN_LEAD), not a world
+    // point: the frame centre then moves at the hip's own speed through the
+    // whole run. The grow point only sets the fit's width so the leading hand
+    // (and the athlete's trailing side) stays inside the frame.
+    grow(b, sim.hipX + RUN_LEAD + 0.70 - 0.45, 1.06, 0.45);
   } else if (sim.stage === 'pole') {
     // the plant, then the crossbar: the gear point starts exactly on the run's
     // lead point and slides to the plant box as the athlete arrives, then up
@@ -415,27 +410,38 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
   if (sim.stage === 'land' || sim.stage === 'done') {
     framing.scale = Math.max(framing.scale, shotFloor(f, view));
   }
-  // The plant's story is the box AND the bar it is setting up. If the fit is
-  // a little too short to hold both, widen it just enough and centre between
-  // them, eased in over the last second of the run: the bar enters by a drift
-  // and the athlete is never shrunk below the readable floor.
+  // W.274b: THE PLANT APPROACH IS A RAMP, NOT A SWEEP. The plant cue (the ring
+  // drawn on the box) and the bar must be in the safe shot while the plant
+  // window is live (runT <= PLANT_OPEN), and the drawn vaulter must stay in
+  // frame too. The frame centre already rides the hip (RUN_LEAD); from the
+  // start of the run the frame opens up (ease to the plant frame) and its
+  // centre lifts to the bar's height. Both ease over the run: the scale by at
+  // most ~0.3% a frame and the height by ~1 cm a frame, and the pan stays the
+  // hip's own ~15 cm/frame (the old box sweep peaked at 30 cm/frame and
+  // 3.13%/frame). The end size is set by the plant window's own clearance: at
+  // T = PLANT_OPEN the hip is still 3.9 m from the take-off, so the frame must
+  // hold the trailing side of the vaulter AND the bar's safe edge there.
   if (sim.stage === 'run') {
-    const k = smooth(clamp((1.15 - takeoffIn(sim)) / 0.5, 0, 1));
-    if (k > 0) {
-      const hi = C.BAR_H + 0.55;
-      const lo = C.BOX_Y - 0.5;
-      const scale = Math.min(framing.scale, view.H / (hi - lo));
-      framing.scale = lerp(framing.scale, scale, k);
-      framing.y = lerp(framing.y, (hi + lo) / 2, k);
-      // W.274: keep the bar inside the widened frame. The smooth run envelope
-      // reaches 0.70 m behind the hip (wider than the drawn body's 0.18-0.65),
-      // which moved the frame centre left and pushed the bar past the safe area;
-      // shift the framing right (eased by k) only as far as the bar needs.
-      const halfW = view.W / (2 * framing.scale);
-      const needRight = C.BAR_X + 0.32;
-      const over = needRight - (framing.x + halfW);
-      if (over > 0) framing.x = lerp(framing.x, framing.x + over, k);
-    }
+    const T = takeoffIn(sim);
+    // time-based, not distance-based: the run accelerates off the start, so T
+    // falls fast in the first frames and a T ramp would front-load the zoom.
+    // Linear, and the scale is interpolated geometrically: then the zoom is a
+    // constant rate (ln(s0/sEnd) / RUN_RAMP_S, <= 0.36%/frame on every desktop
+    // viewport) instead of a smoothstep's 1.5x peak.
+    const k = clamp(sim.stageTime / RUN_RAMP_S, 0, 1);
+    const hi = C.BAR_H + 0.55;
+    const lo = C.BOX_Y - 0.5;
+    const safe = Math.max(4, Math.min(view.W, view.H) * 0.04);
+    // the hip when the plant window opens
+    const hipP = sim.hipX - (C.PLANT_OPEN - T) * Math.max(1, sim.speed);
+    // the frame centre at the plant window is hipP + RUN_LEAD
+    const dBar = C.BAR_X - (hipP + RUN_LEAD);
+    const sBar = dBar > 0 ? (view.W / 2 - safe) / dBar : Infinity;
+    const sVert = (view.H / 2 - safe) / ((hi - lo) / 2);
+    const sEnd = Math.min(framing.scale, sBar, sVert);
+    framing.scale = framing.scale * Math.pow(sEnd / framing.scale, k);
+    framing.y = lerp(framing.y, (hi + lo) / 2, k);
+    framing.x = sim.hipX + RUN_LEAD;
     return framing;
   }
   // PASS W.22: the peak shot. A beat after the plant, through the turn and the
