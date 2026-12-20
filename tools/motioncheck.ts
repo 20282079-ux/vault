@@ -215,6 +215,20 @@ for (const [name, p] of PATHS) {
   let maxTgtAt = '';
   let maxTgtWorld = 0;
   let maxTgtWorldAt = '';
+  // W.274 join (D): THE DRAWN HAND. This tool used to push its 2.5 cm cap on
+  // the STATELESS hand (buildRig(f) with no prevArms: a different arm from
+  // the one render.ts draws, which always passes rigState). Measured here the
+  // stateless chain snapped 1.15 m at air 0.893 while the drawn chain's own
+  // worst step was 13.65 cm at air 1.487. The cap now reads the drawn hand
+  // (rigJ, the chain the player sees); the stateless hand and the sim's target
+  // are still measured and printed beside it as information.
+  let prevTgtDrawn:
+    | { n: { x: number; y: number }; f: { x: number; y: number }; sn: { x: number; y: number }; sf: { x: number; y: number }; air: boolean }
+    | undefined;
+  let maxDrawn = 0;
+  let maxDrawnAt = '';
+  let maxDrawnWorld = 0;
+  let maxDrawnWorldAt = '';
   // W.151: the drawn ROOT's own step on the same frames. It is the floor under
   // the hand target's world step: the hand rides the body.
   let maxRoot = 0;
@@ -254,6 +268,7 @@ for (const [name, p] of PATHS) {
           air: true,
         };
       } else if (prevTgt?.air) {
+        // the stateless hand's own step (no prevArms: information only)
         const dn = Math.hypot(f.handFreeNear.x - prevTgt.n.x, f.handFreeNear.y - prevTgt.n.y);
         const df = Math.hypot(f.handFreeFar.x - prevTgt.f.x, f.handFreeFar.y - prevTgt.f.y);
         const d = Math.max(dn, df);
@@ -326,6 +341,48 @@ for (const [name, p] of PATHS) {
     prevArms.dn = dirOf(rigJ.elbowN, rigJ.shoulderN);
     prevArms.df = dirOf(rigJ.elbowF, rigJ.shoulderF);
     prevJoints = rigJ as unknown as Record<string, Vec2>;
+    // W.274 join (D): the DRAWN hand's own step (rigJ, the arm render.ts draws
+    // with prevArms threaded and tick-held). Seed at air 0.10 (the release
+    // hand-over belongs to seamwalk), then every 240 Hz air frame.
+    if (f.stage === 'air' && f.handFreeNear && f.handFreeFar) {
+      if (f.phaseTime < 0.10) {
+        prevTgtDrawn = {
+          n: { ...rigJ.handN },
+          f: { ...rigJ.handF },
+          sn: { ...rigJ.shoulderN },
+          sf: { ...rigJ.shoulderF },
+          air: true,
+        };
+      } else if (prevTgtDrawn?.air) {
+        const wn = Math.hypot(rigJ.handN.x - prevTgtDrawn.n.x, rigJ.handN.y - prevTgtDrawn.n.y);
+        const wf = Math.hypot(rigJ.handF.x - prevTgtDrawn.f.x, rigJ.handF.y - prevTgtDrawn.f.y);
+        const dw = Math.max(wn, wf);
+        if (dw > maxDrawnWorld) {
+          maxDrawnWorld = dw;
+          maxDrawnWorldAt = `air ${f.phaseTime.toFixed(3)} ${wn > wf ? 'near' : 'far'}`;
+        }
+        const rn = Math.hypot(
+          rigJ.handN.x - rigJ.shoulderN.x - (prevTgtDrawn.n.x - prevTgtDrawn.sn.x),
+          rigJ.handN.y - rigJ.shoulderN.y - (prevTgtDrawn.n.y - prevTgtDrawn.sn.y),
+        );
+        const rf = Math.hypot(
+          rigJ.handF.x - rigJ.shoulderF.x - (prevTgtDrawn.f.x - prevTgtDrawn.sf.x),
+          rigJ.handF.y - rigJ.shoulderF.y - (prevTgtDrawn.f.y - prevTgtDrawn.sf.y),
+        );
+        const dr = Math.max(rn, rf);
+        if (dr > maxDrawn) {
+          maxDrawn = dr;
+          maxDrawnAt = `air ${f.phaseTime.toFixed(3)} ${rn > rf ? 'near' : 'far'}`;
+        }
+        prevTgtDrawn = {
+          n: { ...rigJ.handN },
+          f: { ...rigJ.handF },
+          sn: { ...rigJ.shoulderN },
+          sf: { ...rigJ.shoulderF },
+          air: true,
+        };
+      }
+    } else prevTgtDrawn = undefined;
     // W.193: the drawn near leg, so the run->pole seam's five blended frames can
     // be printed whether or not the joint figure passes.
     const segAng = (a: Vec2, b: Vec2): number => Math.atan2(b.y - a.y, b.x - a.x);
@@ -703,14 +760,15 @@ for (const [name, p] of PATHS) {
       `roll ${tQuarter > 0 && crossPelvis > 0 ? '+' + (tQuarter - crossPelvis).toFixed(2) + 's' : '—'} ` +
       `60Hz ${rollN > 20 ? roll60.toFixed(1) : '—'}deg even ${rollN > 20 ? rollEven.toFixed(2) : '—'}  ` +
       `cross ${(orderOk ? 'ok' : 'BAD').padEnd(3)}  land ${(landBad || 'ok').padEnd(5)}  rest ${(restBad || 'ok').padEnd(5)}  headbal ${headBalanced.toFixed(2)}s  ` +
-      `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  settle ${(settleBack / D2R).toFixed(0)} deg  target ${(maxTgt * 100).toFixed(2)} cm@${maxTgtAt} (world ${(maxTgtWorld * 100).toFixed(2)} @${maxTgtWorldAt}, info only) root ${(maxRoot * 100).toFixed(2)} cm@${maxRootAt}  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
+      `knee ${(maxKnee / D2R).toFixed(1)} deg@${maxKneeAt.padEnd(6)} lift ${maxLift.toFixed(2)} m  joint ${(maxJoint * 100).toFixed(0)} cm@${maxJointAt}  settle ${(settleBack / D2R).toFixed(0)} deg  hand ${(maxDrawn * 100).toFixed(2)} cm@${maxDrawnAt} (drawn world ${(maxDrawnWorld * 100).toFixed(2)} @${maxDrawnWorldAt}, stateless ${(maxTgt * 100).toFixed(2)} @${maxTgtAt}, sim target world ${(maxTgtWorld * 100).toFixed(2)} @${maxTgtWorldAt}, info only) root ${(maxRoot * 100).toFixed(2)} cm@${maxRootAt}  ${made ? 'clean' : sim.barHit ? 'bar' : 'short'}`,
   );
   // W.154: the owner's cap now measures the HAND's own step (relative to its
   // shoulder), which is what the arm controls; the world step is printed for
   // information only. Old fact: the world step <= 2.5 cm (it read 3.79-3.83 and
   // could not go lower: the body alone moves 2.2-2.5 there). New fact: the
   // hand-relative step <= 2.5 cm.
-  if (maxTgt > 0.025 + 1e-9) problems.push(`${name}: the drawn hand steps ${(maxTgt * 100).toFixed(2)} cm in one 240 Hz frame relative to its own shoulder at ${maxTgtAt} (want <= 2.5)`);
+  // W.274 join (D): the cap (2.5 cm, kept) now reads the DRAWN hand (rigJ).
+  if (maxDrawn > 0.025 + 1e-9) problems.push(`${name}: the drawn hand steps ${(maxDrawn * 100).toFixed(2)} cm in one 240 Hz frame relative to its own shoulder at ${maxDrawnAt} (want <= 2.5)`);
 
   if (maxStep / D2R > 6) problems.push(`${name}: drawn body jumps ${(maxStep / D2R).toFixed(1)} deg in one frame at ${maxStepAt}`);
   if (maxRate > 12) problems.push(`${name}: drawn body turns at ${maxRate.toFixed(1)} rad/s`);
