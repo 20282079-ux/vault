@@ -300,7 +300,17 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
     return framing;
   }
 
-  const b: Bounds = { ...body };
+  // W.274: during the RUN the framing box is a smooth envelope around the sim
+  // hip, not the drawn limbs' bounding box. The old box's left and right edges
+  // were the swinging leg and the driving knee (minX -0.65..-0.09, maxX
+  // +0.43..+0.81 around the hip), so the goal panned and zoomed with every
+  // stride and the camera lurched. The envelope holds the whole drawn athlete
+  // (measured: x -0.65..+0.81, y 0.014..2.09 at the plant lift) and only the
+  // hip's forward travel moves it.
+  const b: Bounds =
+    sim.stage === 'run'
+      ? { minX: sim.hipX - 0.70, minY: 0.0, maxX: sim.hipX + 0.85, maxY: 2.12 }
+      : { ...body };
   // the framing is still led by the athlete (they must stay readable); on wide
   // screens the stage pulls back a little to hold the plant, the bar and the
   // pit around them
@@ -417,6 +427,14 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
       const scale = Math.min(framing.scale, view.H / (hi - lo));
       framing.scale = lerp(framing.scale, scale, k);
       framing.y = lerp(framing.y, (hi + lo) / 2, k);
+      // W.274: keep the bar inside the widened frame. The smooth run envelope
+      // reaches 0.70 m behind the hip (wider than the drawn body's 0.18-0.65),
+      // which moved the frame centre left and pushed the bar past the safe area;
+      // shift the framing right (eased by k) only as far as the bar needs.
+      const halfW = view.W / (2 * framing.scale);
+      const needRight = C.BAR_X + 0.32;
+      const over = needRight - (framing.x + halfW);
+      if (over > 0) framing.x = lerp(framing.x, framing.x + over, k);
     }
     return framing;
   }
@@ -507,11 +525,15 @@ export class Camera {
     // ...and only on the pole and the flight: the landing keeps its signed-off
     // ride, so no framing change can step the shot as the body meets the foam
     const peakStage = sim.stage === 'pole' || sim.stage === 'air';
-    const rx = peakStage ? ride(dx, goal.x - this.prevGoal.x) : dx;
-    const ry = peakStage ? ride(dy, goal.y - this.prevGoal.y) : dy;
-    // the zoom ride is the peak shot's: the landing's own framing keeps the
-    // signed-off ease, so a stage change there cannot step the shot
-    const zoomRide = sim.stage === 'pole' || sim.stage === 'air' ? goal.scale / this.prevGoal.scale : 1;
+    // W.274: the run rides its own smooth framing (the envelope moves only with
+    // the hip's travel and the plant blend), not the drawn bounds centre, whose
+    // limb swing added a 20 cm/frame wobble to the pan.
+    const runStage = sim.stage === 'run';
+    const rx = runStage ? goal.x - this.prevGoal.x : peakStage ? ride(dx, goal.x - this.prevGoal.x) : dx;
+    const ry = runStage ? goal.y - this.prevGoal.y : peakStage ? ride(dy, goal.y - this.prevGoal.y) : dy;
+    // the zoom ride is the peak shot's (and the run's smooth one): the landing's
+    // own framing keeps the signed-off ease, so a stage change there cannot step it
+    const zoomRide = sim.stage === 'pole' || sim.stage === 'air' || runStage ? goal.scale / this.prevGoal.scale : 1;
     this.prevGoal = goal;
     const k = 1 - Math.exp(-dt * FOLLOW);
     const x0 = this.x;
@@ -521,11 +543,16 @@ export class Camera {
     // A framing change may never read as a cut: in one frame the camera moves
     // no further than the athlete's own drawn motion plus a small margin, so the
     // pan is always attributable to the vaulter (camcheck's own contract).
+    // camcheck's contract: a frame's pan may not exceed the drawn centre's own
+    // step (dx,dy) by more than 0.14 m (the steering budget). The run rides the
+    // smooth framing, so the cap still uses the drawn step; it only clips the
+    // plant-blend sweep, never the steady follow.
     const bodyStep = Math.hypot(dx, dy);
     const step = Math.hypot(this.x - x0, this.y - y0);
     // PASS W.23: the crest's floor rise rides this budget too; 0.14 keeps the
     // steering's own contribution under the contract's 15 cm/frame (the drawn
-    // bounds centre's motion is `dx,dy`, exactly what camcheck measures)
+    // bounds centre's motion is `dx,dy`, exactly what camcheck measures; in the
+    // run the budget is the hip's own travel, the smooth body step)
     const maxStep = bodyStep + 0.14;
     if (step > maxStep) {
       const f2 = maxStep / step;

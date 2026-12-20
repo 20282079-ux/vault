@@ -53,6 +53,7 @@ let lastRun: Row | null = null;
 let camMaxPan = 0, camMaxPanAt = '', camMaxZoom = 0, camMaxZoomAt = '';
 let camPanRun = 0, camPanRunAt = '', camZoomRun = 0, camZoomRunAt = '';
 let prevCam: { x: number; y: number; scale: number } | null = null;
+const camRows: { f: number; pan: number; zoom: number }[] = [];
 let k = 0;
 let step = 0;
 while (sim.stage !== 'done' && k < 6000) {
@@ -88,6 +89,7 @@ while (sim.stage !== 'done' && k < 6000) {
   if (pan > camMaxPan) { camMaxPan = pan; camMaxPanAt = stageLabel; }
   if (zoom > camMaxZoom) { camMaxZoom = zoom; camMaxZoomAt = stageLabel; }
   if (sim.stage === 'run') {
+    camRows.push({ f: Math.round(f.time * 60) - 1, pan, zoom });
     if (pan > camPanRun) { camPanRun = pan; camPanRunAt = `f${Math.round(f.time * 60) - 1}`; }
     if (zoom > camZoomRun) { camZoomRun = zoom; camZoomRunAt = `f${Math.round(f.time * 60) - 1}`; }
     const j = rig.j;
@@ -235,6 +237,8 @@ console.log(`largest body-relative joint step: ${(worstRel * 100).toFixed(1)} cm
 
 // camera
 console.log(`camera through the run: max pan ${(camPanRun * 100).toFixed(1)} cm/frame (${(camPanRun * 60).toFixed(1)} m/s) at ${camPanRunAt}, max zoom ${(camZoomRun * 100).toFixed(2)}%/frame at ${camZoomRunAt}`);
+const steady = camRows.filter((r) => r.f <= 170);
+console.log(`camera steady run (f0..f170): max pan ${(Math.max(...steady.map((r) => r.pan)) * 100).toFixed(1)} cm/frame (${(Math.max(...steady.map((r) => r.pan)) * 60).toFixed(1)} m/s), max zoom ${(Math.max(...steady.map((r) => r.zoom)) * 100).toFixed(2)}%/frame`);
 console.log(`camera through run+plant: max pan ${(camMaxPan * 100).toFixed(1)} cm/frame at ${camMaxPanAt}, max zoom ${(camMaxZoom * 100).toFixed(2)}%/frame at ${camMaxZoomAt}`);
 
 // seam
