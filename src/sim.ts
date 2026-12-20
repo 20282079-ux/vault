@@ -8403,7 +8403,9 @@ export function bodySegments(f: Frame, prevArms?: { n: Vec; f: Vec; dn?: Vec; df
   // own elbow side on the flight frames (the renderer carries the previous
   // elbow's direction), so the arm capsule the plane clearance was measuring
   // was one the player never sees.
-  return bodySegmentsOf(buildRig(f, prevArms));
+  // W.274: this is the sim's internal body test, not the drawn frame; it must
+  // not own the tick's drawn pose (it has no drawn seam).
+  return bodySegmentsOf(buildRig(f, prevArms, false));
 }
 
 export function bodySegmentsOf(r: ReturnType<typeof buildRig>): BodySeg[] {

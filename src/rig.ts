@@ -14,7 +14,7 @@
 //    from it, shifted toward the hand until the shoulder is at full extension.
 
 import { C, foamTopAt, type Frame, type Vec } from './sim';
-import { noteAirLandSeam } from './landpose';
+import { noteAirLandSeam, landPose, lastAirSeam } from './landpose';
 import { polePath, polePointOn } from './pole';
 
 export const L = {
@@ -985,6 +985,11 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       if (!governed(b.key) && !(f.stage === 'air' && armKeys.has(b.key))) {
         ang[b.key] = targetAng[b.key];
         vel[b.key] = 0;
+      } else if (f.stage === 'land' || f.stage === 'done') {
+        // W.274: the landing's first drawn frame takes the drawn seam's trunk,
+        // not the late-air W.263 native trunk reference held in prev.
+        ang[b.key] = targetAng[b.key];
+        vel[b.key] = 0;
       } else {
         ang[b.key] = prev.ang[b.key];
         vel[b.key] = 0;
@@ -1665,7 +1670,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // the tick, not of the call cadence.
   const fTick = tickOf(f.time);
   const fT = f.time;
-  if (prevArms) {
+  if (prevArms && drawn) {
     // W.274: one row per tick, keyed by the tick alone: a stage change inside
     // a tick (the air starts at t=5.8708, mid tick 352) must not build a second
     // row for the same tick. The first drawn build in the tick is its row.
@@ -3024,7 +3029,22 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // may overwrite a joint after this. The pose builds all 17 joints from the
   // 17 angles and the constant bone lengths; this block only copies them.
   if (f.landPose && (f.stage === 'land' || f.stage === 'done') && f.landPose.joints) {
-    const lpNow = f.landPose!;
+    let lpNow = f.landPose!;
+    // W.274: the landing's first five frames come from the DRAWN air seam (the
+    // 60 Hz drawn last air pose), not from whatever air pose the sim's own
+    // landPose call last registered. The old seam made the hand jump 1 m and
+    // the toe 0.5 m at land 0.004.
+    {
+      const ltW = f.stage === 'done' ? 1.15 : f.phaseTime;
+      const ds = prevArms?.seam;
+      if (ltW < 0.083 && ds && ds.stage === 'air' && ds.pose && ds.root && ds.up) {
+        const sinkNow = Math.max(0, ds.root.y - lpNow.root.y);
+        const padW = (x: number, cx: number): number => foamTopAt(x, f.matDent, cx);
+        noteAirLandSeam({ ...ds.pose } as unknown as typeof joints, ds.root, ds.up, padW);
+        const re = landPose(ltW, lastAirSeam(), padW, () => sinkNow);
+        if (re.joints) lpNow = re;
+      }
+    }
     const p = lpNow.joints!;
     for (const k of Object.keys(p) as (keyof Joints)[]) joints[k] = { x: p[k].x, y: p[k].y };
     // W.256: DRAWN landing arms and head, independent of the late-air seam.
@@ -3361,7 +3381,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // the live joints object below is refreshed to the final pre-guard pose
   // before buildRig returns, exactly like the baseline's shared reference.
   let regAir: Record<string, Vec> | null = null;
-  if (f.stage === 'air') {
+  if (f.stage === 'air' && prevArms) {
     regAir = { ...joints } as unknown as Record<string, Vec>;
     noteAirLandSeam(regAir as unknown as typeof joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx));
   }
@@ -4375,7 +4395,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     w271Latched = true;
   }
   const w271Drawn = !!(prevArms && prevArms.dn && prevArms.df && prevArms.seam && !w271LowPlant && !w271Fine);
-  const airDraw = prevArms ? drawGovern(joints as unknown as Record<string, Vec>, f, w271Drawn) : { tilt: 0, lag: 0, headOff: 0 };
+  // W.274: only the DRAWN chain advances the governor: the sim's internal
+  // body test passes prevArms too, and at a land tick it carried the old-seamed
+  // pose and pulled the drawn trunk back to it.
+  const airDraw = prevArms && drawn ? drawGovern(joints as unknown as Record<string, Vec>, f, w271Drawn) : { tilt: 0, lag: 0, headOff: 0 };
   const airTilt = airDraw.tilt;
   const airLag = airDraw.lag;
   const airHeadOff = airDraw.headOff;
@@ -4608,6 +4631,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
     }
   }
+  // W.274: the air->land seam is the FINAL drawn air pose. The registration
+  // above runs before the W.270 tables, so the landing used to start from the
+  // native f454 pose and jump 1 m to the drawn one. Register it again here.
+  // Only a stateful (drawn) call owns the seam: the sim's stateless buildRig
+  // calls (squash, handTop) run one step ahead and would register a native pose.
+  if (f.stage === 'air' && prevArms) {
+    const fin = { ...joints } as unknown as typeof joints;
+    noteAirLandSeam(fin, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx));
+  }
   if (prevArms) {
     const od = (a: Vec, b: Vec): Vec => {
       const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
@@ -4638,7 +4670,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     spineBow: foldBow,
     airTilt,
   };
-  if (prevArms) tickRig = { tick: fTick, stage: f.stage, t: fT, rig: rigOut };
+  if (prevArms && drawn) tickRig = { tick: fTick, stage: f.stage, t: fT, rig: rigOut };
   else if (!bareTick || bareTick.tick !== fTick || bareTick.stage !== f.stage) bareTick = { tick: fTick, stage: f.stage, t: fT, rig: rigOut };
   return rigOut;
 }
