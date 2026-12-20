@@ -4724,8 +4724,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         // target in the DRAWN body frame instead: origin = the drawn shoulder,
         // up = the drawn torso direction (W270_TOR, upL/fwdL above). The target
         // polar angle is chosen so the hand stays out to the side as the torso
-        // turns: near arm sweeps across the top to 55 deg (world), far arm opens
-        // away to -5 deg; both wobble +-8 deg. Each side keeps its own elbow
+        // turns: near arm sweeps across the top to 62 deg (world), far arm opens
+        // away to -10 deg; both wobble +-6 deg. Each side keeps its own elbow
         // sign (near +1, far -1). The
         // upper-arm angle and the elbow interior are slewed through a module
         // state at <= 4.6 deg per drawn frame. The release rows (fr <= 378) and
@@ -4733,12 +4733,16 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         // keep the native arm.
         let uaO = ua;
         let faO = fa;
+        let shO = joints[`shoulder${side}` as 'shoulderN'];
         if (startW >= 1 && fr > 378 && fr < 454 && airMutant !== 'fold') {
           const tp = f.phaseTime;
           const dr = Math.sin((2 * Math.PI * (tp - 0.3)) / 0.42);
           const sgn = side === 'N' ? 1 : -1;
-          const br = Math.sin((2 * Math.PI * (tp - 0.2)) / 0.5);
-          const radO = side === 'N' ? 0.555 + 0.025 * br : 0.515 + 0.025 * br;
+          const swN = smoothstep(Math.max(0, Math.min(1, (tp - 1.43) / 0.10)));
+          const swF = smoothstep(Math.max(0, Math.min(1, (tp - 1.46) / 0.10)));
+          const wob = 1 - swN;
+          const br = Math.sin((2 * Math.PI * (tp - 0.2)) / 0.5) * (1 - swN);
+          const radO = side === 'N' ? 0.555 + 0.02 * br : 0.535 + 0.02 * br;
           if (!airArmOpen) airArmOpen = { N: null, F: null };
           let st0 = airArmOpen[side];
           if (!st0) {
@@ -4746,28 +4750,46 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             st0 = { u: ua, I: Math.PI - Math.abs(wrapPi(ua - fa)), a0, on: true };
             airArmOpen[side] = st0;
           }
-          const uHold = (side === 'N' ? 55 + 8 * dr : -5 - 8 * dr) * (Math.PI / 180);
+          const uHold = (side === 'N' ? 62 - 20 * swN + 6 * dr * wob : -10 - 24 * swF - 6 * dr * wob) * (Math.PI / 180);
           const aT = wrapPi(torR - uHold);
           const cdirA = wrapPi(torR - aT);
           const c = Math.min(radO, L.upperArm + L.foreArm - 0.02);
           const cl = (v: number): number => Math.max(-1, Math.min(1, v));
           const iOpen = Math.acos(cl((L.upperArm * L.upperArm + L.foreArm * L.foreArm - c * c) / (2 * L.upperArm * L.foreArm)));
           const beta = Math.acos(cl((L.upperArm * L.upperArm + c * c - L.foreArm * L.foreArm) / (2 * L.upperArm * c)));
-          // Ease back onto the native arm before the untouched W.274 tail
-          // blend (fr 430..454), so the blend starts near its own pose.
-          const iNat = Math.PI - Math.abs(wrapPi(ua - fa));
-          const wK = 1 - smoothstep(Math.max(0, Math.min(1, (fr - 430) / 10)));
-          const uT = ua + wrapPi(cdirA + sgn * beta - ua) * wK;
-          const iT = iNat + (iOpen - iNat) * wK;
+          const uT = cdirA + sgn * beta;
           const capA = (4.6 * Math.PI) / 180;
           const uN = st0.u + Math.max(-capA, Math.min(capA, wrapPi(uT - st0.u)));
-          const iN = st0.I + Math.max(-capA, Math.min(capA, iT - st0.I));
+          const iN = st0.I + Math.max(-capA, Math.min(capA, iOpen - st0.I));
           st0.u = uN;
           st0.I = iN;
           uaO = uN;
           faO = uN - sgn * (Math.PI - iN);
+          // W.274 tail: carry the open arm pose to the seam. The arms are
+          // blended by ANGLE from the (position-blended) shoulder to the
+          // native arm on a late window (fr 442..454), so the open pose holds
+          // through f410 and fr 454 is the exact native seam arm. The tail
+          // loop below skips the elbows/hands for the same reason.
+          if (fr >= 430) {
+            const wbT = Math.max(0, Math.min(1, (fr - 430) / 24));
+            const wb = wbT * wbT * (3 - 2 * wbT);
+            // 0.84 max: stay a few degrees behind the native on f413-f414, whose
+            // own hand step is at the 0.26 m/frame cap; the seam row (fr 454,
+            // outside this block) is the exact native arm.
+            const wbA = 0.84 * smoothstep(Math.max(0, Math.min(1, (fr - 440) / 14)));
+            const nsh = nativeAirJ[`shoulder${side}`];
+            const nel = nativeAirJ[`elbow${side}`];
+            const nha = nativeAirJ[`hand${side}`];
+            if (nsh && nel && nha) {
+              shO = { x: shO.x + (nsh.x - shO.x) * wb, y: shO.y + (nsh.y - shO.y) * wb };
+              const uNat = Math.atan2(nel.y - nsh.y, nel.x - nsh.x);
+              const fNat = Math.atan2(nha.y - nel.y, nha.x - nel.x);
+              uaO = mixA(uaO, uNat, wbA);
+              faO = mixA(faO, fNat, wbA);
+            }
+          }
         }
-        return { side, ua: uaO, fa: faO, sh, oUA, oFA };
+        return { side, ua: uaO, fa: faO, sh: shO, oUA, oFA };
       });
       for (const t0 of armT) {
         const { side, ua, fa, sh, oUA, oFA } = t0;
@@ -4791,6 +4813,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const wt = Math.max(0, Math.min(1, (fr - TL0) / (454 - TL0)));
         const wb = wt * wt * (3 - 2 * wt);
         for (const k of Object.keys(nativeAirJ)) {
+          // the elbows/hands are blended by angle in the W270 arm block
+          if (k === 'elbowN' || k === 'elbowF' || k === 'handN' || k === 'handF') continue;
           const a = (joints as unknown as Record<string, Vec>)[k];
           const b = nativeAirJ[k];
           if (a && b && typeof a.x === 'number') (joints as unknown as Record<string, Vec>)[k] = { x: a.x + (b.x - a.x) * wb, y: a.y + (b.y - a.y) * wb };
