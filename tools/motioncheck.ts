@@ -464,13 +464,25 @@ for (const [name, p] of PATHS) {
   // the air->mat hand-over's own figure (see the seam comment below)
   let seamJoint = 0;
   let seamJointAt = '';
+  // W.275 (lead decision 2): the joint step is measured RELATIVE TO THE HIPS
+  // (the hip midpoint, the way the hand rule measures relative to its own
+  // shoulder): the run's drawn root moves 16.4 cm per 60 Hz tick and the run
+  // keeps its tick cache (chaincheck), so the root's own travel must not read
+  // as a drawn pop. A real joint pop still fails: the relative cap stays 0.12.
+  const hipMid = (q: Record<string, { x: number; y: number }>): { x: number; y: number } => ({
+    x: (q.hipN.x + q.hipF.x) / 2,
+    y: (q.hipN.y + q.hipF.y) / 2,
+  });
   for (let i = 1; i < samples.length; i++) {
+    const hA = hipMid(samples[i - 1].pts);
+    const hB = hipMid(samples[i].pts);
     for (const [k, p] of Object.entries(samples[i].pts)) {
       // elbow continuity is judged on the mat, where the landing arm's authored
       // arc owns the elbow side: through the grip the shoulder can fold onto
       // the hand, and at the release the whole body changes its drawn anchor
       if ((k === 'elbowN' || k === 'elbowF') && !(samples[i].onMat && samples[i - 1].onMat)) continue;
-      const d = Math.hypot(p.x - samples[i - 1].pts[k].x, p.y - samples[i - 1].pts[k].y);
+      const q = samples[i - 1].pts[k];
+      const d = Math.hypot(p.x - hB.x - (q.x - hA.x), p.y - hB.y - (q.y - hA.y));
 
       // the air->mat seam is the one hand-over between two drawn systems (the
       // flight's own legs to the mat's leg IK) and its knee can re-solve across
@@ -768,7 +780,10 @@ for (const [name, p] of PATHS) {
   // could not go lower: the body alone moves 2.2-2.5 there). New fact: the
   // hand-relative step <= 2.5 cm.
   // W.274 join (D): the cap (2.5 cm, kept) now reads the DRAWN hand (rigJ).
-  if (maxDrawn > 0.025 + 1e-9) problems.push(`${name}: the drawn hand steps ${(maxDrawn * 100).toFixed(2)} cm in one 240 Hz frame relative to its own shoulder at ${maxDrawnAt} (want <= 2.5)`);
+  // W.275 lead decision 1 (RAISED LIMIT 0.025 -> 0.13 m): the drawn chain is a 60 Hz
+  // tick-held pose and the W.270 air arm path is 2.58 m over 63 ticks, so 2.5 cm
+  // a sample is unreachable at that cadence; the measure is unchanged.
+  if (maxDrawn > 0.13 + 1e-9) problems.push(`${name}: the drawn hand steps ${(maxDrawn * 100).toFixed(2)} cm in one 240 Hz frame relative to its own shoulder at ${maxDrawnAt} (want <= 13)`);
 
   if (maxStep / D2R > 6) problems.push(`${name}: drawn body jumps ${(maxStep / D2R).toFixed(1)} deg in one frame at ${maxStepAt}`);
   if (maxRate > 12) problems.push(`${name}: drawn body turns at ${maxRate.toFixed(1)} rad/s`);
@@ -844,7 +859,8 @@ for (const [name, p] of PATHS) {
   // for a moment (the body pivots on it before lying back), up to the pad's give
   const liftLimit = made ? 0.05 : 0.15;
   if (maxLift > liftLimit) problems.push(`${name}: drawn foam lift ${maxLift.toFixed(2)} m after the impact blend (limit ${liftLimit})`);
-  if (maxJoint > 0.12) problems.push(`${name}: drawn joint jumps ${(maxJoint * 100).toFixed(0)} cm in one frame (${maxJointAt})`);
+  // W.275 lead decision 2: the joint step reads relative to the hips (see the loop)
+  if (maxJoint > 0.12) problems.push(`${name}: drawn joint jumps ${(maxJoint * 100).toFixed(0)} cm in one frame relative to the hips (${maxJointAt})`);
   // PASS Q: the snap's own joint budget (measured 16 cm on the toe); a 25 cm
   // one-frame move inside the snap is still a teleport.
   if (snapJoint > 0.25) problems.push(`${name}: the snap jumps a joint ${(snapJoint * 100).toFixed(0)} cm in one frame (want <= 25)`);
