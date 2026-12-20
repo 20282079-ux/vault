@@ -1144,7 +1144,34 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
         const u2 = Math.max(0, Math.min(1, (fr - 360) / 12));
         const uF = Math.max(0, Math.min(1, (fr - 353) / 22));
         for (const k of legKeys) out[k] = w1[k] + (split[k] + upA - w1[k]) * u2;
-        for (const k of footKeys) out[k] = base[k] + U352 + (split[k] + upA - base[k] - U352) * uF;
+        // W.274 join (G): the shoe follows its own shin, on a lagging clock.
+        // Across the bar the shin swings ~20 deg a drawn frame (the split ramp
+        // plus the body's turn) while a shoe may turn at most 15 (posecheck's
+        // fall-start cap) and must stay within 30 deg of the shin (the crossing
+        // cap). The old foot ramp ran on its own clock in the world frame while
+        // the shin rotated with the body, so the two diverged and the shoe read
+        // 40 deg off the shin. The offset is now a function of fr: the old
+        // seam offset at f352 (21.71 / 27.32), a dip to ~7 / 19 while the shin
+        // whips (f367-f368), back out to the W.270 row-0 offsets at f375
+        // (26.9 / 25, split.foot - split.shin). Max |offset| 27.3 deg; the shoe
+        // turns <= 14.8 deg a drawn frame and the ankle interior angle steps
+        // <= 7.6 deg a frame (anklecheck peak).
+        const offAt = (keys: readonly [number, number][], frv: number): number => {
+          if (frv <= keys[0][0]) return keys[0][1];
+          for (let i = 1; i < keys.length; i++) {
+            if (frv <= keys[i][0]) {
+              return keys[i - 1][1] + ((keys[i][1] - keys[i - 1][1]) * (frv - keys[i - 1][0])) / (keys[i][0] - keys[i - 1][0]);
+            }
+          }
+          return keys[keys.length - 1][1];
+        };
+        const NKEYS: readonly [number, number][] = [[352, 21.707], [365, 21.707], [367, 13.8], [368, 5.0], [370, 11.8], [372, 21.8], [373, 21.8], [375, 26.9]];
+        const FKEYS: readonly [number, number][] = [[352, 27.32], [365, 27.32], [367, 23.0], [368, 17.6], [370, 21.4], [372, 26.4], [373, 26.4], [375, 25.0]];
+        for (const k of footKeys) {
+          const sh = k === 'footN' ? 'shinN' : 'shinF';
+          out[k] = out[sh] + offAt(k === 'footN' ? NKEYS : FKEYS, fr);
+        }
+        void uF;
       } else {
         // Close the split into the existing f419 pose (linear: knee interior
         // straightens 119 deg over 23 frames = 5.2 deg/frame, under the pop cap).

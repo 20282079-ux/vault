@@ -88,6 +88,11 @@ const PLANT = 6 / 60;
  *  so the land pose's own legs must use 0.085 too or the drawn knee flex reads
  *  20 deg larger than the pose's (the far knee stepped 20.6 deg at land 0.083). */
 const REST_HIP = 0.085;
+// W.274 join (G): the rest knees. The settle window wants 26..56 deg; the far
+// rest chord (ankle on the foam straight behind the hip) gave a 3 deg knee.
+// The rest flex is floored at 36 deg (inside the measured rest range 31..51)
+// and the ankle stays on the rest chord's ray at the chord that flex needs.
+const REST_FLEX = (36 * Math.PI) / 180;
 /** W.226: the rig's REST chest->shoulder bone (0.169 m, W.180): the seam's
  *  measured 0.1704 is 1.4 mm longer, so the LP's shoulders sat 1.4 mm further
  *  from the chest than the drawn ones and the drawn arm chord differed from the
@@ -353,6 +358,24 @@ export function freeTriple50(seam: LandSeam, pad?: (x: number, cx: number) => nu
 /** buildRig calls this on every air frame. The x of each contact and the pad
  *  function are measured here, not typed. */
 export function noteAirLandSeam(j: LandJoints, root: Vec, up: Vec, padAt: (x: number, cx: number) => number, atTime?: number): void {
+  // W.274 join (G): SEAT THE SEAM ON THE FOAM. The air's contact-frame pose has
+  // its lowest joint (hipN) 0.145 m above the pad's top, so the first land
+  // frame was drawn 0.14 m above the foam and dropped onto it over the next
+  // frames. The seam's joints are lowered onto the pad here (root and angles
+  // untouched: the fall curve still starts from the air's own root) so the
+  // lowest joint sits 0.10 m above the pad's top (the 0.05 give + margin at
+  // land 0.00) and the W.211 seam blend hands over from a body already on the
+  // pad. Drop is 0.045 m at the measured seam.
+  let lowY = Infinity, lowX = 0;
+  for (const k of Object.keys(j) as (keyof LandJoints)[]) {
+    const q = j[k];
+    if (q && typeof q.y === 'number' && q.y < lowY) { lowY = q.y; lowX = q.x; }
+  }
+  const SEAM_SEAT = 0.10;
+  const drop = Math.max(0, lowY - (padAt(lowX, root.x) + SEAM_SEAT));
+  if (drop > 0) {
+    for (const k of Object.keys(j) as (keyof LandJoints)[]) j[k] = { x: j[k].x, y: j[k].y - drop };
+  }
   const bones = {} as Record<BoneKey, number>;
   for (const [k, a, b] of BONES) bones[k] = len(sub(j[b], j[a]));
   lastAirAt = atTime ?? -1;
@@ -721,7 +744,7 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
     const flexRest = Math.acos(
       clamp((cRest * cRest - boneHip * boneHip - boneShin * boneShin) / (2 * boneHip * boneShin), -1, 1),
     );
-    const flex = lerp(flex0, flexRest, kLeg);
+    const flex = lerp(flex0, Math.max(flexRest, REST_FLEX), kLeg);
     const chord = Math.sqrt(Math.max(0, boneHip * boneHip + boneShin * boneShin + 2 * boneHip * boneShin * Math.cos(flex)));
     const toe2 = { x: lerp(sToe.x, toeRest.x, kLeg), y: lerp(sToe.y, toeRest.y, kLeg) };
     const f0 = norm(sub(sToe, sAnkle));
