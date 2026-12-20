@@ -1106,35 +1106,50 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // this point; the 120/240 Hz chains keep the exact solved pose.
   if (f.stage === 'air') {
     const fr = frOf(f);
-    if (fr >= 353 && fr <= 419) {
+    if (fr >= 352 && fr <= 419) {
       const D = Math.PI / 180;
       let upA = Math.atan2(f.up.y, f.up.x) / D;
       while (upA > -100) upA -= 360;
       // f352 is the pole->air seam pose, in body-up-relative degrees.
       const base = { thN: 173.4636, shinN: 145.8643, footN: 167.5715, thF: 160.5251, shinF: 134.1698, footF: 166.4256 };
-      // Split: near (trail) thigh 100, knee folded 140; far (lead) thigh 70,
-      // knee bent 95; both shins hang down/forward under the knees and the
-      // trail foot trails 0.3 m behind the lead foot. The thigh offsets use
-      // their +360 values so the ramp never unwinds the long way round.
-      const split = { thN: 235.8, shinN: 95.8, footN: 115.8, thF: 205.8, shinF: 110.8, footF: 135.8 };
+      // W.274 join (A): the split IS the W.270 row-0 leg pose, body-relative to
+      // the up vector at f376 (world thN 56.4 / thF 48.4, knees folded 140 / 112,
+      // shoes 26.9 / 25 deg off the shin), so the ramp lands on the row the
+      // W.270 block draws at f376 with no step. The old far thigh split 30 deg
+      // behind the near thigh (world 25.8 vs 100) and drew the ankles 0.349 m
+      // apart at air 0.393; the far thigh now trails 8 deg (the W.270 THF).
+      const split = { thN: 236.4, shinN: 95.7, footN: 122.6, thF: 228.4, shinF: 115.7, footF: 140.7 };
       const keys = ['thN', 'shinN', 'footN', 'thF', 'shinF', 'footF'] as const;
+      const legKeys = ['thN', 'shinN', 'thF', 'shinF'] as const;
+      const footKeys = ['footN', 'footF'] as const;
       const out: Record<string, number> = {};
       if (fr <= 396) {
-        // W.274: WORLD-ANCHORED ramp. The air's first frames carry a fast body
-        // rotation (the up vector turns 30 deg over f352-f358) and the old
-        // body-relative linear ramp added 2.6 deg/frame on top: the drawn ankles
-        // stepped 0.161 m and the toes 0.206 m at f358, over the 0.16 m/frame air
-        // cap outside the roll. The legs now hold the f352 world pose through
-        // f359 and ramp to the split over f359-f376, so the legs' world turn is
-        // spread over 17 frames. Same split at f376, hold the split through f396.
+        // W.274: WORLD-ANCHORED ramp from the f352 seam pose to the split. The
+        // legs arrive early (f353-f365, 12 frames: the drawn ankles are under
+        // 0.30 m from air 0.10 on) and the shoes follow on their own slower
+        // clock (f353-f375, 22 frames: the toe direction turns <= 12 deg a
+        // 60 Hz frame through the crossing). Both targets rotate with the up
+        // vector, so the world angles stay continuous into the W.270 rows.
         const U352 = -105.017;
-        const u = Math.max(0, Math.min(1, (fr - 359) / 17));
-        for (const k of keys) out[k] = base[k] + U352 + (split[k] + upA - base[k] - U352) * u;
+        // the f352 world pose, far leg brought onto the near leg's line (8 deg
+        // behind, its own fold kept): the ankle pair is under 0.20 m apart from
+        // the first air row on, without folding either knee through the pike
+        // window (air 0.08-0.20 checks the fold <= 60).
+        const w1 = {
+          thN: base.thN + U352,
+          shinN: base.shinN + U352,
+          thF: base.thN + U352 - 8,
+          shinF: base.thN + U352 - 8 - (base.thF - base.shinF),
+        };
+        const u2 = Math.max(0, Math.min(1, (fr - 360) / 12));
+        const uF = Math.max(0, Math.min(1, (fr - 353) / 22));
+        for (const k of legKeys) out[k] = w1[k] + (split[k] + upA - w1[k]) * u2;
+        for (const k of footKeys) out[k] = base[k] + U352 + (split[k] + upA - base[k] - U352) * uF;
       } else {
         // Close the split into the existing f419 pose (linear: knee interior
         // straightens 119 deg over 23 frames = 5.2 deg/frame, under the pop cap).
         const u = Math.max(0, Math.min(1, (fr - 396) / 23));
-        const at396 = { thN: -221.9164 + 235.8, shinN: -221.9164 + 95.8, footN: -221.9164 + 115.8, thF: -221.9164 + 205.8, shinF: -221.9164 + 110.8, footF: -221.9164 + 135.8 };
+        const at396 = { thN: -221.9164 + split.thN, shinN: -221.9164 + split.shinN, footN: -221.9164 + split.footN, thF: -221.9164 + split.thF, shinF: -221.9164 + split.shinF, footF: -221.9164 + split.footF };
         const end419 = { thN: -145.0965394402, shinN: -165.6528250000, footN: -156.4323949764, thF: -152.9912048251, shinF: -172.3472880000, footF: -157.4610715922 };
         for (const k of keys) out[k] = at396[k] + (end419[k] - at396[k]) * u;
       }
