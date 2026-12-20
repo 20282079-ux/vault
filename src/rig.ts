@@ -4984,18 +4984,33 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           // shoulder) to the native hand at this frame, bending away from the
           // far hand first; the arm is solved to that target (2-bone IK, near
           // elbow side +1). No angle lerp.
-          const q = t0.nTail;
-          const h0w = ha;
-          const hnw = { x: joints.pelvis.x + (nativeAirJ.handN.x - nativeAirJ.pelvis.x), y: joints.pelvis.y + (nativeAirJ.handN.y - nativeAirJ.pelvis.y) };
-          // polar path about the shoulder: the hand swings from the hold angle
-          // down the near side to the native hand angle; radius eases from the
-          // hold chord to the native chord. Linear in q (monotonic).
-          const r0p = Math.hypot(h0w.x - sh.x, h0w.y - sh.y);
-          const p0p = Math.atan2(h0w.y - sh.y, h0w.x - sh.x);
-          const rnp = Math.hypot(hnw.x - sh.x, hnw.y - sh.y);
-          const pnp = Math.atan2(hnw.y - sh.y, hnw.x - sh.x);
-          const rT = r0p + (rnp - r0p) * q - 0.05 * q * q; // pull in late so the hand clears the far hand at the seam
-          const pT = p0p + wrapPi(pnp - p0p) * q;
+          // W.274 join: the near hand's polar path about the drawn shoulder
+          // (r, phi) at the drawn pose rows, fr 436.9..453.25. The hold hand at
+          // f406-f407 (the W.273(g) hand gap), then the swing down the near side
+          // to the seam: slow through fr 443..450 where the shoulder itself
+          // falls fastest (dsh 0.20 m/row), faster before and after, so the
+          // hand's world step stays under the 0.26 m guard cap. The seam hand
+          // sits where the airarmcheck contact rule allows (elbow 0.248 m above
+          // the shoulder) and 0.126 m from the far hand.
+          const NK: [number, number, number][] = [
+            [436.90, 0.556, 101.6], [437.25, 0.550, 101.4], [438.85, 0.525, 92.0], [440.45, 0.512, 78.0],
+            [442.05, 0.500, 65.0], [443.65, 0.492, 55.0], [445.25, 0.488, 48.0], [446.85, 0.486, 43.5],
+            [448.45, 0.485, 38.5], [450.05, 0.480, 32.0], [451.65, 0.470, 23.0], [453.25, 0.462, 10.5],
+          ];
+          const frN = frOf(f);
+          let rT = NK[NK.length - 1][1], pDeg = NK[NK.length - 1][2];
+          if (frN <= NK[0][0]) { rT = NK[0][1]; pDeg = NK[0][2]; }
+          else if (frN < NK[NK.length - 1][0]) {
+            for (let i = 0; i < NK.length - 1; i++) {
+              if (frN >= NK[i][0] && frN <= NK[i + 1][0]) {
+                const u = (frN - NK[i][0]) / (NK[i + 1][0] - NK[i][0]);
+                rT = NK[i][1] + (NK[i + 1][1] - NK[i][1]) * u;
+                pDeg = NK[i][2] + (NK[i + 1][2] - NK[i][2]) * u;
+                break;
+              }
+            }
+          }
+          const pT = (pDeg * Math.PI) / 180;
           const Hx = sh.x + Math.cos(pT) * rT;
           const Hy = sh.y + Math.sin(pT) * rT;
           let vx = Hx - sh.x, vy = Hy - sh.y;

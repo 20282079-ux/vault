@@ -284,3 +284,10 @@ root shift moves elbowF 0.137) and the invertcheck/seamcheck tails.
 - landsteps GREEN: near hand 0.094 m at land 0.087 (cap 0.095), far 0.077 at 0.054; worst joint turn 11.21 deg at land 0.238.
 - seamarm PASS (worst drawn joint step <= 0.4 at 60 Hz), airarmcheck GREEN (10.94 deg, seam 0.00, hands 0.128 at 1.70).
 - Still red: airstepcheck near hand raw 0.267 m at f411 (cap 0.26), 2 clamps.
+
+## Pass 2026-12-20 (w274-join: air near hand path keyframes -> airstepcheck green) -- committed
+- Only the W270 near-tail IK block in src/rig.ts changed: the near hand's polar path (r, phi about the drawn shoulder) is now a keyframe table at the drawn pose rows (fr 436.9..453.25, linear in fr): hold to fr 437.25, then 0.550,101.4 -> 0.525,92.0 -> 0.512,78 -> 0.500,65 -> 0.492,55 -> 0.488,48 -> 0.486,43.5 -> 0.485,38.5 -> 0.480,32 -> 0.470,23 -> 0.462,10.5. Slower through fr 443..450 (the shoulder falls 0.20 m/row there), faster before and after. No gate limit changed.
+- airstepcheck GREEN: near hand 0.244 m at f410 (cap 0.26), far 0.221, 0 clamps.
+- airlegcheck GREEN: hands 0.347 m at f410, forearm-head 0.237, bend min 112.4 (far).
+- airarmcheck GREEN: step 11.91 deg, seam 0.00, elbow-shoulder 0.25, hands 0.128 at 1.70.
+- landsteps GREEN: near 0.094 at 0.054, far 0.077, joint turn 11.21.
