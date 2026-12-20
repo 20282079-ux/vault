@@ -4776,7 +4776,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const swN = smoothstep(Math.max(0, Math.min(1, (tp - 1.12) / 0.34)));
           const wob = 1 - swN;
           const br = Math.sin((2 * Math.PI * (tp - 0.2)) / 0.5) * (1 - swN);
-          const foldF = smoothstep(Math.max(0, Math.min(1, (tp - 1.35) / 0.10)));
+          const foldF = 0; // fold removed: drawn shoulder joint now follows the arm origin, so the arc interior is the true interior
           const radO = side === 'N' ? 0.555 + 0.02 * br : 0.535 - 0.115 * foldF + 0.02 * br;
           if (!airArmOpen) airArmOpen = { N: null, F: null };
           let st0 = airArmOpen[side];
@@ -4785,7 +4785,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             st0 = { u: ua, I: Math.PI - Math.abs(wrapPi(ua - fa)), a0, on: true };
             airArmOpen[side] = st0;
           }
-          const uHold = (side === 'N' ? 102 - 30 * swN + 6 * dr * wob : 44 - 10 * swN - 6 * dr * wob) * (Math.PI / 180);
+          const uHold = (side === 'N' ? 102 + 6 * dr * wob : 40 - 6 * dr * wob) * (Math.PI / 180);
           const aT = wrapPi(torR - uHold);
           const cdirA = wrapPi(torR - aT);
           const c = Math.min(radO, L.upperArm + L.foreArm - 0.02);
@@ -4812,11 +4812,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             // own hand step is at the 0.26 m/frame cap; the seam row (fr 454,
             // outside this block) is the exact native arm.
             const wbU = side === 'N'
-              ? smoothstep(Math.max(0, Math.min(1, (fr - 436) / 18)))
-              : 0.84 * smoothstep(Math.max(0, Math.min(1, (fr - 438) / 16)));
-            const wbF2 = side === 'N'
-              ? smoothstep(Math.max(0, Math.min(1, (fr - 444) / 10)))
-              : wbU;
+              ? Math.max(0, Math.min(1, (fr - 438) / 14.25))
+              : Math.max(0, Math.min(1, (fr - 437.5) / 10.5));
+            const wbF2 = wbU;
             const nsh = nativeAirJ[`shoulder${side}`];
             const nel = nativeAirJ[`elbow${side}`];
             const nha = nativeAirJ[`hand${side}`];
@@ -4842,6 +4840,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const ha = { x: el.x + Math.cos(fA) * L.foreArm, y: el.y + Math.sin(fA) * L.foreArm };
         joints[`elbow${side}` as 'elbowN'] = el;
         joints[`hand${side}` as 'handN'] = ha;
+        joints[`shoulder${side}` as 'shoulderN'] = sh;
       }
       // W.274: THE TAIL HANDS OVER TO THE NATIVE AIR POSE. The tail tables put
       // the drawn body 0.1-0.6 m below the foam top before the contact (the

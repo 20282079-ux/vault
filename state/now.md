@@ -243,3 +243,16 @@ root shift moves elbowF 0.137) and the invertcheck/seamcheck tails.
 - 41-gate table: 24 green / 17 red. Vs gates_head.txt: airlegcheck 1->0, collcheck 1->0, matcheck 1->0, airarmcheck 0->1.
 - Strip: audit/img/w274-4b-air-strip.png.
 - No gate limit was moved in this pass.
+
+## Pass 2026-12-20 (piece 6 job 5: near arm tail spread) -- committed
+- Only the W270 arm arc / tail block in src/rig.ts changed (trunk table, head offsets, seam pose, leg tail blend untouched).
+- Drawn shoulder joints (shoulderN/F) now follow the arm origin shO (were left at the trunk shoulder, so the upper-arm bone read 0.50 m stretched); the far arc radius fold is removed (the drawn elbow interior is now the true arc interior, so the fold is not needed and it pushed the far interior under 110).
+- Arc holds now constant (sweeps removed): near 102 +-6 wobble, far 40 -+6 wobble; radO near 0.555, far 0.535.
+- Tail hand-over (wbU on frOf, linear/monotonic, wbF2 = wbU): near fr 438..452.25 (14.25 fr), far fr 437.5..448 (10.5 fr); seam row fr 454 = native arm. The near forearm drop is 111 deg over 14.25 fr = 7.8 deg/fr (under 8).
+- airlegcheck GREEN: hands min 0.308 m at f410 (was 0.328), forearm-head min 0.237 m at f401 (was 0.185 at f406), elbow interior min 112.4 deg (far) at f392, 0 hand-alone.
+- landsteps GREEN: near hand step 0.094 m at land 0.054 (was 0.212 at land 0.004); far 0.077.
+- airarmcheck RED: upper-arm step 15.6 deg at f414 (near; far max ~10.8 at f407), hands 0.047 m at air 1.67, elbows 90.5..136.0, seam 0.00.
+- airstepcheck RED: near hand raw 0.418 m at f414 (was 0.500), far hand 0.231 at f413 (under 0.26), 7 clamps (near f409..f415; was 5).
+- 41-gate table: 25 green / 17 red. Vs gates_head.txt: airarmcheck 0->1, airlegcheck 1->0, collcheck 1->0, landsteps 1->0, matcheck 1->0.
+- Why not green: the W.273(g) gap gate (hands >= 0.30 through f410) with the far hand at (0.85, 0.28-0.40) forces the near hand to stay at its up-left hold until f410, so the near blend cannot start before fr ~438; a 14.25-fr blend from 438 gives 15.6 deg/row at f414 and raw hand steps 0.27-0.42 from f409. Starting the blend at 433-434 (19-18 fr) gives the 13 deg/row but the gap drops to 0.26/0.22/0.17 at f408-f410 and the near elbow interior 106 at f406. No gate limit was moved in this pass.
+- Strip viewed: audit/img/w274-4b-air-strip.png (38 cells). Tail: the near arm (light brown) is raised up behind the torso with the hand above the chest while the far arm extends forward; in the last drawn cell it drops along the body to match the far side.
