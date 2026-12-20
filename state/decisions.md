@@ -321,3 +321,7 @@ is not lowered. motioncheck pops stay at 2.
 - Swing: the landing is a world-space cubic Bezier from the authored fold (uS 0.62) to the next plant point (start tangent 1.12x, end 0.30x the hip travel). End tangent 0.30x, not 0: 0.30x keeps the mid-swing knee/ankle steps lowest while the target arrives at the plant with <= 6 cm/frame, so the planted foot has no strike jump (posecheck toeN 0.22 m with the 1.12x end tangent; fixed by the 0.30x end).
 - `drawnLift = 0.06*smooth((plantT-0.72)/0.23)`: extra leg-length margin only for the swing AFTER the last strike (f280-285); it must not start before plantT 0.72 or it pulls the last swing's landing point off the plant (22 cm strike jump).
 - Worst run joint step 26.0 cm, accepted and reported as ~1 cm over the "about 25" target: the last stride's takeoff geometry sets the floor; all gates green, seam improved (0.008 -> 0.004).
+
+## W.274c decisions
+- Pole-leg clearance: raised the carry hand (`RUN_CARRY_Y0` 0.28 -> 0.31) instead of tilting the shaft: the tilt is already at 33.4 of the 25-35 fact and a steeper tilt only added 0.2 cm; +3 cm hand height gives 3.5 cm and keeps the carry angle and the trunk clearance (0.123 m >= 0.12).
+- Plant-rise root: 2 cm lower drawn root over plantT 0.60..0.88, fading to 0 by the takeoff so the f285 seam pose stays (seam 0.004 m). 2.5 cm and a later fade were tried and dropped (elbowF 25.1 / worst 25.3).

@@ -36,3 +36,6 @@
 - Branch `w-run-w274`: 7cc068f camera ramp (RUN_LEAD 2.45, RUN_RAMP_S 4.3), c9cb5f1 swing Bezier + world foot pitch + drawnLift. State files updated.
 - New strips: `audit/img/run-strip-w274b.png`, `audit/img/run-strip-w274b-late.png` (f270..f285).
 - Worst run joint step 26.0 cm kneeN f281 (was 34.4 kneeN f282->f283); run camera max pan 15.3 cm/frame (f285), zoom 0.26%/frame (f118) at 1280x720; seamwalk plant seam 0.004 m (was 0.008).
+
+## W.274c context
+- bc5f377: RUN_CARRY_Y0 0.31 (pole-leg clearance 3.5 cm at thighF t=3.85), drawn root -2 cm on plantT 0.60..0.88. Worst run joint step 25.1 cm (kneeN f283; elbowF f279 25.1). Seam 0.004 m. Strips audit/img/run-strip-w274c.png, -late.png.

@@ -833,3 +833,7 @@ catchshape 3, flightpathcheck 6. No limits loosened. w197look sheet viewed.
 ## W.274b camera + run swing (7cc068f, c9cb5f1)
 - 7cc068f: camera lead point rides the hip (RUN_LEAD 2.45), 4.3 s ramp to the plant framing (sBar/sVert), no plantBlend, no x shift; camcheck PASS; run max pan 15.3 cm/frame (was 30.0), max zoom 0.26%/frame (was 3.13%), all views <= 0.37%.
 - c9cb5f1: swing landing = world-space cubic Bezier (uS 0.62, start tangent 1.12x hip, end 0.30x), SWING_THIGH/SWING_KNEE near-constant rates, world-space foot pitch, leg-length clamp margin drawnLift 0.06 (plantT 0.72..0.95) for the lifted drawn root. Worst run joint step 34.4 -> 26.0 cm (kneeN f281); last stride plateau 24.7/26.0/25.9/25.8/23.3/22.6. Seam plant seam 0.004 m (was 0.008). All gates as baseline; motioncheck 9, formcheck 1 unchanged (air/power). Strips audit/img/run-strip-w274b.png, -late.png viewed.
+
+## W.274c carry clearance + plant-rise root (bc5f377)
+- RUN_CARRY_Y0 0.28 -> 0.31: pole-leg clearance 0.5 -> 3.5 cm (thighF t=3.85, f231); carrycheck trunk 0.123 m, carry angle 25.5..33.6 unchanged.
+- Drawn root 2 cm lower over plantT 0.60..0.88 (fades out by f285): worst run joint step 26.0 -> 25.1 cm (kneeN f283; elbowF f279 also 25.1). Seam 0.004 m unchanged. All gates as before; motioncheck 9, formcheck 1 unchanged. Strips audit/img/run-strip-w274c.png, -late.png viewed.
