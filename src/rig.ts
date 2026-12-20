@@ -1077,6 +1077,19 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       setLeg('thF', thF);
       setLeg('shinF', shF);
       setLeg('footF', shF + farOff);
+      // W.274 join: the plant key's first rows do not match the run's last
+      // drawn leg (the seam frame holds the run's angles), so f287 snapped the
+      // near thigh 41 deg and the ankle 36 cm in one frame. Blend the keyed
+      // angles out of the seam's own held angles over the seam walk, so the
+      // run->pole hand-over is continuous like W.273's.
+      if (f.phaseTime < SEAM_WALK) {
+        const ks = smoothstep(Math.min(1, Math.max(0, f.phaseTime / SEAM_WALK)));
+        for (const k of ['thN', 'shinN', 'footN', 'thF', 'shinF', 'footF'] as const) {
+          const d = wrapPi(ang[k] - prev.ang[k]);
+          ang[k] = prev.ang[k] + d * ks;
+          vel[k] = wrapPi(ang[k] - prev.ang[k]) / scale;
+        }
+      }
     }
   }
   // W.274: the W.264 drawn plant/takeoff leg keys (rows 269-285) are removed:
