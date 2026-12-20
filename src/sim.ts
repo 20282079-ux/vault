@@ -159,7 +159,7 @@ export const C = {
   // 101.7-111.1, far hand 0.511 m from its shoulder, pair 0.380 m.
   RUN_CARRY_GAP: 0.38, // the carry's two-hand split along the shaft
   RUN_CARRY_SLIDE: 0.15, // W.238: 0.10 cleared the trunk by 15 cm but left the far arm near straight; 0.14 still clears 11.6 cm and bends it; W.274: 0.14 -> 0.15 restores the arm/thigh opposition over the whole run (runcheck corr -0.52) // the whole pair slid down the shaft toward the butt
-  RUN_CARRY_X0: 0.36, // W.238 run pass: the protected hip-front carry point (W.232 had drifted to 0.38) // W.274: 0.30 -> 0.36: the real per-stride carry roll brings the shaft to the trunk; 0.36 keeps 0.108 m (trunk) and 0.147 m (late)
+  RUN_CARRY_X0: 0.375, // W.238 run pass: the protected hip-front carry point (W.232 had drifted to 0.38) // W.274: 0.30 -> 0.36: the real per-stride carry roll brings the shaft to the trunk; 0.36 keeps 0.108 m (trunk) and 0.147 m (late)
   RUN_CARRY_Y0: 0.28, // ... and above it (W.232 had drifted to 0.36)
   RUN_CARRY_TILT: 30, // W.274: 32 -> 30 so 30 +/- 4.3 deg roll stays inside the 25-35 carry fact; up-forward (was 30)
   /** W.185: the carried pole is DRAWN this far out from the body, a draw offset
