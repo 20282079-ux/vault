@@ -1799,8 +1799,12 @@ const D_KEYS: readonly [number, number][] = [
 export const SHOE_SOLE = 0.059;
 
 /** seconds the takeoff foot blend takes to move the running feet into the
- *  plant stance; long enough that no foot has to whip across in a few frames */
-const TAKEOFF_BLEND = 0.18;
+ *  plant stance; long enough that no foot has to whip across in a few frames.
+ *  W.275 JOB P: 0.18 -> 0.24. The near foot's drawn pitch ramps 122 deg over
+ *  the blend (takeoff stance -67 deg to the plant pose +55 deg); at 0.18 s the
+ *  smooth ramp's peak was 6.67 deg per 240 Hz frame (anklecheck limit 6.5).
+ *  At 0.24 s the peak is about 4.3 deg/frame. */
+const TAKEOFF_BLEND = 0.24;
 
 const STANCE_PITCH: [number, number][] = [
   [0, -0.52],
