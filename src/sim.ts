@@ -161,7 +161,7 @@ export const C = {
   RUN_CARRY_SLIDE: 0.14, // W.238: 0.10 cleared the trunk by 15 cm but left the far arm near straight; 0.14 still clears 11.6 cm and bends it // the whole pair slid down the shaft toward the butt
   RUN_CARRY_X0: 0.30, // W.238 run pass: the protected hip-front carry point (W.232 had drifted to 0.38)
   RUN_CARRY_Y0: 0.28, // ... and above it (W.232 had drifted to 0.36)
-  RUN_CARRY_TILT: 32, // the carry's shaft angle, up-forward (was 30)
+  RUN_CARRY_TILT: 33.4, // the carry's shaft angle, up-forward (was 32; W.274 bob/swing)
   /** W.185: the carried pole is DRAWN this far out from the body, a draw offset
    *  only (order 1); 7 mm is the owner's own ceiling. */
   CARRY_DRAW_OUT: 0.007,
@@ -174,9 +174,9 @@ export const C = {
   RUN_DRAW_LEAN_START: 13.5, // drawn trunk lean at the first frame (deg)
   RUN_DRAW_LEAN_END: 3.5, // ... and at the plant (deg: must match plantLean so the seam and catch hold)
   RUN_DRAW_LEAN_EASE: 0.05, // plantT where the forward drive lean starts easing upright
-  RUN_ARM_SWING: 0.055, // W.231: once-per-stride draw swing of the carry hand (m)
+  RUN_ARM_SWING: 0.085, // W.274: once-per-stride draw swing of the carry hand (m; was 0.055)
   RUN_ARM_PHASE: 0.88, // ... so the free/far arm swings opposite the near leg
-  RUN_CARRY_ROLL: 0.12, // the per-stride roll, rad (was 0.5): 0.5 swung the
+  RUN_CARRY_ROLL: 0.14, // W.274 per-stride roll, rad (was 0.12; 0.5 swung the
   // shaft 30 +/- 28 deg, which would break the far arm's own 100-130 band
   // PASS W.174: THE UPPERCUT'S OWN CURVES, so the plant's pass can be searched.
   // bow = the forward bow, riseMix = how much of smooth(lift) the rise takes,
@@ -3036,7 +3036,7 @@ export class VaultSim {
     // stub-head is 0.179 (the sampled pass is 0.024 s earlier, not lower).
     const rise = (1 - C.RUN_CARRY_RISE_MIX) * lift + C.RUN_CARRY_RISE_MIX * smooth(lift);
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
-    const bob = Math.cos(4 * Math.PI * (phase - 0.12)) * 0.012 * (1 - e);
+    const bob = Math.cos(4 * Math.PI * (phase - 0.12)) * 0.028 * (1 - e); // W.274: 0.012 -> 0.028 stride bob
     const drawLean = (C.RUN_DRAW_LEAN_END + (C.RUN_DRAW_LEAN_START - C.RUN_DRAW_LEAN_END) * (1 - smooth(clamp((this.plantT() - C.RUN_DRAW_LEAN_EASE) / (1 - C.RUN_DRAW_LEAN_EASE - 0.01), 0, 1)))) * D2R;
     return {
       // PASS R: the carry hand rides 0.48 m forward of the hip — the forearm

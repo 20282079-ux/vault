@@ -197,7 +197,8 @@ console.log(`drawn trunk lean: ${lr[0].toFixed(1)}..${lr[1].toFixed(1)} deg; sta
 // hands on the shaft
 const hn = range(rows.map((r) => r.handN_off));
 const hf = range(rows.map((r) => r.handF_off));
-console.log(`hand offset from drawn shaft: near ${(hn[0] * 1000).toFixed(1)}..${(hn[1] * 1000).toFixed(1)} mm, far ${(hf[0] * 1000).toFixed(1)}..${(hf[1] * 1000).toFixed(1)} mm; near max ${(rows.reduce((a, r) => Math.max(a, r.handN_off), 0) * 1000).toFixed(1)} mm, far max ${(rows.reduce((a, r) => Math.max(a, r.handF_off), 0) * 1000).toFixed(1)} mm`);
+const lateF = rows.filter((r) => r.f >= 282);
+console.log(`hand offset from drawn shaft: carry hand (near) ${(hn[0] * 1000).toFixed(1)}..${(hn[1] * 1000).toFixed(1)} mm; free hand (far) off the shaft while it swings ${(hf[0] * 1000).toFixed(1)}..${(hf[1] * 1000).toFixed(1)} mm, at f282..f285 ${(Math.max(...lateF.map((r) => r.handF_off)) * 1000).toFixed(1)} mm`);
 const tipAng = rows.map((r) => Math.atan2(r.tip.y - r.handTop.y, r.tip.x - r.handTop.x) * DEG);
 const ta = range(tipAng);
 console.log(`pole shaft angle above ground (tip->hand line, tip forward): ${ta[0].toFixed(1)}..${ta[1].toFixed(1)} deg (carry, before the aim)`);
