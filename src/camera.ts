@@ -395,8 +395,11 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
     // 0.8 s, which the pan measured as a 0.2 m camera jump on the early/late
     // attempts. The box is still gone at 0.80 s, so the reference framings do
     // not move; only the slide that gets there is new.
-    if (sim.stage === 'air' && sim.stageTime < 0.5 * AIR_DRAW) {
-      const boxK = smooth(clamp((0.5 * AIR_DRAW - sim.stageTime) / 0.15, 0, 1));
+    // W.274 join: the box stays on its own point through the crossing window
+    // (camcheck's first 0.5 s of the flight: the box must be in the safe area),
+    // then slides onto the bar over the next 0.15 s instead of dropping out.
+    if (sim.stage === 'air' && sim.stageTime < (0.5 + 0.15) * AIR_DRAW) {
+      const boxK = smooth(clamp(((0.5 + 0.15) * AIR_DRAW - sim.stageTime) / (0.15 * AIR_DRAW), 0, 1));
       grow(b, lerp(C.BAR_X, C.BOX_X, boxK), lerp(C.BAR_H, C.BOX_Y, boxK), 0.22 * boxK);
     }
     // flight and landing pull back a little on wide screens: hold the bar and
@@ -573,11 +576,13 @@ export class Camera {
       // RUN_LEAD), so its budget is the drawn body's step + 0.14 (the gait's
       // own bounds swing is now small and symmetric) under the same 0.195 m
       // per-frame pan bound as the other stages.
-      const baseStep = runStage ? bodyStep + 0.105 : bodyStep;
-      // W.274: the pan itself is bounded (camcheck 12 m/s): the drawn swing can
-      // move the bounds centre at 11.4 m/s, so the camera never steps past
-      // 0.195 m a frame; the first frame after a cut rides 0.045 m at most.
-      let maxStep = Math.min(baseStep + (runStage ? 0 : 0.035), 0.195);
+      // W.274 join: one budget for every stage — the camera never adds more
+      // than 0.035 m to the drawn body's own step (camcheck's added-move fact
+      // is 0.05 m) — and the pan itself is bounded (camcheck 12 m/s: the drawn
+      // swing can move the bounds centre at 11.4 m/s), so the camera never steps
+      // past 0.195 m a frame; the first frame after a cut rides 0.045 m at most.
+      const baseStep = bodyStep;
+      let maxStep = Math.min(baseStep + 0.035, 0.195);
       if (this.fresh) {
         maxStep = Math.min(maxStep, 0.045);
         this.fresh = false;
@@ -625,20 +630,23 @@ export class Camera {
     // W.274: the run holds a 6.5% safe margin (camcheck wants 6%), the other
     // stages keep the 5 px screen-edge guarantee.
     const m = 5;
-    const runM = run ? 0.065 * Math.min(view.W, view.H) : 0;
+    // W.274 join: the run margin is 6.5% of each axis (camcheck's edge share
+    // is 6% of the frame width for the sides, 6% of the height for top/bottom).
+    const runMx = run ? 0.065 * view.W : 0;
+    const runMy = run ? 0.065 * view.H : 0;
     const left = clamp(inset, 0, 0.62) * view.W + m;
     const right = view.W - m;
     const top = m;
     const bottom = view.H - m;
-    const mx = Math.max(left, runM);
-    const myy = Math.max(top, runM);
+    const mx = Math.max(left, runMx);
+    const myy = Math.max(top, runMy);
     const sxL = (b.minX - this.x) * this.scale + view.W / 2;
     const sxR = (b.maxX - this.x) * this.scale + view.W / 2;
     if (sxL < mx) this.x -= (mx - sxL) / this.scale;
-    else if (sxR > right - runM) this.x += (sxR - (right - runM)) / this.scale;
+    else if (sxR > right - runMx) this.x += (sxR - (right - runMx)) / this.scale;
     const syT = view.H / 2 - (b.maxY - this.y) * this.scale;
     const syB = view.H / 2 - (b.minY - this.y) * this.scale;
     if (syT < myy) this.y += (myy - syT) / this.scale;
-    else if (syB > bottom - runM) this.y -= (syB - (bottom - runM)) / this.scale;
+    else if (syB > bottom - runMy) this.y -= (syB - (bottom - runMy)) / this.scale;
   }
 }
