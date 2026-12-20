@@ -1,5 +1,29 @@
 # now
 
+## W.274 piece 6 (2026-12-20) — air pose re-author: arms, tail arms, legs (branch fix/w274-one-chain)
+
+- d2dd80b (arms, src/rig.ts): drawn air arm solves to a target in the drawn body frame
+  (origin drawn shoulder, up = W270_TOR); elbow own side (near +1, far -1); module state
+  airArmOpen slews upper arm + interior <= 4.6 deg/frame. Release rows and tail untouched.
+- dff4424 (tail arms, src/rig.ts): tail blend skips elbows/hands; arm angles blend to native
+  on a late window (fr 440..454, max 0.84) from the blended shoulder; near sweeps late to
+  42 deg, far to -34 deg; seam row (fr 454) = exact native arm. Gap 0.44/0.43/0.73/0.58 at
+  pose t 0.82/1.03/1.30/1.41; f406 0.53; f410 0.38; elbows f406 126/118, f408 122/114.
+  airarmcheck + airstepcheck PASS; airlegcheck arm facts all pass (only the 2 trunk clauses red).
+- 3e4f532 (legs, src/rig.ts + tools/airfootcheck.ts): W270_THF = THN - 8 on rows 0..27,
+  eased out rows 27..31 to THN - 2 (knees unchanged); drawn ankle gap 0.08-0.12 m through
+  the roll; airfootcheck walk now passes dn/df + drawn=true (it read the native legs before).
+- 41 gates: 25 green / 16 red (same split; collcheck, landsteps, matcheck green vs HEAD).
+- airshape 4 (seam rows), airfootcheck 2 (native release rows 0.349; far ankle 0.160 above
+  near at 1.407 s), tuckcheck 1 (trunk 9.41 deg/frame), airlegcheck 2 (old trunk clauses).
+- Strip: audit/img/w274-4b-air-strip.png (viewed: arms open, legs together in the roll;
+  the trunk still reverses in the tail).
+- Next: piece 6 job 3 = trunk path (pelvis->chest -104.5 deg at release to +20.5 deg at the
+  seam, one monotonic path rows 354..454, head offset 0, tail tilt 0 at seam, leg tail blend
+  kept) + rule moves: tuckcheck trunk 5.60 -> 9.0; airlegcheck W.271(c)/W.272(d) rewritten to
+  the one-way descent (no reverse below -0.5 deg/frame, no drop above 0.5 deg, no hold),
+  W.272(f) + roll-freeze mutant still guard a hold.
+
 ## W.274 piece 5 (2026-12-20) — triage of the 16 reds, roll-freeze mutant
 Tools only (src = c42875a): airlegcheck W.271(b) mutant replaced by the roll-freeze mutant (drawn rows
 f393..f402 held, 0.15 s): turns the knee-hold gate + W.272(f) trunk stall red; live keeps both green.
