@@ -160,7 +160,7 @@ export const C = {
   RUN_CARRY_GAP: 0.38, // the carry's two-hand split along the shaft
   RUN_CARRY_SLIDE: 0.14, // W.238: 0.10 cleared the trunk by 15 cm but left the far arm near straight; 0.14 still clears 11.6 cm and bends it // the whole pair slid down the shaft toward the butt
   RUN_CARRY_X0: 0.30, // W.238 run pass: the protected hip-front carry point (W.232 had drifted to 0.38)
-  RUN_CARRY_Y0: 0.28, // ... and above it (W.232 had drifted to 0.36)
+  RUN_CARRY_Y0: 0.31, // ... and above it (W.232 had drifted to 0.36; W.274c: 0.28 -> 0.31 raises the shaft 3 cm over the swinging thigh, pole-leg clearance 0.5 -> ~3.5 cm)
   RUN_CARRY_TILT: 33.4, // the carry's shaft angle, up-forward (was 32; W.274 bob/swing)
   /** W.185: the carried pole is DRAWN this far out from the body, a draw offset
    *  only (order 1); 7 mm is the owner's own ceiling. */
@@ -5258,6 +5258,9 @@ export class VaultSim {
         y: this.hipY + 0.12 - up.y * 0.1 + plantSolve.shift.y,
       };
       root = { x: lerp(root.x, plantRoot.x, arrive), y: lerp(root.y, plantRoot.y, arrive) };
+      // W.274c trial: the drawn root rides 2 cm lower over the plant rise (f270-f285),
+      // fading out by the takeoff so the seam pose at f285 is unchanged.
+      root.y -= 0.02 * smooth(clamp((this.plantT() - 0.50) / 0.10, 0, 1)) * (1 - smooth(clamp((this.plantT() - 0.88) / 0.12, 0, 1)));
       const hintUp = lerp(-2.0, 0.55, smooth(clamp((this.plantT() - 0.75) / 0.25, 0, 1)));
       armBendNear = { x: fwd.x + up.x * hintUp, y: fwd.y + up.y * hintUp };
       armBendFar = { ...armBendNear };
