@@ -4967,6 +4967,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         let uaO = ua;
         let faO = fa;
         let shO = joints[`shoulder${side}` as 'shoulderN'];
+        // W.275 JOB O: the chest->shoulder bone is rigid. The tail blend below
+        // turns the drawn shoulder toward the NATIVE shoulder, which sits on
+        // the native chest, not on the drawn chest: chest-shoulderN stretched
+        // 0.154 -> 0.176 m at f408 (2.18 cm, 35+15 bone frames, w178glitch).
+        // Keep the drawn bone length and let the shoulder only turn about the
+        // drawn chest.
+        const shC0 = { x: joints.chest.x, y: joints.chest.y };
+        const shR0 = Math.hypot(shO.x - shC0.x, shO.y - shC0.y) || 0.169;
         if (startW >= 1 && fr > 378 && fr < 454 && airMutant !== 'fold') {
           const tp = f.phaseTime;
           const dr = Math.sin((2 * Math.PI * (tp - 0.3)) / 0.42);
@@ -5023,6 +5031,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             const nha = nativeAirJ[`hand${side}`];
             if (nsh && nel && nha) {
               shO = { x: shO.x + (nsh.x - shO.x) * wb, y: shO.y + (nsh.y - shO.y) * wb };
+              {
+                const bdx = shO.x - shC0.x, bdy = shO.y - shC0.y;
+                const bdl = Math.hypot(bdx, bdy) || 1;
+                shO = { x: shC0.x + (bdx * shR0) / bdl, y: shC0.y + (bdy * shR0) / bdl };
+              }
               if (side === 'N') {
                 // near tail: a world-space hand path solved by IK, no angle lerp
                 return { side, ua: uaO, fa: faO, sh: shO, oUA, oFA, nTail: wbU };
