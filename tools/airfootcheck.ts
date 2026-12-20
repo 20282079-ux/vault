@@ -40,6 +40,7 @@ type V = { x: number; y: number };
 type R = { t: number; sep: number; step: number; ankN: V; ankF: V };
 
 const dist = (a: V, b: V): number => Math.hypot(a.x - b.x, a.y - b.y);
+const dirOf = (a: V, b: V): V => { const dx = a.x - b.x, dy = a.y - b.y, l = Math.hypot(dx, dy) || 1; return { x: dx / l, y: dy / l }; };
 
 /** One vault drawn through the renderer's own chain (render.ts drawAthlete):
  *  the previous frame's drawn joints carry into the next stage as the seam
@@ -53,7 +54,7 @@ const walk = (mut: LegMutant | null): R[] => {
   sim.plantQ = 1;
   let swing = false;
   let turn = false;
-  let prev: { n: V; f: V; seam?: { stage: string; pose: Record<string, V>; root?: V; up?: V; fwd?: V; curl?: number } } | undefined;
+  let prev: { n: V; f: V; dn: V; df: V; seam?: { stage: string; pose: Record<string, V>; root?: V; up?: V; fwd?: V; curl?: number } } | undefined;
   let prevStage: string | undefined;
   let prevFrame: { stage: string; root: V; up: V; fwd: V; curl: number } | undefined;
   let prevJoints: Record<string, V> | undefined;
@@ -84,14 +85,14 @@ const walk = (mut: LegMutant | null): R[] => {
       seamRef = { stage: prevStage, pose: prevJoints, root: prevFrame.root, up: prevFrame.up, fwd: prevFrame.fwd, curl: prevFrame.curl };
     }
     const j = prev
-      ? buildRig(fr, { ...prev, seam: seamRef }).j
+      ? buildRig(fr, { n: prev.n, f: prev.f, dn: prev.dn, df: prev.df, seam: seamRef }, true).j
       : seamRef
-        ? buildRig(fr, { n: fr.root, f: fr.root, seam: seamRef }).j
-        : buildRig(fr).j;
+        ? buildRig(fr, { n: fr.root, f: fr.root, dn: undefined, df: undefined, seam: seamRef }, true).j
+        : buildRig(fr, undefined, true).j;
     prevJoints = j as unknown as Record<string, V>;
     prevFrame = { stage: fr.stage, root: fr.root, up: fr.up, fwd: fr.fwd, curl: fr.curl };
     prevStage = fr.stage;
-    prev = { n: j.elbowN, f: j.elbowF };
+    prev = { n: j.elbowN, f: j.elbowF, dn: dirOf(j.elbowN, j.shoulderN), df: dirOf(j.elbowF, j.shoulderF) };
     const ankN: V = j.ankleN;
     const ankF: V = j.ankleF;
     if (sim.stage === 'air') {
