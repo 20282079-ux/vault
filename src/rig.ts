@@ -787,6 +787,7 @@ let w271Latched = false;
 // W.271 layouts are authored and enforced on the drawn 60 Hz chain. A caller
 // that rebuilds at 120/240 Hz (seamwalk/seamarm/airshape) gets the untouched
 // native pose so the 60 Hz warp never teleports a 240 Hz walk.
+const RUN_LEG_GOVERNOR = false;
 let w271LastT = -1;
 let w271Fine = false;
 /** W.244: the air's last drawn pose, kept for the landing near-arm walk when a caller passes the seam only on the first land frame. */
@@ -973,6 +974,66 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       const dI = Math.max(-capElbow, Math.min(capElbow, curInt - pInt));
       ang[foKey] = ang[upKey] + Math.PI + sgn * (pInt + dI);
       vel[foKey] = 0;
+    }
+    // W.274 run: the leg-angle governor is OFF for the run. It capped the knee
+    // at 6 deg a frame and lagged the sim's own IK gait, so the drawn knee
+    // stayed bent and the foot slid while planted (up to 15 cm a frame in the
+    // 60 Hz chain). The sim hands the run's exact planted foot and knee over;
+    // the drawn run legs now draw them directly (see the run spoke length in
+    // the FK rebuild below).
+    if (isRun && RUN_LEG_GOVERNOR) {
+      const cap = (9.5 * Math.PI) / 180;
+      const rev = (5 * Math.PI) / 180;
+      const nextInt: Record<string, { v: number; d: number; s: number }> = {};
+      for (const side of ['N', 'F'] as const) {
+        const thK = side === 'N' ? 'thN' : 'thF';
+        const shK = side === 'N' ? 'shinN' : 'shinF';
+        const hipK = side === 'N' ? 'hipN' : 'hipF';
+        const prevH0 = prev.runInt?.[`hip${side}`];
+        const prevK0 = prev.runInt?.[`knee${side}`];
+        const aPrev = prev.ang[hipK] + Math.PI;
+        const aCur = ang[hipK] + Math.PI;
+        const hipPrev = prevH0 ? prevH0.v : Math.abs(wrapPi(prev.ang[thK] - aPrev));
+        const hipSign = prevH0?.s ?? (wrapPi(prev.ang[thK] - aPrev) >= 0 ? 1 : -1);
+        const hipTgt = Math.abs(wrapPi(targetAng[thK] - aCur));
+        let dH = Math.max(-cap, Math.min(cap, hipTgt - hipPrev));
+        if (dH * (prevH0?.d ?? 0) < 0 && Math.abs(dH) > rev) dH = Math.sign(dH) * rev;
+        const hipNew = Math.max(0, Math.min(Math.PI, hipPrev + dH));
+        const wcap = (a: number, d: number, lim: number): number => a + Math.max(-lim, Math.min(lim, wrapPi(d - a)));
+        const capTh = (7.35 * Math.PI) / 180;
+        const thW = wcap(prev.ang[thK], aCur + hipSign * hipNew, capTh);
+        ang[thK] = thW;
+        const hipNewW = Math.abs(wrapPi(thW - aCur));
+        const kneeBase = ang[thK] + Math.PI;
+        const kneePrev = prevK0 ? prevK0.v : Math.abs(wrapPi(prev.ang[shK] - (prev.ang[thK] + Math.PI)));
+        const kneeSign = prevK0?.s ?? (wrapPi(prev.ang[shK] - (prev.ang[thK] + Math.PI)) >= 0 ? 1 : -1);
+        const kneeTgt = Math.abs(wrapPi(targetAng[shK] - (targetAng[thK] + Math.PI)));
+        const kCap = (6 * Math.PI) / 180;
+        let dK = Math.max(-kCap, Math.min(kCap, kneeTgt - kneePrev));
+        if (dK * (prevK0?.d ?? 0) < 0 && Math.abs(dK) > rev) dK = Math.sign(dK) * rev;
+        const kneeNew = Math.max(0, Math.min(Math.PI, kneePrev + dK));
+        const capShin = (7.65 * Math.PI) / 180;
+        const shW = wcap(prev.ang[shK], kneeBase + kneeSign * kneeNew, capShin);
+        ang[shK] = shW;
+        const kneeNewW = Math.abs(wrapPi(shW - (ang[thK] + Math.PI)));
+        const footK = side === 'N' ? 'footN' : 'footF';
+        const prevA0 = prev.runInt?.[`ankle${side}`];
+        const ankleBase = ang[shK] + Math.PI;
+        const anklePrev = prevA0 ? prevA0.v : Math.abs(wrapPi(prev.ang[footK] - (prev.ang[shK] + Math.PI)));
+        const ankleSign = prevA0?.s ?? (wrapPi(prev.ang[footK] - (prev.ang[shK] + Math.PI)) >= 0 ? 1 : -1);
+        const ankleTgt = Math.abs(wrapPi(targetAng[footK] - (ang[shK] + Math.PI)));
+        const aCap = (6 * Math.PI) / 180;
+        let dA = Math.max(-aCap, Math.min(aCap, ankleTgt - anklePrev));
+        if (dA * (prevA0?.d ?? 0) < 0 && Math.abs(dA) > rev) dA = Math.sign(dA) * rev;
+        const ankleNew = Math.max(0, Math.min(Math.PI, anklePrev + dA));
+        ang[footK] = ankleBase + ankleSign * ankleNew;
+        const ankleNewW = ankleNew;
+        vel[thK] = 0; vel[shK] = 0; vel[footK] = 0;
+        nextInt[`hip${side}`] = { v: hipNewW, d: hipNewW - hipPrev, s: hipSign };
+        nextInt[`knee${side}`] = { v: kneeNewW, d: kneeNewW - kneePrev, s: kneeSign };
+        nextInt[`ankle${side}`] = { v: ankleNewW, d: ankleNewW - anklePrev, s: ankleSign };
+      }
+      gvState!.runInt = nextInt;
     }
     if (f.stage === 'land' && f.phaseTime < 0.164) {
       // W.248: hold the far elbow's interior step at 5.5 deg/frame through the
@@ -1560,11 +1621,19 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       vel.foN = wrapPi(ang.foN - prev.ang.foN) / scale;
     }
   }
-  const hiN = pick('hipN', p, ang.hipN, 0.085);
+  // W.274 run: the hip's own distance from the pelvis, not the 0.085 rest
+  // spoke. The run's pelvis tilts with the trunk lean, so the solved hip sits
+  // a few cm off that circle; forcing it to 0.085 moved the hip and carried
+  // the whole leg with it, sliding the planted foot up to 15 cm a frame in the
+  // 60 Hz drawn chain (the sim's IK foot target never moved). With the solved
+  // spoke length the FK rebuild reproduces the solved leg exactly.
+  const spokeN = f.stage === 'run' ? Math.hypot(j.hipN.x - p.x, j.hipN.y - p.y) : 0.085;
+  const spokeF = f.stage === 'run' ? Math.hypot(j.hipF.x - p.x, j.hipF.y - p.y) : 0.085;
+  const hiN = pick('hipN', p, ang.hipN, spokeN);
   const knN = pick('kneeN', hiN, ang.thN, 0.46);
   const anN = pick('ankleN', knN, ang.shinN, 0.44);
   pick('toeN', anN, ang.footN, 0.21);
-  const hiF = pick('hipF', p, ang.hipF, 0.085);
+  const hiF = pick('hipF', p, ang.hipF, spokeF);
   const knF = pick('kneeF', hiF, ang.thF, 0.46);
   const anF = pick('ankleF', knF, ang.shinF, 0.44);
   pick('toeF', anF, ang.footF, 0.21);
@@ -4331,8 +4400,29 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // foot (the old knee-direction placement scaled the shin onto a circle
       // around the rig hip and slid the planted foot a few cm at toe-off).
       const hp = joints.hipN;
-      const hint = chordBend(hp, joints.ankleN, { x: 1, y: 0 });
-      const ik = ik2(hp, joints.ankleN, L.thigh, L.shin, hint, 0.24);
+      // W.274: a planted foot never slides. When the hip rises toward the plant
+      // and the planted ankle goes past the leg's reach, the ANKLE gives in
+      // height (the heel lifts, the toe stays down) instead of being pulled
+      // back along the ground toward the hip.
+      // The sim leaves ankleN null for a planted near foot, so joints.ankleN
+      // here is the rig's OWN reach-clamped solve (that clamp is what slid the
+      // foot): take the sim's real planted target instead.
+      let tgtN = f.footNear?.planted ? { x: f.footNear.x, y: f.footNear.y } : joints.ankleN;
+      if (f.footNear?.planted) {
+        const dxa = tgtN.x - hp.x;
+        const dya = tgtN.y - hp.y;
+        const d = Math.hypot(dxa, dya);
+        const maxC = 0.995 * (L.thigh + L.shin) - 1e-4;
+        if (d > maxC) {
+          if (Math.abs(dxa) < maxC) {
+            tgtN = { x: tgtN.x, y: hp.y - Math.sqrt(maxC * maxC - dxa * dxa) };
+          } else {
+            tgtN = { x: hp.x + Math.sign(dxa) * maxC, y: tgtN.y };
+          }
+        }
+      }
+      const hint = chordBend(hp, tgtN, { x: 1, y: 0 });
+      const ik = ik2(hp, tgtN, L.thigh, L.shin, hint, 0.24);
       joints.kneeN = ik.mid;
       joints.ankleN = ik.end;
       const td = Math.hypot(joints.toeN.x - joints.ankleN.x, joints.toeN.y - joints.ankleN.y) || 1;

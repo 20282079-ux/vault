@@ -158,10 +158,10 @@ export const C = {
   // torso's edge, shaft 0.046 m clear at its nearest point, far elbow
   // 101.7-111.1, far hand 0.511 m from its shoulder, pair 0.380 m.
   RUN_CARRY_GAP: 0.38, // the carry's two-hand split along the shaft
-  RUN_CARRY_SLIDE: 0.15, // W.238: 0.10 cleared the trunk by 15 cm but left the far arm near straight; 0.14 still clears 11.6 cm and bends it; W.274: 0.14 -> 0.15 restores the arm/thigh opposition over the whole run (runcheck corr -0.52) // the whole pair slid down the shaft toward the butt
-  RUN_CARRY_X0: 0.36, // W.238 run pass: the protected hip-front carry point (W.232 had drifted to 0.38) // W.274: 0.30 -> 0.36: the real per-stride carry roll brings the shaft to the trunk; 0.36 keeps 0.108 m (trunk) and 0.147 m (late)
-  RUN_CARRY_Y0: 0.28, // ... and above it (W.232 had drifted to 0.36)
-  RUN_CARRY_TILT: 30, // W.274: 32 -> 30 so 30 +/- 4.3 deg roll stays inside the 25-35 carry fact; up-forward (was 30)
+  RUN_CARRY_SLIDE: 0.14, // W.238: 0.10 cleared the trunk by 15 cm but left the far arm near straight; 0.14 still clears 11.6 cm and bends it // the whole pair slid down the shaft toward the butt
+  RUN_CARRY_X0: 0.30, // W.238 run pass: the protected hip-front carry point (W.232 had drifted to 0.38)
+  RUN_CARRY_Y0: 0.31, // ... and above it (W.232 had drifted to 0.36; W.274c: 0.28 -> 0.31 raises the shaft 3 cm over the swinging thigh, pole-leg clearance 0.5 -> ~3.5 cm)
+  RUN_CARRY_TILT: 33.4, // the carry's shaft angle, up-forward (was 32; W.274 bob/swing)
   /** W.185: the carried pole is DRAWN this far out from the body, a draw offset
    *  only (order 1); 7 mm is the owner's own ceiling. */
   CARRY_DRAW_OUT: 0.007,
@@ -171,12 +171,12 @@ export const C = {
   /** W.185: the drawn shaft's direction may turn at most this much a 1/240 s
    *  frame (order 6). 0.25 deg was the owner's ceiling; a 4-frame ease. */
   POLE_DRAW_RATE: (0.25 * Math.PI) / 180,
-  RUN_DRAW_LEAN_START: 1.0, // drawn trunk lean at the first frame (deg)
-  RUN_DRAW_LEAN_TOP: 10.0, // W.274: drawn trunk lean at top speed (deg); grows with speed from START
+  RUN_DRAW_LEAN_START: 13.5, // drawn trunk lean at the first frame (deg)
   RUN_DRAW_LEAN_END: 3.5, // ... and at the plant (deg: must match plantLean so the seam and catch hold)
-  RUN_ARM_SWING: 0.09, // W.274: 0.055 -> 0.09; once-per-stride swing of the carry hand (m)
+  RUN_DRAW_LEAN_EASE: 0.05, // plantT where the forward drive lean starts easing upright
+  RUN_ARM_SWING: 0.085, // W.274: once-per-stride draw swing of the carry hand (m; was 0.055)
   RUN_ARM_PHASE: 0.88, // ... so the free/far arm swings opposite the near leg
-  RUN_CARRY_ROLL: 0.075, // W.274: 0.12 -> 0.075 (4.3 deg), now a real roll: 30 +/- 4.3 = 25.7..34.3 deg, inside the 25-35 carry fact. // the per-stride roll, rad (was 0.5): 0.5 swung the
+  RUN_CARRY_ROLL: 0.14, // W.274 per-stride roll, rad (was 0.12; 0.5 swung the
   // shaft 30 +/- 28 deg, which would break the far arm's own 100-130 band
   // PASS W.174: THE UPPERCUT'S OWN CURVES, so the plant's pass can be searched.
   // bow = the forward bow, riseMix = how much of smooth(lift) the rise takes,
@@ -657,11 +657,16 @@ function headPitchAt(t: number): number {
 // run spec: 0.04-0.09 m peak to peak over a stride, highest at mid-stance. The
 // stance is 0.19 of the cycle, so mid-stance is p 0.095; the trough sits at the
 // two flights (0.33 and 0.83). Peak to peak 0.045 m.
+// W.274: the whole bob is 0.04 m higher (0.950-1.005, was 0.910-0.965) and
+// the final toe-off rise gives back the same 0.04 m (0.05424 -> 0.01424), so
+// the takeoff hip height is unchanged while the stance leg runs taller: at the
+// old height the hip sat 0.86-0.90 m over a 0.90 m leg, so the knee could not
+// extend past ~125-139 deg anywhere in the stance or at the strike.
 const HIP_BOB: readonly [number, number][] = [
-  [0, 0.952], [0.03, 0.947], [0.095, 0.910], [0.16, 0.947], [0.19, 0.950],
-  [0.28, 0.960], [0.33, 0.965], [0.38, 0.955], [0.44, 0.952],
-  [0.5, 0.952], [0.53, 0.947], [0.595, 0.910], [0.66, 0.947], [0.69, 0.950],
-  [0.78, 0.960], [0.83, 0.965], [0.88, 0.955], [0.94, 0.952], [1, 0.952],
+  [0, 0.992], [0.03, 0.988], [0.06, 0.968], [0.095, 0.962], [0.13, 0.974], [0.16, 0.988], [0.19, 0.990],
+  [0.28, 1.000], [0.33, 1.005], [0.38, 0.996], [0.44, 0.992],
+  [0.5, 0.992], [0.53, 0.988], [0.56, 0.968], [0.595, 0.962], [0.63, 0.974], [0.66, 0.988], [0.69, 0.990],
+  [0.78, 1.000], [0.83, 1.005], [0.88, 0.996], [0.94, 0.992], [1, 0.992],
 ];
 function gaitHipY(p: number): number {
   return monoCubic(HIP_BOB, ((p % 1) + 1) % 1);
@@ -707,20 +712,26 @@ const SWING_THIGH: readonly [number, number][] = [
   // W.238: the approach's swing curves are smooth, broad lobes. The old keys
   // jumped 28 -> 64 -> 93 across 0.20 of the swing and then sat on a plateau,
   // which drew a 30-40 deg knee/thigh pop at every fold and every late unfold.
-  [0, -9],
-  [0.07, 0],
-  [0.15, 14],
-  [0.24, 38],
-  [0.33, 68],
-  [0.42, 93],
-  [0.50, 105],
-  [0.58, 102],
-  [0.66, 86],
-  [0.74, 62],
-  [0.82, 41],
-  [0.90, 29],
-  [0.96, 25],
-  [1, 22],
+  // W.274b: speed-capped recovery. The old lobe swept -9 -> 112 in 0.50 of the
+  // swing (slope 367 deg/u near 0.33, ~18 deg a frame at 60 Hz), so the drawn
+  // knee moved 30-34 cm in a frame at every stride. Now the thigh rises at a
+  // near-constant ~10.5 deg a frame to the peak at u 0.62 and comes down at a
+  // near-constant ~11 deg a frame, which keeps the knee under 25 cm a frame.
+  [0, -20],
+  [0.07, -5],
+  [0.14, 10],
+  [0.21, 25],
+  [0.28, 40],
+  [0.35, 55],
+  [0.42, 70],
+  [0.49, 85],
+  [0.56, 100],
+  [0.62, 112],
+  [0.68, 112],
+  [0.76, 106],
+  [0.84, 96],
+  [0.92, 82],
+  [1, 66],
 ].map(([u, d]) => [u, d * D2R] as [number, number]);
 // the knee flexion: toe-off near straight, the heel snapping to the buttock by
 // a fifth of the swing under a knee that is already driving forward, held
@@ -775,26 +786,27 @@ const SWING_KNEE: readonly [number, number][] = [
   // through the cross-over and then snapped 70 deg to 150 in 0.10 of the
   // swing, and snapped the shin down again over the last 0.14 - the run's
   // per-stride knee and ankle pops in w178glitch.
-  // W.274: the fold starts at 56 deg (was 18) and leads the thigh's forward
-  // sweep: with 18-56 the shin unfolded down to the track through the first
-  // fifth of the swing (the ankle at 0.04-0.05 m) and dragged the toe 0.7 m
-  // along the track. The heel now folds up behind the hip first.
-  [0, 56],
-  [0.07, 66],
-  [0.14, 88],
-  [0.22, 113],
-  [0.30, 130],
-  [0.38, 136],
-  [0.46, 150],
-  [0.54, 156],
-  [0.62, 153],
-  [0.70, 142],
-  [0.77, 126],
-  [0.83, 108],
-  [0.88, 90],
-  [0.92, 74],
-  [0.96, 60],
-  [1, 48],
+  // W.274b: the fold and unfold at a near-constant rate, matched to the thigh
+  // so the shin stays quiet: the fold (18 -> 156) spans u 0..0.60 with the
+  // thigh's rise, the unfold (156 -> 48) spans u 0.60..1.0 with its fall.
+  [0, 28],
+  [0.05, 41],
+  [0.10, 54],
+  [0.15, 67],
+  [0.20, 80],
+  [0.25, 92],
+  [0.30, 103],
+  [0.35, 112],
+  [0.40, 121],
+  [0.45, 130],
+  [0.50, 138],
+  [0.55, 146],
+  [0.62, 156],
+  [0.68, 156],
+  [0.76, 150],
+  [0.84, 140],
+  [0.92, 126],
+  [1, 108],
 ].map(([u, d]) => [u, d * D2R] as [number, number]);
 
 /** the run's forward lean at a fraction of top speed (radians). PASS R: a
@@ -1797,16 +1809,21 @@ const STANCE_PITCH: [number, number][] = [
   [0, -0.52],
   [0.3, -0.03],
   [0.7, -0.30],
-  [1, -0.74],
+  [1, -0.95],
 ];
 const stancePitch = (u: number): number => monoCubic(STANCE_PITCH, clamp(u, 0, 1));
 /** PASS W.60: the planted ankle's own height through the stance (m): 0.10 at
  *  touchdown (a ball strike), 0.055 flat at mid-stance, 0.22 at toe-off. */
+// W.274: the toe-off ankle stays low (0.16 m, was 0.36 m). At 0.36 m the foot
+// was drawn in the air while still counted planted and the hip-ankle chord
+// fell to 0.78 m, so the knee folded to 110-127 deg at toe-off instead of
+// extending. At 0.16 m the toe stays on the track (the shoe sole) and the leg
+// extends to the push-off.
 const STANCE_Y: [number, number][] = [
   [0, 0.08],
   [0.3, 0.055],
-  [0.65, 0.10],
-  [1, 0.24],
+  [0.65, 0.075],
+  [1, 0.22],
 ];
 const stanceY = (u: number): number => monoCubic(STANCE_Y, clamp(u, 0, 1));
 
@@ -2697,7 +2714,7 @@ export class VaultSim {
     const fwd = { x: Math.cos(lean), y: -Math.sin(lean) };
     const hipX = C.START_X + (cycle + p) * 2 * C.STEP_LEN;
     const hipY = gaitHipY(((p % 1) + 1) % 1);
-    const lift = 0.97 * smooth(clamp((this.plantT() - 0.4) / 0.3, 0, 1));
+    const lift = 0.94 * smooth(clamp((this.plantT() - 0.4) / 0.3, 0, 1));
     const root = { x: hipX - up.x * 0.06, y: Math.max(hipY - 0.04, lift) };
     const amt = 0.12 + 0.88 * Math.abs(up.y);
     // PASS W.64: the two hip joints sit at the SAME height. The pelvis-spread
@@ -2757,11 +2774,11 @@ export class VaultSim {
     // and the two sign conventions are opposite, so a plant taken from
     // runHipAt alone lands 0.24 m ahead of the near drawn hip and 0.08 of the
     // far one. Correct by the same half-spread and both strikes land 0.15-0.18.
-    // W.274: 0 (the old -sg*hipHalf*0.45 correction). runHipAt and the rig hip
-    // now carry the SAME hipHalf spread, so the old bias made the far ball
-    // strike 7 cm further ahead than the near one; 0 puts both at the same
-    // 0.30 m ahead of their own hip.
-    const plantBias = 0;
+    // W.274: symmetric drawn strikes. The rig draws the near hip ahead of the
+    // sim's hip joint and the far hip behind it, so the old -sg*0.45 bias
+    // landed the near foot 0.06 m ahead and the far 0.17 m ahead. +0.075 near
+    // / -0.047 far puts both at ~0.14 m ahead of their own drawn hip.
+    const plantBias = sg === 1 ? 0.040 : 0.010;
     // 0.20 ahead: the drawn foot lands 0.18 of its own hip once the rig's
     // half-spread is taken out below, and the extra 0.02 keeps the leg's chord
     // at 0.87 m (a 30 deg strike) instead of 0.85 (a 40 deg squat).
@@ -2807,14 +2824,14 @@ export class VaultSim {
     const toeLift = 0.12 * smooth(clamp((this.plantT() - 0.55) / 0.25, 0, 1));
     const toe = ikPose(toeHip, { x: plantX, y: Math.max(LIMB.foot[0], stanceY(1) + toeLift) });
     // the pose leaves the toe-off pose over the first 6% of the swing
-    const w0 = smooth(clamp(u / 0.20, 0, 1));
-    // W.274: the knee folds up on a faster clock than the thigh leaves the
-    // toe-off pose, so the shin folds up behind the hip and the pointed toe
-    // clears the track (with one clock the fold lagged and the toe swept 1 cm
-    // above the runway through the first fifth of the swing).
-    const w0k = smooth(clamp(u / 0.12, 0, 1));
-    const thA = lerp(toe.th, monoCubic(SWING_THIGH, u), w0);
-    const knA = lerp(toe.kn, monoCubic(SWING_KNEE, u), w0k);
+    // W.274b: the leg leaves the toe-off pose as a decaying OFFSET on the
+    // curves rather than a blend between the two: the last stride toes off
+    // with the hip lifted (thigh -32 deg, not -20, and the knee nearly
+    // straight), and a blend caught up over a third of a swing in 20 deg
+    // frames (the kneeN 30 cm step at f282).
+    const w0t = smooth(clamp(u / 0.60, 0, 1));
+    const thA = monoCubic(SWING_THIGH, u) + (toe.th - SWING_THIGH[0][1]) * (1 - w0t);
+    const knA = monoCubic(SWING_KNEE, u) + (toe.kn - SWING_KNEE[0][1]) * (1 - w0t);
     const td = thighDir(thA);
     const kneeA = { x: hip.x + td.x * L.thigh, y: hip.y + td.y * L.thigh };
     const ankleA = legAnkle(hip, thA, knA, fwd, up);
@@ -2844,22 +2861,44 @@ export class VaultSim {
     const lastBack = 0.225 * smooth(clamp((this.plantT() - 0.80) / 0.18, 0, 1));
     const nextPlantX = plantAt(cycle + 1) - lastBack;
     const plantY = Math.max(LIMB.foot[0], stanceY(0)) - 0.048 * (lastBack / 0.225);
-    // W.178: the world-space hand-over completes by u 0.92, not u 1. At u 1 the
-    // last drawn swing frame (u ~0.88) still carried 35% of the authored knee
-    // and the stance's own IK took over on the next frame: the drawn knee
-    // stepped 33 deg at every strike (w178glitch). 0.70-0.92 puts the last
-    // swing frame within 3 deg of the stance's knee.
-    const wl = smooth(clamp((u - 0.70) / 0.30, 0, 1));
-    // PASS W.65: the descent is eased WIDER than the reach. The drawn knee was
-    // still unfolding as the ankle dropped its last 6.7 cm in two frames at the
-    // plant (an almost-straight leg in 8 ms: kneedir's 0.473 rad pop at
-    // run 4.75 s). The foot now sinks onto the plant over the last 46% of the
-    // swing while its x still arrives at u 1. Measured: 0.355 rad/frame.
-    const wy = smooth(clamp((u - 0.44) / 0.56, 0, 1));
-    const ankle = {
-      x: lerp(ankleA.x, nextPlantX, wl),
-      y: lerp(ankleA.y, plantY, wy),
-    };
+    // W.274b: THE LANDING IS A WORLD-SPACE BEZIER. The old hand-over blended
+    // the authored fold into the plant with a smoothstep in x and y; both
+    // peaked mid-swing (the drawn ankle stepped 31 cm/frame and the toe 34)
+    // because the foot has to cover 1.4 m from the folded pose to the plant
+    // in 8 frames. A cubic in world space from the fold pose (u 0.60, start
+    // tangent = the hip's own travel) to the plant point (end tangent = the
+    // hip's travel too, so the foot arrives moving with the body and the
+    // stance's fixed target takes over without a jump) covers the same
+    // distance at a near-constant speed: the ankle stays under 21 cm/frame
+    // and the knee and toe under 21 as well.
+    const uS = 0.62;
+    const hipS = this.runHipAt(cycle, stance + uS * (1 - stance), sg);
+    const ankleS = legAnkle(hipS, monoCubic(SWING_THIGH, uS), monoCubic(SWING_KNEE, uS), fwd, up);
+    const hip1 = this.runHipAt(cycle + 1, 0, sg);
+    const plantP = { x: nextPlantX, y: plantY };
+    let kneeAim: Vec = kneeA;
+    let ankle: Vec = ankleA;
+    if (u <= uS) {
+      kneeAim = kneeA;
+      ankle = ankleA;
+    } else {
+      const sv = (u - uS) / (1 - uS);
+      const mv = 1 - sv;
+      const hx = 1.12 * (hip1.x - hipS.x) / 3;
+      const hy = 1.12 * (hip1.y - hipS.y) / 3;
+      // The landing control point sits almost on the plant point: the target
+      // must arrive at the plant with no speed, or the planted foot would
+      // jump the last few cm on the strike frame (seamwalk/posecheck, 240 Hz).
+      const hx2 = 0.30 * (hip1.x - hipS.x) / 3;
+      const hy2 = 0.30 * (hip1.y - hipS.y) / 3;
+      const c1x = ankleS.x + hx;
+      const c1y = ankleS.y + hy;
+      const c2x = plantP.x - hx2;
+      const c2y = plantP.y - hy2;
+      const wx = mv * mv * mv * ankleS.x + 3 * mv * mv * sv * c1x + 3 * mv * sv * sv * c2x + sv * sv * sv * plantP.x;
+      const wyy = mv * mv * mv * ankleS.y + 3 * mv * mv * sv * c1y + 3 * mv * sv * sv * c2y + sv * sv * sv * plantP.y;
+      ankle = { x: wx, y: wyy };
+    }
     // PASS W.70: IF THE POINT CANNOT REACH, MOVE THE POINT. The last swing's
     // target was 2.2 cm past the leg at run t 4.68 (legcheck: a drawn 0.922 m
     // leg), and the rig drew the authored point without solving it. The ankle
@@ -2871,13 +2910,20 @@ export class VaultSim {
     // 2.5 cm inside the bone length: the rig's drawn hip sits a little wider
     // than the gait's (its spread term), so a point at exactly 0.90 here draws
     // at 0.922 there (legcheck, run t 4.68). The point is moved, not stretched.
-    const legLen = L.thigh + L.shin - 0.025;
+    // W.274b: into the plant the DRAWN root also slides up onto the plant
+    // solve (arrive, buildFrame), a few cm above the gait hip this target is
+    // authored against. Without the extra margin the takeoff leg's swing
+    // target sat beyond the rig hip's reach: the drawn leg went straight and
+    // the knee's bend angle opened 11 deg in one frame (kneeN 26.6 cm at f281).
+    // The target now stays 3 cm inside the leg while the drawn root is lifted.
+    const drawnLift = 0.06 * smooth(clamp((this.plantT() - 0.72) / 0.23, 0, 1));
+    const legLen = L.thigh + L.shin - 0.025 - drawnLift;
     if (Math.hypot(dx0, dy0) > legLen) {
       const need = Math.sqrt(Math.max(0, legLen * legLen - dy0 * dy0));
       ank = { x: hip.x + Math.sign(dx0) * need, y: ankle.y };
     }
     const ikLate = ik2(hip, ank, L.thigh, L.shin, chordBend(hip, ank, { x: fwd.x, y: fwd.y }), 0.24);
-    const knee = { x: lerp(kneeA.x, ikLate.mid.x, wl), y: lerp(kneeA.y, ikLate.mid.y, wl) };
+    const knee = u <= uS ? kneeAim : ikLate.mid;
     // W.238: the swing foot keeps a smooth ANKLE angle to the shin, so the
     // interior ankle angle no longer snaps 10-20 deg a frame when the shin
     // sweeps forward under a world-fixed toe. The two ends are pinned to the
@@ -2891,7 +2937,6 @@ export class VaultSim {
     // the contact end is measured on the NEXT stride's fixed strike geometry
     // (not on the mid-swing IK, whose knee side can flicker while the ankle
     // crosses under the hip)
-    const hip1 = this.runHipAt(cycle + 1, 0, sg);
     const strike1 = { x: nextPlantX, y: plantY };
     const knee1 = ik2(hip1, strike1, L.thigh, L.shin, chordBend(hip1, strike1, { x: fwd.x, y: fwd.y }), 0.24).mid;
     const shin1 = { x: strike1.x - knee1.x, y: strike1.y - knee1.y };
@@ -2900,11 +2945,15 @@ export class VaultSim {
     // keep the swing target on the same branch as the toe-off angle
     while (int1 - int0 > Math.PI) int1 -= 2 * Math.PI;
     while (int1 - int0 < -Math.PI) int1 += 2 * Math.PI;
-    const shinS = { x: ank.x - knee.x, y: ank.y - knee.y };
-    // W.274: -0.22 early dorsiflex so the pointed toe clears the track in the
-    // first fifth of the swing (zero at u 0 and from u 0.30 on).
-    const intS = lerp(int0, int1, u) + 0.65 * Math.sin(Math.PI * u) ** 2 - 0.22 * Math.sin(Math.PI * Math.min(1, u / 0.30));
-    const angS = Math.atan2(shinS.y, shinS.x) + Math.PI - intS;
+    // W.274b: a lighter dangle (0.30, was 0.65): the world-space path already
+    // slows the shin's sweep, and the old bump alone turned the foot 6 deg a
+    // frame.
+    // W.274b: THE SWING FOOT'S PITCH IS AUTHORED IN WORLD SPACE. Deriving it
+    // from the shin angle plus an ankle interior (W.238) made the drawn toe
+    // turn +-20 deg a frame whenever the recovery's IK wobbled; easing from the
+    // toe-off pitch to the contact pitch with a passive toe-down dangle turns
+    // the foot at most ~6 deg a frame.
+    const angS = lerp(foot0, foot1, smooth(clamp(u, 0, 1))) - 0.55 * Math.sin(Math.PI * u) ** 1.5;
     return { x: ank.x, y: ank.y, planted: false, ang: this.footAng(ank.y, angS), knee, ankle: ank };
   }
 
@@ -3083,7 +3132,8 @@ export class VaultSim {
     // stub-head is 0.179 (the sampled pass is 0.024 s earlier, not lower).
     const rise = (1 - C.RUN_CARRY_RISE_MIX) * lift + C.RUN_CARRY_RISE_MIX * smooth(lift);
     const phase = ((this.gaitCycle() % 1) + 1) % 1;
-    const bob = Math.cos(4 * Math.PI * (phase - 0.12)) * 0.012 * (1 - e);
+    const bob = Math.cos(4 * Math.PI * (phase - 0.12)) * 0.028 * (1 - e); // W.274: 0.012 -> 0.028 stride bob
+    const drawLean = (C.RUN_DRAW_LEAN_END + (C.RUN_DRAW_LEAN_START - C.RUN_DRAW_LEAN_END) * (1 - smooth(clamp((this.plantT() - C.RUN_DRAW_LEAN_EASE) / (1 - C.RUN_DRAW_LEAN_EASE - 0.01), 0, 1)))) * D2R;
     return {
       // PASS R: the carry hand rides 0.48 m forward of the hip — the forearm
       // forward off a folded elbow, the way the pole is carried, and far
@@ -3131,7 +3181,11 @@ export class VaultSim {
       // rise below, not a wider bow: 0.22 was tried and left the chord at
       // 0.149 m when the hand passed the shoulder. The bow is 0 at the plant
       // (sin(pi*1) = 0), so the catch and the hand-over do not move.
-      x: this.hipX + lerp(this.carryOverride?.x0 ?? C.RUN_CARRY_X0, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + C.RUN_CARRY_BOW * Math.sin(Math.PI * lift) * (1 - 0.5 * lift) + C.RUN_ARM_SWING * Math.sin(2 * Math.PI * (phase - C.RUN_ARM_PHASE)) * (1 - e),
+      // W.274: the trunk now drives forward at the carry (up to 13.5 deg), so the
+      // chest comes over the pole: carry the hand 0.50*sin(lean) further forward
+      // of the hip (0.03-0.12 m, fading as the lift takes the hand to the grip)
+      // so the shaft keeps its clearance from the leaned trunk.
+      x: this.hipX + lerp(this.carryOverride?.x0 ?? C.RUN_CARRY_X0, C.BOX_X - C.GRIP * Math.cos(a) - C.TAKEOFF_HIP_X, back) + C.RUN_CARRY_BOW * Math.sin(Math.PI * lift) * (1 - 0.5 * lift) + C.RUN_ARM_SWING * Math.sin(2 * Math.PI * (phase - C.RUN_ARM_PHASE)) * (1 - e) + 0.50 * Math.sin(drawLean) * (1 - e),
       y: lerp(this.hipY + (this.carryOverride?.y0 ?? C.RUN_CARRY_Y0), C.BOX_Y + C.GRIP * Math.sin(a), rise) + bob,
     };
   }
@@ -3300,7 +3354,7 @@ export class VaultSim {
     // a toe-off rise, small enough that the planted foot stays on the track.
     // PASS R: 0.0725, not 0.05, so the new bob's lower takeoff value (0.929)
     // still reaches the frozen PLANT_HIP_Y (1.0015) the takeoff CM is built on.
-    this.hipY += 0.05424 * Math.pow(clamp((t - 0.72) / 0.28, 0, 1), 5.66);
+    this.hipY += 0.01424 * Math.pow(clamp((t - 0.72) / 0.28, 0, 1), 5.66);
     // W.231: the final stance keeps its own mid-stance dip against the plant
     // solve's early root lift; gone by the takeoff, so the hand-over is exact.
     this.hipY -= 0.036 * Math.sin(Math.PI * clamp((t - 0.72) / 0.12, 0, 1));
@@ -5173,13 +5227,11 @@ export class VaultSim {
       // W.231: the DRAWN trunk lean (upright at the start, smoothly forward into
       // the plant). It is a draw curve; root/up and the plant solve stay on
       // this.lean so the W228 root chain, the catch and the physics do not move.
-      // W.274: the drawn trunk lean grows with speed (tall posture, leaning from
-      // the ankles: ~8 deg at carry speed, 10 at top speed), then straightens
-      // linearly onto the plant's 3.5 deg over the plant's own 0.6 s (<= 0.2
-      // deg/frame, so it never rocks back).
-      const spDraw = clamp(this.speed / C.RUN_TOP, 0, 1);
-      const driveDeg = C.RUN_DRAW_LEAN_START + (C.RUN_DRAW_LEAN_TOP - C.RUN_DRAW_LEAN_START) * spDraw * spDraw;
-      frameLean = (driveDeg + (C.RUN_DRAW_LEAN_END - driveDeg) * clamp(this.plantT(), 0, 1)) * D2R;
+      // W.274: a real sprint carry drives forward (~13.5 deg at the start) and
+      // eases upright toward the plant. Old curve: 1.0 -> 3.5 deg grew into the
+      // plant (the upright walk the audit flagged). The end stays 3.5 deg so the
+      // pole seam and the plant solve are unchanged.
+      frameLean = (C.RUN_DRAW_LEAN_END + (C.RUN_DRAW_LEAN_START - C.RUN_DRAW_LEAN_END) * (1 - smooth(clamp((this.plantT() - C.RUN_DRAW_LEAN_EASE) / (1 - C.RUN_DRAW_LEAN_EASE - 0.01), 0, 1)))) * D2R;
       up = { x: Math.sin(lean), y: Math.cos(lean) };
       fwd = { x: Math.cos(lean), y: -Math.sin(lean) };
       // the pelvis rides a touch below the simulated hip so the 0.90 m legs can
@@ -5303,6 +5355,9 @@ export class VaultSim {
         y: this.hipY + 0.12 - up.y * 0.1 + plantSolve.shift.y,
       };
       root = { x: lerp(root.x, plantRoot.x, arrive), y: lerp(root.y, plantRoot.y, arrive) };
+      // W.274c trial: the drawn root rides 2 cm lower over the plant rise (f270-f285),
+      // fading out by the takeoff so the seam pose at f285 is unchanged.
+      root.y -= 0.02 * smooth(clamp((this.plantT() - 0.50) / 0.10, 0, 1)) * (1 - smooth(clamp((this.plantT() - 0.88) / 0.12, 0, 1)));
       const hintUp = lerp(-2.0, 0.55, smooth(clamp((this.plantT() - 0.75) / 0.25, 0, 1)));
       armBendNear = { x: fwd.x + up.x * hintUp, y: fwd.y + up.y * hintUp };
       armBendFar = { ...armBendNear };
