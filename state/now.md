@@ -277,3 +277,10 @@ root shift moves elbowF 0.137) and the invertcheck/seamcheck tails.
 - 41-gate table: 25 green / 17 red. Vs attempt 1 (0a602ee): airarmcheck 1->0, landsteps 0->1. Vs 4c615a0: same two.
 - Strip viewed: audit/img/w274-4b-air-strip.png: near arm folded up behind the torso in the flight tail, comes down to the pad in the first landing cells; far arm extended right.
 - Trade-off measured: the W.273(g) gap (>= 0.30 through f410) with the far hand at (0.85, 0.28..0.40) holds the near hand at its hold until f406-407, so the air has 9 rows for the hand-over. Finishing it at the seam (attempt 1) gives the 16.8 deg / 0.41 m steps; spreading it over 13 rows (attempt 2) gives 10.9 deg and the landing catch-up.
+
+## Pass 2026-12-20 (w274-join: landing near hand joins the W268 schedule by angle) -- committed
+- Only the W268 landing arm block + the land hand limiter in src/rig.ts changed.
+- Land: row 0 (t = ARM_T0) is the seam pose (the air's last drawn pose). Rows after it ease the near arm's ANGLES (elbow angle TH_N, forearm angle PH_N) from the seam pose into the landing schedule under: elbow turn <= 11 deg/row, elbow interior turn <= 11 deg/row, hand step <= 0.094 m (t < 0.10 s) then <= 0.05 m. It joins the schedule exactly at about t = 0.32 s. An IK hand chase was tried and dropped: the schedule folds its hand onto the shoulder, where the IK elbow turns > 12 deg/row and flips sides. Far hand keeps the 0.094 rule before 0.10 s.
+- landsteps GREEN: near hand 0.094 m at land 0.087 (cap 0.095), far 0.077 at 0.054; worst joint turn 11.21 deg at land 0.238.
+- seamarm PASS (worst drawn joint step <= 0.4 at 60 Hz), airarmcheck GREEN (10.94 deg, seam 0.00, hands 0.128 at 1.70).
+- Still red: airstepcheck near hand raw 0.267 m at f411 (cap 0.26), 2 clamps.

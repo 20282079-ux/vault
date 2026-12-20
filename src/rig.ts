@@ -1740,7 +1740,7 @@ export function resetDrawLimit(): void {
 }
 // W.274 piece 4B: the drawn land's previous hand (the owner's 0.095 m plant
 // rule on the first 0.10 s of the land).
-let landPrevHand: { t: number; n: Vec; f: Vec } | null = null;
+let landPrevHand: { t: number; n: Vec; f: Vec; eN: Vec } | null = null;
 // W.274: the air drawn-joint guard's history and report.
 let airHeadHd: number | null = null;
 // W.274 piece 6: the drawn layout arm slew state (upper-arm angle, elbow interior).
@@ -3859,27 +3859,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const ha = { x: el.x + Math.cos(ph) * L.foreArm, y: el.y + Math.sin(ph) * L.foreArm };
           joints[`elbow${side}` as 'elbowN'] = el;
           joints[`hand${side}` as 'handN'] = ha;
-          if (side === 'N' && seam && seam.stage === 'air' && seam.pose.handN && f.phaseTime < 0.108) {
-            // W.274 piece 6 job 6 (attempt 2): the near hand-over finishes over
-            // the first four landing rows: the near hand walks from the air's
-            // last drawn hand (the seam pose) straight to the landing schedule's
-            // hand at the fourth row (t = ARM_T0 + 4/60); the elbow is solved to
-            // it on the near side. The landing's own 0.094 m/row hand rule then
-            // walks the drawn hand to that point, and the schedule takes over.
-            const i4 = Math.min(67, Math.max(0, Math.round(((ARM_T0 + 4 / 60) - ARM_T0) * 60)));
-            const th4 = (TH_N[i4] * Math.PI) / 180, ph4 = (PH_N[i4] * Math.PI) / 180;
-            const e4 = { x: sh.x + Math.cos(th4) * L.upperArm, y: sh.y + Math.sin(th4) * L.upperArm };
-            const h4 = { x: e4.x + Math.cos(ph4) * L.foreArm, y: e4.y + Math.sin(ph4) * L.foreArm };
-            const uE = Math.max(0, Math.min(1, (f.phaseTime - ARM_T0) / 0.01667));
-            const sE = uE * uE * (3 - 2 * uE);
-            const sH = seam.pose.handN;
-            const HE = { x: sH.x + (h4.x - sH.x) * sE, y: sH.y + (h4.y - sH.y) * sE };
-
-            const rE = { x: e4.x - sh.x - (HE.x - sh.x) * 0.5, y: e4.y - sh.y - (HE.y - sh.y) * 0.5 };
-            const ikE = ik2(sh, HE, L.upperArm, L.foreArm, chordBend(sh, HE, rE));
-            joints.elbowN = ikE.mid;
-            joints.handN = ikE.end;
-          }
+            // W.274 join: row 0 (t = ARM_T0) is the air's last drawn pose (the
+            // seam pose); rows after it are chased in the W.268 hand limiter.
+            if (side === 'N' && seam && seam.stage === 'air' && seam.pose.handN && seam.pose.elbowN && f.phaseTime < ARM_T0 + 0.008) {
+              joints.handN = { x: seam.pose.handN.x, y: seam.pose.handN.y };
+              joints.elbowN = { x: seam.pose.elbowN.x, y: seam.pose.elbowN.y };
+            }
         }
       }
     }
@@ -3890,22 +3875,62 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // so the forearm keeps its rest length. The previous drawn hand rides on
     // prevArms (one chain per caller).
     if (f.stage === 'land') {
-      if (drawn && f.phaseTime < 0.10) {
-        const rateW = (p: Vec, q: Vec | undefined): Vec => {
-          if (!q) return p;
-          const dx = p.x - q.x, dy = p.y - q.y;
-          const dp = Math.hypot(dx, dy);
-          if (dp <= 0.094) return p;
-          const k = 0.094 / dp;
-          return { x: q.x + dx * k, y: q.y + dy * k };
-        };
+      if (drawn && f.phaseTime < 0.55) {
+        const capN = f.phaseTime < 0.10 ? 0.094 : 0.05;
         if (landPrevHand && f.time - landPrevHand.t > 1e-6 && f.time - landPrevHand.t < 0.02) {
-          joints.handN = rateW(joints.handN, landPrevHand.n);
-          joints.handF = rateW(joints.handF, landPrevHand.f);
-          joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
+          // W.274 join: the near arm leaves the air's last pose (the seam
+          // pose, landed on row 0) and eases into the landing schedule's own
+          // arm ANGLES (elbow angle TH_N, forearm angle PH_N). Angles, not an
+          // IK hand: the schedule folds its hand onto the shoulder, where an
+          // IK elbow turns > 12 deg a row and flips sides. Per drawn row the
+          // elbow turns <= 11 deg, the elbow's interior turns <= 11 deg, and
+          // the hand moves <= 0.094 m (t < 0.10 s) then <= 0.05 m (the
+          // landsteps cap). The arm joins the schedule about 0.32 s in. The
+          // far hand keeps the original 0.094 m/row rule before 0.10 s.
+          const sN = joints.shoulderN;
+          const thT = Math.atan2(joints.elbowN.y - sN.y, joints.elbowN.x - sN.x);
+          const psT = Math.atan2(joints.handN.y - joints.elbowN.y, joints.handN.x - joints.elbowN.x);
+          const th0 = Math.atan2(landPrevHand.eN.y - sN.y, landPrevHand.eN.x - sN.x);
+          const ps0 = Math.atan2(landPrevHand.n.y - landPrevHand.eN.y, landPrevHand.n.x - landPrevHand.eN.x);
+          const dTh = wrapPi(thT - th0), dPs = wrapPi(psT - ps0);
+          const lim = (11 * Math.PI) / 180;
+          const poseAt = (k: number): { th: number; ps: number; el: Vec; ha: Vec } => {
+            const th = th0 + dTh * k, ps = ps0 + dPs * k;
+            const el = { x: sN.x + Math.cos(th) * L.upperArm, y: sN.y + Math.sin(th) * L.upperArm };
+            return { th, ps, el, ha: { x: el.x + Math.cos(ps) * L.foreArm, y: el.y + Math.sin(ps) * L.foreArm } };
+          };
+          const fits = (k: number): boolean => {
+            const q = poseAt(k);
+            if (Math.abs(dTh * k) > lim || Math.abs(dTh * k - dPs * k) > lim) return false;
+            return Math.hypot(q.ha.x - landPrevHand!.n.x, q.ha.y - landPrevHand!.n.y) <= capN;
+          };
+          let kk = 1;
+          if (!fits(1)) {
+            let lo = 0, hi = 1;
+            for (let it = 0; it < 30; it++) {
+              const mid = (lo + hi) / 2;
+              if (fits(mid)) lo = mid;
+              else hi = mid;
+            }
+            kk = lo;
+          }
+          const q = poseAt(kk);
+          joints.elbowN = q.el;
+          joints.handN = q.ha;
+        }
+        if (f.phaseTime < 0.10) {
+          const rateW = (p: Vec, qq: Vec | undefined): Vec => {
+            if (!qq) return p;
+            const dx = p.x - qq.x, dy = p.y - qq.y;
+            const dp = Math.hypot(dx, dy);
+            if (dp <= 0.094) return p;
+            const k = 0.094 / dp;
+            return { x: qq.x + dx * k, y: qq.y + dy * k };
+          };
+          joints.handF = rateW(joints.handF, landPrevHand?.f);
           joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
         }
-        landPrevHand = { t: f.time, n: { x: joints.handN.x, y: joints.handN.y }, f: { x: joints.handF.x, y: joints.handF.y } };
+        landPrevHand = { t: f.time, n: { x: joints.handN.x, y: joints.handN.y }, f: { x: joints.handF.x, y: joints.handF.y }, eN: { x: joints.elbowN.x, y: joints.elbowN.y } };
       }
     } else {
       landPrevHand = null;
