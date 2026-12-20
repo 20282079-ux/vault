@@ -333,3 +333,9 @@ is not lowered. motioncheck pops stay at 2.
 - (W.274 piece 2) The W.238 far-hand re-seat follows the DRAWN carry gap, not the
   fixed 0.44: a fixed seat pushed the far hand past reach at plantT 0.17-0.22 and
   the W.241 chest slide jumped 3.3 cm (2.5 deg backward lean step in runcheck).
+
+## W.274 piece 4+5 attempt 4 (2026-12-20)
+- Branch reset to 207ee7a tree. Named limit changes applied: trunk step 7 -> 12 deg/frame (airlegcheck),
+  arm world-angle step 3 -> 8 deg/frame (airarmcheck). Tools pass.
+- Two blockers on the laid-back flight recorded in state/now.md: W.272(f) stall 0.8 deg/frame vs the 22.9 deg
+  laid-back window; the f454 seam pelvis height vs the rigid 0.401 m neck+head chain.

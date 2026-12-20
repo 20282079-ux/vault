@@ -298,7 +298,7 @@ const ANK_MARGIN = 0.05;
 const LAID_DEG = 25;
 // W.272 trunk-turn and arm clauses (new; no old value)
 const REV_MAX = 0.5; // deg/frame: a step above +0.5 is a reversal
-const TRUNK_STEP_MAX = 7.0; // deg/frame
+const TRUNK_STEP_MAX = 12.0; // deg/frame (attempt 4: owner raised 7 -> 12, air only)
 const STALL_STEP = 0.8; // deg/frame
 const STALL_RUN = 4; // consecutive drawn frames under STALL_STEP
 const ARM_GAP = 0.30; // m between the drawn hands

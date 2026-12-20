@@ -1,5 +1,23 @@
 # now
 
+## W.274 piece 4+5 attempt 4 (2026-12-20): branch reset to 207ee7a; named caps raised; blockers found
+Branch `fix/w274-one-chain` reset to the 207ee7a tree (b09c29d/6dbf840 dropped). Not pushed.
+Done: tools/airlegcheck.ts TRUNK_STEP_MAX 7 -> 12 deg/frame; tools/airarmcheck.ts STEP_MAX 3 -> 8 deg/frame
+(air only). Both tools PASS, tsc clean. No src change yet, so the drawn rows are the 207ee7a rows.
+Note: no 0.11 m air joint-step cap exists in the 207ee7a tree (the W.146 guard there is a 0.10 m hand-only,
+body-frame cap outside the air); the 0.16 m air cap from the brief still has to be added with the new flight.
+Blocker 1 (stall vs laid-back window): W.272(f) needs |trunk step| >= 0.8 deg/frame on f400..f446 (>= 36.8 deg
+of turn). The target window (trunk within 35 deg of horizontal AND pelvis >= 0.10 above shoulders) is
+A_unw in [-395,-372.1], 22.9 deg wide (0.321*sinA - 0.169 <= -0.10 -> A <= -12.1). 36.8 > 22.9. Needs
+STALL_STEP 0.8 -> 0.40 deg/frame, or STALL_RUN 4 -> 16. With 0.8 the laid-back hold can last at most
+22.9/0.8 = 28 frames (earliest window f418..f446).
+Blocker 2 (seam geometry f453/f454): the sim pelvis at f454 is (5.550,0.998), 0.37 m above the foam (~0.63).
+A drawn neck+head chain is rigid 0.401 m from the chest (R(hc)=0.401 in every base row). A laid-back trunk
+(A -35..-12) with the head 0.25-0.50 m ahead of the pelvis puts the head centre at y 0.47..0.64 (0.401*sin
+below the chest), i.e. on/under the foam; the only head position with x <= 0.50 and y >= 0.74 is the tucked-up
+branch (head above the chest, head.y - pelvis.y +0.17..+0.36). So the seam needs either the tucked-up head
+(allowed: the brief only fixes the head x) or a higher seam pelvis.
+
 ## Current pass: W.274 piece 2 (fix) — run gait + run camera (on `fix/w274-one-chain`)
 Branch `fix/w274-one-chain` (off `audit/w273-fresh-eyes`), not pushed. Cumulative
 patch on top of `118a3c0`: `vault-w274-run.patch` (piece 1 + piece 2).
