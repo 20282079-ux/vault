@@ -4246,7 +4246,21 @@ export class VaultSim {
       // follows it over.
       const layEnd = Math.min(0.47, FLAT_AT + 0.14);
       if (u > FLAT_AT) {
-        a = lerp(planeAtt, laid, clamp((u - FLAT_AT) / Math.max(1e-3, layEnd - FLAT_AT), 0, 1));
+        // W.274 JOB J: the lay-out's 16 deg (planeAtt -> laid) is drawn under
+        // the attitude boost's taper (p 0.13..0.225). Smoothed, the taper's
+        // 7.26 deg/frame peak plus the lay-out's 1.77 summed to 9.02 deg/frame
+        // at air 0.32 (tuckcheck's cap 9.00). The taper and the pose at every
+        // bar's crossing are untouched: the lay-out keeps its linear speed
+        // until u 0.155 (the last crossing, bar 6.05, is at u 0.151), runs at
+        // half speed through the taper window and catches up after it.
+        const span = Math.max(1e-3, layEnd - FLAT_AT);
+        const sl = clamp((u - FLAT_AT) / span, 0, 1);
+        const S0 = clamp((0.155 - FLAT_AT) / span, 0, 1);
+        const S1 = Math.max(S0, clamp((0.225 - FLAT_AT) / span, 0, 1));
+        const M = 0.5;
+        const M2 = S1 < 1 - 1e-9 ? (1 - (S0 + M * (S1 - S0))) / (1 - S1) : 1;
+        const Sq = sl <= S0 ? sl : sl <= S1 ? S0 + M * (sl - S0) : S0 + M * (S1 - S0) + M2 * (sl - S1);
+        a = lerp(planeAtt, laid, clamp(Sq, 0, 1));
         // one continuous roll from the plane to the mat, a hair under the roll
         // guard's own ceiling.
         if (u > layEnd) a = lerp(laid, AIR_ARRIVE, clamp((u - layEnd) / Math.max(1e-3, 1 - layEnd), 0, 1));
