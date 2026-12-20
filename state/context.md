@@ -24,3 +24,10 @@
 - Branch `w-run1` on `6bc199d`; changed files `src/sim.ts`, `src/rig.ts` plus these state files.
 - W.241 fold/reach/run pass is in `state/now.md`; `w178glitch` 264 (350 baseline); no limits loosened; remaining green-gate regressions and reds are named there.
 
+
+## W.274 context
+- Branch `w-run-w274` (base 118a3c0); commits 148ee3e, 4e84efa, 92fd079, 38319f8, 4e31375 + state.
+- New tools: `tools/runprobe.ts` (60 Hz drawn chain probe: plants, slide, knee ranges, lean, hand offsets, largest joint step, camera pan/zoom, seam), `tools/runstrip.ts` (side strip renderer; env F0 F1 STEP COLS CW CH SCALE OUT; width = COLS*CW).
+- Final strip: `audit/img/run-strip.png` (960 wide, f0..f284 every 2nd frame), crop `audit/img/run-strip-late.png`.
+- tools/chaincheck.ts does not exist in this tree; seamwalk + runcheck + simcheck were the chain gates.
+- Baseline failures left untouched (other chat's domain): motioncheck 9 (air/land), formcheck 1 (no-tap power floor).

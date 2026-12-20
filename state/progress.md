@@ -821,3 +821,11 @@ steps (PF late offset f340-347); turncheck 1 (hips dip 2 cm air .992);
 swingtime 1 (hips pass 54% want >=55%); bodycheck 1 (neck past pole t0.81);
 landsteps 4. Reds unchanged: crosscheck 14, kneedir 1, collcheck 11,
 catchshape 3, flightpathcheck 6. No limits loosened. w197look sheet viewed.
+
+## W.274 run + run camera (branch w-run-w274, base 118a3c0)
+- 148ee3e: 60 Hz drawn run legs = sim's planted gait (governor lag off, W.264 plant keys off, exact hip spoke in the governor FK rebuild); tools/runprobe.ts, tools/runstrip.ts added.
+- 4e84efa: gait — HIP_BOB +0.04 m (toe-off rise gives it back, takeoff hip unchanged), STANCE_Y end 0.22, STANCE_PITCH end -0.95, plantBias near +0.040 / far +0.010, runHipAt plant lift 0.97 -> 0.94; rig: planted near foot takes the sim target x and the ankle gives in height at over-reach (heel lifts) instead of sliding. runcheck foot slide 0.56 cm, seamwalk PASS.
+- 92fd079: trunk lean 1.0 -> 13.5 deg start easing to the 3.5 deg plant (RUN_DRAW_LEAN_EASE 0.05), SWING_THIGH +4..+7, carry hand 0.50*sin(lean) forward, runcheck lean facts/mutants moved, runpose PASS.
+- 38319f8: carry pole swing — RUN_ARM_SWING 0.085, RUN_CARRY_ROLL 0.14, RUN_CARRY_TILT 33.4, hand bob 0.028.
+- 4e31375: run camera smooth follow — framing envelope around sim hip instead of athleteBounds; Camera.update rides the goal in the run; bar-widen x shift. Steady run pan 15.0 cm/frame, zoom 0.00%/frame. camcheck PASS.
+- Gates: all green at baseline still green; runpose and (60 Hz) runcheck fixed; motioncheck 9 and formcheck 1 unchanged (air/power, other chat). Strip audit/img/run-strip.png viewed.

@@ -299,3 +299,19 @@ is not lowered. motioncheck pops stay at 2.
 - `RUN_CARRY_BOW` 0.16 -> 0.06: 0.16 pushed the 0.44 m far seat past far-arm reach through the lift; 0.06 passes runcheck and carrycheck.
 - Pole ankle point ramp `(t - 0.12) / 0.84` replaces swingP 0.45-0.90 / 0.45 to remove the f317-320 pole ankle snap.
 - No test guard limit or threshold was loosened. `w178glitch` fell 442 -> 379 with the 449 cap unchanged.
+
+## W.274 run + run camera decisions
+- Branched from main `118a3c0`: `c6d4d94` (fix/w274-one-chain) was not present in this copy even after fetch. Diff touches only run/camera code + run gates/probe so it can be rebased later.
+- HIP_BOB raised 0.04 m and the final toe-off rise reduced by the same 0.04 (0.05424 -> 0.01424): the takeoff hip height and the protected arc do not move; the stance knee now extends (was 125-139 deg interior, now 138-169).
+- STANCE_Y end 0.16 -> 0.22, STANCE_PITCH end -0.60 -> -0.95: high heel with the toe down at toe-off; the old 0.16 left the toe floating and the chord over-long.
+- plantBias -sg*hipHalf*0.45 -> near +0.040 / far +0.010: strikes land 0.07-0.21 ahead on both legs with the diagonal reach still inside the swing clamp.
+- runHipAt plant lift 0.97 -> 0.94: at 0.97 the last strides' hip sat 0.95 m over a 0.90 m leg, so the last strike was over-reach (rig clamp = slide / swing clamp = 14 cm step). The plant hand-over still uses PLANT_HIP_Y (frozen 1.0015).
+- Rig W.274 planted foot rule: a planted near foot keeps the sim target x; if the hip rises past the leg's reach the ankle gives in height (heel lifts) instead of being pulled along the ground. Seamwalk plant seam 0.008 m, runcheck slide 0.56 cm.
+- Trunk lean: C.RUN_DRAW_LEAN_START 1.0 -> 13.5 deg, new C.RUN_DRAW_LEAN_EASE 0.05; end stays 3.5 deg (= plantLean, seam unchanged). SWING_THIGH lobe +4..+7 deg so hip flexion relative to the leaned trunk stays >= 90. Carry hand moved 0.50*sin(drawn lean) forward of the hip (fades into the lift) so the shaft keeps its trunk/leg clearance under the lean.
+- runcheck rules moved (old -> new):
+  * 'lean upright start' (first frame <= 3 deg) -> 'lean forward start' (10-15 deg): the old rule encoded the upright walk.
+  * 'lean never backward' (max backward step <= 0.2 deg/frame) -> 'lean always forward, smooth' (min lean >= 2 deg, max step <= 2 deg/frame): the lean now eases upright into the plant so a backward step is intended.
+  * 'lean grows last 5' (>= 1 deg growth into the plant) -> 'lean eases toward plant' (<= -2 deg easing, <= 2 deg/frame): same reason; the old grow rule was written for the upright gait.
+  * mutants: 'a backward trunk' keys updated; added 'an upright trunk (the old gait)' and 'a lean that grows into the plant (old gait)'. No other fact or threshold changed.
+- Carry swing: RUN_ARM_SWING 0.055 -> 0.085, RUN_CARRY_ROLL 0.12 -> 0.14, RUN_CARRY_TILT 32 -> 33.4, hand bob 0.012 -> 0.028; carry angle 25.5..33.6 inside the 25-35 fact, clearance 3.6 cm.
+- Camera: run framing box = envelope around sim.hipX/hipY (x hipX-0.70..+0.85, y 0..2.12, measured to hold the drawn athlete) instead of athleteBounds(f) whose edges were the swinging limbs; Camera.update rides goal pan/zoom in the run; cap still uses the drawn bounds step (camcheck contract); bar-widen block shifts x right by k so the bar stays in the safe area. Peak run pan 30 cm/frame is the plant-blend sweep (unchanged design), steady run 15.0 cm/frame and 0.00% zoom.
