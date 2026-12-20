@@ -149,3 +149,10 @@ root shift moves elbowF 0.137) and the invertcheck/seamcheck tails.
   airarmcheck/matcheck/crosscheck).
 - Gates on the final tree: every 04f1888-green gate green; red = letgoarm (seat
   0.0708 at pole 0.954) + the flight/landing list.
+
+## Attempt 4 pass result (closest shape, blockers named)
+- Shipped on fix/w274-one-chain: commit adde73b (tables in src/rig.ts W270_* f380..f454, windows to fr<=454; tools trunc step caps 12 / arm step 8 from 4732adc; STALL_STEP 0.8 -> 0.40).
+- NOT done: src/landpose.ts landing entry (seam stays native), 0.16 m air W.146 guard, strips.
+- airlegcheck FAIL: knee held 0.183 s in a 2 deg band; W.271(c) pelvis not highest at f400 (ankles +0.22/+0.27); hands 0.129 m apart at f402.
+- airarmcheck FAIL: elbow crosses chord 1x; hands 0.052 m apart at air 0.66; elbow bend 96.2-179 deg.
+- Blockers: (1) 0.16 m air joint step vs 210 deg trunk roll f380..f400 (hands 0.17-0.21, ankles 0.16-0.26, head 0.16-0.17 m/frame); cap needed ~0.24 m/frame or a shorter roll. (2) seam head band y>=0.74 vs full-shape head 0.25-0.50 ahead at f451-f452 (at f452 P.y=1.081: head 0.25-0.50 ahead on the 0.40 circle sits at y 0.58-0.63, 0.11-0.16 under the floor; lifted to y>=0.74 it sits at x -0.02 or +0.63 ahead). (3) 0.06 m/frame head step on f450-f452 impossible: base pelvis moves 0.097/0.089/0.072 m/frame.
