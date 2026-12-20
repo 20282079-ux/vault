@@ -159,6 +159,26 @@ for (let i = 1; i < rows.length; i++) {
 console.log(`foot slide while planted: near max ${(slideN * 100).toFixed(2)} cm/frame, far max ${(slideF * 100).toFixed(2)} cm/frame`);
 console.log(`lowest planted ankle: near ${minAnkN.toFixed(3)} m, far ${minAnkF.toFixed(3)} m (track 0)`);
 
+// strike / toe-off geometry per contact
+for (const key of ['pN', 'pF'] as const) {
+  const leg = key === 'pN' ? 'N' : 'F';
+  const foot = leg === 'N' ? 'ankleN' : 'ankleF';
+  const hip = leg === 'N' ? 'hipN' : 'hipF';
+  const spans: string[] = [];
+  let open = -1;
+  for (let i = 0; i <= rows.length; i++) {
+    const on = i < rows.length && rows[i][key];
+    if (on && open < 0) open = i;
+    if (!on && open >= 0) {
+      const a = rows[open], b = rows[i - 1];
+      let sl = 0;
+      for (let q = open + 1; q < i; q++) sl = Math.max(sl, Math.abs(rows[q].j[foot].x - rows[q - 1].j[foot].x));
+      spans.push(`f${a.f}: ${(a.j[foot].x - a.j[hip].x >= 0 ? '+' : '')}${(a.j[foot].x - a.j[hip].x).toFixed(2)} ahead, ank y ${a.j[foot].y.toFixed(2)}, knee ${(leg === 'N' ? a.knN : a.knF).toFixed(0)} -> f${b.f}: ${(b.j[foot].x - b.j[hip].x).toFixed(2)} behind, ank y ${b.j[foot].y.toFixed(2)}, knee ${(leg === 'N' ? b.knN : b.knF).toFixed(0)}, toe y ${b.j[leg === 'N' ? 'toeN' : 'toeF'].y.toFixed(3)}, slide ${(sl * 100).toFixed(2)}cm`);
+      open = -1;
+    }
+  }
+  console.log(`far leg contacts` .replace('far', leg === 'N' ? 'near' : 'far') + `: ${spans.slice(-4).join(' | ')}`);
+}
 // knee interior angle: stance vs swing
 const stN = rows.filter((r) => r.pN).map((r) => r.knN);
 const swN = rows.filter((r) => !r.pN).map((r) => r.knN);

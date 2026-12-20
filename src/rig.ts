@@ -4248,8 +4248,29 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // foot (the old knee-direction placement scaled the shin onto a circle
       // around the rig hip and slid the planted foot a few cm at toe-off).
       const hp = joints.hipN;
-      const hint = chordBend(hp, joints.ankleN, { x: 1, y: 0 });
-      const ik = ik2(hp, joints.ankleN, L.thigh, L.shin, hint, 0.24);
+      // W.274: a planted foot never slides. When the hip rises toward the plant
+      // and the planted ankle goes past the leg's reach, the ANKLE gives in
+      // height (the heel lifts, the toe stays down) instead of being pulled
+      // back along the ground toward the hip.
+      // The sim leaves ankleN null for a planted near foot, so joints.ankleN
+      // here is the rig's OWN reach-clamped solve (that clamp is what slid the
+      // foot): take the sim's real planted target instead.
+      let tgtN = f.footNear?.planted ? { x: f.footNear.x, y: f.footNear.y } : joints.ankleN;
+      if (f.footNear?.planted) {
+        const dxa = tgtN.x - hp.x;
+        const dya = tgtN.y - hp.y;
+        const d = Math.hypot(dxa, dya);
+        const maxC = 0.995 * (L.thigh + L.shin) - 1e-4;
+        if (d > maxC) {
+          if (Math.abs(dxa) < maxC) {
+            tgtN = { x: tgtN.x, y: hp.y - Math.sqrt(maxC * maxC - dxa * dxa) };
+          } else {
+            tgtN = { x: hp.x + Math.sign(dxa) * maxC, y: tgtN.y };
+          }
+        }
+      }
+      const hint = chordBend(hp, tgtN, { x: 1, y: 0 });
+      const ik = ik2(hp, tgtN, L.thigh, L.shin, hint, 0.24);
       joints.kneeN = ik.mid;
       joints.ankleN = ik.end;
       const td = Math.hypot(joints.toeN.x - joints.ankleN.x, joints.toeN.y - joints.ankleN.y) || 1;

@@ -656,11 +656,16 @@ function headPitchAt(t: number): number {
 // run spec: 0.04-0.09 m peak to peak over a stride, highest at mid-stance. The
 // stance is 0.19 of the cycle, so mid-stance is p 0.095; the trough sits at the
 // two flights (0.33 and 0.83). Peak to peak 0.045 m.
+// W.274: the whole bob is 0.04 m higher (0.950-1.005, was 0.910-0.965) and
+// the final toe-off rise gives back the same 0.04 m (0.05424 -> 0.01424), so
+// the takeoff hip height is unchanged while the stance leg runs taller: at the
+// old height the hip sat 0.86-0.90 m over a 0.90 m leg, so the knee could not
+// extend past ~125-139 deg anywhere in the stance or at the strike.
 const HIP_BOB: readonly [number, number][] = [
-  [0, 0.952], [0.03, 0.947], [0.095, 0.910], [0.16, 0.947], [0.19, 0.950],
-  [0.28, 0.960], [0.33, 0.965], [0.38, 0.955], [0.44, 0.952],
-  [0.5, 0.952], [0.53, 0.947], [0.595, 0.910], [0.66, 0.947], [0.69, 0.950],
-  [0.78, 0.960], [0.83, 0.965], [0.88, 0.955], [0.94, 0.952], [1, 0.952],
+  [0, 0.992], [0.03, 0.988], [0.06, 0.968], [0.095, 0.962], [0.13, 0.974], [0.16, 0.988], [0.19, 0.990],
+  [0.28, 1.000], [0.33, 1.005], [0.38, 0.996], [0.44, 0.992],
+  [0.5, 0.992], [0.53, 0.988], [0.56, 0.968], [0.595, 0.962], [0.63, 0.974], [0.66, 0.988], [0.69, 0.990],
+  [0.78, 1.000], [0.83, 1.005], [0.88, 0.996], [0.94, 0.992], [1, 0.992],
 ];
 function gaitHipY(p: number): number {
   return monoCubic(HIP_BOB, ((p % 1) + 1) % 1);
@@ -1785,16 +1790,21 @@ const STANCE_PITCH: [number, number][] = [
   [0, -0.52],
   [0.3, -0.03],
   [0.7, -0.30],
-  [1, -0.74],
+  [1, -0.95],
 ];
 const stancePitch = (u: number): number => monoCubic(STANCE_PITCH, clamp(u, 0, 1));
 /** PASS W.60: the planted ankle's own height through the stance (m): 0.10 at
  *  touchdown (a ball strike), 0.055 flat at mid-stance, 0.22 at toe-off. */
+// W.274: the toe-off ankle stays low (0.16 m, was 0.36 m). At 0.36 m the foot
+// was drawn in the air while still counted planted and the hip-ankle chord
+// fell to 0.78 m, so the knee folded to 110-127 deg at toe-off instead of
+// extending. At 0.16 m the toe stays on the track (the shoe sole) and the leg
+// extends to the push-off.
 const STANCE_Y: [number, number][] = [
   [0, 0.08],
   [0.3, 0.055],
-  [0.65, 0.10],
-  [1, 0.36],
+  [0.65, 0.075],
+  [1, 0.22],
 ];
 const stanceY = (u: number): number => monoCubic(STANCE_Y, clamp(u, 0, 1));
 
@@ -2667,7 +2677,7 @@ export class VaultSim {
     const fwd = { x: Math.cos(lean), y: -Math.sin(lean) };
     const hipX = C.START_X + (cycle + p) * 2 * C.STEP_LEN;
     const hipY = gaitHipY(((p % 1) + 1) % 1);
-    const lift = 0.97 * smooth(clamp((this.plantT() - 0.4) / 0.3, 0, 1));
+    const lift = 0.94 * smooth(clamp((this.plantT() - 0.4) / 0.3, 0, 1));
     const root = { x: hipX - up.x * 0.06, y: Math.max(hipY - 0.04, lift) };
     const amt = 0.12 + 0.88 * Math.abs(up.y);
     // PASS W.64: the two hip joints sit at the SAME height. The pelvis-spread
@@ -2719,7 +2729,11 @@ export class VaultSim {
     // and the two sign conventions are opposite, so a plant taken from
     // runHipAt alone lands 0.24 m ahead of the near drawn hip and 0.08 of the
     // far one. Correct by the same half-spread and both strikes land 0.15-0.18.
-    const plantBias = -sg * L.hipHalf * 0.45;
+    // W.274: symmetric drawn strikes. The rig draws the near hip ahead of the
+    // sim's hip joint and the far hip behind it, so the old -sg*0.45 bias
+    // landed the near foot 0.06 m ahead and the far 0.17 m ahead. +0.075 near
+    // / -0.047 far puts both at ~0.14 m ahead of their own drawn hip.
+    const plantBias = sg === 1 ? 0.040 : 0.010;
     // 0.20 ahead: the drawn foot lands 0.18 of its own hip once the rig's
     // half-spread is taken out below, and the extra 0.02 keeps the leg's chord
     // at 0.87 m (a 30 deg strike) instead of 0.85 (a 40 deg squat).
@@ -3236,7 +3250,7 @@ export class VaultSim {
     // a toe-off rise, small enough that the planted foot stays on the track.
     // PASS R: 0.0725, not 0.05, so the new bob's lower takeoff value (0.929)
     // still reaches the frozen PLANT_HIP_Y (1.0015) the takeoff CM is built on.
-    this.hipY += 0.05424 * Math.pow(clamp((t - 0.72) / 0.28, 0, 1), 5.66);
+    this.hipY += 0.01424 * Math.pow(clamp((t - 0.72) / 0.28, 0, 1), 5.66);
     // W.231: the final stance keeps its own mid-stance dip against the plant
     // solve's early root lift; gone by the takeoff, so the hand-over is exact.
     this.hipY -= 0.036 * Math.sin(Math.PI * clamp((t - 0.72) / 0.12, 0, 1));
