@@ -265,3 +265,15 @@ root shift moves elbowF 0.137) and the invertcheck/seamcheck tails.
 - airstepcheck RED: near hand raw 0.412 m at f414, far hand raw 0.279 m at f413 (the near hand passes the far hand at f412-413, the 0.128 m pair hold pushes the far hand), 8 clamps.
 - 41-gate table: 25 green / 17 red, same red set as 4c615a0. Vs 4c615a0: airarmcheck step 15.6->16.8, hands 0.047->0.061; airstepcheck near 0.418->0.412, far 0.231->0.279, clamps 7->8; airlegcheck hands 0.308->0.318; landsteps 0.094 same. No gate changed green/red.
 - Strip viewed: audit/img/w274-4b-air-strip.png: the near arm reads as a short folded arm held up behind the torso in the flight tail cells, the far arm extended right; on the mat both lie along the body.
+
+## Pass 2026-12-20 (piece 6 job 6 attempt 2: near hand-over extended into the landing) -- committed
+- Only the W270 arm block and the W268 landing arm block in src/rig.ts changed.
+- Air: the near hand path (polar about the blended shoulder + 2-bone IK, near elbow side) now runs fr 436.9..458.65 (was 437.5..452.25), with a late radius pull-in (0.05*q*q) so the near hand clears the far hand at the seam (gap 0.128 at f415). Far arm unchanged.
+- Landing: the first four drawn land rows (t 0.021..0.071) blend the near hand from the seam-pose hand to the landing schedule's hand at row 4 (W.268 TH_N/PH_N), elbow solved by IK; row 0 (t 0.004) = the seam pose. Seam step 0.00 (continuous).
+- airlegcheck GREEN: hands min 0.405 m at f410, forearm-head 0.237 at f401, elbow interior min 112.4 deg (far) at f392; near interior >= 110 through f406.
+- airarmcheck GREEN: upper-arm step 10.94 deg (max, near f414), seam 0.00 deg, hands 0.128 m at 1.70, elbows 89.4..136.0, elbow-above-shoulder 0.25 at the contact.
+- airstepcheck RED: near hand raw 0.267 m at f411 (cap 0.26), 2 clamps (near f411, f412); 0 far breach.
+- landsteps RED: near hand step 0.151 m at land 0.121 (cap 0.05 after 0.10 s): the landing's 0.094 m/row hand rule cannot walk the drawn hand the 0.27 m from the seam pose to the landing schedule in the 5 rows before t 0.10, so it catches up at 0.121.
+- 41-gate table: 25 green / 17 red. Vs attempt 1 (0a602ee): airarmcheck 1->0, landsteps 0->1. Vs 4c615a0: same two.
+- Strip viewed: audit/img/w274-4b-air-strip.png: near arm folded up behind the torso in the flight tail, comes down to the pad in the first landing cells; far arm extended right.
+- Trade-off measured: the W.273(g) gap (>= 0.30 through f410) with the far hand at (0.85, 0.28..0.40) holds the near hand at its hold until f406-407, so the air has 9 rows for the hand-over. Finishing it at the seam (attempt 1) gives the 16.8 deg / 0.41 m steps; spreading it over 13 rows (attempt 2) gives 10.9 deg and the landing catch-up.

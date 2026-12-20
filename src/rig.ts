@@ -3790,6 +3790,27 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const ha = { x: el.x + Math.cos(ph) * L.foreArm, y: el.y + Math.sin(ph) * L.foreArm };
           joints[`elbow${side}` as 'elbowN'] = el;
           joints[`hand${side}` as 'handN'] = ha;
+          if (side === 'N' && seam && seam.stage === 'air' && seam.pose.handN && f.phaseTime < 0.108) {
+            // W.274 piece 6 job 6 (attempt 2): the near hand-over finishes over
+            // the first four landing rows: the near hand walks from the air's
+            // last drawn hand (the seam pose) straight to the landing schedule's
+            // hand at the fourth row (t = ARM_T0 + 4/60); the elbow is solved to
+            // it on the near side. The landing's own 0.094 m/row hand rule then
+            // walks the drawn hand to that point, and the schedule takes over.
+            const i4 = Math.min(67, Math.max(0, Math.round(((ARM_T0 + 4 / 60) - ARM_T0) * 60)));
+            const th4 = (TH_N[i4] * Math.PI) / 180, ph4 = (PH_N[i4] * Math.PI) / 180;
+            const e4 = { x: sh.x + Math.cos(th4) * L.upperArm, y: sh.y + Math.sin(th4) * L.upperArm };
+            const h4 = { x: e4.x + Math.cos(ph4) * L.foreArm, y: e4.y + Math.sin(ph4) * L.foreArm };
+            const uE = Math.max(0, Math.min(1, (f.phaseTime - ARM_T0) / 0.01667));
+            const sE = uE * uE * (3 - 2 * uE);
+            const sH = seam.pose.handN;
+            const HE = { x: sH.x + (h4.x - sH.x) * sE, y: sH.y + (h4.y - sH.y) * sE };
+
+            const rE = { x: e4.x - sh.x - (HE.x - sh.x) * 0.5, y: e4.y - sh.y - (HE.y - sh.y) * 0.5 };
+            const ikE = ik2(sh, HE, L.upperArm, L.foreArm, chordBend(sh, HE, rE));
+            joints.elbowN = ikE.mid;
+            joints.handN = ikE.end;
+          }
         }
       }
     }
@@ -4812,7 +4833,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             // own hand step is at the 0.26 m/frame cap; the seam row (fr 454,
             // outside this block) is the exact native arm.
             const wbU = side === 'N'
-              ? Math.max(0, Math.min(1, (fr - 437.5) / (452.25 - 437.5)))
+              ? Math.max(0, Math.min(1, (fr - 436.9) / (458.65 - 436.9)))
               : Math.max(0, Math.min(1, (fr - 437.5) / 10.5));
             const wbF2 = wbU;
             const nsh = nativeAirJ[`shoulder${side}`];
@@ -4858,7 +4879,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const p0p = Math.atan2(h0w.y - sh.y, h0w.x - sh.x);
           const rnp = Math.hypot(hnw.x - sh.x, hnw.y - sh.y);
           const pnp = Math.atan2(hnw.y - sh.y, hnw.x - sh.x);
-          const rT = r0p + (rnp - r0p) * q;
+          const rT = r0p + (rnp - r0p) * q - 0.05 * q * q; // pull in late so the hand clears the far hand at the seam
           const pT = p0p + wrapPi(pnp - p0p) * q;
           const Hx = sh.x + Math.cos(pT) * rT;
           const Hy = sh.y + Math.sin(pT) * rT;
