@@ -780,6 +780,11 @@ let w271Latched = false;
 // W.271 layouts are authored and enforced on the drawn 60 Hz chain. A caller
 // that rebuilds at 120/240 Hz (seamwalk/seamarm/airshape) gets the untouched
 // native pose so the 60 Hz warp never teleports a 240 Hz walk.
+const RUN_LEG_GOVERNOR = false;
+// W.274: W.264's authored plant/takeoff leg keys are OFF: the near foot is
+// still planted f275-f279 and the keys slid it 15 cm a frame. The run's own
+// last stride draws the plant foot fixed and the drive knee from the gait.
+const RUN_PLANT_KEYS = false;
 let w271LastT = -1;
 let w271Fine = false;
 /** W.244: the air's last drawn pose, kept for the landing near-arm walk when a caller passes the seam only on the first land frame. */
@@ -954,7 +959,13 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       ang[foKey] = ang[upKey] + Math.PI + sgn * (pInt + dI);
       vel[foKey] = 0;
     }
-    if (isRun) {
+    // W.274 run: the leg-angle governor is OFF for the run. It capped the knee
+    // at 6 deg a frame and lagged the sim's own IK gait, so the drawn knee
+    // stayed bent and the foot slid while planted (up to 15 cm a frame in the
+    // 60 Hz chain). The sim hands the run's exact planted foot and knee over;
+    // the drawn run legs now draw them directly (see the run spoke length in
+    // the FK rebuild below).
+    if (isRun && RUN_LEG_GOVERNOR) {
       const cap = (9.5 * Math.PI) / 180;
       const rev = (5 * Math.PI) / 180;
       const nextInt: Record<string, { v: number; d: number; s: number }> = {};
@@ -1116,7 +1127,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // lifts forward/up with the shin hanging down, then both fold smoothly back
   // into the untouched f285/f286 seam pose. Only the 60 Hz drawn chain reaches
   // this point; the 120/240 Hz chains keep the exact solved pose.
-  if (f.stage === 'run') {
+  if (f.stage === 'run' && RUN_PLANT_KEYS) {
     const fr = Math.round(f.time * 60 - 1);
     if (fr >= 269 && fr <= 285) {
       const D = Math.PI / 180;
@@ -1592,11 +1603,19 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       vel.foN = wrapPi(ang.foN - prev.ang.foN) / scale;
     }
   }
-  const hiN = pick('hipN', p, ang.hipN, 0.085);
+  // W.274 run: the hip's own distance from the pelvis, not the 0.085 rest
+  // spoke. The run's pelvis tilts with the trunk lean, so the solved hip sits
+  // a few cm off that circle; forcing it to 0.085 moved the hip and carried
+  // the whole leg with it, sliding the planted foot up to 15 cm a frame in the
+  // 60 Hz drawn chain (the sim's IK foot target never moved). With the solved
+  // spoke length the FK rebuild reproduces the solved leg exactly.
+  const spokeN = f.stage === 'run' ? Math.hypot(j.hipN.x - p.x, j.hipN.y - p.y) : 0.085;
+  const spokeF = f.stage === 'run' ? Math.hypot(j.hipF.x - p.x, j.hipF.y - p.y) : 0.085;
+  const hiN = pick('hipN', p, ang.hipN, spokeN);
   const knN = pick('kneeN', hiN, ang.thN, 0.46);
   const anN = pick('ankleN', knN, ang.shinN, 0.44);
   pick('toeN', anN, ang.footN, 0.21);
-  const hiF = pick('hipF', p, ang.hipF, 0.085);
+  const hiF = pick('hipF', p, ang.hipF, spokeF);
   const knF = pick('kneeF', hiF, ang.thF, 0.46);
   const anF = pick('ankleF', knF, ang.shinF, 0.44);
   pick('toeF', anF, ang.footF, 0.21);
