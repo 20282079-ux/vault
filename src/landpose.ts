@@ -144,40 +144,30 @@ const KEYS: Key[] = [
   K(0.550, { chest: 1, shoulderN: 131.7, elbowN: 131.4, shoulderF: 133.4, elbowF: 129.4, handF: 129.4,
     hipN: 120.5, kneeN: 151.5, ankleN: 143.2, hipF: 170.2, kneeF: 147.8, ankleF: 172,
     neck: 179.2, head: 190.8 }, 0.724, { x: 0.995, y: 0.10 }),
-  // W.119: the rest holds from 0.95 to 1.200. The keys at 0.65-0.95 pin the
-  // body so every 240 Hz frame between them is the flat rest; the drawn arm's
-  // fold is the 0.55-0.95 hand path below, not these authored arm angles.
+  // W.274: NO FREEZE. The 0.600-1.050 keys were identical (a 0.47 s hold of
+  // one pose). The rest now straightens the near leg and sets the ankles down
+  // on a continuous ramp from 0.600 to 1.150 (hipN 128 -> 168, ankleN 152 ->
+  // 178, ankleF 164 -> 174), then holds the end state for the last 0.05 s.
   K(0.600, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
     neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
-  K(0.650, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
-    hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
-    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
   K(0.700, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
-    hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
-    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
-  K(0.750, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
-    hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
+    hipN: 135.27, kneeN: 164, ankleN: 156.73, hipF: 173, kneeF: 162, ankleF: 165.82,
     neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
   K(0.800, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
-    hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
-    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
-  K(0.850, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
-    hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
+    hipN: 142.55, kneeN: 164, ankleN: 161.45, hipF: 173, kneeF: 162, ankleF: 167.64,
     neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
   K(0.900, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
-    hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
+    hipN: 149.82, kneeN: 164, ankleN: 166.18, hipF: 173, kneeF: 162, ankleF: 169.45,
     neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
-  K(0.950, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
-    hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
+  K(1.000, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
+    hipN: 157.09, kneeN: 164, ankleN: 170.91, hipF: 173, kneeF: 162, ankleF: 171.27,
     neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
-  // W.133: THE REST PUTS THE FEET DOWN. The 0.65-1.20 rows held the near knee
-  // at 147 deg with the thigh at 128: the near toe sat at 0.658 m, hip height,
-  // so one shoe was held up for the whole rest. The last 0.25 s now straightens
-  // the near leg onto the foam (hip 128 -> 168, knee 147 -> 152) and the far
-  // follows it down; the toes finish below the hips and on the pad.
-  K(1.050, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
-    hipN: 128, kneeN: 164, ankleN: 152, hipF: 173, kneeF: 162, ankleF: 164,
+  K(1.100, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
+    hipN: 164.36, kneeN: 164, ankleN: 175.64, hipF: 173, kneeF: 162, ankleF: 173.09,
+    neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
+  K(1.150, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
+    hipN: 168, kneeN: 164, ankleN: 178, hipF: 173, kneeF: 162, ankleF: 174,
     neck: 180, head: 194.4 }, 0.724, { x: 0.995, y: 0.10 }),
   K(1.200, { chest: 1, shoulderN: 131.5, elbowN: 127, shoulderF: 133, elbowF: 129, handF: 129,
     hipN: 168, kneeN: 164, ankleN: 178, hipF: 173, kneeF: 162, ankleF: 174,
