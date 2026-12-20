@@ -4773,11 +4773,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           // native seam arm (near 27, far -48) and the tail blend stays gentle
           // (the old ends 78/14 left a 75 deg gap: the upper arm stepped
           // 16.8 deg/frame at f415 and the hands met at 0.010 m).
-          const swN = smoothstep(Math.max(0, Math.min(1, (tp - 1.24) / 0.30)));
-          const swF = smoothstep(Math.max(0, Math.min(1, (tp - 1.28) / 0.30)));
+          const swN = smoothstep(Math.max(0, Math.min(1, (tp - 1.12) / 0.34)));
           const wob = 1 - swN;
           const br = Math.sin((2 * Math.PI * (tp - 0.2)) / 0.5) * (1 - swN);
-          const radO = side === 'N' ? 0.555 + 0.02 * br : 0.535 + 0.02 * br;
+          const foldF = smoothstep(Math.max(0, Math.min(1, (tp - 1.35) / 0.10)));
+          const radO = side === 'N' ? 0.555 + 0.02 * br : 0.535 - 0.115 * foldF + 0.02 * br;
           if (!airArmOpen) airArmOpen = { N: null, F: null };
           let st0 = airArmOpen[side];
           if (!st0) {
@@ -4785,7 +4785,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             st0 = { u: ua, I: Math.PI - Math.abs(wrapPi(ua - fa)), a0, on: true };
             airArmOpen[side] = st0;
           }
-          const uHold = (side === 'N' ? 98 - 56 * swN + 6 * dr * wob : 38 - 72 * swF - 6 * dr * wob) * (Math.PI / 180);
+          const uHold = (side === 'N' ? 102 - 30 * swN + 6 * dr * wob : 44 - 10 * swN - 6 * dr * wob) * (Math.PI / 180);
           const aT = wrapPi(torR - uHold);
           const cdirA = wrapPi(torR - aT);
           const c = Math.min(radO, L.upperArm + L.foreArm - 0.02);
@@ -4795,7 +4795,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const uT = cdirA + sgn * beta;
           const capA = (4.6 * Math.PI) / 180;
           const uN = st0.u + Math.max(-capA, Math.min(capA, wrapPi(uT - st0.u)));
-          const iN = st0.I + Math.max(-capA, Math.min(capA, iOpen - st0.I));
+          const iN = Math.min(st0.I + Math.max(-capA, Math.min(capA, iOpen - st0.I)), (148 * Math.PI) / 180);
           st0.u = uN;
           st0.I = iN;
           uaO = uN;
@@ -4811,7 +4811,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             // 0.84 max: stay a few degrees behind the native on f413-f414, whose
             // own hand step is at the 0.26 m/frame cap; the seam row (fr 454,
             // outside this block) is the exact native arm.
-            const wbA = 0.84 * smoothstep(Math.max(0, Math.min(1, (fr - 440) / 14)));
+            const wbU = side === 'N'
+              ? smoothstep(Math.max(0, Math.min(1, (fr - 436) / 18)))
+              : 0.84 * smoothstep(Math.max(0, Math.min(1, (fr - 438) / 16)));
+            const wbF2 = side === 'N'
+              ? smoothstep(Math.max(0, Math.min(1, (fr - 444) / 10)))
+              : wbU;
             const nsh = nativeAirJ[`shoulder${side}`];
             const nel = nativeAirJ[`elbow${side}`];
             const nha = nativeAirJ[`hand${side}`];
@@ -4819,8 +4824,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
               shO = { x: shO.x + (nsh.x - shO.x) * wb, y: shO.y + (nsh.y - shO.y) * wb };
               const uNat = Math.atan2(nel.y - nsh.y, nel.x - nsh.x);
               const fNat = Math.atan2(nha.y - nel.y, nha.x - nel.x);
-              uaO = mixA(uaO, uNat, wbA);
-              faO = mixA(faO, fNat, wbA);
+              uaO = mixA(uaO, uNat, wbU);
+              faO = mixA(faO, fNat, wbF2);
             }
           }
         }

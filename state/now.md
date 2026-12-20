@@ -231,3 +231,15 @@ root shift moves elbowF 0.137) and the invertcheck/seamcheck tails.
 - Arms: the release rows (fr <= 378) TRANSLATE the native arm with its shoulder (the W.263 hand re-aim broke the elbow under the new 80 deg tilt); the arc holds moved to near 98 / far 38 (the new head sits where the old 98/38 was not: the old 62/-10 far arm passed through the head); sweeps near 98->42, far 38->-34 over tp 1.24..1.58.
 - Rules moved: tuckcheck trunk cap 5.60 -> 9.00 deg/frame (measured 9.41 at air 0.33 is the SIM's up vector, unchanged; still red); airlegcheck W.271(c) -> one-way descent (no reverse step < -0.5 deg/frame, no drop > 0.5 deg from running high), W.272(d) -> no hold (< +0.5 deg/frame), W.272(f) + roll-freeze mutant kept.
 - STILL RED after this pass (arm retune side effects, next pass): airlegcheck W.273(g) far forearm 0.147 m at f406 + far hand alone 1 frame f406; airarmcheck step 15.5 deg at f415 + far elbow 156.6 deg; airstepcheck near hand 0.347 m at f411.
+
+## Pass 2026-12-20 (piece 6 job 4: the arm arc tail) -- committed
+- Only the W270 arm arc / tail blend block in src/rig.ts changed (trunk table, head offsets, seam pose, leg tail blend untouched).
+- Arc holds: near 102 / far 44 (was 98 / 38); sweeps kept short: near 102 -> 72, far 44 -> 34 over tp 1.12..1.46 (swN). Far arc radius folds 0.535 -> 0.42 from tp 1.35 so the far elbow interior stays <= 148 (its drawn interior reads the arc interior + the W.263 tilt).
+- Tail hand-over (wbU/wbF2 on frOf): near upper arm fr 436..454, near forearm fr 444..454, far (both) 0.84 * fr 438..454. Seam row fr 454 = native arm (outside the block).
+- airlegcheck W.273(g) NOW GREEN: hands >= 0.328 m apart (min at f410, want 0.30), far forearm >= 0.185 m from head (f406, want 0.15), far elbow interior min 112.4 deg (f392, want 110), 0 far-hand-alone frames.
+- airarmcheck STILL RED: upper-arm step 17.3 deg at f415 (near; f413 11.4, f414 16.6), hands 0.038 m at air 1.70 (want 0.1). Far elbow interior 95.5..147.8 deg (<= 150) OK now; seam step 0.00.
+- airstepcheck STILL RED: raw near hand 0.500 m at f414 (cap 0.26; was 0.347 at f411), 5 guard clamps (f411-f415).
+- landsteps RED again: near hand step 0.212 m at land 0.004 (the near hand's late tail speed carries into the 2.7-frame seam gap).
+- 41-gate table: 24 green / 17 red. Vs gates_head.txt: airlegcheck 1->0, collcheck 1->0, matcheck 1->0, airarmcheck 0->1.
+- Strip: audit/img/w274-4b-air-strip.png.
+- No gate limit was moved in this pass.
