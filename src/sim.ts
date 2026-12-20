@@ -1339,9 +1339,9 @@ function atP(table: readonly [number, number][], p: number): number {
 // +0.05 above the hips with a single key).
 const FLIGHT_HIP: readonly [number, number][] = [
   [0.0, 4],
-  [0.20, 5],
-  [0.24, -45],
-  [0.26, -72],
+  [0.175, 5],
+  [0.245, -45],
+  [0.275, -72],
   [0.32, -72],
   [0.5, -70],
   [0.62, -50],
@@ -8420,8 +8420,8 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     const baseAtt = (Math.atan2(-f.up.x, f.up.y) * 180) / Math.PI;
     let w: number;
     if (t < 0.229) w = Math.max(0, Math.min(1, (134.25 - baseAtt) / 30));
-    else if (p <= 0.135) w = 1;
-    else w = 1 - smooth((p - 0.135) / 0.09);
+    else if (p <= 0.125) w = 1;
+    else w = 1 - smooth((p - 0.125) / 0.10);
     if (w > 0) {
       const aOld = Math.atan2(-f.up.x, f.up.y);
       const a = aOld + B * w;
@@ -8434,7 +8434,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // attitude so the authored FK returns by p=0.225.
     let wl: number;
     if (t <= 0.20) wl = 0;
-    else if (t < 0.2208) wl = smooth((t - 0.20) / (0.2208 - 0.20));
+    else if (t < 0.2329) wl = smooth((t - 0.20) / (0.2329 - 0.20));
     else if (p <= 0.135) wl = 1;
     else wl = 1 - smooth((p - 0.135) / 0.09);
     if (wl > 0) {
