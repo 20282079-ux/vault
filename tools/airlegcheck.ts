@@ -8,7 +8,7 @@
 //
 // W.271: this tool walks the renderer's drawn 60 Hz chain (the whole air, BOTH
 // legs, the persistent elbow direction state and the seam walk) and fails on:
-//   hold   a knee held inside a 2 deg band for more than 0.15 s of the fall
+//   hold   a knee held inside a 2 deg band for more than 0.10 s of the fall (W.274: old 0.15 s / 11 frames -> 0.10 s / 6 frames)
 //          (air 0.8 to the contact): the knees flex and extend with the turn.
 //          The window starts after the bar (crossed at air ~0.63), not at 1.3:
 //          W.83's own window hid a 0.379 s plateau through the first half of
@@ -80,7 +80,7 @@ const AIR = 0.8;
 // W.271: old 4.5 deg per 1/240 s frame -> new 18 deg per drawn 60 Hz frame.
 const STEP_MAX = 18;
 const BAND = 2;
-const HOLD_MAX = 0.15;
+const HOLD_MAX = 0.10; // W.274: old 0.15 s (9 frames) -> 0.10 s (6 frames)
 const STRAIGHT = 3;
 const STRAIGHT_MAX = 2;
 // PASS W.270: W.122's folded late-air tuck is replaced by the approved long
@@ -247,7 +247,7 @@ const measure = (rs: R[]): Rep => {
 };
 const faults = (r: Rep): string[] => {
   const bad: string[] = [];
-  if (r.hold > HOLD_MAX + 1e-9) bad.push(`a knee is held ${r.hold.toFixed(3)} s inside a ${BAND} deg band (air, 0.8 s on)`);
+  if (r.hold > HOLD_MAX + 1e-9) bad.push(`a knee is held ${r.hold.toFixed(3)} s inside a ${BAND} deg band (air, 0.8 s on; max ${HOLD_MAX} s)`);
   if (r.step > STEP_MAX + 1e-9) bad.push(`a knee steps ${r.step.toFixed(2)} deg in one frame`);
   if (r.aboveEarly > 0.02) bad.push(`a foot is ${r.aboveEarly.toFixed(2)} m above its hip before air ${HANG_END} (the feet hang until the break)`);
   if (r.abovePeak > ABOVE_MAX + 1e-9) bad.push(`the fold raises a foot ${r.abovePeak.toFixed(2)} m above its hip (want <= ${ABOVE_MAX}: a fold, not a somersault)`);
