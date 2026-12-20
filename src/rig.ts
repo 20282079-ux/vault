@@ -1645,6 +1645,7 @@ export function resetDrawLimit(): void {
   tickRig = null;
   bareTick = null;
   airHeadHd = null;
+  airArmOpen = null;
   landPrevHand = null;
   airGuardPrev = null;
   airGuardWorst = {};
@@ -1656,6 +1657,8 @@ export function resetDrawLimit(): void {
 let landPrevHand: { t: number; n: Vec; f: Vec } | null = null;
 // W.274: the air drawn-joint guard's history and report.
 let airHeadHd: number | null = null;
+// W.274 piece 6: the drawn layout arm slew state (upper-arm angle, elbow interior).
+let airArmOpen: { N: { u: number; I: number; a0: number; on: boolean } | null; F: { u: number; I: number; a0: number; on: boolean } | null } | null = null;
 let airGuardPrev: { fr: number; j: Record<string, Vec> } | null = null;
 let airGuardWorst: Record<string, { v: number; fr: number; cap: number }> = {};
 let airGuardClamps = 0;
@@ -4714,7 +4717,57 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const oldHa = joints[`hand${side}` as 'handN'];
         const oUA = Math.atan2(oldEl.y - sh.y, oldEl.x - sh.x);
         const oFA = Math.atan2(oldHa.y - oldEl.y, oldHa.x - oldEl.x);
-        return { side, ua, fa, sh, oUA, oFA };
+        // W.274 piece 6: THE DRAWN LAYOUT ARMS. On the drawn 60 Hz chain the
+        // native arm's world angles applied about the drawn (tilted) shoulder
+        // gave a short chord (0.30 m, elbow 57 deg interior, hands 0.13 m
+        // apart, forearm 0.09-0.16 m from the head). Solve each drawn arm to a
+        // target in the DRAWN body frame instead: origin = the drawn shoulder,
+        // up = the drawn torso direction (W270_TOR, upL/fwdL above). The target
+        // polar angle is chosen so the hand stays out to the side as the torso
+        // turns: near arm sweeps across the top to 55 deg (world), far arm opens
+        // away to -5 deg; both wobble +-8 deg. Each side keeps its own elbow
+        // sign (near +1, far -1). The
+        // upper-arm angle and the elbow interior are slewed through a module
+        // state at <= 4.6 deg per drawn frame. The release rows (fr <= 378) and
+        // the tail to the seam (the W.274 tail blend from fr 430, untouched)
+        // keep the native arm.
+        let uaO = ua;
+        let faO = fa;
+        if (startW >= 1 && fr > 378 && fr < 454 && airMutant !== 'fold') {
+          const tp = f.phaseTime;
+          const dr = Math.sin((2 * Math.PI * (tp - 0.3)) / 0.42);
+          const sgn = side === 'N' ? 1 : -1;
+          const br = Math.sin((2 * Math.PI * (tp - 0.2)) / 0.5);
+          const radO = side === 'N' ? 0.555 + 0.025 * br : 0.515 + 0.025 * br;
+          if (!airArmOpen) airArmOpen = { N: null, F: null };
+          let st0 = airArmOpen[side];
+          if (!st0) {
+            const a0 = wrapPi(torR - ua);
+            st0 = { u: ua, I: Math.PI - Math.abs(wrapPi(ua - fa)), a0, on: true };
+            airArmOpen[side] = st0;
+          }
+          const uHold = (side === 'N' ? 55 + 8 * dr : -5 - 8 * dr) * (Math.PI / 180);
+          const aT = wrapPi(torR - uHold);
+          const cdirA = wrapPi(torR - aT);
+          const c = Math.min(radO, L.upperArm + L.foreArm - 0.02);
+          const cl = (v: number): number => Math.max(-1, Math.min(1, v));
+          const iOpen = Math.acos(cl((L.upperArm * L.upperArm + L.foreArm * L.foreArm - c * c) / (2 * L.upperArm * L.foreArm)));
+          const beta = Math.acos(cl((L.upperArm * L.upperArm + c * c - L.foreArm * L.foreArm) / (2 * L.upperArm * c)));
+          // Ease back onto the native arm before the untouched W.274 tail
+          // blend (fr 430..454), so the blend starts near its own pose.
+          const iNat = Math.PI - Math.abs(wrapPi(ua - fa));
+          const wK = 1 - smoothstep(Math.max(0, Math.min(1, (fr - 430) / 10)));
+          const uT = ua + wrapPi(cdirA + sgn * beta - ua) * wK;
+          const iT = iNat + (iOpen - iNat) * wK;
+          const capA = (4.6 * Math.PI) / 180;
+          const uN = st0.u + Math.max(-capA, Math.min(capA, wrapPi(uT - st0.u)));
+          const iN = st0.I + Math.max(-capA, Math.min(capA, iT - st0.I));
+          st0.u = uN;
+          st0.I = iN;
+          uaO = uN;
+          faO = uN - sgn * (Math.PI - iN);
+        }
+        return { side, ua: uaO, fa: faO, sh, oUA, oFA };
       });
       for (const t0 of armT) {
         const { side, ua, fa, sh, oUA, oFA } = t0;
