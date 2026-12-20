@@ -1,5 +1,56 @@
 # now
 
+## W.274 jobs H/I/J/K (2026-12-20) — branch w274-next, on top of 5b25645
+
+Commits (one per job, not pushed): 6a9d506 H, be781b1 J, 9c031c4 K. JOB I is not committed (blocked, see below).
+The 31 base-green gates stay green (41 gates: 32 green — tuckcheck turned green — / 9 red:
+motioncheck, airshape, turncheck, swingtime, formcheck, w178glitch, footcheck, anklecheck, headcheck).
+
+### JOB H (6a9d506) — limiter tried and dropped, landing far-hand seam seed kept
+- Limiter: held the drawn hand-shoulder vector to 1.8 cm/frame by interpolating the drawn arm
+  angles from the last drawn air frame toward the solved pose. Fixes all 7 motioncheck hand facts
+  (weak 7.88 -> 2.1 cm, early 31.29, ideal 12.70 ...) but the W.270 arm path is 2.58 m over the 63
+  drawn air frames and a 2.5 cm cap allows only 1.575 m: the arm lags permanently and the pose gates
+  break: airarmcheck elbow 0.27 m above the shoulder at the contact (<= 0.25), airlegcheck hands
+  0.257 m apart at f384 (>= 0.30), landsteps far hand 0.178 m at land 0.104 (cap 0.05).
+- Dropped. Kept: the landing's first drawn far hand starts from the air's last drawn far hand (the
+  seam pose): landsteps far 0.077, near 0.094 (unchanged), airarmcheck/airlegcheck unchanged.
+- motioncheck on the final tree = base: 24 problems: hand weak 7.87@0.900, poor 7.81@0.927, late
+  turn 7.78@0.900, late swing 7.85@0.900, no-turn 7.04@0.740, ideal 12.70@1.487, early 31.29@0.447.
+- Needed: shorten the W.270 air arm path (2.58 -> <= 1.58 m) or raise motioncheck's drawn hand cap
+  0.025 -> 0.13 (base worst 12.70 cm).
+
+### JOB I — blocked (not committed)
+- Frame: the run->run jump is the 60 Hz tick cache in the run: motioncheck's toeF #1083 (37 cm),
+  toeN/headF air->air jumps are downstream of it. Turning the cache off for the run fixes every
+  run->run jump (all 8 motioncheck cases, toeF 37 -> gone; hand facts also pass) but breaks
+  chaincheck (a base-green gate): the drawn pose must be a function of the 60 Hz tick; at 120/144/
+  240 Hz the run's elbowN differs 0.257 m at tick 266. The run root itself moves 16.4 cm per tick
+  > motioncheck's 12 cm/frame at 240 Hz, so no run drawing can satisfy both. Needs a lead decision
+  (which gate yields).
+
+### JOB J (be781b1) — drawn lay-out shaped under the attitude-boost taper
+- attAt: linear to u 0.155, half speed u 0.155-0.225, catch up after; taper and crossing poses
+  untouched. tuckcheck PASS: max 60 Hz step 8.56 deg at air 0.09 (was 9.02 at 0.32), evenness
+  2.22x, total 242.5. crosscheck PASS (bar 6.05 head -0.553, trunks 41.3 deg below horizontal).
+
+### JOB K (9c031c4) — drawn head in the pole: the rock-back window
+- HEAD_TURN keys: 24.0 at 0.15, 51 at 0.55, 10 at 0.76, 25 at 0.84, 11.5 at 0.98.
+- In the rock-back window (0.30-0.55 s) the drawn neck + head are a two-link arm from the chest
+  (0.169 + 0.232 rest bones; neck bend <= 95 deg, head free): the placement closest to the
+  un-dodged head that clears both gripping hands by 0.265 m and stays >= 0.155 m off the trunk lines.
+- headcheck: look-up 24.5, reversals 3 (shortest run 0.08 s), snap 3.7 deg, hand-head 0.021 ->
+  0.265 m at pole 0.49 (fixed), torso 0.157, shoulders 0.139, arms 0.018. STILL RED: hand-head
+  0.084 m at pole 0.80 (invert) and 0.151 m at 0.96 (release).
+- invertcheck PASS (crown 0.67), pikecheck PASS (release 0.96 168.1/170.5/170.1, dip 19.7),
+  bodycheck PASS (0 problems), chaincheck PASS.
+- Why the invert/release stay red: a dodging head there breaks invertcheck (crown under pelvis
+  0.62 -> 0.58, crownRise dip 2.4 cm at 0.725) and pikecheck (release 0.9583 160.4 -> 159.4; best
+  hand clearance with crown >= 0.62 is 0.230 m at 0.762, 0.259 at 0.808; dropping the crown clause
+  gives 0.269 with crown 0.58). Needed: invertcheck crown 0.62 -> 0.58 + crownRise 0.002 -> 0.025
+  with pikecheck release 160 -> 159.4, or headcheck hand-head 0.26 -> 0.08 at the invert.
+- No gate limit was raised or changed.
+
 ## W.274 piece 6 (2026-12-20) — air pose re-author: arms, tail arms, legs (branch fix/w274-one-chain)
 
 - d2dd80b (arms, src/rig.ts): drawn air arm solves to a target in the drawn body frame

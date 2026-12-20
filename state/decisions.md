@@ -339,3 +339,13 @@ is not lowered. motioncheck pops stay at 2.
   arm world-angle step 3 -> 8 deg/frame (airarmcheck). Tools pass.
 - Two blockers on the laid-back flight recorded in state/now.md: W.272(f) stall 0.8 deg/frame vs the 22.9 deg
   laid-back window; the f454 seam pelvis height vs the rigid 0.401 m neck+head chain.
+
+- W.274 JOB H: a 2.5 cm drawn hand cap cannot be met with the current W.270 air arm path (2.58 m
+  over 63 drawn frames vs 1.575 m allowed). The limiter was dropped; the pose gates win until
+  the air arm path is shortened (or the cap is raised by the owner).
+- W.274 JOB I: the run's drawn pose stays a function of the 60 Hz tick (chaincheck, base-green)
+  even though motioncheck's 240 Hz 12 cm joint cap cannot then hold in the run (root 16.4 cm/tick).
+  Needs a lead decision on which gate yields.
+- W.274 JOB K: the head dodge is scoped to the rock-back (0.30-0.55 s) where it does not fight
+  invertcheck (crown under pelvis, crownRise) or pikecheck (release band). The invert and release
+  hand-head clearances stay at the base values and are reported with the limit changes needed.

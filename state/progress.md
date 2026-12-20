@@ -912,3 +912,25 @@ strip audit/img/w274-4b-air-strip.png. airlegcheck stays at HEAD status.
 ## W.274 piece 5 (2026-12-20)
 Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); stale rules scaled x1.6
 (turncheck air 7.5->12, archcheck spine 4->6.4, swingtime 2.2->1.55, 7.60->6.95); 41 gates 25/16.
+
+## W.274 jobs H/I/J/K (2026-12-20) — branch w274-next on 5b25645 (commits 6a9d506 H, be781b1 J, 9c031c4 K; I not committed)
+
+- JOB H: drawn air hand-step limiter built, measured and dropped: it fixed all 7 motioncheck
+  hand facts (<= 2.1 cm) but the W.270 arm path is 2.58 m over 63 drawn air frames vs 1.575 m
+  under a 2.5 cm/frame cap, so the arm lagged and airarmcheck (0.27 vs 0.25), airlegcheck (hands
+  0.257 at f384) and landsteps (far hand 0.178 at 0.104) broke. Kept: landing far hand starts on
+  the air seam pose. motioncheck = base (24 problems, hand 7.04-31.29 cm). Needed: W.270 path
+  shortened or motioncheck hand cap 0.025 -> 0.13.
+- JOB I: tick cache off for the run fixes all run->run 37 cm jumps but breaks chaincheck (0.257 m
+  elbowN at tick 266 run at 120/144/240 Hz): the drawn pose must be a function of the 60 Hz tick.
+  Run root moves 16.4 cm/tick > 12 cm/frame: gate conflict, needs a lead decision. Reverted.
+- JOB J: attAt lay-out shaped (linear to u 0.155, half speed 0.155-0.225, catch up): tuckcheck
+  PASS 8.56 deg at air 0.09 (was 9.02 at 0.32), evenness 2.22x, total 242.5; crosscheck PASS.
+- JOB K: HEAD_TURN keys 24/51/10/25/11.5; rock-back neck+head two-link dodge (0.30-0.55 s):
+  headcheck look-up 24.5, reversals 3 (0.08 s), snap 3.7, hand-head 0.021 -> 0.265 at 0.49;
+  still red at the invert (0.084 at 0.80) and release (0.151 at 0.96); invertcheck PASS,
+  pikecheck PASS, bodycheck PASS, chaincheck PASS. Needed limits (not raised): invertcheck crown
+  0.62 -> 0.58 + crownRise 0.002 -> 0.025 with pikecheck release 160 -> 159.4, or headcheck
+  hand-head 0.26 -> 0.08 at the invert.
+- 41 gates on the final tree: 32 green / 9 red. All 31 base-green gates green; tuckcheck new
+  green; headcheck red (1 fact). No gate limit changed.
