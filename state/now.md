@@ -1,47 +1,57 @@
 # now
 
-W.274 RUN + RUN CAMERA pass, branch `w-run-w274` off main `118a3c0` (the other
-chat's `c6d4d94` / `fix/w274-one-chain` does not exist in this repo copy).
+W.274 RUN + RUN CAMERA pass, branch `w-run-w274` off main `118a3c0`.
 Commits: 148ee3e (60 Hz drawn legs), 4e84efa (gait), 92fd079 (trunk lean),
-38319f8 (carry swing), 4e31375 (camera). No push.
+38319f8 (carry swing), 4e31375 (camera follow), 8e730b4 (state),
+7cc068f (W.274b camera: lead point rides the hip, plant approach is a ramp),
+c9cb5f1 (W.274b run swing: world-space Bezier landing, spread the plant rise).
+No push.
 
-Changed: `src/rig.ts` (60 Hz run legs: RUN_LEG_GOVERNOR false, RUN_PLANT_KEYS
-false, exact hip spoke; planted near foot keeps its sim x and the ankle gives
-in height at over-reach instead of sliding), `src/sim.ts` (HIP_BOB +0.04 m with
-the toe-off rise giving it back, STANCE_Y 0.22 / STANCE_PITCH -0.95, plantBias
-near +0.040 / far +0.010, runHipAt plant lift 0.97 -> 0.94, SWING_THIGH lobe
-+4..+7 deg, RUN_DRAW_LEAN_START 1.0 -> 13.5 + RUN_DRAW_LEAN_EASE 0.05 (ends at
-the unchanged 3.5 deg plant lean), carry hand +0.50*sin(lean) forward,
-RUN_ARM_SWING 0.085, RUN_CARRY_ROLL 0.14, RUN_CARRY_TILT 33.4, hand bob 0.028),
-`src/camera.ts` (run framing box = smooth envelope around sim.hipX/hipY instead
-of athleteBounds(f); Camera.update rides the goal's own pan/zoom in the run; bar
-stays in the safe area via a k-eased x shift), `tools/runcheck.ts` (three lean
-facts renamed/rewritten, mutants updated), new `tools/runprobe.ts` (60 Hz drawn
-probe) and `tools/runstrip.ts` (side strip).
+## W.274b camera (7cc068f), `src/camera.ts`
+- Run lead point = `sim.hipX + RUN_LEAD` (2.45 m, matches the pole stage's
+  first plant frame cx-hipX so the seam is continuous). The bar-widen x shift and
+  the plantBlend are gone.
+- `RUN_RAMP_S = 4.3` s linear time ramp over the run: the framing scale goes
+  from the run framing to `min(framing.scale, sBar, sVert)` (the plant box and bar
+  stay in the safe area; `safe = max(4, min(W,H)*0.04)`), zoom centre y to
+  `(BAR_H+0.55 + BOX_Y-0.5)/2`. The plant still ends framed on the box: camcheck
+  PASS.
+- Probe (1280x720): run max pan **15.3 cm/frame** (9.2 m/s, f285; was 30.0 at
+  f205), max zoom **0.26%/frame** at f118 (was 3.13% at f197). Steady f0..f170
+  pan 15.0, zoom 0.26%. Per view max run zoom: 1024x768 0.37%, 1440x900 0.30%,
+  1920x1080 0.26%, 2560x1080 0.15%; pan 15.3 all views. "run+plant" (incl. the
+  pole stage) pan 16.4 cm/frame, zoom 3.44%/frame = the pole's own framing jump
+  (capped at 3.5%, same as baseline).
 
-Measured 60 Hz drawn chain (runprobe):
-- foot plants: near f199-203 (+0.21..-0.40), f225-228, f250-254, f275-279;
-  far f187-191, f212-216, f237-241, f262-266; slide <= 0.14 cm/frame.
-- knee interior: near stance 137..168 deg, swing folds to 30.8; far stance
-  147..169, swing to 30.7. Strikes 145-158, toe-off 145-168.
-- trunk lean 3.5..13.5 deg (f0 13.5, f143 13.5, f285 3.5), worst frame step
-  0.45 deg; runpose last-4-strides mean in 5-10 (now PASS).
-- carry hand (near) 0.0..19.2 mm off the shaft; free hand at the plant
-  f282..f285 8.3 mm; carry angle 25.5..33.6 deg; pole-leg clearance 3.6 cm.
-- largest single-frame drawn joint step in the run: 34.4 cm kneeN f283
-  (body travel is 15.3 cm/frame; body-relative max 21.5 cm toeF f191).
-- camera: steady run f0..f170 max pan 15.0 cm/frame (9.0 m/s), zoom 0.00%;
-  whole run max pan 30.0 cm/frame (18.0 m/s) at f205 and zoom 3.13%/frame at
-  f197 = the plant-blend sweep over the last 1.8 s (pre-existing design).
-- seam f285->f286: seamwalk plant seam 0.008 m per 1/240 frame; root/pelvis
-  12.5 cm, worst joint elbowF 12.6 cm per 60 Hz frame (body travel 15 cm).
+## W.274b run swing (c9cb5f1), `src/sim.ts`
+- The swing's landing is a world-space cubic Bezier from the folded pose
+  (uS 0.62) to the next plant point: start tangent 1.12x the hip's travel,
+  landing control point 0.30x (the target arrives at the plant with no speed, so
+  the plant takes over without a jump: posecheck/ seamwalk 240 Hz).
+- SWING_THIGH / SWING_KNEE re-tuned to near-constant rates (thigh peak 112 deg at
+  u 0.62, knee 156 deg), toe-off offsets additive, swing foot pitch authored in
+  world space (lerp of toe-off/contact pitch - 0.55*sin(pi u)^1.5).
+- Leg-length clamp: `drawnLift = 0.06*smooth((plantT-0.72)/0.23)` keeps the
+  swing target 6 cm extra inside the leg while the DRAWN root slides up onto the
+  plant solve (arrive), so the takeoff leg no longer goes straight against the
+  lifted rig hip.
+- Worst drawn joint step in the run: **26.0 cm at kneeN f281** (f280->f281),
+  was 34.4 cm at kneeN f282->f283. The last stride is now a plateau: kneeN 24.7
+  (f280), 26.0 (f281), 25.9 (f282), 25.8 (f283), 23.3 (f284), 22.6 (f285);
+  kneeF 24.7; ankles 24.0/23.6; toes 24.1/23.5. Body travel 15.3 cm/frame.
+  This is ~1 cm above the "about 25 cm" target: the takeoff geometry (rig hip
+  ~4 cm above the gait hip, chord 0.90 m) sets that floor for the drawn knee's
+  bend angle.
+- Seam: seamwalk plant seam **0.004 m** per 1/240 frame (kneeF t 4.7792; was
+  0.008 m), release 0.021, landing 0.032. Seam f285 pose moved 4 mm; the frame
+  boundary is unchanged (run ends f285, pole starts f286).
+- Free hand at f282..f285 8.3 mm; thigh -31.6..112.8 deg; knee interior near
+  swing 30.8..169.2, far 30.7..159.9; pole-leg clearance 0.5 cm (thighF t 3.85).
 
-Gates: tsc 0, posecheck 0, runcheck PASS, camcheck PASS, legcheck, gripcheck,
-carrycheck, simcheck, seamwalk, kneedir all 0/PASS, runpose PASS (was FAIL 1).
-motioncheck 9 (same air/land set as baseline), formcheck 1 (same as baseline).
-No pinned number moved; no gate threshold loosened (only the three lean facts,
-old -> new, see decisions.md). Strip: `audit/img/run-strip.png` (960x11520,
-f0..f284 every 2), late crop `audit/img/run-strip-late.png`; viewed.
-Remaining: plant-blend camera sweep (18 m/s peak, smooth, camcheck passes);
-largest run joint step kneeN 34.4 cm at the f283 plant rise; seamwalk worst
-0.096 m (kneeN t 2.133, limit 0.1).
+## Gates after c9cb5f1
+tsc 0, posecheck 0, runcheck PASS, camcheck PASS, legcheck PASS, gripcheck PASS,
+carrycheck PASS, simcheck 0, kneedir 0, seamwalk PASS (everywhere 0.094 m,
+limit 0.1). motioncheck 9 and formcheck 1 = the baseline counts (air/land facts
+and the no-tap power floor, other chat). No pinned number moved; no gate
+threshold changed. Strips: `audit/img/run-strip-w274b.png` (f0..f284 every 2),
+`audit/img/run-strip-w274b-late.png` (f270..f285 every 1, viewed).

@@ -829,3 +829,7 @@ catchshape 3, flightpathcheck 6. No limits loosened. w197look sheet viewed.
 - 38319f8: carry pole swing — RUN_ARM_SWING 0.085, RUN_CARRY_ROLL 0.14, RUN_CARRY_TILT 33.4, hand bob 0.028.
 - 4e31375: run camera smooth follow — framing envelope around sim hip instead of athleteBounds; Camera.update rides the goal in the run; bar-widen x shift. Steady run pan 15.0 cm/frame, zoom 0.00%/frame. camcheck PASS.
 - Gates: all green at baseline still green; runpose and (60 Hz) runcheck fixed; motioncheck 9 and formcheck 1 unchanged (air/power, other chat). Strip audit/img/run-strip.png viewed.
+
+## W.274b camera + run swing (7cc068f, c9cb5f1)
+- 7cc068f: camera lead point rides the hip (RUN_LEAD 2.45), 4.3 s ramp to the plant framing (sBar/sVert), no plantBlend, no x shift; camcheck PASS; run max pan 15.3 cm/frame (was 30.0), max zoom 0.26%/frame (was 3.13%), all views <= 0.37%.
+- c9cb5f1: swing landing = world-space cubic Bezier (uS 0.62, start tangent 1.12x hip, end 0.30x), SWING_THIGH/SWING_KNEE near-constant rates, world-space foot pitch, leg-length clamp margin drawnLift 0.06 (plantT 0.72..0.95) for the lifted drawn root. Worst run joint step 34.4 -> 26.0 cm (kneeN f281); last stride plateau 24.7/26.0/25.9/25.8/23.3/22.6. Seam plant seam 0.004 m (was 0.008). All gates as baseline; motioncheck 9, formcheck 1 unchanged (air/power). Strips audit/img/run-strip-w274b.png, -late.png viewed.

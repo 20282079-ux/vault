@@ -31,3 +31,8 @@
 - Final strip: `audit/img/run-strip.png` (960 wide, f0..f284 every 2nd frame), crop `audit/img/run-strip-late.png`.
 - tools/chaincheck.ts does not exist in this tree; seamwalk + runcheck + simcheck were the chain gates.
 - Baseline failures left untouched (other chat's domain): motioncheck 9 (air/land), formcheck 1 (no-tap power floor).
+
+## W.274b context
+- Branch `w-run-w274`: 7cc068f camera ramp (RUN_LEAD 2.45, RUN_RAMP_S 4.3), c9cb5f1 swing Bezier + world foot pitch + drawnLift. State files updated.
+- New strips: `audit/img/run-strip-w274b.png`, `audit/img/run-strip-w274b-late.png` (f270..f285).
+- Worst run joint step 26.0 cm kneeN f281 (was 34.4 kneeN f282->f283); run camera max pan 15.3 cm/frame (f285), zoom 0.26%/frame (f118) at 1280x720; seamwalk plant seam 0.004 m (was 0.008).
