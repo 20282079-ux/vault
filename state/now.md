@@ -156,3 +156,12 @@ root shift moves elbowF 0.137) and the invertcheck/seamcheck tails.
 - airlegcheck FAIL: knee held 0.183 s in a 2 deg band; W.271(c) pelvis not highest at f400 (ankles +0.22/+0.27); hands 0.129 m apart at f402.
 - airarmcheck FAIL: elbow crosses chord 1x; hands 0.052 m apart at air 0.66; elbow bend 96.2-179 deg.
 - Blockers: (1) 0.16 m air joint step vs 210 deg trunk roll f380..f400 (hands 0.17-0.21, ankles 0.16-0.26, head 0.16-0.17 m/frame); cap needed ~0.24 m/frame or a shorter roll. (2) seam head band y>=0.74 vs full-shape head 0.25-0.50 ahead at f451-f452 (at f452 P.y=1.081: head 0.25-0.50 ahead on the 0.40 circle sits at y 0.58-0.63, 0.11-0.16 under the floor; lifted to y>=0.74 it sits at x -0.02 or +0.63 ahead). (3) 0.06 m/frame head step on f450-f452 impossible: base pelvis moves 0.097/0.089/0.072 m/frame.
+
+## Attempt 4b (decisions 1-3 folded in; closest shape, fourth blocker named)
+- Tables now f376..f454 (79 rows); trunk roll f376..f400 at 9.6 deg/frame to A=-372.0, then 0.41/frame to f446, 0.20 to f454; legs/arms/head re-planned.
+- Worst joint step f376..f404 (model): toes 0.235, hands 0.195/0.18, ankles 0.197/0.187, head 0.145, knees 0.13. Under 0.24, NOT under 0.20.
+- airlegcheck: W.271(c) pelvis highest OK, hand gap 0.315 OK, forearm-head 0.170 OK, bend 129 OK, near-hand-between 0 OK. FAIL: knee held 0.183 s in 2 deg band; far hand alone between elbows above chest 23 frames from f400; W.271(b) mutant not caught (no 60..120 vert run under the new trunk).
+- airarmcheck FAIL: flips 1, hands 0.057 m at air 0.63, elbow bend 96.2-179.9 deg (drawn elbow-shoulder -0.12 m: the draw limiter is moving the arm joints in f376..f400).
+- landsteps FAIL (new): hand jump 1.07/1.11 m and toe jump 0.56/0.43 m at land 0.004: src/landpose.ts entry still native, does not match the new f454 seam.
+- Fourth blocker: f451 head y 0.74 needs phi<=220 (r=0.47 at f449-454, not 0.40); neck <=6 deg/frame and full-shape head 0.25-0.50 ahead at f446 give phi(451)>=~222 (head y 0.72-0.73, 0.01-0.02 short); also full-shape head-ahead fails at f445/f446 by 0.04/0.11 m.
+- Not done: landpose entry, air guard, strips, f440..f470 table.
