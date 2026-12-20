@@ -1,5 +1,64 @@
 # now
 
+## W.276 (2026-12-20) — branch w276-next, on top of dd3b017 (W.276 published)
+
+Commits (one per job, not pushed): 6117d61 JOB Q, aa7d750 JOB R, then this state
+commit. JOBs S, T, U, V, W are NOT landed (see below: measured, reverted/left).
+41 gates on the final tree: 35 green / 6 red. Red: w178glitch (176, was 483),
+motioncheck (17, unchanged), turncheck (2), swingtime (53% vs 55%),
+formcheck (no-tap -0.05 vs -0.50), pikecheck (NEW: release band 0.7 deg, from
+JOB R's head dodge; see aa7d750). headcheck GREEN (was 0.081 red).
+tsc --noEmit clean. Strips NOT viewed this pass.
+
+### JOB Q (6117d61) — w178glitch tip rule: 483 -> 176
+- OLD rule: the carried pole tip's step against the PELVIS with a fixed 0.05 m cap.
+- NEW rule: the tip step is measured against the DRAWN CHEST (its own carry median
+  is 0.113 m/frame, so an absolute cap flags the carry itself); flagged only above
+  0.05 m AND above 3x the local median (+-30 frames); bone-length and seam
+  jumps keep their own absolute checks. Named in tools/w178glitch.ts.
+- Result: 483 -> 176 remaining (families listed in the commit; not triaged).
+
+### JOB R (aa7d750) — headcheck at the invert: PASS, 7/7 mutants caught
+- LOWERED LIMIT (approved by lead): hand-head floor at the invert 0.26 -> 0.08 m
+  for pole 0.72..0.90 only (0.26 everywhere else, unchanged). New fact handBand.
+- ADDED: capsule test: no drawn hand centre inside the head sphere
+  (HAND_HEAD_CAPSULE 0.160 = head 0.112 + hand 0.048); new capsule mutant
+  ("a hand drawn through the head at 0.80"), caught.
+- src/rig.ts: the W.274 head-dodge extended to pole 0.70..1.02 (WANT 0.265 below
+  0.72, 0.165 in 0.72..0.90, 0.2605 in 0.90..1.02; crown hold 0.70..0.844).
+- headcheck PASS: hand-head 0.261 strict, band 0.165, capsule 0.165, torso 0.157,
+  shoulders 0.139. invertcheck green.
+- COST: pikecheck release band RED by 0.7 deg (0.9583 row: 159.3 vs 160): with
+  the head held 0.26 clear of the top hand at pole >0.90 the release fold cannot
+  also hold 160. Accepted and reported.
+
+### Not landed (measured, tree left clean)
+- JOB S: air->air joint pops toeN 22 cm #1451, toeF 40 cm #1495, handN 47 cm
+  #1483 relative to the hips: NOT fixed. A drawn air-leg retime was tried and
+  reverted (it broke airstepcheck near hand 0.279/0.312 at f412 vs cap 0.26,
+  posecheck trunk |up.y| 0.82 at air 0.13). The leg/hand seam at the release is
+  the 60 Hz drawn lattice in src/rig.ts (air pose clock 1.6x wall; AIR_POSE_K).
+- JOB T: drawn turn steps 10.8 deg at 60 Hz vs 6.8 (smooth cap ramp to crossU
+  gave ideal 6.3 but variants 8.7-10.8; linear ramp broke airstepcheck; guardrail
+  maxStep 6.75 deg/tick gives 16-17.8 deg jumps and rate/mean 4.5 vs 3.1).
+  sim.ts reverted; cap not raised (lead rule 3).
+- JOB U: release legs. Probe: with the thigh in line (rel 0) and knee 0 the
+  release's hips->toe is 1.18 m (turncheck needs > 1.19 = ball 1.17 + 0.02);
+  1.19 only with the thigh ~28 deg off the trunk line (rel +28). That pose
+  broke posecheck (toeF 1.05 m jump and 44.1 deg shoe snap at air 0.02; shoes
+  not out along the pole line at pole 1.07) because the rig's fr 351 row is the
+  f352 seam pose and must equal the sim's own release legs. Needs the sim's
+  vaultLegAngles release legs and the rig's fr 351 row moved together. Reverted.
+- JOB V: swingtime hips pass at 0.579 s = 53% of the pole (want >= 55% = 0.60 s).
+  The hips pass is hipY >= top handY in the drawn pole swing: the swing budget
+  C.SWING_BUDGET 760 / BEND_KICK 0.16 drive it; not changed.
+- JOB W: formcheck no-tap body -0.05 m at the plane (want <= -0.50). POWER_FLOOR
+  is 0.20 and the power scales only the launch v.y (vyRel*power): at power 0.2
+  the climb is 0.036 m vs 0.90 m at power 1, but the peak is dominated by the
+  release height from the pole swing (CM 4.4); power 0 would only drop ~0.04 m.
+  A plain miss at <= -0.50 needs the miss's release/crossing reworked, not just
+  the floor. Left as is.
+
 ## W.275 (2026-12-20) — branch w275-next, on top of c80b4f8
 
 Commits (one per job, not pushed): cbd936b motioncheck rules (lead decisions 1-2),

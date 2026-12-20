@@ -359,3 +359,10 @@ is not lowered. motioncheck pops stay at 2.
   the numbers; no limit changed.
 - W.275 JOB O: the w178glitch tip-jump family (307) is the carry's own tip
   speed (0.113 m/frame median) against an absolute 0.05 m rule; left as is.
+- W.276 JOB Q: w178glitch tip step moved from a fixed 0.05 m cap against the
+  pelvis to the tip step against the drawn chest, flagged above 0.05 m AND 3x the
+  local median (+-30 frames); bone/seam jumps keep absolute checks. 483 -> 176.
+- W.276 JOB R: hand-head floor 0.26 -> 0.08 m in pole 0.72..0.90 only, plus a
+  capsule test (hand centre outside head 0.112 + hand 0.048 = 0.160) with a new
+  mutant. headcheck PASS (7/7); pikecheck release band 0.7 deg red as the cost.
+- W.276 JOBs S, T, U, V, W: not landed; numbers and what each needs in now.md.

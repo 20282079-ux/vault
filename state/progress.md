@@ -952,3 +952,7 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
   (max straight reach 0.722 m). Needed: narrower invert grip or invertcheck
   crown 0.62 -> 0.46 + crownRise 0.002 -> 0.025 with pikecheck 160 -> 159.4,
   or headcheck hand-head 0.26 -> 0.08 at the invert.
+- W.276 (branch w276-next): JOB Q (6117d61) w178glitch 483->176; JOB R (aa7d750)
+  headcheck PASS with invert floor 0.08 + capsule; 41 gates 35 green / 6 red
+  (w178glitch 176, motioncheck 17, turncheck 2, swingtime 53%, formcheck -0.05,
+  pikecheck release band 0.7 deg new); S/T/U/V/W not landed; strips not viewed.
