@@ -4080,14 +4080,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         // circle before the IK so the near/far pair cannot collapse or
         // branch-flip on the limiter.
         const ha = rawD > lim && f.phaseTime >= 0.19 && f.phaseTime <= 0.78 ? { x: sh.x + (rawDx / rawD) * lim, y: sh.y + (rawDy / rawD) * lim } : haRaw;
-        let sdStore = chained ? (side === 'N' ? airArmSideN : airArmSideF) : 0;
         const MAT_SIDE = -1;
         const sdOfEl = (el: Vec): number => Math.sign((ha.x - sh.x) * (el.y - sh.y) - (ha.y - sh.y) * (el.x - sh.x)) || MAT_SIDE;
-        // W.238: start the flight on the elbow side the pole handed over instead
-        // of snapping to the mat side on frame one. The release's arm is almost
-        // straight (elbow at +1 relative the chord); forcing -1 in one frame
-        // threw both elbows 0.33-0.44 m and flipped shoulderN/F by 63-86 deg.
-        if (sdStore === 0) sdStore = prevDir ? sdOfEl({ x: sh.x + prevDir.x, y: sh.y + prevDir.y }) : MAT_SIDE;
         const tx = ha.x - sh.x;
         const ty = ha.y - sh.y;
         const td = Math.hypot(tx, ty) || 1;
@@ -4095,6 +4089,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         // the upper arm then moves toward it at <= 3 deg per 60 Hz frame, so the
         // elbow never crosses the chord while the hand pair holds its side.
         let elm = ik2(sh, ha, L.upperArm, L.foreArm, { x: ty / td, y: -tx / td }, undefined, 0).mid;
+        let sdStore = chained ? (side === 'N' ? airArmSideN : airArmSideF) : 0;
+        // W.238: start the flight on the elbow side the pole handed over instead
+        // of snapping to the mat side on frame one. The release's arm is almost
+        // straight (elbow at +1 relative the chord); forcing -1 in one frame
+        // threw both elbows 0.33-0.44 m and flipped shoulderN/F by 63-86 deg.
+        // W.274 join (E): a stateless build (no prevDir, no chain) has no
+        // previous side to hold, so it takes the natural side of its own IK
+        // branch. Forcing the mat side there reflected the elbow across the
+        // chord and drew the hand 0.2-0.5 m from its shoulder instead of on
+        // its target; the drawn chain (prevDir/chained) is unchanged.
+        if (sdStore === 0) sdStore = prevDir ? sdOfEl({ x: sh.x + prevDir.x, y: sh.y + prevDir.y }) : sdOfEl(elm);
         if (sdOfEl(elm) !== sdStore) {
           const ux = tx / td;
           const uy = ty / td;
@@ -4195,14 +4200,22 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // per-frame turn), both bones stay exact.
     if (f.stage === 'air' && !prevArms) {
       const t = f.phaseTime;
-      const wU = Math.max(0, Math.min(1, (t - 0.35) / (1.60 - 0.35)));
-      const wFNraw = Math.max(0, Math.min(1, (t - 1.05) / (1.60 - 1.05)));
+      // W.274 join (E/F): the stateless chain reaches its own late-air arm pose
+      // (hands forward/up off the face and ahead of the shoulder) BY the
+      // crossing instead of over the crossing: the old windows (0.35..1.60
+      // upper arm, 1.05..1.60 bend) left the arm near the head until air 0.6.
+      // Drawn chain untouched (this block runs for !prevArms only).
+      const wU = Math.max(0, Math.min(1, (t - 0.14) / (0.42 - 0.14)));
+      const wFNraw = Math.max(0, Math.min(1, (t - 0.20) / (0.44 - 0.20)));
       const wFN = wFNraw * wFNraw * (3 - 2 * wFNraw);
-      const wFF = Math.max(0, Math.min(1, (t - 1.15) / (1.60 - 1.15)));
+      const wFF = Math.max(0, Math.min(1, (t - 0.20) / (0.44 - 0.20)));
       if (wU > 0 || wFN > 0 || wFF > 0) {
         const chestJ = joints.chest;
         const tgtN = { x: chestJ.x + up.x * -0.30 + fwd.x * 0.22, y: chestJ.y + up.y * -0.30 + fwd.y * 0.22 };
-        const tgtF = { x: chestJ.x + up.x * 0.556 + fwd.x * 0.233 + 0.12, y: chestJ.y + up.y * 0.556 + fwd.y * 0.233 };
+        // W.274 join (E/F): the far hand takes the same forward/up pose as the
+        // near hand (0.10 m apart along fwd), not the old chest+0.556*up target
+        // that sat on the head and crossed the bar plane after the near shoulder.
+        const tgtF = { x: chestJ.x + up.x * -0.26 + fwd.x * 0.32, y: chestJ.y + up.y * -0.26 + fwd.y * 0.32 };
         const wrapA = (a: number): number => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
         const solveAB = (sh: Vec, ha: Vec, side: number): { u: number; bend: number } => {
           const dx = ha.x - sh.x, dy = ha.y - sh.y;
