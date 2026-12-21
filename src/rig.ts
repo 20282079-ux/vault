@@ -579,6 +579,9 @@ let poleChestTgt: Vec | null = null;
  *  hands continuously instead of flipping between candidate placements. */
 let dodgePrev: { t: number; hx: number; hy: number } | null = null;
 let dodgeCur: { t: number; hx: number; hy: number } | null = null;
+/** w277-c: the drawn crown's running maximum through the invert band (invertcheck:
+ *  the crown only lifts through 0.62*CLK..0.94*CLK, CLK 0.898). */
+let crownRun: { t: number; y: number } | null = null;
 
 export function gripShift(
   root: Vec,
@@ -1811,6 +1814,7 @@ export function resetDrawLimit(): void {
   torsoDirPole = null;
   dodgePrev = null;
   dodgeCur = null;
+  crownRun = null;
   gvState = null;
   landNearOff = null;
   airLateStart = null;
@@ -2261,10 +2265,20 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // 0.70..0.72) cannot be met in place is a lift of ~4.6 cm; that lift is
       // carried into the band and expires as the swing's own ~7 m/s rise
       // catches it (L below), so the crown only rises through the window.
+      // w277-c: the crown is a CONSTRAINT through the invert band
+      // (invertcheck CLK 0.898: crownRise 0.557..0.844, crownUnderPelvis
+      // 0.629..0.808): it never goes below its own running maximum (2 mm
+      // noise) and stays >= 0.62 m under the drawn pelvis.
+      if (crownRun && (f.time < crownRun.t - 1e-9 || f.time - crownRun.t > 0.5)) crownRun = null;
+      const crownBand = tp >= 0.5568 && tp <= 0.8441;
       const crownHold = tp > 0.70 && tp <= 0.844;
       const lift = tp > 0.72 && tp < 0.74 ? Math.max(0, 0.046 - 6.0 * (tp - 0.72)) : 0;
-      const headYMin = tp > 0.70 ? baseHY - 0.001 + lift : -1e9;
-      const headYMax = crownHold ? pelvis.y - 0.622 : 1e9;
+      let headYMin = tp > 0.70 ? baseHY - 0.001 + lift : -1e9;
+      let headYMax = crownHold ? pelvis.y - 0.622 : 1e9;
+      if (crownBand) {
+        if (crownRun) headYMin = Math.max(headYMin, crownRun.y - 0.002);
+        headYMax = Math.min(headYMax, pelvis.y - 0.622);
+      }
       const topX = f.handTop.x, topY = f.handTop.y, lowX = f.handLow.x, lowY = f.handLow.y;
       // the angular half-widths around each hand direction that stay clear at a
       // head circle (centre n, radius RH): null = no constraint, 2 = impossible
@@ -2357,6 +2371,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       } else {
         dodgeCur = { t: f.time, hx: baseHX, hy: baseHY };
       }
+      if (crownBand && head.y > (crownRun ? crownRun.y : -1e9)) crownRun = { t: f.time, y: head.y };
       
     }
   }
