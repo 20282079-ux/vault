@@ -1884,7 +1884,7 @@ export const HEAD_KEYS: [number, number, number][] = HEAD_KEYS_AUTHORED.map((k) 
 // anchor lets the far-gap reward flip the global optimum between two pockets
 // from one row to the next); `far` is the far-arm disc-gap reward. `auth` gates
 // the authored key table. Sweep with tools/headsweep.ts.
-export const HEAD_TUNE = { anch: 0.2, far: 30, auth: false, cap: 0 };
+export const HEAD_TUNE = { anch: 0.2, far: 30, auth: false, cap: 0, cont: 0 };
 export function setHeadKeys(k: [number, number, number][]) { HEAD_KEYS.length = 0; for (const e of k) HEAD_KEYS.push(e); }
 function headPchip(ci: number, x: number): number {
   const xs = HEAD_KEYS.map((k) => k[0]);
@@ -2653,6 +2653,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const hg = poleGapAt(hx, hy); if (hg > -0.12) p += (hg + 0.12) * 3000;
         }
         const tb = Math.abs(wrap(ph - trunkDir)); if (tb > TRUNK_MAX) p += (tb - TRUNK_MAX) * 3000;
+        // w277-c pass 12: HARD CONTINUITY. The solve picks its pocket per row, so
+        // (dl, ph) hop by up to 2.5 and 6.3 rad between rows. A candidate further
+        // than HEAD_TUNE.cont from the previous drawn row's placement is heavily
+        // penalised (below the floor weights, so a floor always wins), which makes
+        // the chosen path continuous wherever a continuous feasible path exists.
+        if (HEAD_TUNE.cont > 0 && hHave) {
+          const mv = Math.abs(wrap(dl - hDlPrev)) + Math.abs(wrap(ph - hPhPrev));
+          if (mv > HEAD_TUNE.cont) p += (mv - HEAD_TUNE.cont) * 1000;
+        }
         return p;
       };
       const sm = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };

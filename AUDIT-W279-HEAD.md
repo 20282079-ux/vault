@@ -75,3 +75,26 @@ Build the DP planner (`audit/headplan.ts`), emit `HEAD_PLAN`, walk it in the rig
 where the authored block is today, then run `headhop` plus the 41 gates. The
 planner's feasibility test is the only new code it needs: the same margin
 functions `keys.ts` was measuring with, in the drawn frame.
+
+## 12g — the continuity penalty (measured, off by default)
+
+`HEAD_TUNE.cont` adds a hard-ish penalty (1000/rad, below the 3000/m floors) for
+any candidate further than `cont` from the previous row's `(dl, ph)`. Sweep, in
+the solve, no table:
+
+| cont (rad/row) | rows over cap | max step | at |
+|---|---|---|---|
+| off | 17 | 0.6284 | 0.887 |
+| 0.04 | 12 | 0.4087 | 0.904 |
+| 0.08 | 10 | 0.4118 | 0.904 |
+| 0.15 | 12 | 0.4277 | 0.904 |
+
+So continuity helps everywhere except the release: at 0.90..0.92 there is no
+feasible placement within 0.4 m of the previous one (the arms leave the pole and
+the trunk opens), which means the move is forced and has to be ANTICIPATED
+earlier in the stage. That is a look-ahead problem, and it is exactly what a DP
+over the rows solves and a greedy per-row choice cannot.
+
+`cont` also raises the pose's distance from the solve (worst key gap 0.37 -> 0.48
+in 0.55..0.90), so it is not a shipping setting on its own; it is the node
+transition cost the DP needs.

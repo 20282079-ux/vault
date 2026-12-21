@@ -65,15 +65,16 @@ const report = (label: string, rows: Row[], verbose: boolean): void => {
   console.log(`${label}: rows ${rows.length}; scored over ${over}; max step ${maxStep.toFixed(4)} at ${at.toFixed(3)}; unwrapped sign changes ${ch}, under cov>0.03 ${badCov}; worst key gap (0.55..0.90) ${authGap.toFixed(3)}`);
   if (verbose) for (const o of ov) console.log('   OVER ' + o);
 };
-const cfgs: [number, number, boolean, number][] = [];
+const cfgs: [number, number, boolean, number, number][] = [];
 const arg = process.argv.find((a) => a.startsWith('--grid='));
 if (arg) {
   for (const anch of (arg.split('=')[1] || '0.2,6,15,30').split(',').map(Number)) {
-    for (const cap of (process.argv.find((a) => a.startsWith("--cap="))?.split("=")[1] || "0.05").split(",").map(Number)) cfgs.push([anch, 30, true, cap]);
+    for (const cont of (process.argv.find((a) => a.startsWith("--cont="))?.split("=")[1] || "0").split(",").map(Number)) cfgs.push([anch, 30, false, 0, cont]);
   }
-} else cfgs.push([HEAD_TUNE.anch, HEAD_TUNE.far, HEAD_TUNE.auth, HEAD_TUNE.cap]);
-for (const [anch, far, auth, cap] of cfgs) {
+} else cfgs.push([HEAD_TUNE.anch, HEAD_TUNE.far, HEAD_TUNE.auth, HEAD_TUNE.cap, HEAD_TUNE.cont]);
+for (const [anch, far, auth, cap, cont] of cfgs) {
   HEAD_TUNE.cap = cap;
+  HEAD_TUNE.cont = cont;
   HEAD_TUNE.anch = anch; HEAD_TUNE.far = far; HEAD_TUNE.auth = auth;
-  report(`anch ${anch} far ${far} auth ${auth ? "key table" : "solve"} cap ${cap}`, collect(), process.argv.includes("--rows"));
+  report(`anch ${anch} far ${far} auth ${auth ? "key table" : "solve"} cap ${cap} cont ${cont}`, collect(), process.argv.includes("--rows"));
 }
