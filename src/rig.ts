@@ -1866,7 +1866,7 @@ export function farElbowAzimuth(): number {
 // solve inside the window, blended over 0.02 s at each end.
 // [pole, offset x, offset y] (offset = head - chest, world axes)
 export const HEAD_KEYS: [number, number, number][] = [
-  [0.550, -0.213, -0.291],
+  [0.550, -0.213, -0.292],
   [0.580, -0.162, -0.367],
   [0.600, -0.140, -0.390],
   [0.605, -0.087, -0.407],
@@ -2764,8 +2764,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       head = { x: fN.x + Math.cos(fph) * RH, y: fN.y + Math.sin(fph) * RH };
       // w277-c pass 12: inside 0.55..1.05 the pose is the authored table, blended
       // in over 0.55..0.57 and out over 1.03..1.05.
-      if (tp >= 0.53 && tp <= 0.92) {
-        const wIn = Math.max(0, Math.min(1, (tp - 0.53) / 0.04));
+      if (tp >= 0.50 && tp <= 0.92) {
+        const wIn = Math.max(0, Math.min(1, (tp - 0.50) / 0.05));
         const wOut = Math.max(0, Math.min(1, (tp - 0.90) / 0.02));
         const w = Math.min(wIn, 1 - wOut);
         const a = headAuth(tp);
