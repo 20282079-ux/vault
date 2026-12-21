@@ -1,6 +1,37 @@
 # now
 
 ## W.277-c (2026-12-21) — branch w277-c, on top of b058246 (from 2216b98)
+
+### w277-c steps 2-4 (2026-12-21, on top of 2566cf1)
+- Step 4 airstepcheck CLEARED (a058244): the drawn near hand's W.274 polar
+  table NK, fr 445.25..451.65, now falls 6 deg/row (was 8) and catches up on
+  451.65 (34.8) / 453.25 (22.0, the seam row unchanged). Raw near-hand steps
+  f410..f415 = 0.254 / 0.252 / 0.246 / 0.234 / 0.250 / 0.255 m (cap 0.26), no
+  clamp; airarmcheck, airshape, airlegcheck, landsteps stay green.
+- Step 3 pikecheck NOT cleared; step 2 headcheck NOT cleared. A working-tree
+  pass (continuous dodge solve, htr EMA + deadband, arm edge on a held side
+  released to the chain shoulder over the fade, ramp 0.52..0.66 / fade
+  0.94..1.07) cleared pikecheck (release 160+) and headcheck's clearances, but
+  the head's htr still snapped -57 deg at 1.02 (the drawn arch chest passes the
+  top hand: D 0.77 -> 0.20 -> 0.65, chest-to-hand bearing turns ~85 deg in
+  0.05 s and the shoulder line with it), 15 reversals (the +-0.2 deg ones are a
+  1-frame lag of the chain's shoulder a0 in the dodge model; the 0.19-0.20
+  flips are the same lag), sweep 25 deg (want > 25). It also made bodycheck
+  (head +1.22 vs 1.08), chaincheck (neck 1.5e-2 m at 144 Hz, the stateful
+  dodge) and seamcheck (drawn pelvis 0.319 m step at 0.95, the fade) red, so
+  it was reverted (41d9a3b). Do not re-land it without those three.
+- Gates on 41d9a3b (41 gates + camcheck): 34 green / 7 red = the 5 baseline
+  (turncheck, swingtime, formcheck, motioncheck, w178glitch) + headcheck
+  (snap 16.7 at 0.93, 15 reversals 0.00 s apart, hand 0.179 at 0.64, head
+  through arm 0.70) + pikecheck. invertcheck, seamarm, bodycheck, chaincheck,
+  seamcheck, airstepcheck GREEN.
+- Strips re-rendered on 41d9a3b, viewed: audit/img/w277b-strip-invert-pole.png,
+  audit/img/w277b-strip-air-roll.png. Last three drawn pole frames before the
+  hand-over (1.02/1.04/1.07): hands on the grips, near and far elbows 164 deg,
+  reach 0.61 (both arms straight at the reach edge); the body is past the bar,
+  hips over the bar, knees bent with the toes up and leading; the head is
+  carried by the trunk (htr ~10-12 deg) with no whip in those three rows; the
+  hand-head gap is 0.31 m (near) / 0.52 m (far) at 1.05.
 Drawn pole stage: the drawn hands ARE the grips; hang the chest on the two-circle.
 - 23c3522: drawn pole arms = f.handTop / f.handLow exactly (drawGovern drawn block
   AND end of buildRig for every pole row except the f351 seam row);
