@@ -2283,6 +2283,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const D = Math.hypot(gx - cx, gy - cy);
         return Math.acos(Math.max(-1, Math.min(1, (D * D + RN * RN - 0.614 * 0.614) / (2 * D * RN || 1))));
       };
+      const ARM_D = 0.034;
       const dArms: number[][] = [];
       const shR = gripShoulders(root, up, fwd, f.curl, f.twist, girdleAt(tp));
       const kA = armHangW(tp);
@@ -2323,16 +2324,19 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       };
       const topX = f.handTop.x, topY = f.handTop.y, lowX = f.handLow.x, lowY = f.handLow.y;
       const aSN = armAt(topX, topY, 'N'), aSF = armAt(lowX, lowY, 'F');
-      addArm(topX, topY, 'N', aSN, 0.022);
-      addArm(lowX, lowY, 'F', aSF, 0.022);
+      addArm(topX, topY, 'N', aSN, ARM_D);
+      addArm(lowX, lowY, 'F', aSF, ARM_D);
       const shN0 = { x: cx + Math.cos(aSN) * RN, y: cy + Math.sin(aSN) * RN };
       const shF0 = { x: cx + Math.cos(aSF) * RN, y: cy + Math.sin(aSF) * RN };
       const midS = { x: (shN0.x + shF0.x) * 0.5, y: (shN0.y + shF0.y) * 0.5 };
       // w277-c: CONTINUOUS, RATE-CAPPED HEAD SOLVE (no grid). The placement is
       // the nearest point to a smooth target under hard clearances:
       //   hands >= 0.262 m (the head to the drawn grips), the capsule 0.163 m
-      //   where the invert's crown band pins the head (0.557..0.844), arms
-      //   >= 0.012 m, the torso's two lines >= 0.150 m, the shoulders >= 0.062 m,
+      //   where the invert's crown band pins the head (0.557..0.844), the drawn
+      //   arms >= 0.022 m (the model arm runs 0.034: the drawn arm reads the
+      //   model ~0.012 low at the swing and ~0.005 at 0.625, so 0.034 holds
+      //   the drawn arm line >= 0.022 through the widened 0.62..0.90 band and
+      //   >= 0.021 everywhere), the torso's two lines >= 0.150 m, the shoulders >= 0.062 m,
       //   the crown window, and the head within 35 deg of the drawn trunk's
       //   direction. The target is the undodged head before 0.86 and the
       //   pike-opening side (the neck swung toward the runway, the head down
