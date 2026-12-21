@@ -78,6 +78,9 @@ const run = (label: string) => {
       const r = rows[i];
       const stp = i ? Math.hypot(r.ox - rows[i - 1].ox, r.oy - rows[i - 1].oy) : 0;
       const fr = stp / CAP(r.tp);
+      const kw = Math.max(0, Math.min(1, Math.min(Math.max(0, Math.min(1, (r.tp - 0.53) / 0.04)), 1 - Math.max(0, Math.min(1, (r.tp - 0.90) / 0.02)))));
+      const ka = headAuth(r.tp);
+      if (r.tp >= 0.47 && r.tp <= 0.62) console.log(`DIAG ${r.tp.toFixed(4)} idx ${i} key ${ka.x.toFixed(3)} ${ka.y.toFixed(3)} w ${kw.toFixed(3)} drawn ${r.ox.toFixed(3)} ${r.oy.toFixed(3)} step ${stp.toFixed(4)}`);
       console.log(`H ${r.tp.toFixed(4)} idx ${i} off ${r.ox.toFixed(3)} ${r.oy.toFixed(3)} |off| ${Math.hypot(r.ox, r.oy).toFixed(3)} depth ${r.d.toFixed(3)} unw ${dU[i].toFixed(3)} cov ${r.cov.toFixed(3)} step ${stp.toFixed(4)} cap ${CAP(r.tp).toFixed(3)} frac ${fr.toFixed(2)}${fr >= 0.995 ? ' OVER' : ''} tgt ${r.tx.toFixed(3)} ${r.ty.toFixed(2)}`);
     }
   }
