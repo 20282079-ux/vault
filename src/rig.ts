@@ -1872,6 +1872,10 @@ export function drawLimitFrames(): number {
 export function farElbowAzimuth(): number {
   return azVal;
 }
+/** w277-c pass 11: the release target (world) from the last pole solve (tools read it). */
+export function headTarget(): Vec {
+  return { x: hRelCur.x, y: hRelCur.y };
+}
 
 // w277-c pass 10: the pole-stage painter order comes from DEPTH, not from a
 // hardcoded window. The drawn head disc and each drawn arm capsule that
@@ -2625,7 +2629,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         // chest may move at most 0.045 m per 60 Hz tick: the solve keeps the
         // pocket it is in and walks it, instead of hopping to the best gap.
         if (hHave) {
-          const os = Math.hypot(hx - cx - hOffPX, hy - cy - hOffPY); if (os > 0.045) p += (os - 0.045) * 3000;
+          // w277-c pass 11: graded step cap: 0.05 m/tick to 0.86, rising to
+          // 0.15 by 0.92, 0.15 to 0.98, back to 0.05 by 1.00 (the uncoil).
+          const smc = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
+          const cap = 0.05 + 0.10 * (smc((tp - 0.86) / 0.06) - smc((tp - 0.98) / 0.02));
+          const os = Math.hypot(hx - cx - hOffPX, hy - cy - hOffPY); if (os > cap) p += (os - cap) * 3000;
+          // keep the out pocket: a weak penalty when the head folds to < 0.25 m off the chest in 0.80..0.90
+          const offm = Math.hypot(hx - chest.x, hy - chest.y);
+          if (tp >= 0.80 && tp <= 0.90 && offm < 0.25) p += (0.25 - offm) * 4;
           // w277-c pass 11: the head's depth (its side of the chest's plane)
           // does not change sign while a drawn arm sits on the head disc.
           const hd = ((hx - chest.x) * fwd.x + (hy - chest.y) * fwd.y) * (f.front >= 0 ? 1 : -1);
@@ -2649,14 +2660,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // the start (the undodged head) and the end (the pike-opening point) are
       // frozen at the tick the ramp starts, and the ramp is a minimum-jerk
       // curve, so the target itself never jumps.
-      if (!hRelHave || (tp < 0.86 && hRelStale)) { hRelHave = false; hRelStale = false; }
-      const relU = Math.max(0, Math.min(1, (tp - 0.86) / 0.12));
-      if (!hRelHave && tp >= 0.86) {
+      if (!hRelHave || (tp < 0.84 && hRelStale)) { hRelHave = false; hRelStale = false; }
+      const relU = Math.max(0, Math.min(1, (tp - 0.84) / 0.10));
+      if (!hRelHave && tp >= 0.84) {
         hRelHave = true; hRelTick = tick60; hRelStale = false;
         hRelP0 = { x: baseHX, y: baseHY };
         hRelP1 = { x: hipMid.x + (bdx / bl) * 0.72, y: hipMid.y + (bdy / bl) * 0.72 };
       }
-      if (tp < 0.86) hRelStale = true;
+      if (tp < 0.84) hRelStale = true;
       const relS = relU * relU * relU * (10 - 15 * relU + 6 * relU * relU);
       const pT = hRelHave
         ? { x: hRelP0.x + (hRelP1.x - hRelP0.x) * relS, y: hRelP0.y + (hRelP1.y - hRelP0.y) * relS }
