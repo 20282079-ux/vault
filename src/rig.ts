@@ -598,6 +598,19 @@ let hPhPrev = 0;
 let hDlCur = 0;
 let hPhCur = 0;
 let hHave = false;
+let hOffPX = 0;
+let hOffPY = 0;
+let hOffCX = 0;
+let hOffCY = 0;
+let hOffHave = false;
+let hPrevDsg = 0;
+let hDsgCur = 0;
+let hRelHave = false;
+let hRelStale = false;
+let hRelTick = -1;
+let hRelP0 = { x: 0, y: 0 };
+let hRelP1 = { x: 0, y: 0 };
+let hRelCur = { x: 0, y: 0 };
 // w277-c pass 10: the far elbow azimuth is PLANNED (audit/plan.ts: a DP over
 // the drawn 60 Hz pole ticks, the circle about the shoulder-hand chord, 3 deg
 // grid, |step| <= one grid step 0.0524 rad). AZ_PLAN[k] is the azimuth at tick
@@ -1940,6 +1953,12 @@ export function resetDrawLimit(): void {
   letgoSign = 0;
   hTickPrev = -1;
   hHave = false;
+  hOffHave = false;
+  hPrevDsg = 0;
+  hDsgCur = 0;
+  hRelHave = false;
+  hRelStale = false;
+  hRelTick = -1;
   poleFarCarry = null;
   azPrev = 0;
   azVal = 0;
@@ -2602,6 +2621,20 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const hg = poleGapAt(hx, hy); if (hg > -0.12) p += (hg + 0.12) * 3000;
         }
         const tb = Math.abs(wrap(ph - trunkDir)); if (tb > TRUNK_MAX) p += (tb - TRUNK_MAX) * 3000;
+        // w277-c pass 11: ONE continuous head path. The head's offset from the
+        // chest may move at most 0.045 m per 60 Hz tick: the solve keeps the
+        // pocket it is in and walks it, instead of hopping to the best gap.
+        if (hHave) {
+          const os = Math.hypot(hx - cx - hOffPX, hy - cy - hOffPY); if (os > 0.045) p += (os - 0.045) * 3000;
+          // w277-c pass 11: the head's depth (its side of the chest's plane)
+          // does not change sign while a drawn arm sits on the head disc.
+          const hd = ((hx - chest.x) * fwd.x + (hy - chest.y) * fwd.y) * (f.front >= 0 ? 1 : -1);
+          if (hPrevDsg !== 0 && Math.sign(hd) !== hPrevDsg) {
+            let near = false;
+            for (const a of dArms) { if (segD(hx, hy, a[0], a[1], a[2], a[3]) < 0.112 + 0.02) { near = true; break; } }
+            if (near) p += (0.08 + Math.abs(hd)) * 3000;
+          }
+        }
         return p;
       };
       const sm = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
@@ -2612,8 +2645,22 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const thN = thighDir(f.thighNear), thF = thighDir(f.thighFar);
       const bdx = -(thN.x + thF.x), bdy = -(thN.y + thF.y);
       const bl = Math.hypot(bdx, bdy) || 1;
-      const rele = sm((tp - 0.88) / 0.045);
-      const pT = { x: baseHX + (hipMid.x + (bdx / bl) * 0.72 - baseHX) * rele, y: baseHY + (hipMid.y + (bdy / bl) * 0.72 - baseHY) * rele };
+      // w277-c pass 11: the release target is ONE staged path over 0.86..0.98:
+      // the start (the undodged head) and the end (the pike-opening point) are
+      // frozen at the tick the ramp starts, and the ramp is a minimum-jerk
+      // curve, so the target itself never jumps.
+      if (!hRelHave || (tp < 0.86 && hRelStale)) { hRelHave = false; hRelStale = false; }
+      const relU = Math.max(0, Math.min(1, (tp - 0.86) / 0.12));
+      if (!hRelHave && tp >= 0.86) {
+        hRelHave = true; hRelTick = tick60; hRelStale = false;
+        hRelP0 = { x: baseHX, y: baseHY };
+        hRelP1 = { x: hipMid.x + (bdx / bl) * 0.72, y: hipMid.y + (bdy / bl) * 0.72 };
+      }
+      if (tp < 0.86) hRelStale = true;
+      const relS = relU * relU * relU * (10 - 15 * relU + 6 * relU * relU);
+      const pT = hRelHave
+        ? { x: hRelP0.x + (hRelP1.x - hRelP0.x) * relS, y: hRelP0.y + (hRelP1.y - hRelP0.y) * relS }
+        : { x: baseHX, y: baseHY };
       // the target DIRECTION from the hip: the straight-body ray (the bisector
       // of the thighs, reversed) from 0.88, the undodged head's own direction
       // before it. The preference is the angle off this ray, so along the ray
@@ -2706,7 +2753,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
       const fdl = res.dl, fph = res.ph;
       if (hTickPrev !== tick60) {
-        if (hTickPrev >= 0) { hDlPrev = hDlCur; hPhPrev = hPhCur; hHave = true; }
+        if (hTickPrev >= 0) { hDlPrev = hDlCur; hPhPrev = hPhCur; hHave = true; if (hOffHave) { hOffPX = hOffCX; hOffPY = hOffCY; hPrevDsg = hDsgCur; } }
         hTickPrev = tick60;
       }
       hDlCur = fdl; hPhCur = fph;
@@ -2714,6 +2761,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       neck = fN;
       head = { x: fN.x + Math.cos(fph) * RH, y: fN.y + Math.sin(fph) * RH };
       dodgeCur = { t: f.time, hx: head.x, hy: head.y };
+      hOffCX = head.x - cx; hOffCY = head.y - cy; hOffHave = true;
+      hRelCur = { x: pT.x, y: pT.y };
+      hDsgCur = Math.sign(((head.x - chest.x) * fwd.x + (head.y - chest.y) * fwd.y) * (f.front >= 0 ? 1 : -1));
       if (crownBand && head.y > (crownRun ? crownRun.y : -1e9)) crownRun = { t: f.time, y: head.y };
       }
       // w277-c pass 10: the azimuth table above is the plan; the old greedy
