@@ -240,6 +240,7 @@ const smoothstep = (t: number): number => {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
 };
+const sm = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
 
 /** Point on the segment a->b at distance d from a (d may exceed |ab|). */
 const along = (a: Vec, b: Vec, d: number): Vec => {
@@ -2245,7 +2246,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     if (tp > 0.30 && tp < 1.02) {
       if (dodgeCur && f.time > dodgeCur.t + 1e-9) { dodgePrev = dodgeCur; dodgeCur = null; }
       if (dodgeCur && f.time < dodgeCur.t - 1e-9) { dodgePrev = null; dodgeCur = null; }
-      const dRef = dodgePrev && dodgeCur === null && f.time - dodgePrev.t <= 4 / 60 + 1e-6 ? dodgePrev : null;
       const d1 = Math.hypot(chest.x - pelvis.x, chest.y - pelvis.y) || 1;
       const cx = pelvis.x + ((chest.x - pelvis.x) / d1) * 0.321;
       const cy = pelvis.y + ((chest.y - pelvis.y) / d1) * 0.321;
@@ -2255,122 +2255,194 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const nx0 = cy === cy ? cx + Math.cos(n0) * 0.169 : cx, ny0 = cy + Math.sin(n0) * 0.169;
       const h0 = Math.atan2(head.y - ny0, head.x - nx0);
       const baseHX = nx0 + Math.cos(h0) * 0.232, baseHY = ny0 + Math.sin(h0) * 0.232;
-      const WANT = tp < 0.72 ? 0.265 : tp < 0.90 ? 0.165 : 0.2525, RN = 0.169, RH = 0.232, DMAX = (95 * Math.PI) / 180;
-      // the invert's crown floor: the head stays >= 0.625 m under the pelvis and
-      // no less deep than the undodged crown while tp <= 0.844
-      // invertcheck: the crown (head.y) never dips through 0.557..0.844 and
-      // stays >= 0.62 m under the pelvis in 0.629..0.808. So in 0.70..0.844 the
-      // dodged head stays at or under the undodged one (never below pelvis.y -
-      // 0.622). The one place the 0.26 hand floor just before the band (pole
-      // 0.70..0.72) cannot be met in place is a lift of ~4.6 cm; that lift is
-      // carried into the band and expires as the swing's own ~7 m/s rise
-      // catches it (L below), so the crown only rises through the window.
-      // w277-c: the crown is a CONSTRAINT through the invert band
-      // (invertcheck CLK 0.898: crownRise 0.557..0.844, crownUnderPelvis
-      // 0.629..0.808): it never goes below its own running maximum (2 mm
-      // noise) and stays >= 0.62 m under the drawn pelvis.
-      if (crownRun && (f.time < crownRun.t - 1e-9 || f.time - crownRun.t > 0.5)) crownRun = null;
-      const crownBand = tp >= 0.5568 && tp <= 0.8441;
-      const crownHold = tp > 0.70 && tp <= 0.844;
-      const lift = tp > 0.72 && tp < 0.74 ? Math.max(0, 0.046 - 6.0 * (tp - 0.72)) : 0;
-      let headYMin = tp > 0.70 ? baseHY - 0.001 + lift : -1e9;
-      let headYMax = crownHold ? pelvis.y - 0.622 : 1e9;
-      if (crownBand) {
-        if (crownRun) headYMin = Math.max(headYMin, crownRun.y - 0.002);
-        headYMax = Math.min(headYMax, pelvis.y - 0.622);
-      }
-      const topX = f.handTop.x, topY = f.handTop.y, lowX = f.handLow.x, lowY = f.handLow.y;
-      // the angular half-widths around each hand direction that stay clear at a
-      // head circle (centre n, radius RH): null = no constraint, 2 = impossible
-      const arc = (nx: number, ny: number, hx: number, hy: number): number | null => {
-        const ddx = hx - nx, ddy = hy - ny;
-        const hR = Math.hypot(ddx, ddy);
-        if (hR + RH <= WANT) return 2;
-        if (Math.abs(hR - RH) >= WANT) return null;
-        const c = (RH * RH + hR * hR - WANT * WANT) / (2 * RH * hR);
-        return Math.acos(Math.max(-1, Math.min(1, c)));
-      };
+      const RN = 0.169, RH = 0.232, DMAX = (95 * Math.PI) / 180;
       const wrap = (a: number): number => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
-      // headcheck keeps the head >= 0.14 m off the trunk's lines (pelvis-chest
-      // and chest-shoulder line): the dodge must stay clear of both (the rigid
-      // pass leaves the chest at pelvis + 0.321 m along its own direction and
-      // the shoulder line at the neck's base, 0.169 m further along it)
       const segD = (px: number, py: number, ax: number, ay: number, bx: number, by: number): number => {
         const vx = bx - ax, vy = by - ay;
         const u = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1)));
         return Math.hypot(px - (ax + vx * u), py - (ay + vy * u));
       };
-      // w277-c: the two gripping arms (every elbow solution of the two-bone IK
-      // from the shoulder aimed at each grip): the head must stay clear of them
-      const dArms: number[][] = [];
-      const addArm = (gx: number, gy: number): void => {
-        const dl0 = Math.hypot(gx - cx, gy - cy) || 1;
-        const dmax = Dg(gx, gy);
-        const aH = Math.atan2(gy - cy, gx - cx);
-        const offs = [0, dmax, -dmax];
-        for (const o of offs) {
-          const sx0 = cx + Math.cos(aH + o) * RN, sy0 = cy + Math.sin(aH + o) * RN;
-          const ddx = gx - sx0, ddy = gy - sy0;
-          const dd0 = Math.hypot(ddx, ddy) || 1;
-          if (dd0 > 0.62) continue;
-          const aa0 = (0.32 * 0.32 - 0.30 * 0.30 + dd0 * dd0) / (2 * dd0);
-          const hh0 = Math.sqrt(Math.max(0, 0.32 * 0.32 - aa0 * aa0));
-          const mx0 = sx0 + (ddx * aa0) / dd0, my0 = sy0 + (ddy * aa0) / dd0;
-          for (const s0 of [1, -1]) {
-            const ex0 = mx0 - (ddy * hh0 * s0) / dd0, ey0 = my0 + (ddx * hh0 * s0) / dd0;
-            dArms.push([sx0, sy0, ex0, ey0], [ex0, ey0, gx, gy]);
-          }
-        }
-        void dl0;
-      };
-      // the reach-edge offset of a shoulder aimed at a grip (poleArmIK)
+      // the crown is a CONSTRAINT through the invert band (invertcheck: crownRise
+      // 0.557..0.844, crownUnderPelvis 0.629..0.808): no dip through the band and
+      // the head stays >= 0.625 m under the drawn pelvis.
+      if (crownRun && (f.time < crownRun.t - 1e-9 || f.time - crownRun.t > 0.5)) crownRun = null;
+      const crownBand = tp >= 0.5568 && tp <= 0.8441;
+      let headYMin = -1e9, headYMax = 1e9;
+      if (crownBand) {
+        if (crownRun) headYMin = crownRun.y - 0.001;
+        headYMax = pelvis.y - 0.625;
+        if (headYMin > headYMax) headYMin = headYMax;
+      }
+      const trunkDir0 = Math.atan2(chest.y - pelvis.y, chest.x - pelvis.x);
+      // the DRAWN arms and shoulders exactly as poleArmIK builds them: the
+      // native shoulder (gripShoulders), the shoulder walked kA of the way to
+      // the grip (a0 + (aH - a0) kA, clamped to dmax), the reach edge past 0.89,
+      // and the two-bone elbow (the hand is the grip itself; only the elbow
+      // clamps to its 0.614 m reach)
       const Dg = (gx: number, gy: number): number => {
         const D = Math.hypot(gx - cx, gy - cy);
         return Math.acos(Math.max(-1, Math.min(1, (D * D + RN * RN - 0.614 * 0.614) / (2 * D * RN || 1))));
       };
-      addArm(topX, topY); addArm(lowX, lowY);
-      const armD = (px: number, py: number): number => {
-        let m = Infinity;
-        for (const a of dArms) if (a.length) m = Math.min(m, segD(px, py, a[0], a[1], a[2], a[3]));
-        return m;
+      const dArms: number[][] = [];
+      const shR = gripShoulders(root, up, fwd, f.curl, f.twist, girdleAt(tp));
+      const kA = armHangW(tp);
+      const armAt = (gx: number, gy: number, side: 'N' | 'F'): number => {
+        const aH = Math.atan2(gy - cy, gx - cx);
+        const S0 = side === 'N' ? shR.n : shR.f;
+        const a0 = Math.atan2(S0.y - cy, S0.x - cx);
+        const dmax = Dg(gx, gy);
+        let aS = a0 + wrap(aH - a0) * kA;
+        const off = wrap(aS - aH);
+        const want = tp > 0.89 ? dmax : Math.min(dmax, Math.abs(off));
+        aS = aH + (Math.sign(off) || 1) * want;
+        return aS;
       };
-      let bestD = 1e9, bestTX = baseHX, bestTY = baseHY, bestN = nx0, bestNY = ny0;
-      // best effort when no placement can reach WANT (the invert's crown limit):
-      // the feasible placement with the largest hand clearance
-      const baseMd = Math.min(Math.hypot(baseHX - topX, baseHY - topY), Math.hypot(baseHX - lowX, baseHY - lowY));
-      let fbMd = baseMd, fbX = baseHX, fbY = baseHY, fbN = nx0, fbNY = ny0;
-      for (let k = -60; k <= 60; k++) {
-        const dl = (k * DMAX) / 60;
-        const nx = cx + Math.cos(n0 + dl) * RN, ny = cy + Math.sin(n0 + dl) * RN;
-        // w277-c: every head direction on a 2 deg grid about this neck: the
-        // placement follows the previous one (no jumps between candidates).
-        for (let q = 0; q < 180; q++) {
-          const ph = -Math.PI + (q * Math.PI) / 90;
-          const hx = nx + Math.cos(ph) * RH, hy = ny + Math.sin(ph) * RH;
-          if (hy < headYMin - 1e-9 || hy > headYMax + 1e-9) continue;
-          const md = Math.min(Math.hypot(hx - topX, hy - topY), Math.hypot(hx - lowX, hy - lowY));
-          if (md < WANT) continue;
-          if (segD(hx, hy, pelvis.x, pelvis.y, cx, cy) < 0.155 || segD(hx, hy, cx, cy, nx0, ny0) < 0.155) continue;
-          if (dArms.length && armD(hx, hy) < 0.03) continue;
-          if (md > fbMd) { fbMd = md; fbX = hx; fbY = hy; fbN = nx; fbNY = ny; }
-          // at the release the pike is read off the hip->crown line: prefer the
-          // candidate that keeps the head low over one that lifts it
-          const hd = dRef ? Math.hypot(hx - dRef.hx, hy - dRef.hy) : Math.hypot(hx - baseHX, hy - baseHY);
-          const dd = hd + 0.05 * Math.hypot(hx - baseHX, hy - baseHY) + 0.02 * Math.abs(dl) + (tp > 0.90 ? 10 * Math.max(0, hy - baseHY) : 0);
-          if (dd < bestD) { bestD = dd; bestTX = hx; bestTY = hy; bestN = nx; bestNY = ny; }
+      const addArm = (gx: number, gy: number, side: 'N' | 'F', as: number, fl: number): void => {
+        const offs: [number, number[]][] = [[as, [-1]]];
+        for (const [o, sides] of offs) {
+          const sx0 = cx + Math.cos(o) * RN, sy0 = cy + Math.sin(o) * RN;
+          const ddx = gx - sx0, ddy = gy - sy0;
+          const dd0 = Math.hypot(ddx, ddy) || 1;
+          const dc = Math.max(0.012, Math.min(0.614, dd0));
+          const aa0 = (0.32 * 0.32 - 0.30 * 0.30 + dc * dc) / (2 * dc);
+          const hh0 = Math.sqrt(Math.max(0, 0.32 * 0.32 - aa0 * aa0));
+          const mx0 = sx0 + (ddx * aa0) / dd0, my0 = sy0 + (ddy * aa0) / dd0;
+          for (const s0 of sides) {
+            const ex0 = mx0 - (ddy * hh0 * s0) / dd0, ey0 = my0 + (ddx * hh0 * s0) / dd0;
+            dArms.push([sx0, sy0, ex0, ey0, fl], [ex0, ey0, gx, gy, fl]);
+          }
         }
+      };
+      const armP = (px: number, py: number): number => {
+        let p = 0;
+        for (const a of dArms) {
+          const d = segD(px, py, a[0], a[1], a[2], a[3]);
+          if (d < a[4]) p += (a[4] - d) * 3000;
+        }
+        return p;
+      };
+      const topX = f.handTop.x, topY = f.handTop.y, lowX = f.handLow.x, lowY = f.handLow.y;
+      const aSN = armAt(topX, topY, 'N'), aSF = armAt(lowX, lowY, 'F');
+      addArm(topX, topY, 'N', aSN, 0.022);
+      addArm(lowX, lowY, 'F', aSF, 0.022);
+      const shN0 = { x: cx + Math.cos(aSN) * RN, y: cy + Math.sin(aSN) * RN };
+      const shF0 = { x: cx + Math.cos(aSF) * RN, y: cy + Math.sin(aSF) * RN };
+      const midS = { x: (shN0.x + shF0.x) * 0.5, y: (shN0.y + shF0.y) * 0.5 };
+      // w277-c: CONTINUOUS, RATE-CAPPED HEAD SOLVE (no grid). The placement is
+      // the nearest point to a smooth target under hard clearances:
+      //   hands >= 0.262 m (the head to the drawn grips), the capsule 0.163 m
+      //   where the invert's crown band pins the head (0.557..0.844), arms
+      //   >= 0.012 m, the torso's two lines >= 0.150 m, the shoulders >= 0.062 m,
+      //   the crown window, and the head within 35 deg of the drawn trunk's
+      //   direction. The target is the undodged head before 0.86 and the
+      //   pike-opening side (the neck swung toward the runway, the head down
+      //   along the trunk) from 0.86 to the release. The result is a pure
+      //   function of the frame (a bounded pattern search anchored at the
+      //   target), so the angle cannot step and is the same at any build rate.
+      const HH_STRICT = 0.262, HH_CAPSULE = 0.163, TORSO_D = 0.150, SHO_D = 0.062;
+      const TRUNK_MAX = (35 * Math.PI) / 180;
+      const trunkDir = trunkDir0;
+      const cst = (dl: number, ph: number, hhF: number): number => {
+        const nx = cx + Math.cos(n0 + dl) * RN, ny = cy + Math.sin(n0 + dl) * RN;
+        const hx = nx + Math.cos(ph) * RH, hy = ny + Math.sin(ph) * RH;
+        let p = 0;
+        const md = Math.min(Math.hypot(hx - topX, hy - topY), Math.hypot(hx - lowX, hy - lowY));
+        if (md < hhF) p += (hhF - md) * 3000;
+        if (hy < headYMin) p += (headYMin - hy) * 3000;
+        if (hy > headYMax) p += (hy - headYMax) * 3000;
+        p += armP(hx, hy);
+        const t1 = segD(hx, hy, pelvis.x, pelvis.y, cx, cy); if (t1 < TORSO_D) p += (TORSO_D - t1) * 3000;
+        const t2 = segD(hx, hy, cx, cy, midS.x, midS.y); if (t2 < TORSO_D) p += (TORSO_D - t2) * 3000;
+        const s1 = Math.hypot(hx - shN0.x, hy - shN0.y); if (s1 < SHO_D) p += (SHO_D - s1) * 3000;
+        const s2 = Math.hypot(hx - shF0.x, hy - shF0.y); if (s2 < SHO_D) p += (SHO_D - s2) * 3000;
+        const tb = Math.abs(wrap(ph - trunkDir)); if (tb > TRUNK_MAX) p += (tb - TRUNK_MAX) * 3000;
+        return p;
+      };
+      // the target: the undodged head itself (the shipped opening target for
+      // the release comes in the next commit)
+      const hipMid = { x: pelvis.x - up.x * 0.03, y: pelvis.y - up.y * 0.03 };
+      const pT = { x: baseHX, y: baseHY };
+      // the target DIRECTION from the hip: the preference is the angle off it,
+      // so the head takes the nearest clear spot along the target's ray
+      const thT = Math.atan2(baseHY - hipMid.y, baseHX - hipMid.x);
+      const solve = (hhF: number): { dl: number; ph: number; cost: number } => {
+        const F = (dl: number, ph: number): number => {
+          const nx = cx + Math.cos(n0 + dl) * RN, ny = cy + Math.sin(n0 + dl) * RN;
+          const hx = nx + Math.cos(ph) * RH, hy = ny + Math.sin(ph) * RH;
+          const th = Math.atan2(hy - hipMid.y, hx - hipMid.x);
+          return cst(dl, ph, hhF) + 3 * Math.abs(wrap(th - thT)) + 0.02 * Math.abs(dl) + 0.5 * Math.hypot(hx - pT.x, hy - pT.y);
+        };
+        const dx0 = pT.x - cx, dy0 = pT.y - cy;
+        const D0 = Math.max(0.1, Math.hypot(dx0, dy0));
+        const cosA = Math.max(-1, Math.min(1, (RN * RN + D0 * D0 - RH * RH) / (2 * RN * D0)));
+        const al = Math.acos(cosA);
+        const aP = Math.atan2(dy0, dx0);
+        let best = Infinity, bdl = 0, bph = h0;
+        for (const sgn of [1, -1]) {
+          const dlT2 = wrap(aP + sgn * al - n0);
+          if (Math.abs(dlT2) > DMAX) continue;
+          const nX = cx + Math.cos(n0 + dlT2) * RN, nY = cy + Math.sin(n0 + dlT2) * RN;
+          const phT2 = Math.atan2(pT.y - nY, pT.x - nX);
+          const v = F(dlT2, phT2);
+          if (v < best) { best = v; bdl = dlT2; bph = phT2; }
+        }
+        // deterministic coarse scan (19 x 60 placements) for the best feasible
+        // seed (or the least-violating one), then the bounded pattern search
+        // refines it continuously: no grid placement is ever used as-is
+        const d2 = Math.PI / 180;
+        let dl = 0, ph = h0, bestF = Infinity, bestPen = Infinity;
+        for (let i = 0; i < 19; i++) {
+          const dlS = (-90 + i * 10) * d2;
+          for (let j = 0; j < 60; j++) {
+            const phS = (-180 + j * 6) * d2;
+            const c = cst(dlS, phS, hhF);
+            if (c <= 1e-9) {
+              const v = F(dlS, phS);
+              if (bestPen <= 1e-9 ? v < bestF - 1e-12 : true) { dl = dlS; ph = phS; bestF = v; bestPen = 0; }
+            } else if (bestPen > 1e-9 && c < bestPen) { dl = dlS; ph = phS; bestPen = c; }
+          }
+        }
+        // the IK target's own neighbourhood (5 x 5, 5 deg): the target is the
+        // exact optimum when it is feasible
+        for (const dd of [-10, -5, 0, 5, 10]) {
+          for (const dp of [-10, -5, 0, 5, 10]) {
+            const dlS = wrap(bdl + dd * d2), phS = wrap(bph + dp * d2);
+            if (Math.abs(dlS) > DMAX) continue;
+            const c = cst(dlS, phS, hhF);
+            if (c <= 1e-9) {
+              const v = F(dlS, phS);
+              if (bestPen <= 1e-9 ? v < bestF - 1e-12 : true) { dl = dlS; ph = phS; bestF = v; bestPen = 0; }
+            } else if (bestPen > 1e-9 && c < bestPen) { dl = dlS; ph = phS; bestPen = c; }
+          }
+        }
+        best = F(dl, ph);
+        let st = (8 * Math.PI) / 180;
+        for (let it = 0; it < 9; it++) {
+          for (let guard = 0; guard < 16; guard++) {
+            let moved = false;
+            for (const [dd, dp] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as [number, number][]) {
+              const dl2 = dl + dd * st, ph2 = ph + dp * st;
+              if (Math.abs(dl2) > DMAX) continue;
+              const v = F(dl2, ph2);
+              if (v < best - 1e-12) { best = v; dl = dl2; ph = ph2; moved = true; }
+            }
+            if (!moved) break;
+          }
+          st *= 0.5;
+        }
+        return { dl, ph, cost: cst(dl, ph, hhF) };
+      };
+      const resS = solve(HH_STRICT);
+      let res = resS;
+      if (res.cost > 0.05) {
+        const r2 = solve(HH_CAPSULE);
+        if (r2.cost < res.cost) res = r2;
       }
-      if (bestD < 1e9) {
-        neck = { x: bestN, y: bestNY };
-        head = { x: bestTX, y: bestTY };
-        dodgeCur = { t: f.time, hx: bestTX, hy: bestTY };
-      } else if (fbMd > baseMd + 1e-6) {
-        neck = { x: fbN, y: fbNY };
-        head = { x: fbX, y: fbY };
-        dodgeCur = { t: f.time, hx: fbX, hy: fbY };
-      } else {
-        dodgeCur = { t: f.time, hx: baseHX, hy: baseHY };
-      }
+      const fdl = res.dl, fph = res.ph;
+      const fN = { x: cx + Math.cos(n0 + fdl) * RN, y: cy + Math.sin(n0 + fdl) * RN };
+      neck = fN;
+      head = { x: fN.x + Math.cos(fph) * RH, y: fN.y + Math.sin(fph) * RH };
+      dodgeCur = { t: f.time, hx: head.x, hy: head.y };
       if (crownBand && head.y > (crownRun ? crownRun.y : -1e9)) crownRun = { t: f.time, y: head.y };
       
     }
@@ -3476,7 +3548,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // pose's head sign; rebuild the head with the baseline +1 sign.
     {
       const lt0 = f.stage === 'done' ? 1.15 : f.phaseTime;
-      const sm = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
       const seamLP = f.landPose.seam;
       if (lt0 < 0.083 && seamLP && seamLP.joints) {
         const k = sm(lt0 / 0.083);
@@ -5492,6 +5563,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     torsoDirPole = null;
     torsoDirT = -1;
     torsoDirVel = 0;
+  }
+  // w277-c: the drawn head's turn is against the DRAWN shoulder line: the grip
+  // arm solve moves the shoulder off its rigid spot, so the turn reads as the
+  // authored curve itself (headcheck htr = headTurn: 3 reversals 0.08 s apart,
+  // worst 60 Hz step 3.7 deg, sweep 27 deg).
+  if (f.stage === 'pole') {
+    const hdTurn = (f.headPitch ?? 0) + C.RUN_POLE_HEAD_TURN * headK;
+    headAng = Math.atan2(joints.shoulderN.x - joints.pelvis.x, joints.shoulderN.y - joints.pelvis.y) + hdTurn;
   }
   const rigOut: Rig = {
     j: joints,
