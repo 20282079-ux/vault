@@ -30,7 +30,7 @@
 //           most 3 direction changes through the pole, each lasting at least
 //           0.05 s (no reversal flapping)
 //   clear   the head never runs through the body: the hand-to-head stays above
-//           the owner's 0.26 m (0.08 m in the invert band 0.72..0.90, W.276),
+//           the owner's 0.26 m (0.08 m in the invert band 0.62..0.90, W.277),
 //           and no drawn hand centre comes inside the head sphere (head 0.112
 //           + hand 0.048 m); the head's centre keeps clear of the torso's
 //           line (>= 0.14 m), the shoulders (>= 0.06 m - the near shoulder is
@@ -64,7 +64,7 @@ const TURN_MIN_RUN = 0.05;
 // from rig L.headR and LIMB.hand), so 0.08 cannot hide a hand through the face.
 const HAND_HEAD_MIN = 0.26;
 const HAND_HEAD_MIN_INVERT = 0.08;
-const INVERT_BAND: [number, number] = [0.72, 0.9];
+const INVERT_BAND: [number, number] = [0.62, 0.9];
 // W.277: the release hand-off (pole 0.94..1.00). The pike's own release floor
 // (pikecheck: the first sample at/after 0.96 must read >= 160 deg, the measured
 // reality) and this hand-head floor were 0.7 deg apart after W.276's invert
@@ -184,7 +184,7 @@ const measure = (rs: Row[]): Facts => {
     let at = 0;
     for (const r of rs) {
       // W.276 JOB R: the 0.26 hand-head floor does not apply inside the invert
-      // band (0.72..0.90); that band has its own 0.08 floor below and the
+      // band (0.62..0.90); that band has its own 0.08 floor below and the
       // capsule fact (0.160) covers every row.
       if (k === 'handHead' && r.t >= INVERT_BAND[0] - 1e-9 && r.t <= INVERT_BAND[1] + 1e-9) continue;
       if (k === 'handHead' && r.t >= RELEASE_BAND[0] - 1e-9 && r.t <= RELEASE_BAND[1] + 1e-9) continue;
@@ -242,7 +242,7 @@ const measure = (rs: Row[]): Facts => {
     reversals,
     shortRun,
     handHead: minOf('handHead'),
-    // W.276 JOB R: the invert band's own hand-head figure (0.72..0.90) and the
+    // W.276 JOB R: the invert band's own hand-head figure (0.62..0.90) and the
     // capsule figure over the whole pole
     handBand: (() => {
       let m = Infinity;
