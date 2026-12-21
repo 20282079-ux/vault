@@ -1860,6 +1860,39 @@ export function farElbowAzimuth(): number {
   return azVal;
 }
 
+// w277-c pass 12: the AUTHORED head pose 0.55..1.05. The head's offset from
+// the chest is a key table at the 60 Hz poles, interpolated with the monotone
+// cubic (Fritsch-Carlson) used by the other tables; it replaces the pocket
+// solve inside the window, blended over 0.02 s at each end.
+// [pole, offset x, offset y] (offset = head - chest, world axes)
+const HEAD_KEYS: [number, number, number][] = [
+  [0.55, -0.219, -0.329], [0.60, 0.000, -0.401], [0.62, -0.003, -0.378], [0.64, -0.005, -0.326],
+  [0.66, -0.118, -0.315], [0.68, -0.155, -0.347], [0.70, 0.207, -0.343], [0.75, 0.175, -0.361],
+  [0.80, 0.14, -0.34], [0.838, 0.045, -0.30], [0.871, -0.04, -0.325], [0.888, -0.10, -0.336],
+  [0.90, -0.187, -0.336], [0.93, -0.268, -0.152], [0.954, -0.188, -0.182], [1.00, -0.165, -0.267], [1.05, -0.156, -0.366],
+];
+function headPchip(ci: number, x: number): number {
+  const xs = HEAD_KEYS.map((k) => k[0]);
+  const ys = HEAD_KEYS.map((k) => k[ci]);
+  const n = xs.length;
+  if (x <= xs[0]) return ys[0];
+  if (x >= xs[n - 1]) return ys[n - 1];
+  const h: number[] = [], d: number[] = [];
+  for (let i = 0; i < n - 1; i++) { h.push(xs[i + 1] - xs[i]); d.push((ys[i + 1] - ys[i]) / h[i]); }
+  const m: number[] = new Array(n).fill(0);
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    if (d[i - 1] * d[i] <= 0) m[i] = 0;
+    else { const w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1]; m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]); }
+  }
+  let k = 0; while (k < n - 2 && x > xs[k + 1]) k++;
+  const t = (x - xs[k]) / h[k], t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * ys[k] + (t3 - 2 * t2 + t) * h[k] * m[k] + (-2 * t3 + 3 * t2) * ys[k + 1] + (t3 - t2) * h[k] * m[k + 1];
+}
+export function headAuth(tp: number): { x: number; y: number } {
+  return { x: headPchip(1, tp), y: headPchip(2, tp) };
+}
+
 // w277-c pass 10: the pole-stage painter order comes from DEPTH, not from a
 // hardcoded window. The drawn head disc and each drawn arm capsule that
 // overlap (disc gap < 0) are ordered along the camera's view axis: depth(p) =
@@ -2713,6 +2746,19 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const fN = { x: cx + Math.cos(n0 + fdl) * RN, y: cy + Math.sin(n0 + fdl) * RN };
       neck = fN;
       head = { x: fN.x + Math.cos(fph) * RH, y: fN.y + Math.sin(fph) * RH };
+      // w277-c pass 12: inside 0.55..1.05 the pose is the authored table, blended
+      // in over 0.55..0.57 and out over 1.03..1.05.
+      if (tp >= 0.55 && tp <= 1.05) {
+        const wIn = Math.max(0, Math.min(1, (tp - 0.55) / 0.02));
+        const wOut = Math.max(0, Math.min(1, (tp - 1.03) / 0.02));
+        const w = Math.min(wIn, 1 - wOut);
+        const a = headAuth(tp);
+        const oS = { x: head.x - chest.x, y: head.y - chest.y };
+        const o = { x: oS.x + (a.x - oS.x) * w, y: oS.y + (a.y - oS.y) * w };
+        const om = Math.hypot(o.x, o.y) || 1;
+        head = { x: chest.x + o.x, y: chest.y + o.y };
+        neck = { x: chest.x + o.x * (1 - RH / om), y: chest.y + o.y * (1 - RH / om) };
+      }
       dodgeCur = { t: f.time, hx: head.x, hy: head.y };
       if (crownBand && head.y > (crownRun ? crownRun.y : -1e9)) crownRun = { t: f.time, y: head.y };
       }
