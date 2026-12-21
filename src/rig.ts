@@ -15,7 +15,7 @@
 
 import { AIR_POSE_K, C, foamTopAt, type Frame, type Vec } from './sim';
 import { noteAirLandSeam } from './landpose';
-import { polePath, polePointOn } from './pole';
+import { polePath, polePointOn, poleTop } from './pole';
 
 export const L = {
   hipToShoulder: 0.5,
@@ -583,6 +583,16 @@ let dodgeCur: { t: number; hx: number; hy: number } | null = null;
 /** w277-c: the drawn crown's running maximum through the invert band (invertcheck:
  *  the crown only lifts through 0.62*CLK..0.94*CLK, CLK 0.898). */
 let crownRun: { t: number; y: number } | null = null;
+// w277-c: far elbow azimuth (the elbow's place on its circle about the far
+// shoulder-hand chord). azVal = the value chosen at the last 60 Hz tick, azPrev
+// = the value this tick's build uses in the solve (fixed within a tick, so the
+// pose is a function of the 60 Hz tick).
+let azTick = -1;
+let azPrev = 0;
+let azVal = 0;
+let azDir = 0;
+let azFlipTick = -1e9;
+let poleFarCarry: { S: Vec; E: Vec; t: number } | null = null;
 
 export function gripShift(
   root: Vec,
@@ -886,7 +896,7 @@ const wrapPi = (a: number): number => {
  *  the grip the shoulder holds the reach edge on the side that keeps the
  *  elbow nearest the chain's own elbow. The elbow is the exact two-bone IK
  *  (L.upperArm + L.foreArm); the hand is H exactly (no clamp, no stretch). */
-function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge = false) {
+function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge = false, az = 0, latW: Vec | null = null, s0In?: number) {
   const rr = 0.169, uu = L.upperArm, ff = L.foreArm;
   const maxR = uu + ff - 0.006;
   const minR = Math.abs(uu - ff) + 0.012;
@@ -898,7 +908,7 @@ function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: 
   const a0 = Math.atan2(S0.y - C.y, S0.x - C.x);
   const cosMax = Math.max(-1, Math.min(1, (D * D + rr * rr - maxR * maxR) / (2 * D * rr)));
   const dmax = Math.acos(cosMax);
-  const s0 = Math.sign((H.x - S0.x) * (E0.y - S0.y) - (H.y - S0.y) * (E0.x - S0.x)) || 1;
+  const s0 = s0In ?? (Math.sign((H.x - S0.x) * (E0.y - S0.y) - (H.y - S0.y) * (E0.x - S0.x)) || 1);
   const ik = (aS: number) => {
     const S = { x: C.x + Math.cos(aS) * rr, y: C.y + Math.sin(aS) * rr };
     const dx = H.x - S.x, dy = H.y - S.y;
@@ -924,7 +934,23 @@ function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: 
   const sg = Math.hypot(p1.E.x - E0.x, p1.E.y - E0.y) <= Math.hypot(p2.E.x - E0.x, p2.E.y - E0.y) ? 1 : -1;
   const want = forceEdge ? dmax : Math.min(dmax, Math.abs(off));
   aS = aH + (Math.sign(off) || sg) * want;
-  return ik(aS);
+  const out = ik(aS);
+  // w277-c: THE FAR ELBOW AZIMUTH. Shoulder and hand are fixed, so the elbow
+  // lies on its circle about their chord: same arm lengths, same reach. az = 0
+  // is the drawn two-bone bend; az turns the elbow about the chord toward the
+  // lateral axis (drawn as latW = fwd * lat), which foreshortens the drawn arm.
+  if (side === 'F' && az !== 0 && latW) {
+    const dx = H.x - out.S.x, dy = H.y - out.S.y;
+    const dd = Math.hypot(dx, dy) || 1;
+    const ux = dx / dd, uy = dy / dd;
+    const tt = (out.E.x - out.S.x) * ux + (out.E.y - out.S.y) * uy;
+    const qx = out.S.x + ux * tt, qy = out.S.y + uy * tt;
+    const rx = out.E.x - qx, ry = out.E.y - qy;
+    const hh = Math.hypot(rx, ry);
+    const ca = Math.cos(az), sa = Math.sin(az);
+    out.E = { x: qx + rx * ca + latW.x * hh * sa, y: qy + ry * ca + latW.y * hh * sa };
+  }
+  return out;
 }
 
 function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: number; lag: number; headOff: number } {
@@ -1707,6 +1733,9 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       const shKey = side === 'N' ? 'shN' : 'shF';
       const upKey = side === 'N' ? 'upN' : 'upF';
       const foKey = side === 'N' ? 'foN' : 'foF';
+      // w277-c: the governor angles (and the carried elbow side) stay on the
+      // plain two-bone IK; the far elbow azimuth is applied to the drawn joints
+      // below (the bare pole-arm build), so the carried side cannot flip.
       const put = poleArmIK(j, C, side, H, kA, f.phaseTime > 0.89);
       j[`shoulder${side}`] = put.S;
       j[`elbow${side}`] = put.E;
@@ -1809,6 +1838,11 @@ export function drawLimitFrames(): number {
   return dlFrames;
 }
 /** W.188: forget the limiter's history (a new run). */
+// w277-c: the far elbow azimuth chosen at the last 60 Hz tick (tools read it)
+export function farElbowAzimuth(): number {
+  return azVal;
+}
+
 export function resetDrawLimit(): void {
   dlState = null;
   dlFrames = 0;
@@ -1816,6 +1850,12 @@ export function resetDrawLimit(): void {
   dodgePrev = null;
   dodgeCur = null;
   crownRun = null;
+  azTick = -1;
+  poleFarCarry = null;
+  azPrev = 0;
+  azVal = 0;
+  azDir = 0;
+  azFlipTick = -1e9;
   gvState = null;
   landNearOff = null;
   airLateStart = null;
@@ -2243,9 +2283,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // (pikecheck reads the trunk as hip->crown).
   if (f.stage === 'pole' && f.handTop && f.handLow) {
     const tp = f.phaseTime;
-    if (tp > 0.30 && tp < 1.02) {
-      if (dodgeCur && f.time > dodgeCur.t + 1e-9) { dodgePrev = dodgeCur; dodgeCur = null; }
-      if (dodgeCur && f.time < dodgeCur.t - 1e-9) { dodgePrev = null; dodgeCur = null; }
+    if (tp < 1.02) {
+      if (tp > 0.30 && dodgeCur && f.time > dodgeCur.t + 1e-9) { dodgePrev = dodgeCur; dodgeCur = null; }
+      if (tp > 0.30 && dodgeCur && f.time < dodgeCur.t - 1e-9) { dodgePrev = null; dodgeCur = null; }
       const d1 = Math.hypot(chest.x - pelvis.x, chest.y - pelvis.y) || 1;
       const cx = pelvis.x + ((chest.x - pelvis.x) / d1) * 0.321;
       const cy = pelvis.y + ((chest.y - pelvis.y) / d1) * 0.321;
@@ -2325,10 +2365,70 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const topX = f.handTop.x, topY = f.handTop.y, lowX = f.handLow.x, lowY = f.handLow.y;
       const aSN = armAt(topX, topY, 'N'), aSF = armAt(lowX, lowY, 'F');
       addArm(topX, topY, 'N', aSN, ARM_D);
-      addArm(lowX, lowY, 'F', aSF, ARM_D);
+      // w277-c: THE FAR ELBOW AZIMUTH base. The far shoulder is fixed on the
+      // 0.169 circle (armAt), the far hand is the low grip, so the elbow lies on
+      // its circle about the chord: same arm lengths, same reach. farE0 is the
+      // drawn 2-bone bend (side -1, the drawn far bend through 0.60..0.90), Q
+      // its foot on the chord, h its height; the lateral axis is drawn as
+      // fwd * lat (lat = 0.12 + 0.88 |up.y|, the rig's own lateral factor).
+      const lat0 = 0.12 + 0.88 * Math.abs(up.y);
+      const farS = { x: cx + Math.cos(aSF) * RN, y: cy + Math.sin(aSF) * RN };
+      const farDd = Math.hypot(lowX - farS.x, lowY - farS.y) || 1;
+      const farUx = (lowX - farS.x) / farDd, farUy = (lowY - farS.y) / farDd;
+      const farCl = Math.max(0.012, Math.min(0.614, farDd));
+      const farA = (0.32 * 0.32 - 0.30 * 0.30 + farCl * farCl) / (2 * farCl);
+      const farH = Math.sqrt(Math.max(0, 0.32 * 0.32 - farA * farA));
+      const farQ = { x: farS.x + farUx * farA, y: farS.y + farUy * farA };
+      const farE0 = { x: farQ.x + farUy * farH, y: farQ.y - farUx * farH };
+      const farElbow = (az: number): { x: number; y: number } => ({
+        x: farQ.x + (farE0.x - farQ.x) * Math.cos(az) + fwd.x * lat0 * farH * Math.sin(az),
+        y: farQ.y + (farE0.y - farQ.y) * Math.cos(az) + fwd.y * lat0 * farH * Math.sin(az),
+      });
+      const segU = (px: number, py: number, ax: number, ay: number, bx: number, by: number): [number, number] => {
+        const vx = bx - ax, vy = by - ay;
+        const u = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1)));
+        return [Math.hypot(px - (ax + vx * u), py - (ay + vy * u)), u];
+      };
+      // the head disc's gap to the DRAWN far arm at azimuth az: the head disc
+      // (0.112) to the upper arm (0.062 -> 0.048) and the forearm (0.045 -> 0.03)
+      const farGapAt = (hx: number, hy: number, az: number): number => {
+        const e = farElbow(az);
+        const a1 = segU(hx, hy, farS.x, farS.y, e.x, e.y);
+        const a2 = segU(hx, hy, e.x, e.y, lowX, lowY);
+        const g1 = a1[0] - 0.112 - (0.062 + (0.048 - 0.062) * a1[1]);
+        const g2 = a2[0] - 0.112 - (0.045 + (0.03 - 0.045) * a2[1]);
+        return Math.min(g1, g2);
+      };
+      // the drawn far elbow's interior angle at azimuth az (180 = straight):
+      // the letgoarm gate keeps the drawn bend in 20..170 deg, so the tracker
+      // never takes an azimuth that would collapse the drawn elbow onto its chord
+      const farInterior = (az: number): number => {
+        const e = farElbow(az);
+        const ux1 = farS.x - e.x, uy1 = farS.y - e.y, ux2 = lowX - e.x, uy2 = lowY - e.y;
+        const c = (ux1 * ux2 + uy1 * uy2) / ((Math.hypot(ux1, uy1) * Math.hypot(ux2, uy2)) || 1);
+        return (Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI;
+      };
+      const azGapAt = (hx: number, hy: number, az: number): number => {
+        const it = farInterior(az);
+        if (it > 170 || it < 20) return -1e9;
+        return farGapAt(hx, hy, az);
+      };
+      // the far arm model at the current azimuth for the head solve: its two
+      // drawn segments with the arm floor ARM_D
+      {
+        const e = farElbow(azPrev);
+        dArms.push([farS.x, farS.y, e.x, e.y, ARM_D], [e.x, e.y, lowX, lowY, ARM_D]);
+      }
+      // the 60 Hz tick: the solve and the tracker target within a tick use the
+      // azimuth chosen at the previous tick, so the pose is a function of the tick
+      const tick60 = Math.floor(f.time * 60 + 1e-6);
+      const azNewTick = tick60 !== azTick;
+      if (azNewTick) { azPrev = azVal; azTick = tick60; }
+      const azUse = azPrev;
       const shN0 = { x: cx + Math.cos(aSN) * RN, y: cy + Math.sin(aSN) * RN };
       const shF0 = { x: cx + Math.cos(aSF) * RN, y: cy + Math.sin(aSF) * RN };
       const midS = { x: (shN0.x + shF0.x) * 0.5, y: (shN0.y + shF0.y) * 0.5 };
+      if (tp > 0.30) {
       // w277-c: CONTINUOUS, RATE-CAPPED HEAD SOLVE (no grid). The placement is
       // the nearest point to a smooth target under hard clearances:
       //   hands >= 0.262 m (the head to the drawn grips), the capsule 0.163 m
@@ -2343,6 +2443,26 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       //   along the trunk) from 0.86 to the release. The result is a pure
       //   function of the frame (a bounded pattern search anchored at the
       //   target), so the angle cannot step and is the same at any build rate.
+      // w277-c: the pole's held branch (bodycheck's near branch): through the
+      // invert the neck and head stay on the runway side of the pole; the gap
+      // reward must not dodge them across the pole or under its arc.
+      const polePts = (() => {
+        if (!f.tip || !f.poleHand) return null;
+        const top = poleTop(f.tip, f.poleHand, f.bend, C.POLE_ABOVE, 8).filter((pp) => pp.y >= f.poleHand.y - 1e-9);
+        const arc = polePath(f.tip, f.poleHand, f.bend, 48).pts;
+        return [...arc, ...(top.length ? top.slice(1) : [])];
+      })();
+      const poleGapAt = (px: number, py: number): number => {
+        if (!polePts) return -9;
+        let best = NaN;
+        for (let i = 1; i < polePts.length; i++) {
+          const a = polePts[i - 1], b = polePts[i];
+          if ((a.y - py) * (b.y - py) > 0 || Math.abs(b.y - a.y) < 1e-9) continue;
+          const x = a.x + ((b.x - a.x) * (py - a.y)) / (b.y - a.y);
+          if (isNaN(best) || Math.abs(x - f.poleHand.x) < Math.abs(best - f.poleHand.x)) best = x;
+        }
+        return isNaN(best) ? -9 : px - best;
+      };
       const HH_STRICT = 0.262, HH_CAPSULE = 0.163, TORSO_D = 0.150, SHO_D = 0.062;
       const TRUNK_MAX = (35 * Math.PI) / 180;
       const trunkDir = trunkDir0;
@@ -2359,6 +2479,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const t2 = segD(hx, hy, cx, cy, midS.x, midS.y); if (t2 < TORSO_D) p += (TORSO_D - t2) * 3000;
         const s1 = Math.hypot(hx - shN0.x, hy - shN0.y); if (s1 < SHO_D) p += (SHO_D - s1) * 3000;
         const s2 = Math.hypot(hx - shF0.x, hy - shF0.y); if (s2 < SHO_D) p += (SHO_D - s2) * 3000;
+        if (tp <= 0.92) {
+          const ng = poleGapAt(nx, ny); if (ng > -0.02) p += (ng + 0.02) * 3000;
+          const hg = poleGapAt(hx, hy); if (hg > -0.12) p += (hg + 0.12) * 3000;
+        }
         const tb = Math.abs(wrap(ph - trunkDir)); if (tb > TRUNK_MAX) p += (tb - TRUNK_MAX) * 3000;
         return p;
       };
@@ -2382,7 +2506,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const nx = cx + Math.cos(n0 + dl) * RN, ny = cy + Math.sin(n0 + dl) * RN;
           const hx = nx + Math.cos(ph) * RH, hy = ny + Math.sin(ph) * RH;
           const th = Math.atan2(hy - hipMid.y, hx - hipMid.x);
-          return cst(dl, ph, hhF) + 3 * Math.abs(wrap(th - thT)) + 0.02 * Math.abs(dl) + 0.5 * Math.hypot(hx - pT.x, hy - pT.y);
+          // w277-c: from 0.65 to 0.90 the drawn far-arm disc gap is the target: a
+          // soft reward (30 per metre of gap) that outweighs the angle and
+          // distance preference but never the hard crown floor (in cst); faded
+          // in over 0.64..0.66 and out over 0.875..0.90 (the release band starts at 0.90).
+          const gw = sm((tp - 0.64) / 0.02) * (1 - sm((tp - 0.875) / 0.025));
+          return cst(dl, ph, hhF) + 3 * Math.abs(wrap(th - thT)) + 0.02 * Math.abs(dl) + 0.5 * Math.hypot(hx - pT.x, hy - pT.y) - 30 * gw * farGapAt(hx, hy, azUse);
         };
         const dx0 = pT.x - cx, dy0 = pT.y - cy;
         const D0 = Math.max(0.1, Math.hypot(dx0, dy0));
@@ -2427,22 +2556,27 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             } else if (bestPen > 1e-9 && c < bestPen) { dl = dlS; ph = phS; bestPen = c; }
           }
         }
-        best = F(dl, ph);
-        let st = (8 * Math.PI) / 180;
-        for (let it = 0; it < 9; it++) {
-          for (let guard = 0; guard < 16; guard++) {
-            let moved = false;
-            for (const [dd, dp] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as [number, number][]) {
-              const dl2 = dl + dd * st, ph2 = ph + dp * st;
-              if (Math.abs(dl2) > DMAX) continue;
-              const v = F(dl2, ph2);
-              if (v < best - 1e-12) { best = v; dl = dl2; ph = ph2; moved = true; }
+        let outDl = dl, outPh = ph;
+        {
+          let sdl = dl, sph = ph;
+          let best = F(sdl, sph);
+          let st = (8 * Math.PI) / 180;
+          for (let it = 0; it < 9; it++) {
+            for (let guard = 0; guard < 16; guard++) {
+              let moved = false;
+              for (const [dd, dp] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as [number, number][]) {
+                const dl2 = sdl + dd * st, ph2 = sph + dp * st;
+                if (Math.abs(dl2) > DMAX) continue;
+                const v = F(dl2, ph2);
+                if (v < best - 1e-12) { best = v; sdl = dl2; sph = ph2; moved = true; }
+              }
+              if (!moved) break;
             }
-            if (!moved) break;
+            st *= 0.5;
           }
-          st *= 0.5;
+          outDl = sdl; outPh = sph;
         }
-        return { dl, ph, cost: cst(dl, ph, hhF) };
+        return { dl: outDl, ph: outPh, cost: cst(outDl, outPh, hhF) };
       };
       const resS = solve(HH_STRICT);
       let res = resS;
@@ -2456,7 +2590,34 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       head = { x: fN.x + Math.cos(fph) * RH, y: fN.y + Math.sin(fph) * RH };
       dodgeCur = { t: f.time, hx: head.x, hy: head.y };
       if (crownBand && head.y > (crownRun ? crownRun.y : -1e9)) crownRun = { t: f.time, y: head.y };
-      
+      }
+      // w277-c: the far elbow azimuth tracker: one 0.06 rad step per 60 Hz tick
+      // toward the nearest azimuth on the circle that reaches the best head
+      // disc gap (within 0.5 mm) for the drawn head; a direction change waits
+      // 0.05 s (3 ticks) after the last one.
+      if (azNewTick) {
+        // hill-climb on the head disc gap: each 60 Hz tick the elbow takes a
+        // 0.06 rad step toward the better of the two neighbours on its circle;
+        // it keeps its current direction while that side is not clearly worse
+        // (2 mm hysteresis) and reverses only when it is and 0.05 s (3 ticks)
+        // has passed since the last reversal.
+        const gp = azGapAt(head.x, head.y, wrap(azVal + 0.06));
+        const gm = azGapAt(head.x, head.y, wrap(azVal - 0.06));
+        const eps = 0.004;
+        let dir = 0;
+        if (azDir !== 0) {
+          const keep = azDir > 0 ? gp >= gm - eps : gm >= gp - eps;
+          if (keep) dir = azDir;
+          else if (tick60 - azFlipTick >= 3) { dir = gp > gm ? 1 : -1; azFlipTick = tick60; }
+        } else {
+          // the first move always goes +: the early gap is flat within a
+          // millimetre, so the sign there is noise and the bare and chained
+          // builds must pick the same side
+          dir = 1;
+          azFlipTick = tick60;
+        }
+        if (dir !== 0) { azDir = dir; azVal = wrap(azVal + dir * 0.06); }
+      }
     }
   }
   // W.112: THE HEAD ROLLS ONTO THE MAT. The shoulders take the foam; the head
@@ -5552,7 +5713,22 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const J = joints as unknown as Record<string, Vec>;
     for (const side of ['N', 'F'] as const) {
       const H = side === 'N' ? f.handTop : f.handLow;
-      const put = poleArmIK(J, C, side, H, kA, f.phaseTime > 0.89);
+      const latB = 0.12 + 0.88 * Math.abs(up.y);
+      // w277-c: the far elbow's bend side is carried from the UNROTATED elbow
+      // (poleFarCarry): the azimuth rotation must not flip the carried side
+      // near the release, where the arm straightens and the side is noise.
+      let put: { S: Vec; E: Vec; aS: number; aU: number; aF: number };
+      if (side === 'F') {
+        const fc = poleFarCarry && f.time - poleFarCarry.t < 0.05 ? poleFarCarry : null;
+        const s0c = fc ? (Math.sign((H.x - fc.S.x) * (fc.E.y - fc.S.y) - (H.y - fc.S.y) * (fc.E.x - fc.S.x)) || 1) : undefined;
+        const base = poleArmIK(J, C, side, H, kA, f.phaseTime > 0.89, 0, null, s0c);
+        put = f.phaseTime < 1.09 && azVal !== 0
+          ? poleArmIK(J, C, side, H, kA, f.phaseTime > 0.89, azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c)
+          : base;
+        poleFarCarry = { S: base.S, E: base.E, t: f.time };
+      } else {
+        put = poleArmIK(J, C, side, H, kA, f.phaseTime > 0.89);
+      }
       J[`shoulder${side}`] = put.S;
       J[`elbow${side}`] = put.E;
       J[`hand${side}`] = { x: H.x, y: H.y };

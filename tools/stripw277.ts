@@ -3,7 +3,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { C, VaultSim } from '../src/sim';
 import { Renderer, type Cam, type SceneExtras } from '../src/render';
-import { resetDrawLimit, buildRig } from '../src/rig';
+import { resetDrawLimit, buildRig, farElbowAzimuth } from '../src/rig';
 const W = 360, H = 300, COLS = 6;
 (globalThis as any).window = { devicePixelRatio: 1, innerWidth: W, innerHeight: H, addEventListener() {}, removeEventListener() {} };
 const extras: SceneExtras = { rings: [], trail: [], flash: 0, resultFade: 0, intro: 0, slow: 0 };
@@ -122,18 +122,19 @@ function camShift(sim: any, f: any, mode: 'pole' | 'air') {
   return dx > 0.55 ? dx - 0.55 : dx < -0.55 ? dx + 0.55 : 0;
 }
 
-// w277-c: closeups of the drawn arms + head at pole 0.60..0.70. Each cell prints
+// w277-c: closeups of the drawn arms + head at pole 0.60..0.72. Each cell prints
 // the per-frame minimum hand-head distance, the capsule gap (hand-head minus
-// the head 0.112 + hand 0.048 radii) and the arm-line gap (the head centre to
-// the nearest drawn arm segment, then that segment minus the head 0.112 and the
-// segment's own drawn radius; negative = the head disc overlaps the arm).
+// the head 0.112 + hand 0.048 radii) and the FAR-ARM DISC GAP: the head disc
+// (0.112) to the drawn far arm (upper arm 0.062->0.048, elbow, forearm
+// 0.045->0.03), negative = the head disc overlaps the far arm, plus the chosen
+// far elbow azimuth.
 const segP = (p: any, a: any, b: any) => {
   const vx = b.x - a.x, vy = b.y - a.y;
   const l = vx * vx + vy * vy || 1;
   const u = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / l));
   return { d: Math.hypot(p.x - (a.x + vx * u), p.y - (a.y + vy * u)), u };
 };
-type CellRow = { t: number; hh: number; line: number; gap: number; which: string };
+type CellRow = { t: number; hh: number; line: number; gap: number; which: string; fgap: number; fwhich: string; faz: number };
 // the gate harness (lockstep buildRig per tick from the reset, no renderer):
 // the numbers printed beside the cells are the gate's own drawn numbers
 function gateRows(): CellRow[] {
@@ -161,28 +162,29 @@ function gateRows(): CellRow[] {
       [j.shoulderF, j.elbowF, 0.062, 0.048, 'F upper'],
       [j.elbowF, j.handF, 0.045, 0.03, 'F fore'],
     ];
-    let line = 9, gap = 9, which = '';
+    let line = 9, gap = 9, which = '', fgap = 9, fwhich = '';
     for (const a of arms) {
       const r = segP(head, a[0], a[1]);
       const g = r.d - 0.112 - (a[2] + (a[3] - a[2]) * r.u);
       if (g < gap) { gap = g; which = a[4]; }
+      if (a[4].startsWith('F') && g < fgap) { fgap = g; fwhich = a[4]; }
       if (r.d < line) line = r.d;
     }
     if (process.env.DBG && sim.stageTime > 0.68 && sim.stageTime < 0.71) console.log('GATE', sim.stageTime.toFixed(4), 'hh', hh.toFixed(4));
-    out.push({ t: sim.stageTime, hh, line, gap, which });
+    out.push({ t: sim.stageTime, hh, line, gap, which, fgap, fwhich, faz: farElbowAzimuth() });
   }
   return out;
 }
 function closeups(rows: CellRow[]) {
   resetDrawLimit();
-  const w = 420, h = 360, cols = 3;
+  const w = 420, h = 360, cols = 4;
   const canvas = createCanvas(w, h);
   const rend = new Renderer(canvas as any);
   rend.W = w; rend.H = h; rend.dpr = 1;
   const sim = new VaultSim() as any;
   sim.reset(); sim.runQ = 1; sim.plantQ = 1;
   let swung = false, turned = false, k = 0;
-  const marks = [0.60, 0.62, 0.64, 0.66, 0.68, 0.70];
+  const marks = [0.60, 0.62, 0.64, 0.66, 0.68, 0.70, 0.72];
   const cells: Cell[] = [];
   while (sim.time < 18 && cells.length < marks.length) {
     if (sim.stage === 'pole') {
@@ -218,9 +220,9 @@ function closeups(rows: CellRow[]) {
     const sgn = (x: number) => (x >= 0 ? '+' : '') + x.toFixed(3);
     pixelText(ctx, `t ${f.time.toFixed(2)} pole ${sim.stageTime.toFixed(2)}`, 6, 5, 2);
     pixelText(ctx, `hand-head ${row.hh.toFixed(3)} capsule ${sgn(row.hh - 0.160)}`, 6, 21, 2);
-    pixelText(ctx, `arm-line ${row.line.toFixed(3)} gap ${sgn(row.gap)} ${row.which}`, 6, 37, 2);
+    pixelText(ctx, `far gap ${sgn(row.fgap)} ${row.fwhich.replace(' ', '')} az ${row.faz.toFixed(2)}`, 6, 37, 2);
     ctx.restore();
-    const label = `pole ${sim.stageTime.toFixed(2)} hh ${row.hh.toFixed(3)} gap ${sgn(row.hh - 0.160)} line ${row.line.toFixed(3)} gap ${sgn(row.gap)} ${row.which}`;
+    const label = `pole ${sim.stageTime.toFixed(2)} far-arm gap ${sgn(row.fgap)} az ${row.faz.toFixed(2)}`;
     if (process.env.DBG) console.log('CELL', sim.stageTime.toFixed(4), 'row', row.t.toFixed(4), 'hh', row.hh.toFixed(4));
     cells.push({ img: Buffer.from(canvas.toBuffer('image/png')), label });
   }
