@@ -53,3 +53,49 @@ release band in headcheck.
 - JOB W no-tap body -0.05 at the plane: power scales only the launch v.y and the
   peak comes from the release height (CM 4.4 m), so power 0 would drop ~0.04 m.
   Needs the miss's crossing reworked.
+
+### w277-c: branch w277-c, step 1 + step 2 (arm hang, WIP) landed
+Commits on w277-c (from 2216b98):
+1. c53a25a  tools/polearmcheck.ts — new gate (clauses + 8 mutants). Pre-fix 2216b98:
+   FAIL elbow 65 (f329) / 72 (f331), reach 0.332 / 0.363; air head cage PASS; toe
+   leads PASS (toe f353 before hips f363). On fixed tree: PASS (all 8 mutants ok).
+2. arm hang (dependency inversion, drawn chain only) in src/sim.ts buildFrame:
+   after the W.227 hand-over the drawn pole root is re-seated on gripShift(root,
+   up, fwd, handTop, handLow, t, solveCurl, twist, prevShift) with weight
+   armHangW(t): ramp 0.44..0.68, hold, fade 0.86..0.904 to the baseline release
+   path. Branch: first frame picks the up solution ({0,100}), then follows the
+   previous shift (no flip across the hand line). Physics identical (probePole:
+   handTop/cm/phi/psi/d/bend diff empty).
+   Probe (tools/probearm277.ts): pole 0.70 136/162 0.58/0.61; 0.80 135/169
+   0.57/0.74; 0.85 140/168 0.58/0.70; 0.90 137/167 0.58/0.62; 0.97 155/139
+   0.61/0.58. (Before: 65-128 / 72-162, reach 0.33-0.61.)
+3. tools/stripw277.ts, tools/probearm277.ts (tracked copies).
+Strips re-rendered: audit/img/w277c-strip-invert-pole.png (pole 0.70..0.98),
+audit/img/w277c-strip-air-roll.png (air 0.02..0.29). Pole arms now near straight
+(elbows 135-155) and the body hangs over the hands; the FAR arm still stretches
+(0.70-0.75 m on a 0.62 m limb) between pole 0.74 and 0.86.
+WHY THE FAR ARM STRETCHES (next lever): on the drawn 60 Hz chain the rig solves
+its arms in the angle-walk (rig.ts ~1395-1470): each shoulder is forced onto
+the 0.169 m bone circle about the FK chest (solveArm, shoulder-angle search).
+gripShift places the far shoulder at 0.613 m from the low hand, which is NOT on
+that circle: at pole 0.70 the chest is 0.86 m from the low hand, so the nearest
+circle point is 0.69 m away -> the far arm is drawn 0.69-0.75 (arm check pole
+reach +0.135) and the far seat clamp pulls the drawn low hand 0.028 m off the
+shaft (gripcheck bottom hand; pincheck seat 0.28 m at the invert vs 0.44).
+Fix idea: make the arm hang solve against the FK shoulder model (chest + 0.169
+circle: |chest - handLow| <= 0.169 + 0.612 = 0.781) or lower the far target.
+Gates at this commit (2216b98: 36 green / 5 red: w178glitch, motioncheck,
+turncheck, swingtime, formcheck): NEW RED armcheck (pole reach +0.135, elbow
+hinge 169 off the plant walk), pincheck (seat 0.28 vs 0.44 invert, lastPinned,
+press), gripcheck (bottom hand leaves shaft 0.862, 0.028 m off), seamcheck
+(hip vy steps 42/80/96/80% at 0.87/0.94/1.00/1.02; hip climb 12.89 > 12.2),
+invertcheck (crownRise 0.6 cm dip at 0.725), headcheck (hand 0.074 m from head
+at pole 0.58; head through arm at pole 0.90); airstepcheck 0.279 m at f412
+(separate). motioncheck still 17 (same character as baseline). camcheck not
+run (40 s timeout). All other gates green: simcheck letgoarm airarmcheck
+matcheck landsteps seamarm crosscheck airlegcheck polecheck chaincheck
+swinglegscheck legcheck pikecheck kneedir collcheck carrycheck bodycheck
+flightcheck landread releasesmooth runcheck airfootcheck apexcheck archcheck
+tuckcheck posecheck airshape footcheck anklecheck.
+NOT DONE: gripLowFlex 0.36 (press arm folds from 0.88: far elbow 139 at 0.97 is
+fine now, so not needed yet), JOB S, JOB T.
