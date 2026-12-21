@@ -605,6 +605,9 @@ let hOffCY = 0;
 let hOffHave = false;
 let hPrevDsg = 0;
 let hDsgCur = 0;
+let hRelOffX = 0;
+let hRelOffY = 0;
+let hCapBind = false;
 let hRelHave = false;
 let hRelStale = false;
 let hRelTick = -1;
@@ -2762,7 +2765,32 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const r2 = solve(HH_CAPSULE);
         if (r2.cost < res.cost) res = r2;
       }
-      const fdl = res.dl, fph = res.ph;
+      let fdl = res.dl, fph = res.ph;
+      // w277-c pass 11 attempt 4: HARD step cap (clamped walk). The head's
+      // offset from the chest may move at most the local cap per tick: if the
+      // solve wants more, walk from the previous tick's (dl, ph) along the
+      // line to the solved pose and stop where the offset is the cap away.
+      if (hHave && hOffHave) {
+        const smc2 = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
+        const capH = 0.05 + 0.10 * (smc2((tp - 0.86) / 0.06) - smc2((tp - 0.98) / 0.02));
+        const headOf = (d1: number, p1: number) => {
+          const nx1 = cx + Math.cos(n0 + d1) * RN, ny1 = cy + Math.sin(n0 + d1) * RN;
+          return { x: nx1 + Math.cos(p1) * RH - chest.x, y: ny1 + Math.sin(p1) * RH - chest.y };
+        };
+        const o1 = headOf(fdl, fph);
+        const dist = Math.hypot(o1.x - hRelOffX, o1.y - hRelOffY);
+        if (dist > capH) {
+          let lo = 0, hi = 1;
+          for (let it = 0; it < 40; it++) {
+            const mid = (lo + hi) / 2;
+            const om = headOf(hDlPrev + (fdl - hDlPrev) * mid, hPhPrev + (fph - hPhPrev) * mid);
+            if (Math.hypot(om.x - hRelOffX, om.y - hRelOffY) <= capH) lo = mid; else hi = mid;
+          }
+          fdl = hDlPrev + (fdl - hDlPrev) * lo;
+          fph = hPhPrev + (fph - hPhPrev) * lo;
+          hCapBind = true;
+        } else hCapBind = false;
+      }
       if (hTickPrev !== tick60) {
         if (hTickPrev >= 0) { hDlPrev = hDlCur; hPhPrev = hPhCur; hHave = true; if (hOffHave) { hOffPX = hOffCX; hOffPY = hOffCY; hPrevDsg = hDsgCur; } }
         hTickPrev = tick60;
@@ -2773,6 +2801,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       head = { x: fN.x + Math.cos(fph) * RH, y: fN.y + Math.sin(fph) * RH };
       dodgeCur = { t: f.time, hx: head.x, hy: head.y };
       hOffCX = head.x - cx; hOffCY = head.y - cy; hOffHave = true;
+      hRelOffX = head.x - chest.x; hRelOffY = head.y - chest.y;
       hRelCur = { x: pT.x, y: pT.y };
       hDsgCur = Math.sign(((head.x - chest.x) * fwd.x + (head.y - chest.y) * fwd.y) * (f.front >= 0 ? 1 : -1));
       if (crownBand && head.y > (crownRun ? crownRun.y : -1e9)) crownRun = { t: f.time, y: head.y };
