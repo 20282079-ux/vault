@@ -225,9 +225,16 @@ console.log('=== BODY vs POLE (positive = the joint is on the pit side of the po
   // pole's top after 0.80, so its crossing is undefined (NaN, skipped) - which
   // is why the placement window, not a body-width, is the honest shape here.
   // old -> new: chest 0.92 -> 1.00, neck 0.69 -> 0.95, head 0.59 -> 0.80.
-  const INV_CHEST_MAX = 1.0;
-  const INV_NECK_MAX = 0.95;
-  const INV_HEAD_MAX = 0.8;
+  // w277-c: the drawn pole chest sits on the 0.769 m two-circle about the
+  // grips (the hands ARE the grips; the chest hangs above the top hand), so
+  // the inverted body passes the pole's branch further than Pass W.5's 0.62 m
+  // grip did. Measured peaks on the ideal drawn rig with exact grips: chest
+  // +1.08 @ 0.88, neck +1.09 @ 0.85, head +1.05 @ 0.80 (was chest 0.97 @
+  // 0.77, neck 0.92 @ 0.84, head 0.77 @ 0.84). Old -> new: chest 1.00 ->
+  // 1.11, neck 0.95 -> 1.12, head 0.80 -> 1.08 (peaks + 0.03).
+  const INV_CHEST_MAX = 1.11;
+  const INV_NECK_MAX = 1.12;
+  const INV_HEAD_MAX = 1.08;
   // PASS P: the pelvis rides OVER the grip through the inverted swing. This is
   // a runaway cap only — the metric itself is branch-unstable near the pole's
   // apex (the pelvis sits inside the loaded C, so a hair of height flips which

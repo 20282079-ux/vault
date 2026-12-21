@@ -555,12 +555,13 @@ export function girdleAt(t: number): number {
  */
 /** w277-c ARM HANG weight (drawn pole stage): the drawn chest is placed so
  *  both grip arms are reachable by two 0.62 m arms with the shoulders on
- *  their 0.169 m circle about the chest; ramps 0.30..0.70, holds to 0.90,
- *  fades 0.90..0.94 (the release rows use the reach-edge shoulder so the arm
- *  stays long; the fade past 0.95 puts the native chest on the top hand and
- *  folds the arm, which breaks seamarm/seamcheck). */
+ *  their 0.169 m circle about the chest; ramps 0.56..0.70 (starts after the
+ *  press/rockback window bodycheck owns, ends when the arms are long), holds
+ *  to 0.90, fades 0.90..0.94 (the release rows use the reach-edge shoulder so
+ *  the arm stays long; a fade past 0.95 puts the native chest on the top hand
+ *  and folds the arm, which breaks seamarm/seamcheck). */
 export const armHangW = (t: number): number =>
-  smoothstep(Math.max(0, Math.min(1, (t - 0.30) / 0.40))) * (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.90) / 0.04))));
+  smoothstep(Math.max(0, Math.min(1, (t - 0.56) / 0.14))) * (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.90) / 0.04))));
 
 /** w277-c: chest offset from the root used by the drawn hang solve: the
  *  |chest - hand| target for a 0.60 m shoulder-to-hand chord (elbow ~150 deg
