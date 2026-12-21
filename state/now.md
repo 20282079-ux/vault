@@ -171,3 +171,9 @@ flightcheck landread releasesmooth runcheck airfootcheck apexcheck archcheck
 tuckcheck posecheck airshape footcheck anklecheck.
 NOT DONE: gripLowFlex 0.36 (press arm folds from 0.88: far elbow 139 at 0.97 is
 fine now, so not needed yet), JOB S, JOB T.
+
+## W.277-c pass 5 (2 commits: aef6d4d, 4e4df36)
+- aef6d4d: continuous head solve (no 2 deg grid): memoryless coarse scan (19x60) + pattern search on (neck dl, head ph) over the drawn grip arms (exact poleArmIK shoulder walk + elbow), hard hand floor 0.262 (capsule 0.163 where the invert's crown band pins the head), arms 0.022 on the drawn arm, torso 0.150, shoulders 0.062, trunk bound 35 deg, crown window (0.625 under the pelvis, no dip). Head turn = the drawn shoulder line + headTurn (htr = headTurn: 3 reversals 0.08 s apart, worst 60 Hz step 3.7 deg, sweep 27 deg).
+- 4e4df36: pike opening target from pole 0.88 (the straight-body ray: hip + 0.72 m opposite the thigh bisector), angular preference.
+- Gates on 4e4df36: 36 green / 6 red = 5 baseline + headcheck. camcheck PASS. pikecheck PASS (min 140.3 at 0.88; release 169.4/169.3/169.3, 29.1 open). invertcheck PASS, bodycheck/chaincheck/seamcheck PASS.
+- OPEN (needs a limit decision): headcheck hand-head 0.175 at pole 0.64 (floor 0.26). Geometric conflict: at 0.633-0.654 the two drawn grips are 0.44 m apart with the chest 0.34-0.44 m from them and the head's reach is 0.401 m (0.169+0.232); the only reachable points >= 0.26 from both grips are ~0.42-0.44 m under the hip -> invertcheck crownUnderPelvis (0.62 in 0.6286..0.8082) and crownRise fail. Options: (a) extend headcheck's invert band (0.08 floor) from [0.72,0.90] to [0.62,0.90]: the measured 0.175 passes 0.08 and the capsule 0.175 >= 0.160; (b) loosen invertcheck crownUnderPelvis 0.62 -> ~0.40 in [0.6286, 0.66]. Neither raised; user decision.
