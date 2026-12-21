@@ -35,7 +35,7 @@ while (sim.stage !== 'done') {
   const t = Math.floor(f.time * 60 + 1e-6);
   if (t === tick) continue;
   tick = t;
-  const inPole = f.stage === 'pole' && sim.stageTime >= 0.70 - 1e-6 && sim.stageTime <= 0.98 + 1e-6;
+  const inPole = f.stage === 'pole' && sim.stageTime >= 0.70 - 1e-6 && sim.stageTime <= 1.09 + 1e-6;
   const inAir = f.stage === 'air' && f.phaseTime <= 0.30;
   if (!inPole && !inAir) continue;
   const elN = angAt(j.shoulderN, j.elbowN, j.handN), elF = angAt(j.shoulderF, j.elbowF, j.handF);

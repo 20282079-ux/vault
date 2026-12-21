@@ -76,7 +76,7 @@ while (sim.stage !== 'done') {
       // LONG AXIS: the drawn trunk (root -> chest) against the world vertical.
       // The ACUTE angle, so a body that is vertical either way up reads 0; this
       // is the number the release's attitude is judged on.
-      const trunk = { x: j.chest.x - f.root.x, y: j.chest.y - f.root.y };
+      const trunk = { x: j.chest.x - j.pelvis.x, y: j.chest.y - j.pelvis.y };
       const angUp = (Math.atan2(trunk.x, trunk.y) * 180) / Math.PI; // 0 = straight up
       const axis = Math.abs(angUp) > 90 ? 180 - Math.abs(angUp) : Math.abs(angUp);
       // WIDEST PIN: the largest gap g down the SHAFT whose seat is within one
