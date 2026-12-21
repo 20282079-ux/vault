@@ -1866,23 +1866,25 @@ export function farElbowAzimuth(): number {
 // solve inside the window, blended over 0.02 s at each end.
 // [pole, offset x, offset y] (offset = head - chest, world axes)
 export const HEAD_KEYS: [number, number, number][] = [
-  [0.550, -0.096, -0.385],
-  [0.580, -0.170, -0.382],
-  [0.600, -0.072, -0.410],
-  [0.620, -0.030, -0.410],
-  [0.640, -0.021, -0.504],
-  [0.660, -0.061, -0.229],
-  [0.680, -0.087, -0.396],
-  [0.700, -0.118, -0.391],
-  [0.720, -0.129, -0.388],
-  [0.750, -0.138, -0.387],
-  [0.780, -0.140, -0.393],
-  [0.800, -0.141, -0.392],
-  [0.820, -0.119, -0.346],
-  [0.840, -0.119, -0.389],
-  [0.860, -0.120, -0.389],
-  [0.888, -0.135, -0.286],
-  [0.900, -0.150, -0.270],
+  [0.550, -0.213, -0.291],
+  [0.580, -0.162, -0.367],
+  [0.600, -0.140, -0.390],
+  [0.605, -0.087, -0.407],
+  [0.620, -0.053, -0.412],
+  [0.630, -0.054, -0.364],
+  [0.640, -0.049, -0.473],
+  [0.660, -0.034, -0.504],
+  [0.680, -0.085, -0.393],
+  [0.700, -0.116, -0.384],
+  [0.720, -0.126, -0.378],
+  [0.750, -0.134, -0.374],
+  [0.780, -0.136, -0.380],
+  [0.800, -0.136, -0.380],
+  [0.820, -0.082, -0.498],
+  [0.840, -0.117, -0.382],
+  [0.860, -0.118, -0.381],
+  [0.888, -0.173, -0.364],
+  [0.900, -0.194, -0.348],
 ];
 export function setHeadKeys(k: [number, number, number][]) { HEAD_KEYS.length = 0; for (const e of k) HEAD_KEYS.push(e); }
 function headPchip(ci: number, x: number): number {
@@ -2762,8 +2764,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       head = { x: fN.x + Math.cos(fph) * RH, y: fN.y + Math.sin(fph) * RH };
       // w277-c pass 12: inside 0.55..1.05 the pose is the authored table, blended
       // in over 0.55..0.57 and out over 1.03..1.05.
-      if (tp >= 0.55 && tp <= 0.92) {
-        const wIn = Math.max(0, Math.min(1, (tp - 0.55) / 0.02));
+      if (tp >= 0.53 && tp <= 0.92) {
+        const wIn = Math.max(0, Math.min(1, (tp - 0.53) / 0.04));
         const wOut = Math.max(0, Math.min(1, (tp - 0.90) / 0.02));
         const w = Math.min(wIn, 1 - wOut);
         const a = headAuth(tp);
