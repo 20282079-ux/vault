@@ -1,6 +1,6 @@
 // w277-c arm probe: drawn arm chain in the pole and early air (elbow interior angle, reach, hand-head).
 import { C, VaultSim } from '../src/sim';
-import { buildRig, resetDrawLimit } from '../src/rig';
+import { buildRig, resetDrawLimit, L, bendBy, armHangW, ARM_HANG_CHEST } from '../src/rig';
 const D = 180 / Math.PI;
 const dirOf = (a: any, b: any) => ({ x: a.x - b.x, y: a.y - b.y });
 const angAt = (a: any, b: any, c: any) => {
@@ -46,6 +46,7 @@ while (sim.stage !== 'done') {
   const st = f.stage === 'pole' ? `pole ${sim.stageTime.toFixed(2)}` : `air ${f.phaseTime.toFixed(2)}`;
   if (inPole) console.log(`  SIMCM ${(sim as any).cm.x.toFixed(2)},${(sim as any).cm.y.toFixed(2)} f.cm ${f.cm.x.toFixed(2)},${f.cm.y.toFixed(2)} f.root ${f.root.x.toFixed(2)},${f.root.y.toFixed(2)} dxS ${(sim as any).dxS?.toFixed?.(3)} needS ${(sim as any).needS?.toFixed?.(3)} clockK ${(sim as any).clockK}`);
   if (inPole) console.log(`  DBG root ${f.root.x.toFixed(2)},${f.root.y.toFixed(2)} cm ${f.cm.x.toFixed(2)},${f.cm.y.toFixed(2)} pelvis ${j.pelvis.x.toFixed(2)},${j.pelvis.y.toFixed(2)} chest ${j.chest.x.toFixed(2)},${j.chest.y.toFixed(2)} head ${j.head.x.toFixed(2)},${j.head.y.toFixed(2)} sim.hang ${JSON.stringify((sim as any).hang)} foll ${JSON.stringify((sim as any).hangFoll)} gripT ${(sim as any).gripTurn} curl ${f.curl?.toFixed?.(2)} up ${f.up.x.toFixed(2)},${f.up.y.toFixed(2)}`);
+  if (inPole) console.log(`  CHK chest ${j.chest.x.toFixed(2)},${j.chest.y.toFixed(2)} dHT ${Math.hypot(j.chest.x-j.handN.x,j.chest.y-j.handN.y).toFixed(3)} dHL ${Math.hypot(j.chest.x-j.handF.x,j.chest.y-j.handF.y).toFixed(3)} | shN-chest ${Math.hypot(j.shoulderN.x-j.chest.x,j.shoulderN.y-j.chest.y).toFixed(3)} shF-chest ${Math.hypot(j.shoulderF.x-j.chest.x,j.shoulderF.y-j.chest.y).toFixed(3)} | spanN ${(Math.hypot(j.handN.x-j.shoulderN.x,j.handN.y-j.shoulderN.y)).toFixed(3)} spanF ${(Math.hypot(j.handF.x-j.shoulderF.x,j.handF.y-j.shoulderF.y)).toFixed(3)}`);
   console.log(
     `${st} tick ${t} | elN ${elN.toFixed(0)} elF ${elF.toFixed(0)} | reachN ${rN.toFixed(2)} reachF ${rF.toFixed(2)} | handN ${j.handN.x.toFixed(2)},${j.handN.y.toFixed(2)} shN ${j.shoulderN.x.toFixed(2)},${j.shoulderN.y.toFixed(2)} | handF ${j.handF.x.toFixed(2)},${j.handF.y.toFixed(2)} shF ${j.shoulderF.x.toFixed(2)},${j.shoulderF.y.toFixed(2)} | hd ${hN.toFixed(2)}/${hF.toFixed(2)} | mode ${f.armMode} top ${f.handTop ? f.handTop.x.toFixed(2) + ',' + f.handTop.y.toFixed(2) : '-'} low ${f.handLow ? f.handLow.x.toFixed(2) + ',' + f.handLow.y.toFixed(2) : '-'}`,
   );

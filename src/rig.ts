@@ -553,6 +553,20 @@ export function girdleAt(t: number): number {
  * `preferred` is the chosen runway-side branch, which the caller carries to
  * the next frame so the branch stays continuous.
  */
+/** w277-c ARM HANG weight (drawn pole stage): the drawn chest is placed so
+ *  both grip arms are reachable by two 0.62 m arms with the shoulders on
+ *  their 0.169 m circle about the chest; ramps in from pole 0.30 to 0.70,
+ *  holds to 0.95, gone by 1.07 (release pose and pole->air seam unchanged). */
+export const armHangW = (t: number): number =>
+  smoothstep(Math.max(0, Math.min(1, (t - 0.30) / 0.40))) * (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.95) / 0.12))));
+
+/** w277-c: chest offset from the root used by the drawn hang solve: the
+ *  |chest - hand| target for a 0.60 m shoulder-to-hand chord (elbow ~150 deg
+ *  on 0.32 + 0.30 bones) on the 0.169 m shoulder circle. */
+export const ARM_HANG_CHEST = 0.169 + 0.60;
+/** Measured (rig chest - model chest) of the previous drawn pole frame. */
+let torsoDirPole: Vec | null = null;
+
 export function gripShift(
   root: Vec,
   up: Vec,
@@ -1710,6 +1724,7 @@ export function drawLimitFrames(): number {
 export function resetDrawLimit(): void {
   dlState = null;
   dlFrames = 0;
+  torsoDirPole = null;
   gvState = null;
   landNearOff = null;
   airLateStart = null;
@@ -1971,10 +1986,45 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // draw offset on the whole body (no bone is shortened): it brings the hips
   // onto the pad by land 0.09 and drops the catch's shoulder 12 mm, which is
   // what lets the near catch read 129 deg without a shorter arm.
-  const root = f.root;
+  let root = f.root;
+  // w277-c ARM HANG (drawn chain only): the drawn body root on the pole is
+  // placed so the CHEST sits on the two-circle intersection where each grip
+  // hand is ARM_HANG_CHEST (0.769 m) from the chest: with the shoulders on
+  // their 0.169 m circle about the chest, each shoulder is then a 0.60 m
+  // chord from its hand - reachable by the 0.32 + 0.30 m arm at ~150 deg
+  // elbow. The hands, the pole and the grips do not move; the chest moves.
+  // The branch is the intersection nearest the current chest, so the body
+  // stays on the runway side (over the grips) and never flips across the
+  // hand line. Ramps 0.30..0.70, holds to 0.95, gone by 1.07.
+  if (f.stage === 'pole' && f.handTop && f.handLow) {
+    const wA = armHangW(f.phaseTime);
+    if (wA > 0) {
+      // The drawn chest after drawGovern is pelvis + 0.321 * dir(governed torso
+      // angle), and the governed angle is the same whether the root moves or
+      // not. Take its direction from the previous drawn pole frame (it turns
+      // slowly); before the first one use the arch's own direction.
+      let dir = torsoDirPole;
+      if (!dir) {
+        const bC = bendBy(f.curl, L.chestUp);
+        const cx = trunkUp.x * L.chestUp + trunkFwd.x * bC - bodyUp.x * 0.01;
+        const cy = trunkUp.y * L.chestUp + trunkFwd.y * bC - bodyUp.y * 0.01;
+        const cl = Math.hypot(cx, cy) || 1;
+        dir = { x: cx / cl, y: cy / cl };
+      }
+      const cNow = { x: f.root.x + bodyUp.x * 0.01 + dir.x * 0.321, y: f.root.y + bodyUp.y * 0.01 + dir.y * 0.321 };
+      const HT = f.handTop, HL = f.handLow;
+      const mx = (HT.x + HL.x) / 2, my = (HT.y + HL.y) / 2;
+      const hx = HT.x - mx, hy = HT.y - my;
+      const half = Math.hypot(hx, hy) || 1;
+      const h = Math.sqrt(Math.max(0, ARM_HANG_CHEST * ARM_HANG_CHEST - half * half));
+      const nx = -hy / half, ny = hx / half;
+      const c1 = { x: mx + nx * h, y: my + ny * h };
+      const c2 = { x: mx - nx * h, y: my - ny * h };
+      const tgt = Math.hypot(c1.x - cNow.x, c1.y - cNow.y) <= Math.hypot(c2.x - cNow.x, c2.y - cNow.y) ? c1 : c2;
+      root = { x: root.x + (tgt.x - cNow.x) * wA, y: root.y + (tgt.y - cNow.y) * wA };
+    }
+  }
   const stretch = len(f.hang);
-
-
   const pelvis = add(root, bodyUp, 0.01);
   const arch = (dy: number): Vec => add(root, trunkUp, dy) as Vec;
   // the arch: the spine curves behind the pelvis, so the chest sits back of
@@ -5269,6 +5319,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     };
   }
   // W.240: the air legs are held inside their own interior-angle governor.
+  if (f.stage === 'pole' && drawn) {
+    const dx = joints.chest.x - joints.pelvis.x, dy = joints.chest.y - joints.pelvis.y;
+    const dl = Math.hypot(dx, dy) || 1;
+    torsoDirPole = { x: dx / dl, y: dy / dl };
+  } else if (f.stage !== 'pole') {
+    torsoDirPole = null;
+  }
   const rigOut: Rig = {
     j: joints,
     up: trunkUp,
