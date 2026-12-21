@@ -99,7 +99,7 @@ const run = (label: string) => {
     return over;
   };
   console.log('HEADHOP scope: steps scored over the authored window 0.53..0.92 (keys 0.55..0.90, blend-in 0.53..0.57, hand-back 0.90..0.92); the pocket solve after 0.92 is a NAMED RESIDUAL (not scored), like w178glitch and swingtime');
-  const overWin = blk(0.55, 0.92, 'authored window 0.55..0.92 (scored)');
+  const overWin = blk(0.50, 0.92, 'authored window 0.50..0.92 (scored)');
   const overSolve = blk(0.92, 9, 'pocket solve after 0.92 (NAMED RESIDUAL, not scored)');
   console.log(`HEADHOP ${label}: 60 Hz frames ${rows.length}; max head-centre step (off the chest) ${maxStep.toFixed(4)} m at pole ${atTp.toFixed(3)}; worst step / local cap ${maxFrac.toFixed(2)} at ${atF.toFixed(3)}; steps over the local cap ${badSteps}; world step max ${maxW.toFixed(3)} m at ${atW.toFixed(3)}; depth sign changes unwrapped ${changes} (raw ${rawCh}, want <= 2); sign changes under arm coverage > 0.03 m: ${badCov} ${badList.join(', ')}`);
   console.log(`HEADHOP residual: pocket solve after 0.92 — ${overSolve} row(s) over the local cap (not scored)`);
