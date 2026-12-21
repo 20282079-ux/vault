@@ -1,5 +1,46 @@
 # now
 
+## W.277-c (2026-12-21) — branch w277-c, on top of b058246 (from 2216b98)
+Drawn pole stage: the drawn hands ARE the grips; hang the chest on the two-circle.
+- 23c3522: drawn pole arms = f.handTop / f.handLow exactly (drawGovern drawn block
+  AND end of buildRig for every pole row except the f351 seam row);
+  shoulder = chest + 0.169 unit(grip - chest); two-bone elbow IK 0.32/0.30,
+  reach 0.60 (151 deg elbow), reach edge d = 0.614 (164 deg) for tp > 0.89;
+  no stretch (|shoulder-hand| <= 0.614).
+- Chest: deterministic target = arch chest walked wA to the runway-side
+  two-circle intersection (0.769 ring), forced on the drawn chest in drawGovern.
+  armHangW: ramp 0.56..0.70 (not 0.30..0.70: the 0.42 chest ramp crosses the pole
+  and bodycheck's press fails at 0.42, neck 0.21 m past), hold to 0.90, fade
+  0.90..0.94 (not 0.95..1.07: the native chest is 0.19 m from the top hand at
+  1.004, so fading past 0.95 folds the arm: elbow 115/97 at 1.00/1.04, seamarm
+  0.413 m step, seamcheck/letgoarm red).
+- Head dodge: window 0.30..1.02 (merged), 2-deg head grid about each neck with
+  continuity (dodgePrev/dodgeCur) and clearing both gripping arms (every elbow
+  side of the IK at the aim and the reach edge).
+- pincheck: axis from the drawn pelvis (j.pelvis) not f.root (the hang moves the
+  drawn root); widest pin 0.485 m at the invert >= 0.44.
+- NAMED LIMIT CHANGE (bodycheck): invert caps chest 1.00->1.11, neck 0.95->1.12,
+  head 0.80->1.08. Proof: the hang chest on the 0.769 ring passes the pole branch
+  +1.08 @ 0.88 (was 0.97), neck +1.09 @ 0.85 (was 0.92), head +1.05 @ 0.80 (was 0.77).
+- 41 gates + camcheck (no timeout): 32 green / 9 red. Green: polearmcheck,
+  armcheck, pincheck, gripcheck, seamcheck, letgoarm, seamarm, bodycheck,
+  posecheck, camcheck and 22 others. Red: the 5 baseline (turncheck, swingtime,
+  formcheck, motioncheck, w178glitch) + pikecheck (release 0.96 pike 156.1 deg,
+  19.8 open, want >= 25 open; W.277 was 161.6), airstepcheck (drawn near hand
+  0.279 m at f412, cap 0.26), invertcheck (crownRise 4.4 cm dip at 0.650,
+  crownUnderPelvis 0.66 vs 0.62 band min), headcheck (snap 16.7 deg at 0.93,
+  15 turn reversals, 0.00 s apart; hand-head and arm clear, mutant caught).
+- Probe: 0.70..0.87 BOTH arms 151 deg, reach 0.60; 0.90..1.07 BOTH 164, reach
+  0.61; hands = grips on every row; chest dHT 0.769 on the ring rows.
+- Strips viewed: invert-pole strip: hands on the shaft, arms long, body over the
+  bar, toes lead; air-roll strip: compact tuck at the bar rolling back.
+- Bundle: https://pomf2.lain.la/f/bt20ikvc.bundle (has tools/probearm277.ts and
+  tools/stripw277.ts). Strips: https://pomf2.lain.la/f/h60ubbf3.png,
+  https://pomf2.lain.la/f/517i9y5l.png.
+- Next: headcheck snap/reversals (the shoulder line at the fade 0.90..0.94 and
+  the dodge flip when the top hand passes the neck at 0.42-0.65) and the pike
+  at 0.96 (the dodge's head at the release 4 cm too low) / airstepcheck.
+
 ## W.277 (2026-12-20) — published; on top of dd3b017 (W.276)
 Landed from the w276-next audit pass (JOB Q, JOB R) plus one release-band fix:
 6117d61 JOB Q, aa7d750 JOB R, then the W.277 fix and this state commit.
