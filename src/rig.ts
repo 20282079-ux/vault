@@ -592,6 +592,23 @@ let azPrev = 0;
 let azVal = 0;
 let azDir = 0;
 let azFlipTick = -1e9;
+let hTickPrev = -1;
+let hDlPrev = 0;
+let hPhPrev = 0;
+let hDlCur = 0;
+let hPhCur = 0;
+let hHave = false;
+// w277-c pass 10: the far elbow azimuth is PLANNED (audit/plan.ts: a DP over
+// the drawn 60 Hz pole ticks, the circle about the shoulder-hand chord, 3 deg
+// grid, |step| <= one grid step 0.0524 rad). AZ_PLAN[k] is the azimuth at tick
+// (azT0 + k), azT0 = the pole's first 60 Hz tick. A runtime guard keeps the
+// drawn bend in 20..170 deg and the elbow on the plant's side of its chord.
+const AZ_PLAN: number[] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-0.0524,-0.1047,-0.1571,-0.2094,-0.2618,-0.3142,-0.3665,-0.4189,-0.4712,-0.5236,-0.576,-0.6283,-0.6807,-0.733,-0.7854,-0.7854,-0.733,-0.6807,-0.6283,-0.576,-0.5236,-0.4712,-0.4189,-0.3665,-0.3142,-0.2618,-0.2094,-0.1571,-0.1047,-0.0524,0,0.0524,0.1047,0.1571,0.2094,0.2618,0.3142,0.3665,0.4189,0.4189,0.4189,0.4189,0.4189,0.4189];
+let azT0 = -1;
+let letgoSign = 0;
+let azPlanOverride: number[] | null = null;
+/** w277-c: the planner's override (null = the committed AZ_PLAN). */
+export function setAzPlan(p: number[] | null): void { azPlanOverride = p; }
 let poleFarCarry: { S: Vec; E: Vec; t: number } | null = null;
 
 export function gripShift(
@@ -1843,6 +1860,74 @@ export function farElbowAzimuth(): number {
   return azVal;
 }
 
+// w277-c pass 10: the pole-stage painter order comes from DEPTH, not from a
+// hardcoded window. The drawn head disc and each drawn arm capsule that
+// overlap (disc gap < 0) are ordered along the camera's view axis: depth(p) =
+// ((p - chest) . fwd) * sign(front), larger = nearer the camera (the same
+// convention as the renderer's near side). The nearer one is drawn later.
+//  - deadband: a depth difference within 0.03 m keeps the current order (the
+//    head sits at the arm's depth there; the order does not flicker);
+//  - ramp: the order may change only on a tick where the covered length (the
+//    arm centreline inside the head disc) is <= 0.02 m, so a flip never pops;
+//  - an arm with no overlap is drawn under the head again (the default);
+//  - the state is seeded from the stage before the pole (the near arm is
+//    drawn over the head there: overN = front >= 0, overF = front < 0).
+export const POLE_ORDER_DB = 0.03;
+export const POLE_ORDER_RAMP = 0.02;
+export type PoleOrderState = { tick: number; overN: boolean; overF: boolean };
+export type PoleOrder = {
+  tick: number;
+  gapN: number; gapF: number; covN: number; covF: number;
+  dHead: number; dN: number; dF: number;
+  wantN: boolean; wantF: boolean;
+  overN: boolean; overF: boolean;
+  flipN: boolean; flipF: boolean;
+};
+export function seedPoleOrder(st: PoleOrderState, tick: number, front: number): void {
+  st.tick = tick; st.overN = front >= 0; st.overF = front < 0;
+}
+export function poleOrder(st: PoleOrderState, tick: number, j: Joints, fwd: Vec, front: number): PoleOrder {
+  const armOf = (sh: Vec, el: Vec, ha: Vec) => {
+    let cov = 0, gap = 9;
+    for (const [a, b, r0, r1] of [[sh, el, 0.062, 0.048], [el, ha, 0.045, 0.03]] as [Vec, Vec, number, number][]) {
+      const vx = b.x - a.x, vy = b.y - a.y, L = Math.hypot(vx, vy) || 1;
+      const uu = Math.max(0, Math.min(1, ((j.head.x - a.x) * vx + (j.head.y - a.y) * vy) / (L * L)));
+      const d = Math.hypot(j.head.x - (a.x + vx * uu), j.head.y - (a.y + vy * uu));
+      gap = Math.min(gap, d - 0.112 - (r0 + (r1 - r0) * uu));
+      const n = 60;
+      for (let i = 0; i < n; i++) {
+        const u = (i + 0.5) / n;
+        const px = a.x + vx * u, py = a.y + vy * u;
+        if (Math.hypot(px - j.head.x, py - j.head.y) < 0.112 + (r0 + (r1 - r0) * u)) cov += L / n;
+      }
+    }
+    return { gap, cov };
+  };
+  const nA = armOf(j.shoulderN, j.elbowN, j.handN);
+  const fA = armOf(j.shoulderF, j.elbowF, j.handF);
+  const sg = front >= 0 ? 1 : -1;
+  const dep = (p: Vec): number => ((p.x - j.chest.x) * fwd.x + (p.y - j.chest.y) * fwd.y) * sg;
+  const dHead = dep(j.head);
+  const dN = dep({ x: (j.shoulderN.x + j.handN.x) / 2, y: (j.shoulderN.y + j.handN.y) / 2 });
+  const dF = dep({ x: (j.shoulderF.x + j.handF.x) / 2, y: (j.shoulderF.y + j.handF.y) / 2 });
+  const want = (gap: number, dA: number, cur: boolean): boolean => {
+    if (gap >= 0) return false;
+    if (dA > dHead + POLE_ORDER_DB) return true;
+    if (dHead > dA + POLE_ORDER_DB) return false;
+    return cur;
+  };
+  const wantN = want(nA.gap, dN, st.overN);
+  const wantF = want(fA.gap, dF, st.overF);
+  let flipN = false, flipF = false;
+  const newTick = tick !== st.tick;
+  if (newTick) {
+    if (wantN !== st.overN && nA.cov <= POLE_ORDER_RAMP) { st.overN = wantN; flipN = true; }
+    if (wantF !== st.overF && fA.cov <= POLE_ORDER_RAMP) { st.overF = wantF; flipF = true; }
+    st.tick = tick;
+  }
+  return { tick, gapN: nA.gap, gapF: fA.gap, covN: nA.cov, covF: fA.cov, dHead, dN, dF, wantN, wantF, overN: st.overN, overF: st.overF, flipN, flipF };
+}
+
 export function resetDrawLimit(): void {
   dlState = null;
   dlFrames = 0;
@@ -1851,6 +1936,10 @@ export function resetDrawLimit(): void {
   dodgeCur = null;
   crownRun = null;
   azTick = -1;
+  azT0 = -1;
+  letgoSign = 0;
+  hTickPrev = -1;
+  hHave = false;
   poleFarCarry = null;
   azPrev = 0;
   azVal = 0;
@@ -2423,7 +2512,36 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // azimuth chosen at the previous tick, so the pose is a function of the tick
       const tick60 = Math.floor(f.time * 60 + 1e-6);
       const azNewTick = tick60 !== azTick;
-      if (azNewTick) { azPrev = azVal; azTick = tick60; }
+      if (azNewTick) {
+        azPrev = azVal; azTick = tick60;
+        // the plan index is the pole's own 60 Hz clock (tp), so it does not
+        // depend on which frames the caller builds
+        const k = Math.floor(tp * 60 + 1e-6);
+        const plan = azPlanOverride ?? AZ_PLAN;
+        let want = plan.length ? plan[Math.max(0, Math.min(plan.length - 1, k))] : 0;
+        const sideAt = (az: number): number => {
+          const e = farElbow(az);
+          return Math.sign((e.x - farS.x) * (lowY - farS.y) - (e.y - farS.y) * (lowX - farS.x)) || 0;
+        };
+        if (k <= 0) letgoSign = sideAt(0) || letgoSign;
+        const ok = (az: number): boolean => {
+          const it = farInterior(az);
+          if (it < 20 || it > 170) return false;
+          if (letgoSign !== 0 && sideAt(az) !== letgoSign) return false;
+          return true;
+        };
+        if (!ok(want) || Math.abs(wrap(want - azPrev)) > 0.0601) {
+          let found = false;
+          for (let j = 1; j <= 40 && !found; j++) {
+            for (const sg of [1, -1]) {
+              const a = wrap(want + sg * j * ((2 * Math.PI) / 120));
+              if (ok(a) && Math.abs(wrap(a - azPrev)) <= 0.0601) { want = a; found = true; break; }
+            }
+          }
+          if (!found) want = azPrev;
+        }
+        azVal = wrap(want);
+      }
       const azUse = azPrev;
       const shN0 = { x: cx + Math.cos(aSN) * RN, y: cy + Math.sin(aSN) * RN };
       const shF0 = { x: cx + Math.cos(aSF) * RN, y: cy + Math.sin(aSF) * RN };
@@ -2511,7 +2629,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           // distance preference but never the hard crown floor (in cst); faded
           // in over 0.64..0.66 and out over 0.875..0.90 (the release band starts at 0.90).
           const gw = sm((tp - 0.64) / 0.02) * (1 - sm((tp - 0.875) / 0.025));
-          return cst(dl, ph, hhF) + 3 * Math.abs(wrap(th - thT)) + 0.02 * Math.abs(dl) + 0.5 * Math.hypot(hx - pT.x, hy - pT.y) - 30 * gw * farGapAt(hx, hy, azUse);
+          // w277-c pass 10: a light anchor to the previous 60 Hz tick's placement
+          const anch = hHave && hTickPrev === tick60 - 1 ? 0.2 * (Math.abs(wrap(dl - hDlPrev)) + Math.abs(wrap(ph - hPhPrev))) : 0;
+          return cst(dl, ph, hhF) + 3 * Math.abs(wrap(th - thT)) + 0.02 * Math.abs(dl) + 0.5 * Math.hypot(hx - pT.x, hy - pT.y) - 30 * gw * farGapAt(hx, hy, azUse) + anch;
         };
         const dx0 = pT.x - cx, dy0 = pT.y - cy;
         const D0 = Math.max(0.1, Math.hypot(dx0, dy0));
@@ -2585,39 +2705,19 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         if (r2.cost < res.cost) res = r2;
       }
       const fdl = res.dl, fph = res.ph;
+      if (hTickPrev !== tick60) {
+        if (hTickPrev >= 0) { hDlPrev = hDlCur; hPhPrev = hPhCur; hHave = true; }
+        hTickPrev = tick60;
+      }
+      hDlCur = fdl; hPhCur = fph;
       const fN = { x: cx + Math.cos(n0 + fdl) * RN, y: cy + Math.sin(n0 + fdl) * RN };
       neck = fN;
       head = { x: fN.x + Math.cos(fph) * RH, y: fN.y + Math.sin(fph) * RH };
       dodgeCur = { t: f.time, hx: head.x, hy: head.y };
       if (crownBand && head.y > (crownRun ? crownRun.y : -1e9)) crownRun = { t: f.time, y: head.y };
       }
-      // w277-c: the far elbow azimuth tracker: one 0.06 rad step per 60 Hz tick
-      // toward the nearest azimuth on the circle that reaches the best head
-      // disc gap (within 0.5 mm) for the drawn head; a direction change waits
-      // 0.05 s (3 ticks) after the last one.
-      if (azNewTick) {
-        // hill-climb on the head disc gap: each 60 Hz tick the elbow takes a
-        // 0.06 rad step toward the better of the two neighbours on its circle;
-        // it keeps its current direction while that side is not clearly worse
-        // (2 mm hysteresis) and reverses only when it is and 0.05 s (3 ticks)
-        // has passed since the last reversal.
-        const gp = azGapAt(head.x, head.y, wrap(azVal + 0.06));
-        const gm = azGapAt(head.x, head.y, wrap(azVal - 0.06));
-        const eps = 0.004;
-        let dir = 0;
-        if (azDir !== 0) {
-          const keep = azDir > 0 ? gp >= gm - eps : gm >= gp - eps;
-          if (keep) dir = azDir;
-          else if (tick60 - azFlipTick >= 3) { dir = gp > gm ? 1 : -1; azFlipTick = tick60; }
-        } else {
-          // the first move always goes +: the early gap is flat within a
-          // millimetre, so the sign there is noise and the bare and chained
-          // builds must pick the same side
-          dir = 1;
-          azFlipTick = tick60;
-        }
-        if (dir !== 0) { azDir = dir; azVal = wrap(azVal + dir * 0.06); }
-      }
+      // w277-c pass 10: the azimuth table above is the plan; the old greedy
+      // hill-climb tracker is gone.
     }
   }
   // W.112: THE HEAD ROLLS ONTO THE MAT. The shoulders take the foam; the head

@@ -3,7 +3,7 @@
 
 import { C, type Frame, type Vec, clamp, lerp, matSurfaceAt, matDentProfile, MAT_DENT_MAX } from './sim';
 import { polePath, polePointOn, poleTop } from './pole';
-import { buildRig, L, type Rig, LIMB , bendBy } from './rig';
+import { buildRig, L, type Rig, LIMB , bendBy, poleOrder, seedPoleOrder, type PoleOrderState } from './rig';
 
 export interface Cam {
   x: number;
@@ -97,6 +97,7 @@ export class Renderer {
   /** the drawn chest's roll for the athlete being drawn (+1 near side as
    *  modelled, 0 edge-on, -1 the far side); drives the body's shading sweep */
   private side = 1;
+  private poleOrd: PoleOrderState = { tick: -1, overN: false, overF: false };
   // the last drawn elbows, so the arm IK keeps the elbow on its side from frame
   // to frame instead of flipping when the shoulder->hand chord crosses an axis
   /** W.94: the last frame before the current stage (the seam walk's source). */
@@ -907,21 +908,25 @@ export class Renderer {
     // past edge-on: at that moment both sides sit at the same depth, so the
     // hand-over is not visible (and the colours meet on the same mid tone)
     const last = this.side >= 0;
+    // w277-c pass 10: the pole-stage order comes from depth (rig.poleOrder):
+    // an arm whose drawn capsule overlaps the drawn head disc and is nearer
+    // the camera along the view axis is drawn AFTER the head; the other is
+    // drawn under it. Outside the pole the near arm is drawn over the head and
+    // that order seeds the pole's state.
+    const ord = f.stage === 'pole' ? poleOrder(this.poleOrd, Math.floor(f.phaseTime * 60 + 1e-6), rig.j, rig.fwd, rig.front) : null;
+    const over = (near: boolean): boolean => (ord ? (near ? ord.overN : ord.overF) : false);
     this.drawLeg(f, rig, !last);
-    this.drawArm(f, rig, !last);
+    if (!over(!last)) this.drawArm(f, rig, !last);
     this.drawTorso(f, rig);
     this.drawLeg(f, rig, last);
     this.drawShorts(rig, last);
-    // W.258: in the pole stage the head is on the runway side of the pole
-    // (bodycheck), so the near hand/forearm on the shaft passes behind it.
-    // Draw the near arm first there; otherwise the hand covers the face through
-    // the rockback (f310-351, forearm-head 0.003 m at f332, hand-head 0.020 m
-    // at f315).
     if (f.stage === 'pole') {
-      this.drawArm(f, rig, last);
       this.drawHair(f, rig);
       this.drawHead(f, rig, true);
+      if (over(last)) this.drawArm(f, rig, last);
+      if (over(!last)) this.drawArm(f, rig, !last);
     } else {
+      seedPoleOrder(this.poleOrd, -1, rig.front);
       this.drawHair(f, rig);
       this.drawHead(f, rig, true);
       this.drawArm(f, rig, last);

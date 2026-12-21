@@ -3,7 +3,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { C, VaultSim } from '../src/sim';
 import { Renderer, type Cam, type SceneExtras } from '../src/render';
-import { resetDrawLimit, buildRig, farElbowAzimuth } from '../src/rig';
+import { resetDrawLimit, buildRig, farElbowAzimuth, poleOrder, seedPoleOrder, type PoleOrderState } from '../src/rig';
 const W = 360, H = 300, COLS = 6;
 (globalThis as any).window = { devicePixelRatio: 1, innerWidth: W, innerHeight: H, addEventListener() {}, removeEventListener() {} };
 const extras: SceneExtras = { rings: [], trail: [], flash: 0, resultFade: 0, intro: 0, slow: 0 };
@@ -134,7 +134,7 @@ const segP = (p: any, a: any, b: any) => {
   const u = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / l));
   return { d: Math.hypot(p.x - (a.x + vx * u), p.y - (a.y + vy * u)), u };
 };
-type CellRow = { t: number; hh: number; line: number; gap: number; which: string; fgap: number; fwhich: string; faz: number };
+type CellRow = { t: number; hh: number; line: number; gap: number; which: string; fgap: number; fwhich: string; faz: number; ovN: boolean; ovF: boolean; covN: number; covF: number; dHead: number; dN: number; dF: number; wantN: boolean; wantF: boolean; flipN: boolean; flipF: boolean };
 // the gate harness (lockstep buildRig per tick from the reset, no renderer):
 // the numbers printed beside the cells are the gate's own drawn numbers
 function gateRows(): CellRow[] {
@@ -143,6 +143,7 @@ function gateRows(): CellRow[] {
   sim.reset(); sim.runQ = 1; sim.plantQ = 1;
   let swung = false, turned = false, k = 0;
   const out: CellRow[] = [];
+  const pst: PoleOrderState = { tick: -1, overN: false, overF: false };
   while (sim.time < 18) {
     if (sim.stage === 'pole') {
       if (!swung && sim.stageTime >= C.SWING_IDEAL) { swung = true; sim.swing(); }
@@ -152,8 +153,11 @@ function gateRows(): CellRow[] {
     k++;
     if (sim.stage === 'done' || sim.stage === 'air') break;
     const f = sim.frame();
-    const j = buildRig(f).j;
-    if (k % 4 !== 0 || sim.stage !== 'pole') continue;
+    const rig0 = buildRig(f);
+    const j = rig0.j;
+    if (sim.stage !== 'pole') { seedPoleOrder(pst, -1, rig0.front); continue; }
+    if (k % 4 !== 0) continue;
+    const ord = poleOrder(pst, Math.floor(sim.stageTime * 60 + 1e-6), rig0.j, rig0.fwd, rig0.front);
     const head = j.head;
     const hh = Math.min(Math.hypot(head.x - j.handN.x, head.y - j.handN.y), Math.hypot(head.x - j.handF.x, head.y - j.handF.y));
     const arms: [any, any, number, number, string][] = [
@@ -171,22 +175,22 @@ function gateRows(): CellRow[] {
       if (r.d < line) line = r.d;
     }
     if (process.env.DBG && sim.stageTime > 0.68 && sim.stageTime < 0.71) console.log('GATE', sim.stageTime.toFixed(4), 'hh', hh.toFixed(4));
-    out.push({ t: sim.stageTime, hh, line, gap, which, fgap, fwhich, faz: farElbowAzimuth() });
+    out.push({ t: sim.stageTime, hh, line, gap, which, fgap, fwhich, faz: farElbowAzimuth(), ovN: ord.overN, ovF: ord.overF, covN: ord.covN, covF: ord.covF, dHead: ord.dHead, dN: ord.dN, dF: ord.dF, wantN: ord.wantN, wantF: ord.wantF, flipN: ord.flipN, flipF: ord.flipF });
   }
   return out;
 }
-function closeups(rows: CellRow[]) {
+function closeups(rows: CellRow[], marks: number[]) {
   resetDrawLimit();
   const w = 420, h = 360, cols = 4;
+  const MID = marks.length;
   const canvas = createCanvas(w, h);
   const rend = new Renderer(canvas as any);
   rend.W = w; rend.H = h; rend.dpr = 1;
   const sim = new VaultSim() as any;
   sim.reset(); sim.runQ = 1; sim.plantQ = 1;
   let swung = false, turned = false, k = 0;
-  const marks = [0.60, 0.62, 0.64, 0.66, 0.68, 0.70, 0.72];
   const cells: Cell[] = [];
-  while (sim.time < 18 && cells.length < marks.length) {
+  while (sim.time < 18 && cells.length < MID) {
     if (sim.stage === 'pole') {
       if (!swung && sim.stageTime >= C.SWING_IDEAL) { swung = true; sim.swing(); }
       if (!turned && sim.stageTime >= C.TURN_IDEAL) { turned = true; sim.turn(); }
@@ -205,7 +209,7 @@ function closeups(rows: CellRow[]) {
     const ys = [j.shoulderN.y, j.elbowN.y, j.handN.y, j.shoulderF.y, j.elbowF.y, j.handF.y, head.y];
     const bx = (Math.min(...xs) + Math.max(...xs)) / 2, by = (Math.min(...ys) + Math.max(...ys)) / 2;
     const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
-    const band = 46;
+    const band = 60;
     const scale = Math.min(w / (bw + 0.30), (h - band) / (bh + 0.34));
     // keep the drawn elbow hints fresh: draw every 60 Hz frame of the pole
     rend.draw(f, { x: bx, y: by + band / 2 / scale, scale, shake: 0 } as Cam, extras);
@@ -221,8 +225,9 @@ function closeups(rows: CellRow[]) {
     pixelText(ctx, `t ${f.time.toFixed(2)} pole ${sim.stageTime.toFixed(2)}`, 6, 5, 2);
     pixelText(ctx, `hand-head ${row.hh.toFixed(3)} capsule ${sgn(row.hh - 0.160)}`, 6, 21, 2);
     pixelText(ctx, `far gap ${sgn(row.fgap)} ${row.fwhich.replace(' ', '')} az ${row.faz.toFixed(2)}`, 6, 37, 2);
+    pixelText(ctx, `draw N ${row.ovN ? 'OVER' : 'under'} F ${row.ovF ? 'OVER' : 'under'} covF ${row.covF.toFixed(3)} dH ${row.dHead.toFixed(2)} dF ${row.dF.toFixed(2)}`, 6, 53, 2);
     ctx.restore();
-    const label = `pole ${sim.stageTime.toFixed(2)} far-arm gap ${sgn(row.fgap)} az ${row.faz.toFixed(2)}`;
+    const label = `pole ${sim.stageTime.toFixed(2)} far-arm gap ${sgn(row.fgap)} az ${row.faz.toFixed(2)} order N:${row.ovN ? 'OVER' : 'under'} F:${row.ovF ? 'OVER' : 'under'}`;
     if (process.env.DBG) console.log('CELL', sim.stageTime.toFixed(4), 'row', row.t.toFixed(4), 'hh', row.hh.toFixed(4));
     cells.push({ img: Buffer.from(canvas.toBuffer('image/png')), label });
   }
@@ -242,9 +247,12 @@ async function sheet(name: string, cells: Cell[], W: number, H: number, COLS: nu
   writeFileSync(`audit/img/${name}.png`, sheetC.toBuffer('image/png'));
   console.log(name, cells.length, 'frames:', cells.map((c) => c.label.slice(0, 16)).join(' | '));
 }
-const cu = closeups(gateRows());
+const gr = gateRows();
+const cu = closeups(gr, [0.60, 0.62, 0.64, 0.66, 0.68, 0.70, 0.72]);
+const cu2 = closeups(gr, [0.90, 0.92, 0.94, 0.96, 0.98, 1.00, 1.02]);
 const p = strip('pole');
 const a = strip('air');
-await sheet('w277b-strip-invert-pole', p, W, H, COLS);
-await sheet('w277b-strip-air-roll', a, W, H, COLS);
-await sheet('w277b-closeup-arm-head', cu.cells, cu.w, cu.h, cu.cols);
+await sheet('w277c-strip-invert-pole', p, W, H, COLS);
+await sheet('w277c-strip-air-roll', a, W, H, COLS);
+await sheet('w277c-closeup-arm-head', cu.cells, cu.w, cu.h, cu.cols);
+await sheet('w277c-closeup-release', cu2.cells, cu2.w, cu2.h, cu2.cols);
