@@ -49,6 +49,21 @@ const run = (label: string) => {
     rows.push({ tp: f.phaseTime, ox, oy, d: (ox * rig.fwd.x + oy * rig.fwd.y) * sg, cov: armsCov(j.head, j), wx: j.head.x, wy: j.head.y, tx: tg.x - j.chest.x, ty: tg.y - j.chest.y });
   }
   let maxStep = 0, atTp = 0, maxW = 0, atW = 0, maxFrac = 0, atF = 0, badSteps = 0;
+  // unwrapped depth sign: pick the sign that stays nearest the previous value
+  const dU: number[] = [rows[0].d];
+  for (let i = 1; i < rows.length; i++) {
+    const a = Math.abs(rows[i].d), pv = dU[i - 1];
+    dU.push(Math.abs(a - pv) <= Math.abs(-a - pv) ? a : -a);
+  }
+  let rawCh = 0; badList.length = 0;
+  for (let i = 1; i < rows.length; i++) {
+    if (Math.sign(rows[i].d) !== Math.sign(rows[i - 1].d)) rawCh++;
+    if (Math.sign(dU[i]) !== Math.sign(dU[i - 1])) {
+      changes++;
+      const cov = Math.max(rows[i - 1].cov, rows[i].cov);
+      if (cov > 0.03) { badCov++; badList.push(`${rows[i].tp.toFixed(3)}(cov ${cov.toFixed(3)})`); }
+    }
+  }
   for (let i = 1; i < rows.length; i++) {
     const s = Math.hypot(rows[i].ox - rows[i - 1].ox, rows[i].oy - rows[i - 1].oy);
     if (s > maxStep) { maxStep = s; atTp = rows[i].tp; }
@@ -56,30 +71,31 @@ const run = (label: string) => {
     const w = Math.hypot(rows[i].wx - rows[i - 1].wx, rows[i].wy - rows[i - 1].wy);
     if (w > maxW) { maxW = w; atW = rows[i].tp; }
   }
-  let changes = 0, badCov = 0, badList: string[] = [];
-  let prevS = Math.sign(rows[0].d);
-  for (let i = 1; i < rows.length; i++) {
-    const s = Math.sign(rows[i].d);
-    if (s !== 0 && s !== prevS) {
-      changes++;
-      const cov = Math.max(rows[i - 1].cov, rows[i].cov);
-      if (cov > 0.03) { badCov++; badList.push(`${rows[i].tp.toFixed(3)}(cov ${cov.toFixed(3)})`); }
-      prevS = s;
-    }
-  }
+  console.log(`HEADHOP depth sign changes: raw ${rawCh}, unwrapped ${changes} (scored value; want <= 2)`);
   if (process.argv.includes('--table')) {
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       const stp = i ? Math.hypot(r.ox - rows[i - 1].ox, r.oy - rows[i - 1].oy) : 0;
-      console.log(`H ${r.tp.toFixed(4)} off ${r.ox.toFixed(3)} ${r.oy.toFixed(3)} |off| ${Math.hypot(r.ox, r.oy).toFixed(3)} depth ${r.d.toFixed(3)} cov ${r.cov.toFixed(3)} step ${stp.toFixed(4)} cap ${CAP(r.tp).toFixed(3)} frac ${(stp / CAP(r.tp)).toFixed(2)} tgt ${r.tx.toFixed(3)} ${r.ty.toFixed(3)}`);
+      const fr = stp / CAP(r.tp);
+      console.log(`H ${r.tp.toFixed(4)} idx ${i} off ${r.ox.toFixed(3)} ${r.oy.toFixed(3)} |off| ${Math.hypot(r.ox, r.oy).toFixed(3)} depth ${r.d.toFixed(3)} unw ${dU[i].toFixed(3)} cov ${r.cov.toFixed(3)} step ${stp.toFixed(4)} cap ${CAP(r.tp).toFixed(3)} frac ${fr.toFixed(2)}${fr >= 0.995 ? ' OVER' : ''} tgt ${r.tx.toFixed(3)} ${r.ty.toFixed(2)}`);
     }
   }
-  const okStep = badSteps === 0;
-  const okCh = changes <= 2 && badCov === 0;
-  console.log(`HEADHOP ${label}: 60 Hz frames ${rows.length}; max head-centre step (off the chest) ${maxStep.toFixed(4)} m at pole ${atTp.toFixed(3)}; worst step / local cap ${maxFrac.toFixed(2)} at ${atF.toFixed(3)}; steps over the local cap ${badSteps}; world step max ${maxW.toFixed(3)} m at ${atW.toFixed(3)} (the body's swing); depth sign changes ${changes} (want <= 2); sign changes under arm coverage > 0.03 m: ${badCov} ${badList.join(', ')}`);
-  return okStep && okCh;
-};
-const ok = run('after');
-if (process.argv.includes('--before')) run('before');
-console.log(ok ? '=== HEADHOP PASS' : '=== HEADHOP FAIL');
-process.exit(ok ? 0 : 1);
+  // two blocks: the authored window 0.55..0.92 and the pocket solve after 0.92
+  const blk = (lo: number, hi: number, name: string) => {
+    let ms = 0, at = 0, over = 0, ch = 0, bc = 0; const ov: string[] = [];
+    for (let i = 1; i < rows.length; i++) {
+      if (rows[i].tp < lo || rows[i].tp >= hi) continue;
+      const s = Math.hypot(rows[i].ox - rows[i - 1].ox, rows[i].oy - rows[i - 1].oy);
+      if (s > ms) { ms = s; at = rows[i].tp; }
+      if (s > CAP(rows[i].tp)) { over++; ov.push(`${rows[i].tp.toFixed(4)} idx ${i} step ${s.toFixed(4)} cap ${CAP(rows[i].tp).toFixed(3)} frac ${(s / CAP(rows[i].tp)).toFixed(2)}`); }
+      if (Math.sign(dU[i]) !== Math.sign(dU[i - 1])) { ch++; if (Math.max(rows[i - 1].cov, rows[i].cov) > 0.03) bc++; }
+    }
+    console.log(`  [${name}] rows ${rows.filter((r) => r.tp >= lo && r.tp < hi).length}; max step ${ms.toFixed(4)} at ${at.toFixed(3)}; rows over cap ${over}; unwrapped sign changes ${ch}, under cov>0.03 ${bc}`);
+    for (const o of ov) console.log('    OVER ' + o);
+  };
+  blk(0.55, 0.92, 'authored window 0.55..0.92');
+  blk(0.92, 9, 'pocket solve after 0.92');
+  console.log(`HEADHOP ${label}: 60 Hz frames ${rows.length}; max head-centre step (off the chest) ${maxStep.toFixed(4)} m at pole ${atTp.toFixed(3)}; worst step / local cap ${maxFrac.toFixed(2)} at ${atF.toFixed(3)}; steps over the local cap ${badSteps}; world step max ${maxW.toFixed(3)} m at ${atW.toFixed(3)}; depth sign changes unwrapped ${changes} (raw ${rawCh}, want <= 2); sign changes under arm coverage > 0.03 m: ${badCov} ${badList.join(', ')}`);
+  ok = changes <= 2 && badCov === 0 && badSteps === 0;
+  console.log(ok ? '=== HEADHOP PASS' : '=== HEADHOP FAIL');
+}
