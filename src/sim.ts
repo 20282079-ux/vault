@@ -7703,6 +7703,31 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
           y: h00 * 4.9680373 + h10 * T * 5.2399845 + h01 * 5.3484133 + h11 * T * 0.4 + poleFoldOffset(this.stageTime).y,
         };
       }
+      // w277-c ARM HANG (dependency inversion, drawn chain only): the drawn
+      // body root on the pole is re-seated on the two-hand grip solve instead
+      // of the W.228 table alone. The W.228 table put the drawn shoulder only
+      // 0.33 m from the top grip at pole 0.70, so both grip arms drew folded
+      // (elbow 65/75 deg). From pole 0.44 the root is re-solved against the
+      // real hand targets with the frame's own trunk frame (f.up/f.fwd/f.curl,
+      // f.twist: the same the rig's shoulders use), taking the solution whose
+      // shoulders hang ABOVE the grips (over the pole) and following the
+      // previous step's shift, so the body never flips across the hand line.
+      // The legs and feet follow this body. Draw offset only: the CM, the grip,
+      // the pole and the arc do not move; the fade ends at 1.05 so the release
+      // pose and the pole->air seam are the baseline's.
+      {
+        const wArm = smooth(clamp((this.stageTime - 0.44) / 0.24, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.99) / 0.06, 0, 1)));
+        if (wArm > 0 && f.handTop && f.handLow) {
+          if (this.armHangStep !== this.stepSeq) {
+            this.armHangStep = this.stepSeq;
+            const cArm = curlAt(this.psi, this.stageTime);
+            const gs = gripShift(f.root, f.up, f.fwd, f.handTop, f.handLow, this.stageTime, cArm, f.twist, this.armHangPrev ?? { x: 0, y: 100 });
+            this.armHangPrev = { x: gs.shift.x, y: gs.shift.y };
+            this.armHangShift = { x: gs.shift.x, y: gs.shift.y };
+          }
+          f.root = { x: f.root.x + this.armHangShift.x * wArm, y: f.root.y + this.armHangShift.y * wArm };
+        }
+      }
       // W.241b: recompute the released far hand's arc around the shoulder the
       // rig actually draws (after the pin lean and release root hand-over).
       if (shaftLowPole && f.handLow) {
