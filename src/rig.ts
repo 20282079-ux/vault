@@ -16,6 +16,7 @@
 import { AIR_POSE_K, C, foamTopAt, type Frame, type Vec } from './sim';
 import { noteAirLandSeam } from './landpose';
 import { polePath, polePointOn, poleTop } from './pole';
+import { HEAD_KEYS_AUTHORED } from './headkeys';
 
 export const L = {
   hipToShoulder: 0.5,
@@ -598,6 +599,18 @@ let hPhPrev = 0;
 let hDlCur = 0;
 let hPhCur = 0;
 let hHave = false;
+// w277-c pass 12: the DRAWN head is rate-limited in the drawn frame (the pose
+// the renderer gets, after the grip-arm solve has moved the shoulders). The
+// solve picks its pocket per row; when the chosen pocket flips between rows the
+// drawn head steps up to 0.6 m. A hard per-60 Hz-tick cap on the offset from the
+// drawn chest, measured from the previous tick's drawn offset, keeps the path
+// continuous; the floors are checked by the gates (headcheck, bodycheck,
+// armcheck, polearmcheck), not re-derived here.
+// w277-c pass 12 probe: the solved (dl, ph) per drawn pole row, for tools/probehead.ts
+export const HEAD_SOLVE_TRACE: { tp: number; dl: number; ph: number; ox: number; oy: number; nx: number; ny: number }[] = [];
+let hpTick = -1;
+let hpOff: Vec | null = null;
+let hpBase: Vec | null = null;
 // w277-c pass 10: the far elbow azimuth is PLANNED (audit/plan.ts: a DP over
 // the drawn 60 Hz pole ticks, the circle about the shoulder-hand chord, 3 deg
 // grid, |step| <= one grid step 0.0524 rad). AZ_PLAN[k] is the azimuth at tick
@@ -1865,27 +1878,13 @@ export function farElbowAzimuth(): number {
 // cubic (Fritsch-Carlson) used by the other tables; it replaces the pocket
 // solve inside the window, blended over 0.02 s at each end.
 // [pole, offset x, offset y] (offset = head - chest, world axes)
-export const HEAD_KEYS: [number, number, number][] = [
-  [0.550, -0.213, -0.292],
-  [0.580, -0.162, -0.367],
-  [0.600, -0.140, -0.390],
-  [0.605, -0.087, -0.407],
-  [0.620, -0.053, -0.412],
-  [0.630, -0.054, -0.364],
-  [0.640, -0.049, -0.473],
-  [0.660, -0.034, -0.504],
-  [0.680, -0.085, -0.393],
-  [0.700, -0.116, -0.384],
-  [0.720, -0.126, -0.378],
-  [0.750, -0.134, -0.374],
-  [0.780, -0.136, -0.380],
-  [0.800, -0.136, -0.380],
-  [0.820, -0.082, -0.498],
-  [0.840, -0.117, -0.382],
-  [0.860, -0.118, -0.381],
-  [0.888, -0.173, -0.364],
-  [0.900, -0.194, -0.348],
-];
+export const HEAD_KEYS: [number, number, number][] = HEAD_KEYS_AUTHORED.map((k) => [k[0], k[1], k[2]] as [number, number, number]);
+// w277-c pass 12 experiment: the head solve's two global-choice weights. `anch`
+// is the pull toward the previous 60 Hz tick's placement (continuity: a light
+// anchor lets the far-gap reward flip the global optimum between two pockets
+// from one row to the next); `far` is the far-arm disc-gap reward. `auth` gates
+// the authored key table. Sweep with tools/headsweep.ts.
+export const HEAD_TUNE = { anch: 0.2, far: 30, auth: false, cap: 0 };
 export function setHeadKeys(k: [number, number, number][]) { HEAD_KEYS.length = 0; for (const e of k) HEAD_KEYS.push(e); }
 function headPchip(ci: number, x: number): number {
   const xs = HEAD_KEYS.map((k) => k[0]);
@@ -1989,6 +1988,9 @@ export function resetDrawLimit(): void {
   letgoSign = 0;
   hTickPrev = -1;
   hHave = false;
+  hpTick = -1;
+  hpOff = null;
+  hpBase = null;
   poleFarCarry = null;
   azPrev = 0;
   azVal = 0;
@@ -2679,8 +2681,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           // in over 0.64..0.66 and out over 0.875..0.90 (the release band starts at 0.90).
           const gw = sm((tp - 0.64) / 0.02) * (1 - sm((tp - 0.875) / 0.025));
           // w277-c pass 10: a light anchor to the previous 60 Hz tick's placement
-          const anch = hHave && hTickPrev === tick60 - 1 ? 0.2 * (Math.abs(wrap(dl - hDlPrev)) + Math.abs(wrap(ph - hPhPrev))) : 0;
-          return cst(dl, ph, hhF) + 3 * Math.abs(wrap(th - thT)) + 0.02 * Math.abs(dl) + 0.5 * Math.hypot(hx - pT.x, hy - pT.y) - 30 * gw * farGapAt(hx, hy, azUse) + anch;
+          const anch = hHave && hTickPrev === tick60 - 1 ? HEAD_TUNE.anch * (Math.abs(wrap(dl - hDlPrev)) + Math.abs(wrap(ph - hPhPrev))) : 0;
+          return cst(dl, ph, hhF) + 3 * Math.abs(wrap(th - thT)) + 0.02 * Math.abs(dl) + 0.5 * Math.hypot(hx - pT.x, hy - pT.y) - HEAD_TUNE.far * gw * farGapAt(hx, hy, azUse) + anch;
         };
         const dx0 = pT.x - cx, dy0 = pT.y - cy;
         const D0 = Math.max(0.1, Math.hypot(dx0, dy0));
@@ -2764,9 +2766,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       head = { x: fN.x + Math.cos(fph) * RH, y: fN.y + Math.sin(fph) * RH };
       // w277-c pass 12: inside 0.55..1.05 the pose is the authored table, blended
       // in over 0.55..0.57 and out over 1.03..1.05.
-      if (tp >= 0.50 && tp <= 0.92) {
-        const wIn = Math.max(0, Math.min(1, (tp - 0.50) / 0.05));
-        const wOut = Math.max(0, Math.min(1, (tp - 0.90) / 0.02));
+      if (HEAD_TUNE.auth && tp >= 0.50 && tp <= 1.05) {
+        const wIn = Math.max(0, Math.min(1, (tp - 0.50) / 0.02));
+        const wOut = Math.max(0, Math.min(1, (tp - 1.03) / 0.02));
         const w = Math.min(wIn, 1 - wOut);
         const a = headAuth(tp);
         const oS = { x: head.x - chest.x, y: head.y - chest.y };
@@ -2775,6 +2777,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         head = { x: chest.x + o.x, y: chest.y + o.y };
         neck = { x: chest.x + o.x * (1 - RH / om), y: chest.y + o.y * (1 - RH / om) };
       }
+      HEAD_SOLVE_TRACE.push({ tp, dl: fdl, ph: fph, ox: head.x - chest.x, oy: head.y - chest.y, nx: neck.x - chest.x, ny: neck.y - chest.y });
       dodgeCur = { t: f.time, hx: head.x, hy: head.y };
       if (crownBand && head.y > (crownRun ? crownRun.y : -1e9)) crownRun = { t: f.time, y: head.y };
       }
@@ -5895,6 +5898,33 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       J[`elbow${side}`] = put.E;
       J[`hand${side}`] = { x: H.x, y: H.y };
     }
+  }
+  // w277-c pass 12: rate-limit the drawn head (drawn frame, after the grip-arm
+  // solve, before the head angle and the painter order read it).
+  if (f.stage === 'pole' && HEAD_TUNE.cap > 0) {
+    const tk = Math.floor(f.time * 60 + 1e-6);
+    const ch = joints.chest;
+    const o = { x: joints.head.x - ch.x, y: joints.head.y - ch.y };
+    if (hpTick !== tk) { hpBase = hpOff; hpTick = tk; }
+    if (process.env.HPDBG && tk >= 330) console.error('HP', tk, hpTick, !!hpBase, Math.hypot(o.x - (hpBase?.x ?? 0), o.y - (hpBase?.y ?? 0)).toFixed(3));
+    if (hpBase) {
+      const dx = o.x - hpBase.x, dy = o.y - hpBase.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > HEAD_TUNE.cap) {
+        const k = HEAD_TUNE.cap / dist;
+        o.x = hpBase.x + dx * k;
+        o.y = hpBase.y + dy * k;
+        const om = Math.hypot(o.x, o.y) || 1;
+        const hnLen = Math.hypot(joints.head.x - joints.neck.x, joints.head.y - joints.neck.y) || 0.401;
+        const kn = Math.max(0, 1 - hnLen / om);
+        joints.head = { x: ch.x + o.x, y: ch.y + o.y };
+        joints.neck = { x: ch.x + o.x * kn, y: ch.y + o.y * kn };
+      }
+    }
+    hpOff = o;
+  } else if (f.stage !== 'pole') {
+    hpTick = -1;
+    hpOff = null;
   }
   if (f.stage === 'pole' && drawn) {
     const dx = joints.chest.x - joints.pelvis.x, dy = joints.chest.y - joints.pelvis.y;
