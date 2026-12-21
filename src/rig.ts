@@ -1866,12 +1866,23 @@ export function farElbowAzimuth(): number {
 // solve inside the window, blended over 0.02 s at each end.
 // [pole, offset x, offset y] (offset = head - chest, world axes)
 export const HEAD_KEYS: [number, number, number][] = [
-  [0.55, -0.17, -0.34], [0.58, -0.14, -0.39], [0.60, -0.06, -0.41], [0.62, -0.03, -0.41],
-  [0.64, -0.02, -0.41], [0.66, -0.06, -0.40], [0.68, -0.10, -0.39], [0.70, -0.12, -0.39],
-  [0.72, -0.13, -0.39], [0.75, -0.14, -0.39], [0.78, -0.14, -0.39], [0.80, -0.14, -0.39],
-  [0.82, -0.13, -0.39], [0.84, -0.12, -0.39], [0.86, -0.12, -0.39], [0.888, -0.112, -0.385],
-  [0.90, -0.15, -0.38], [0.915, -0.20, -0.32], [0.93, -0.26, -0.18], [0.945, -0.20, -0.16],
-  [0.954, -0.17, -0.175], [1.00, -0.165, -0.267], [1.05, -0.156, -0.366],
+  [0.550, -0.096, -0.385],
+  [0.580, -0.170, -0.382],
+  [0.600, -0.072, -0.410],
+  [0.620, -0.030, -0.410],
+  [0.640, -0.021, -0.504],
+  [0.660, -0.061, -0.229],
+  [0.680, -0.087, -0.396],
+  [0.700, -0.118, -0.391],
+  [0.720, -0.129, -0.388],
+  [0.750, -0.138, -0.387],
+  [0.780, -0.140, -0.393],
+  [0.800, -0.141, -0.392],
+  [0.820, -0.119, -0.346],
+  [0.840, -0.119, -0.389],
+  [0.860, -0.120, -0.389],
+  [0.888, -0.135, -0.286],
+  [0.900, -0.150, -0.270],
 ];
 export function setHeadKeys(k: [number, number, number][]) { HEAD_KEYS.length = 0; for (const e of k) HEAD_KEYS.push(e); }
 function headPchip(ci: number, x: number): number {
@@ -2751,9 +2762,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       head = { x: fN.x + Math.cos(fph) * RH, y: fN.y + Math.sin(fph) * RH };
       // w277-c pass 12: inside 0.55..1.05 the pose is the authored table, blended
       // in over 0.55..0.57 and out over 1.03..1.05.
-      if (tp >= 0.55 && tp <= 1.05) {
+      if (tp >= 0.55 && tp <= 0.92) {
         const wIn = Math.max(0, Math.min(1, (tp - 0.55) / 0.02));
-        const wOut = Math.max(0, Math.min(1, (tp - 1.03) / 0.02));
+        const wOut = Math.max(0, Math.min(1, (tp - 0.90) / 0.02));
         const w = Math.min(wIn, 1 - wOut);
         const a = headAuth(tp);
         const oS = { x: head.x - chest.x, y: head.y - chest.y };
