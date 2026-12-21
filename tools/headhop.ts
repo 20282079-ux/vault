@@ -23,6 +23,7 @@ const armsCov = (head: any, j: any) => {
   return Math.max(cov(j.shoulderN, j.elbowN, j.handN), cov(j.shoulderF, j.elbowF, j.handF));
 };
 const run = (label: string) => {
+  let ok = false;
   resetDrawLimit();
   const sim = new VaultSim() as any;
   sim.reset(); sim.runQ = 1; sim.plantQ = 1;
@@ -55,7 +56,7 @@ const run = (label: string) => {
     const a = Math.abs(rows[i].d), pv = dU[i - 1];
     dU.push(Math.abs(a - pv) <= Math.abs(-a - pv) ? a : -a);
   }
-  let rawCh = 0; badList.length = 0;
+  let rawCh = 0, changes = 0, badCov = 0; const badList: string[] = [];
   for (let i = 1; i < rows.length; i++) {
     if (Math.sign(rows[i].d) !== Math.sign(rows[i - 1].d)) rawCh++;
     if (Math.sign(dU[i]) !== Math.sign(dU[i - 1])) {
@@ -99,3 +100,6 @@ const run = (label: string) => {
   ok = changes <= 2 && badCov === 0 && badSteps === 0;
   console.log(ok ? '=== HEADHOP PASS' : '=== HEADHOP FAIL');
 }
+
+run(process.argv.includes('--before') ? 'before (0c3d13c)' : 'after');
+if (process.argv.includes('--before')) run('after');
