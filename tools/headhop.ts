@@ -4,7 +4,7 @@
 // than 2 depth sign changes, or a depth sign change while an arm covers more
 // than 0.03 m of the head disc.
 import { VaultSim, C, type Frame } from '../src/sim';
-import { buildRig, resetDrawLimit, headTarget } from '../src/rig';
+import { buildRig, resetDrawLimit, headAuth } from '../src/rig';
 const DT = 1 / 240;
 const CAP = (tp: number): number => { const smc = (u: number) => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); }; return 0.05 + 0.10 * (smc((tp - 0.86) / 0.06) - smc((tp - 0.98) / 0.02)); };
 const armsCov = (head: any, j: any) => {
@@ -45,7 +45,7 @@ const run = (label: string) => {
     const j = rig.j as any;
     const sg = rig.front >= 0 ? 1 : -1;
     const ox = j.head.x - j.chest.x, oy = j.head.y - j.chest.y;
-    const tg = headTarget();
+    const tg = headAuth();
     rows.push({ tp: f.phaseTime, ox, oy, d: (ox * rig.fwd.x + oy * rig.fwd.y) * sg, cov: armsCov(j.head, j), wx: j.head.x, wy: j.head.y, tx: tg.x - j.chest.x, ty: tg.y - j.chest.y });
   }
   let maxStep = 0, atTp = 0, maxW = 0, atW = 0, maxFrac = 0, atF = 0, badSteps = 0;
