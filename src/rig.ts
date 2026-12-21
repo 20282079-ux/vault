@@ -2775,16 +2775,22 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       head = { x: fN.x + Math.cos(fph) * RH, y: fN.y + Math.sin(fph) * RH };
       // w277-c pass 12: inside 0.55..1.05 the pose is the authored table, blended
       // in over 0.55..0.57 and out over 1.03..1.05.
-      if (HEAD_TUNE.auth && tp >= 0.50 && tp <= 1.05) {
-        const wIn = Math.max(0, Math.min(1, (tp - 0.50) / 0.02));
-        const wOut = Math.max(0, Math.min(1, (tp - 1.03) / 0.02));
+      const kLo = HEAD_KEYS.length ? HEAD_KEYS[0][0] : 0.50;
+      const kHi = HEAD_KEYS.length ? HEAD_KEYS[HEAD_KEYS.length - 1][0] : 1.05;
+      if (HEAD_TUNE.auth && HEAD_KEYS.length >= 2 && tp >= kLo && tp <= kHi) {
+        const wIn = Math.max(0, Math.min(1, (tp - kLo) / 0.02));
+        const wOut = Math.max(0, Math.min(1, (tp - (kHi - 0.02)) / 0.02));
         const w = Math.min(wIn, 1 - wOut);
+        // w277-c pass 12: the plan is (neck angle, head angle), so the drawn neck
+        // and head keep the simulated bone lengths RN and RH exactly.
         const a = headAuth(tp);
-        const oS = { x: head.x - chest.x, y: head.y - chest.y };
-        const o = { x: oS.x + (a.x - oS.x) * w, y: oS.y + (a.y - oS.y) * w };
-        const om = Math.hypot(o.x, o.y) || 1;
-        head = { x: chest.x + o.x, y: chest.y + o.y };
-        neck = { x: chest.x + o.x * (1 - RH / om), y: chest.y + o.y * (1 - RH / om) };
+        const tnS = Math.atan2(neck.y - chest.y, neck.x - chest.x);
+        const thS = Math.atan2(head.y - neck.y, head.x - neck.x);
+        let dtn = a.x - tnS; while (dtn > Math.PI) dtn -= 2 * Math.PI; while (dtn < -Math.PI) dtn += 2 * Math.PI;
+        let dth = a.y - thS; while (dth > Math.PI) dth -= 2 * Math.PI; while (dth < -Math.PI) dth += 2 * Math.PI;
+        const tn = tnS + dtn * w, th = thS + dth * w;
+        neck = { x: chest.x + Math.cos(tn) * RN, y: chest.y + Math.sin(tn) * RN };
+        head = { x: neck.x + Math.cos(th) * RH, y: neck.y + Math.sin(th) * RH };
       }
       HEAD_SOLVE_TRACE.push({ tp, dl: fdl, ph: fph, ox: head.x - chest.x, oy: head.y - chest.y, nx: neck.x - chest.x, ny: neck.y - chest.y });
       dodgeCur = { t: f.time, hx: head.x, hy: head.y };

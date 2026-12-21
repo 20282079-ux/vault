@@ -98,3 +98,41 @@ over the rows solves and a greedy per-row choice cannot.
 `cont` also raises the pose's distance from the solve (worst key gap 0.37 -> 0.48
 in 0.55..0.90), so it is not a shipping setting on its own; it is the node
 transition cost the DP needs.
+
+## 12h — the planner exists, and what it still misses
+
+`audit/headplan.ts` is the DP described above, in the pair the rig uses: the neck
+direction (RN = 0.169 from the chest), the head angle (RH = 0.232 from the neck),
+so the drawn bones keep their simulated lengths. State 96 x 120 (2 deg x 3 deg),
+a layer per drawn 60 Hz row, 0.46..1.05; transition = the step cap headhop scores
+(on the OFFSET from the chest, which is what the gate measures, not the world
+step); node cost = angle change from the solve + hard floors (torso, shoulders,
+arm line, crown, trunk) + heavy penalties for the hand-head floor and the pole
+side; ends pinned to the solve. It writes `src/headkeys.ts` as
+[pole, neck angle, head angle] and the rig walks it.
+
+Result with the plan on: **headhop PASS** — 0 rows over the cap in 0.50..0.92,
+0 unwrapped depth sign changes (raw 5), 0 sign changes under arm coverage, max
+scored step 0.1307 m at 0.904 (cap 0.133). That is the continuity problem solved.
+
+Four gates still fail, and each one says what the DP does not know yet:
+
+- `headcheck` torso 0.039 at 0.86, arm line 0.005 at 0.70, hand-head 0.253 at
+  0.62: the DP measures the BARE rows' geometry (the arms re-solved to the grips
+  with no `prevArms`), and the gates sample the DRAWN rows, whose shoulders and
+  elbows sit a few cm away. The DP's floors need 2..3 cm of margin, or the drawn
+  geometry itself.
+- `bodycheck` neck past the pole at 0.87/0.91: the plan turns the neck to the pit
+  side where the solve keeps it on the runway side. The pole rule has to be a
+  hard node constraint (it is a penalty now, because the solve breaks it past
+  0.87), and with it hard the DP's islands disconnect at 0.86..0.92.
+- `invertcheck` crownUnderPelvis 0.16: a symptom of the same turn.
+- `pikecheck` release band 157.6 vs 168.9: the pike is drawn hip-crown-thigh, so
+  the head CARRIES the pike angle. Any plan has to hold the pike, which is now a
+  soft constraint (6 deg) and needs to be hard.
+
+The narrow corridors that fix these (60..90 deg) plus the pole rule leave rows
+with 30 feasible nodes and no chain across 0.86..0.92, which is the real physical
+conflict: passing the pole while the trunk turns and the pike holds. Next step is
+to solve that region with the drawn geometry recorded per row (build the rows with
+the same `prevArms` chain the gates use) and the pole rule hard.
