@@ -2358,13 +2358,21 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const tb = Math.abs(wrap(ph - trunkDir)); if (tb > TRUNK_MAX) p += (tb - TRUNK_MAX) * 3000;
         return p;
       };
-      // the target: the undodged head itself (the shipped opening target for
-      // the release comes in the next commit)
+      const sm = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
+      // the opening target from pole 0.88: the straight-body point (the hip
+      // plus 0.72 m opposite the thighs' mean direction) walked in as the head
+      // releases; before 0.88 it is the undodged head itself
       const hipMid = { x: pelvis.x - up.x * 0.03, y: pelvis.y - up.y * 0.03 };
-      const pT = { x: baseHX, y: baseHY };
-      // the target DIRECTION from the hip: the preference is the angle off it,
-      // so the head takes the nearest clear spot along the target's ray
-      const thT = Math.atan2(baseHY - hipMid.y, baseHX - hipMid.x);
+      const thN = thighDir(f.thighNear), thF = thighDir(f.thighFar);
+      const bdx = -(thN.x + thF.x), bdy = -(thN.y + thF.y);
+      const bl = Math.hypot(bdx, bdy) || 1;
+      const rele = sm((tp - 0.88) / 0.045);
+      const pT = { x: baseHX + (hipMid.x + (bdx / bl) * 0.72 - baseHX) * rele, y: baseHY + (hipMid.y + (bdy / bl) * 0.72 - baseHY) * rele };
+      // the target DIRECTION from the hip: the straight-body ray (the bisector
+      // of the thighs, reversed) from 0.88, the undodged head's own direction
+      // before it. The preference is the angle off this ray, so along the ray
+      // the head takes the nearest clear spot instead of the blocked point.
+      const thT = Math.atan2(pT.y - hipMid.y, pT.x - hipMid.x);
       const solve = (hhF: number): { dl: number; ph: number; cost: number } => {
         const F = (dl: number, ph: number): number => {
           const nx = cx + Math.cos(n0 + dl) * RN, ny = cy + Math.sin(n0 + dl) * RN;
