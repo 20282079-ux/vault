@@ -5,6 +5,7 @@ import { C, VaultSim } from '../src/sim';
 import { Renderer, type Cam, type SceneExtras } from '../src/render';
 import { resetDrawLimit, buildRig, farElbowAzimuth, poleOrder, seedPoleOrder, type PoleOrderState } from '../src/rig';
 const W = 360, H = 300, COLS = 6;
+void COLS;
 (globalThis as any).window = { devicePixelRatio: 1, innerWidth: W, innerHeight: H, addEventListener() {}, removeEventListener() {} };
 const extras: SceneExtras = { rings: [], trail: [], flash: 0, resultFade: 0, intro: 0, slow: 0 };
 mkdirSync('audit/img', { recursive: true });
@@ -252,3 +253,5 @@ const cu = closeups(gr, [0.55, 0.57, 0.59, 0.61, 0.63, 0.65, 0.67, 0.70]);
 
 
 await sheet('w279-closeup-plant', cu.cells, cu.w, cu.h, cu.cols);
+
+void strip;
