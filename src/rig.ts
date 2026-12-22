@@ -628,7 +628,8 @@ let hpBase: Vec | null = null;
 // grid, |step| <= one grid step 0.0524 rad). AZ_PLAN[k] is the azimuth at tick
 // (azT0 + k), azT0 = the pole's first 60 Hz tick. A runtime guard keeps the
 // drawn bend in 20..170 deg and the elbow on the plant's side of its chord.
-const AZ_PLAN: number[] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-0.0524,-0.1047,-0.1571,-0.2094,-0.2618,-0.3142,-0.3665,-0.4189,-0.4712,-0.5236,-0.576,-0.6283,-0.6807,-0.733,-0.7854,-0.7854,-0.733,-0.6807,-0.6283,-0.576,-0.5236,-0.4712,-0.4189,-0.3665,-0.3142,-0.2618,-0.2094,-0.1571,-0.1047,-0.0524,0,0.0524,0.1047,0.1571,0.2094,0.2618,0.3142,0.3665,0.4189,0.4189,0.4189,0.4189,0.4189,0.4189];
+const AZ_PLAN: number[] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-0.0524,-0.1047,-0.1571,-0.2094,-0.2618,-0.3142,-0.3665,-0.4189,-0.4712,-0.5236,-0.576,-0.5133,-0.4507,-0.388,-0.3253,-0.2627,-0.2,-0.2,-0.2,-0.2,-0.2,-0.2,-0.2,-0.2,-0.2,-0.2,-0.2094,-0.1571,-0.1047,-0.0524,0,0.0524,0.1047,0.1571,0.2094,0.2618,0.3142,0.3665,0.4189,0.4189,0.4189,0.4189,0.4189,0.4189];
+
 let azT0 = -1;
 void azT0;
 let letgoSign = 0;
@@ -964,7 +965,7 @@ const wrapPi = (a: number): number => {
  *  the grip the shoulder holds the reach edge on the side that keeps the
  *  elbow nearest the chain's own elbow. The elbow is the exact two-bone IK
  *  (L.upperArm + L.foreArm); the hand is H exactly (no clamp, no stretch). */
-function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge: number | boolean = 0, az = 0, latW: Vec | null = null, s0In?: number) {
+function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge: number | boolean = 0, az = 0, latW: Vec | null = null, s0In?: number, shOff = 0) {
   const rr = 0.169, uu = L.upperArm, ff = L.foreArm;
   const maxR = uu + ff - 0.006;
   const minR = Math.abs(uu - ff) + 0.012;
@@ -996,7 +997,7 @@ function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: 
   // distance still lets the arm reach 130 deg elbow (D >= 0.731), else the
   // reach edge (d = 0.614): the arm stays long and never folds into the chest
   // when the body passes the grip at the release.
-  let aS = a0 + wrapPi(aH - a0) * kA;
+  let aS = a0 + wrapPi(aH - a0) * kA + shOff;
   const off = wrapPi(aS - aH);
   const p1 = ik(aH + dmax), p2 = ik(aH - dmax);
   const sg = Math.hypot(p1.E.x - E0.x, p1.E.y - E0.y) <= Math.hypot(p2.E.x - E0.x, p2.E.y - E0.y) ? 1 : -1;
@@ -1899,7 +1900,15 @@ export const HEAD_KEYS: [number, number, number][] = HEAD_KEYS_AUTHORED.map((k) 
 // anchor lets the far-gap reward flip the global optimum between two pockets
 // from one row to the next); `far` is the far-arm disc-gap reward. `auth` gates
 // the authored key table. Sweep with tools/headsweep.ts.
-export const HEAD_TUNE = { anch: 0.2, far: 30, auth: false, cap: 0, cont: 0 };
+export const HEAD_TUNE = { anch: 0.2, far: 300, auth: false, cap: 0, cont: 0 };
+// w279-head: the solver arm model and the drawn pole arm both rotate the far
+// shoulder by this small offset over 0.55..0.75 so the far-arm disc clears the
+// head; it is zero outside that window.
+const farShoulderOff = (tp: number): number => {
+  const sm = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
+  const w = sm((tp - 0.55) / 0.03) * (1 - sm((tp - 0.75) / 0.03));
+  return ((-12 * Math.PI) / 180) * w;
+};
 export function setHeadKeys(k: [number, number, number][]) { HEAD_KEYS.length = 0; for (const e of k) HEAD_KEYS.push(e); }
 function headPchip(ci: number, x: number): number {
   const xs = HEAD_KEYS.map((k) => k[0]);
@@ -2479,7 +2488,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           ? (crownRunDrawn && (!crownRun || crownRunDrawn.y >= crownRun.y) ? crownRunDrawn : crownRun)
           : crownRun;
         if (cr2) headYMin = cr2.y - 0.001;
-        headYMax = pelvis.y - 0.625;
+        headYMax = pelvis.y - 0.62;
         if (headYMin > headYMax) headYMin = headYMax;
       }
       const trunkDir0 = Math.atan2(chest.y - pelvis.y, chest.x - pelvis.x);
@@ -2501,7 +2510,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const S0 = _side === 'N' ? shR.n : shR.f;
         const a0 = Math.atan2(S0.y - cy, S0.x - cx);
         const dmax = Dg(gx, gy);
-        let aS = a0 + wrap(aH - a0) * kA;
+        let aS = a0 + wrap(aH - a0) * kA + (_side === 'F' ? farShoulderOff(tp) : 0);
         const off = wrap(aS - aH);
         const want = Math.min(dmax, Math.abs(off) + poleEdgeW(tp) * dmax);
         aS = aH + (Math.sign(off) || 1) * want;
@@ -2716,10 +2725,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const hx = nx + Math.cos(ph) * RH, hy = ny + Math.sin(ph) * RH;
           const th = Math.atan2(hy - hipMid.y, hx - hipMid.x);
           // w277-c: from 0.65 to 0.90 the drawn far-arm disc gap is the target: a
-          // soft reward (30 per metre of gap) that outweighs the angle and
+          // soft reward (300 per metre of gap) that outweighs the angle and
           // distance preference but never the hard crown floor (in cst); faded
-          // in over 0.64..0.66 and out over 0.875..0.90 (the release band starts at 0.90).
-          const gw = sm((tp - 0.64) / 0.02) * (1 - sm((tp - 0.875) / 0.025));
+          // in over 0.55..0.57 and out over 0.875..0.90 (the release band starts at 0.90).
+          const gw = sm((tp - 0.55) / 0.02) * (1 - sm((tp - 0.875) / 0.025));
           // w277-c pass 10: a light anchor to the previous 60 Hz tick's placement
           const anch = hHave && hTickPrev === tick60 - 1 ? HEAD_TUNE.anch * (Math.abs(wrap(dl - hDlPrev)) + Math.abs(wrap(ph - hPhPrev))) : 0;
           return cst(dl, ph, hhF) + 3 * Math.abs(wrap(th - thT)) + 0.02 * Math.abs(dl) + 0.5 * Math.hypot(hx - pT.x, hy - pT.y) - HEAD_TUNE.far * gw * farGapAt(hx, hy, azUse) + anch;
@@ -5941,13 +5950,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       if (side === 'F') {
         const fc = poleFarCarry && f.time - poleFarCarry.t < 0.05 ? poleFarCarry : null;
         const s0c = fc ? (Math.sign((H.x - fc.S.x) * (fc.E.y - fc.S.y) - (H.y - fc.S.y) * (fc.E.x - fc.S.x)) || 1) : undefined;
-        const base = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0c);
+        const base = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0c, farShoulderOff(f.phaseTime));
         put = f.phaseTime < 1.09 && azVal !== 0
-          ? poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c)
+          ? poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c, farShoulderOff(f.phaseTime))
           : base;
         poleFarCarry = { S: base.S, E: base.E, t: f.time };
       } else {
-        put = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime));
+        put = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, undefined, 0);
       }
       J[`shoulder${side}`] = put.S;
       J[`elbow${side}`] = put.E;
