@@ -610,6 +610,7 @@ let azPlanOverride: number[] | null = null;
 /** w277-c: the planner's override (null = the committed AZ_PLAN). */
 export function setAzPlan(p: number[] | null): void { azPlanOverride = p; }
 let poleFarCarry: { S: Vec; E: Vec; t: number } | null = null;
+void torsoDirVel; void dodgePrev; void azDir; void azFlipTick; void azT0;
 
 export function gripShift(
   root: Vec,
@@ -2427,7 +2428,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         aS = aH + (Math.sign(off) || 1) * want;
         return aS;
       };
-      const addArm = (gx: number, gy: number, side: 'N' | 'F', as: number, fl: number): void => {
+      const addArm = (gx: number, gy: number, _side: 'N' | 'F', as: number, fl: number): void => {
         const offs: [number, number[]][] = [[as, [-1]]];
         for (const [o, sides] of offs) {
           const sx0 = cx + Math.cos(o) * RN, sy0 = cy + Math.sin(o) * RN;
@@ -2502,6 +2503,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         if (it > 170 || it < 20) return -1e9;
         return farGapAt(hx, hy, az);
       };
+      void azGapAt;
       // the far arm model at the current azimuth for the head solve: its two
       // drawn segments with the arm floor ARM_D
       {

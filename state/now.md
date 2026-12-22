@@ -1,5 +1,40 @@
 # now
 
+## W.279 — the smooth approach run (2026-12-22) — branch freebuff/ec8c74c829a8d7d8a28507bb, base 0c3d13c
+
+**What changed.** `src/sim.ts` run swing `gaitFoot` only (pole/air/land
+untouched): new smooth `SWING_THIGH` (-30 deg toe-off -> 101 peak -> old tail)
+and `SWING_KNEE` (32 -> 147 -> old tail) tables; the takeoff stride's near leg
+and the far leg's late tail use the old tables so f285 is exact. Toe-off pose
+is pinned with an additive residual (no blend snap). New smooth world-space
+shoe-pitch arc replaces the shin-derived pitch (was 24 deg/frame). Ankle y
+descent starts later (u 0.58). A 0.04 m mid-swing forward arc bias keeps the
+trailing foot inside camcheck's margin; it is zero at u 0 and at the seam.
+`src/rig.ts` and `tools/probearm277.ts` / `tools/stripw277.ts`: tsc-only
+cleanup (unused names / missing `ctx` declaration), no behaviour change.
+New probes: `tools/probe278.ts`, `tools/runanal.ts`, `tools/seamcmp.ts`.
+
+**Numbers (drawn 60 Hz run max step, m/frame).** Root 0.169 unchanged.
+kneeN 0.335@f207 -> 0.269@f285 (ordinary strides <=0.239); kneeF 0.343@f270
+-> 0.260@f278; ankleN 0.339 -> 0.264; ankleF 0.349 -> 0.266; toeN 0.351 ->
+0.256; toeF 0.372 -> 0.260. Medians knee 0.153/0.158 (worst/median 1.75/1.64;
+ordinary strides ~1.5-1.6), toes 0.179 (1.42/1.45), ankles 0.184 (1.43/1.45).
+Seam: high-precision diff f284/f285/f286 identical; only f283 far leg differs;
+first pole row f286 exact.
+
+**Gates.** `runcheck`, `carrycheck`, `footcheck`, `anklecheck`, `legcheck`,
+`posecheck`, `swinglegscheck`, `chaincheck`, `camcheck` PASS; `tsc --noEmit`
+clean; `vite build --base=/vault/` builds. Full sweep (41+ tools): reds
+w178glitch 281 (tree base 275, brief 176), motioncheck 25 (base 25), turncheck
+2, swingtime 52%, formcheck -0.05, seamwalk landing seam, catchshape,
+landelbow 32 — all but w178glitch (+6 run angle pops) are baseline reds on
+this tree. No guard limit changed. Logs `audit/gates-w279-b1..b4.txt`.
+Strips viewed: `audit/img/run-after-cycle.png`, `run-after-plant.png`
+(before: `run-before-cycle.png`). Remaining: knee/toe max still >0.22 target
+and worst/median >1.3; seam takeoff stride kneeN 0.269 is pinned by the
+unchanged old seam; w178glitch +6.
+
+
 ## W.277-c (2026-12-21) — branch w277-c, on top of b058246 (from 2216b98)
 
 ### w277-c steps 2-4 (2026-12-21, on top of 2566cf1)

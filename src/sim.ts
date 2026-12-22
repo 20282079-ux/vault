@@ -712,7 +712,7 @@ const PLANT_HIP_Y = 1.0015;
 // 0.84-0.86 m up, level with the hip's own line: the owner's "the knee drives to
 // near hip height in front". The tail keys are unchanged, so the world-space
 // plant blend (u 0.70-1) still starts from the same unfolding leg.
-const SWING_THIGH: readonly [number, number][] = [
+const SWING_THIGH_OLD: readonly [number, number][] = [
   // W.238: the approach's swing curves are smooth, broad lobes. The old keys
   // jumped 28 -> 64 -> 93 across 0.20 of the swing and then sat on a plateau,
   // which drew a 30-40 deg knee/thigh pop at every fold and every late unfold.
@@ -729,6 +729,30 @@ const SWING_THIGH: readonly [number, number][] = [
   [0.82, 41],
   [0.90, 29],
   [0.96, 25],
+  [1, 22],
+].map(([u, d]) => [u, d * D2R] as [number, number]);
+// W.279: THE SMOOTH SWING. The old keys started at -9 deg while the toe-off
+// pose is about -30 deg, so the 0.20-of-swing blend whipped the thigh 25 deg
+// forward in two frames (the 0.335 m knee snap at 60 Hz). The new curve starts
+// at the real toe-off angle and spreads the forward sweep over 13 of the 20
+// swing frames, slowest while the thigh passes vertical (where forward thigh
+// rotation adds directly to the root's 0.169 m/frame) and faster as the thigh
+// rises toward horizontal (where its motion is mostly vertical).
+const SWING_THIGH: readonly [number, number][] = [
+  [0, -30],
+  [0.10, -14],
+  [0.19, 0],
+  [0.29, 16],
+  [0.38, 31],
+  [0.46, 47],
+  [0.53, 63],
+  [0.59, 79],
+  [0.64, 94],
+  [0.67, 101],
+  [0.72, 94],
+  [0.80, 66],
+  [0.88, 42],
+  [0.96, 26],
   [1, 22],
 ].map(([u, d]) => [u, d * D2R] as [number, number]);
 // the knee flexion: toe-off near straight, the heel snapping to the buttock by
@@ -779,7 +803,7 @@ void LATE_Y;
 // seat. The old keys gave 62 at u 0.10 (a 73-99 deg knee at the crossover, the
 // shin 0.44 m behind) and a 140 deg peak (a 0.348 m heel). Now 95 at 0.10 and
 // 130 at 0.20 put the crossover at ~106, and 158 at 0.36-0.52 brings the heel in.
-const SWING_KNEE: readonly [number, number][] = [
+const SWING_KNEE_OLD: readonly [number, number][] = [
   // W.238: one smooth fold and one smooth unfold. The old curve held 74-80
   // through the cross-over and then snapped 70 deg to 150 in 0.10 of the
   // swing, and snapped the shin down again over the last 0.14 - the run's
@@ -798,6 +822,29 @@ const SWING_KNEE: readonly [number, number][] = [
   [0.54, 156],
   [0.62, 153],
   [0.70, 142],
+  [0.77, 126],
+  [0.83, 108],
+  [0.88, 90],
+  [0.92, 74],
+  [0.96, 60],
+  [1, 48],
+].map(([u, d]) => [u, d * D2R] as [number, number]);
+// W.279: starts at the toe-off flexion (~32 deg) instead of 56, folds evenly
+// to the tucked heel by mid-swing, then unfolds into the unchanged old tail.
+const SWING_KNEE: readonly [number, number][] = [
+  [0, 32],
+  [0.05, 48],
+  [0.10, 72],
+  [0.15, 94],
+  [0.20, 112],
+  [0.25, 126],
+  [0.30, 136],
+  [0.36, 142],
+  [0.44, 146],
+  [0.52, 147],
+  [0.58, 147],
+  [0.64, 142],
+  [0.72, 136],
   [0.77, 126],
   [0.83, 108],
   [0.88, 90],
@@ -2825,9 +2872,24 @@ export class VaultSim {
     // toe-off pose, so the shin folds up behind the hip and the pointed toe
     // clears the track (with one clock the fold lagged and the toe swept 1 cm
     // above the runway through the first fifth of the swing).
-    const w0k = smooth(clamp(u / 0.12, 0, 1));
-    const thA = lerp(toe.th, monoCubic(SWING_THIGH, u), w0);
-    const knA = lerp(toe.kn, monoCubic(SWING_KNEE, u), w0k);
+    // W.279: the takeoff stride's near leg is the last frame before the plant
+    // seam (f285): keep its old curve so the first pole row is unchanged, but
+    // use a linear start ramp so the old early spike is softer. Every other
+    // stride uses the smooth keys and blends into the old tail by u 0.90 (the
+    // old late swing is the plant's own approach, so far leg f285 is exact).
+    const takeoffNear = sg === 1 && this.plantT() > 0.75 && p >= stance;
+    const thKeys = takeoffNear ? SWING_THIGH_OLD : SWING_THIGH;
+    const knKeys = takeoffNear ? SWING_KNEE_OLD : SWING_KNEE;
+    const w0k = takeoffNear ? clamp(u / 0.22, 0, 1) : smooth(clamp(u / 0.12, 0, 1));
+    const tail = takeoffNear ? 0 : smooth(clamp((u - 0.70) / 0.15, 0, 1));
+    const tailK = takeoffNear ? 0 : smooth(clamp((u - 0.78) / 0.10, 0, 1));
+    const thT = lerp(monoCubic(thKeys, u), monoCubic(SWING_THIGH_OLD, u), tail);
+    const knT = lerp(monoCubic(knKeys, u), monoCubic(SWING_KNEE_OLD, u), tailK);
+    // W.279: pin the toe-off pose with an ADDITIVE residual, not by lerping
+    // from the fixed toe pose (which added the whole curve's velocity to the
+    // blend's own peak and caused the early snap).
+    const thA = thT + (toe.th - monoCubic(thKeys, 0)) * (1 - w0);
+    const knA = knT + (toe.kn - monoCubic(knKeys, 0)) * (1 - w0k);
     const td = thighDir(thA);
     const kneeA = { x: hip.x + td.x * L.thigh, y: hip.y + td.y * L.thigh };
     const ankleA = legAnkle(hip, thA, knA, fwd, up);
@@ -2868,9 +2930,20 @@ export class VaultSim {
     // plant (an almost-straight leg in 8 ms: kneedir's 0.473 rad pop at
     // run 4.75 s). The foot now sinks onto the plant over the last 46% of the
     // swing while its x still arrives at u 1. Measured: 0.355 rad/frame.
-    const wy = smooth(clamp((u - 0.44) / 0.56, 0, 1));
+    // W.279: the y descent starts later (0.58), after the knee has reached its
+    // high point, so the folded leg's ankle stays the authored pose instead of
+    // dragging the IK knee down mid-swing. Near the plant tail it returns to
+    // the old descent (so the takeoff stride's seam is unchanged).
+    const wyOld = smooth(clamp((u - 0.44) / 0.56, 0, 1));
+    const wyNew = smooth(clamp((u - 0.58) / 0.42, 0, 1));
+    const wy = takeoffNear ? wyOld : lerp(wyNew, wyOld, tail);
+    // W.279: a small forward swing-arc bias (zero at toe-off, mid-swing peak,
+    // zero by u 0.70 and at the seam) keeps the trailing foot inside the run
+    // camera's left margin at the clip start (camcheck) without touching the
+    // strike or the hand-off.
+    const swingFwd = takeoffNear ? 0 : 0.04 * Math.sin(Math.PI * Math.min(1, u / 0.70)) * (1 - tail);
     const ankle = {
-      x: lerp(ankleA.x, nextPlantX, wl),
+      x: lerp(ankleA.x, nextPlantX, wl) + swingFwd,
       y: lerp(ankleA.y, plantY, wy),
     };
     // PASS W.70: IF THE POINT CANNOT REACH, MOVE THE POINT. The last swing's
@@ -2917,7 +2990,29 @@ export class VaultSim {
     // W.274: -0.22 early dorsiflex so the pointed toe clears the track in the
     // first fifth of the swing (zero at u 0 and from u 0.30 on).
     const intS = lerp(int0, int1, u) + 0.65 * Math.sin(Math.PI * u) ** 2 - 0.22 * Math.sin(Math.PI * Math.min(1, u / 0.30));
-    const angS = Math.atan2(shinS.y, shinS.x) + Math.PI - intS;
+    const angOld = Math.atan2(shinS.y, shinS.x) + Math.PI - intS;
+    // W.279: the drawn shoe pitch is authored in WORLD space, not derived from
+    // the fast-rotating folded shin (that whipped the foot 24 deg/frame and
+    // threw the toe 0.31 m even while the ankle moved 0.21 m). The arc keeps
+    // the old toe-off and strike pitches and the mid-swing toe-back pose, but
+    // moves the shoe at a bounded rate; the plant tail and the takeoff seam
+    // still use the old formula so f285/f286 stay identical.
+    const PITCH_ARC: readonly [number, number][] = [
+      [0, 0],
+      [0.10, -8],
+      [0.25, -34],
+      [0.40, -56],
+      [0.54, -66],
+      [0.66, -58],
+      [0.76, -40],
+      [0.85, -20],
+      [0.93, -6],
+      [1, 0],
+    ];
+    const arc = monoCubic(PITCH_ARC.map(([k, d]) => [k, d * D2R] as [number, number]), u);
+    const angNew = lerp(foot0, foot1, u) + arc;
+    const oldMix = takeoffNear ? 1 : tail;
+    const angS = lerp(angNew, angOld, oldMix);
     return { x: ank.x, y: ank.y, planted: false, ang: this.footAng(ank.y, angS), knee, ankle: ank };
   }
 

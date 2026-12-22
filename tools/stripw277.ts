@@ -97,7 +97,6 @@ function strip(mode: 'pole' | 'air') {
         ? { x: 1.30 + camShift(sim, f, 'pole'), y: 4.20, scale: H / 3.3, shake: 0 }
         : { x: 1.85 + camShift(sim, f, 'air'), y: 4.55, scale: H / 3.3, shake: 0 };
     rend.draw(f, cam, extras);
-    const ctx = canvas.getContext('2d');
     const label =
       mode === 'pole'
         ? `t ${f.time.toFixed(2)}  pole ${sim.stageTime.toFixed(2)}  up ${(Math.atan2(-f.up.x, f.up.y) * 180 / Math.PI).toFixed(1)}`
@@ -116,7 +115,7 @@ function strip(mode: 'pole' | 'air') {
 }
 // keep the athlete inside the fixed window: shift the window with the root only
 // when the root leaves the window's middle 60%.
-function camShift(sim: any, f: any, mode: 'pole' | 'air') {
+function camShift(_sim: any, f: any, mode: 'pole' | 'air') {
   const base = mode === 'pole' ? 1.30 : 1.85;
   const dx = f.root.x - base;
   return dx > 0.55 ? dx - 0.55 : dx < -0.55 ? dx + 0.55 : 0;
@@ -184,6 +183,7 @@ function closeups(rows: CellRow[], marks: number[]) {
   const w = 420, h = 360, cols = 4;
   const MID = marks.length;
   const canvas = createCanvas(w, h);
+  const ctx = canvas.getContext('2d');
   const rend = new Renderer(canvas as any);
   rend.W = w; rend.H = h; rend.dpr = 1;
   const sim = new VaultSim() as any;
@@ -215,7 +215,6 @@ function closeups(rows: CellRow[], marks: number[]) {
     rend.draw(f, { x: bx, y: by + band / 2 / scale, scale, shake: 0 } as Cam, extras);
     // the numbers are the gate-harness row at the same pole time
     const row = rows.reduce((a, b) => (Math.abs(b.t - sim.stageTime) < Math.abs(a.t - sim.stageTime) ? b : a));
-    const ctx = canvas.getContext('2d');
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
