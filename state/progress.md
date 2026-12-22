@@ -962,23 +962,4 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
   5 red (w178glitch 176, motioncheck 17, turncheck 2, swingtime 53%, formcheck
   -0.05). S/T/U/V/W not landed; strips not viewed.
 
-
-## W.279 — smooth approach run (2026-12-22, base 0c3d13c)
-
-- `src/sim.ts`: new `SWING_THIGH`/`SWING_KNEE` tables starting at the real
-  toe-off angles, old tables kept as `_OLD` for the takeoff near leg and the
-  seam tail; additive toe-off pin; knee tail tailK 0.78..0.88; delayed ankle y
-  descent (0.58); authored world-space shoe pitch arc; 0.04 m mid-swing
-  forward arc bias for camcheck. `src/rig.ts` + `tools/probearm277.ts` +
-  `tools/stripw277.ts`: tsc-only cleanup (no behaviour). New tools
-  `probe278.ts`, `runanal.ts`, `seamcmp.ts`.
-- Drawn 60 Hz run max steps before -> after (m/frame): kneeN 0.335 -> 0.269
-  (seam f285; regular <=0.239), kneeF 0.343 -> 0.260, ankleN 0.339 -> 0.264,
-  ankleF 0.349 -> 0.266, toeN 0.351 -> 0.256, toeF 0.372 -> 0.260; root 0.169.
-  Worst/median: knees 1.75/1.64, toes 1.42/1.45, ankles 1.43/1.45.
-- Seam: f284/f285/f286 joints identical at 1e-6; only f283 far leg differs.
-- Gates: required 9 PASS; tsc clean; build ok. Reds: w178glitch 281 (base 275,
-  brief 176), motioncheck 25 (base 25), turncheck 2, swingtime 52% (base 52%),
-  formcheck -0.05, seamwalk/catchshape/landelbow (all base reds). No limit moved.
-- Strips viewed: `audit/img/run-after-cycle.png`, `run-after-plant.png`.
-  Still open: steps above ~0.22, worst/median above 1.3, w178glitch +6.
+- W.279 plant pop (w279-plant): fixed drawn hang base (peek governor torso direction) and f351 grip inclusion, widened/split armHangW and armAimW, smoothed poleEdgeW. Pole drawn steps W.278 -> new: head .273->.173, chest .268->.196, shoulderF .346->.209, elbowN .302->.209, elbowF .279->.173. All pole gates green except headhop (auth false; head plan still open). tsc/build OK; strip audit/img/w279-closeup-plant.png viewed.

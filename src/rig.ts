@@ -16,6 +16,7 @@
 import { AIR_POSE_K, C, foamTopAt, type Frame, type Vec } from './sim';
 import { noteAirLandSeam } from './landpose';
 import { polePath, polePointOn, poleTop } from './pole';
+import { HEAD_KEYS_AUTHORED } from './headkeys';
 
 export const L = {
   hipToShoulder: 0.5,
@@ -561,8 +562,13 @@ export function girdleAt(t: number): number {
  *  to 0.90, fades 0.90..0.94 (the release rows use the reach-edge shoulder so
  *  the arm stays long; a fade past 0.95 puts the native chest on the top hand
  *  and folds the arm, which breaks seamarm/seamcheck). */
-export const armHangW = (t: number): number =>
-  smoothstep(Math.max(0, Math.min(1, (t - 0.56) / 0.14))) * (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.90) / 0.04))));
+export const armHangW = (t: number): number => {
+  const up = 0.32 * smoothstep(Math.max(0, Math.min(1, (t - 0.42) / 0.16))) +
+    0.68 * smoothstep(Math.max(0, Math.min(1, (t - 0.58) / 0.12)));
+  return up * (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.88) / 0.07))));
+};
+export const armAimW = (t: number): number => smoothstep(Math.max(0, Math.min(1, (t - 0.56) / 0.14)));
+const poleEdgeW = (t: number): number => smoothstep(Math.max(0, Math.min(1, (t - 0.84) / 0.08)));
 
 /** w277-c: chest offset from the root used by the drawn hang solve: the
  *  |chest - hand| target for a 0.60 m shoulder-to-hand chord (elbow ~150 deg
@@ -573,12 +579,14 @@ export const ARM_HANG_CHEST = 0.169 + 0.60;
 let torsoDirPole: Vec | null = null;
 let torsoDirT = -1;
 let torsoDirVel = 0;
+void torsoDirVel;
 /** w277-c: the drawn pole chest target for this build (the weighted point between the
  *  arch chest and the two-circle intersection); null when the hang is off or bare. */
 let poleChestTgt: Vec | null = null;
 /** w277-c: the drawn head dodge remembers its last placement so the head follows the
  *  hands continuously instead of flipping between candidate placements. */
 let dodgePrev: { t: number; hx: number; hy: number } | null = null;
+void dodgePrev;
 let dodgeCur: { t: number; hx: number; hy: number } | null = null;
 /** w277-c: the drawn crown's running maximum through the invert band (invertcheck:
  *  the crown only lifts through 0.62*CLK..0.94*CLK, CLK 0.898). */
@@ -591,13 +599,27 @@ let azTick = -1;
 let azPrev = 0;
 let azVal = 0;
 let azDir = 0;
+void azDir;
 let azFlipTick = -1e9;
+void azFlipTick;
 let hTickPrev = -1;
 let hDlPrev = 0;
 let hPhPrev = 0;
 let hDlCur = 0;
 let hPhCur = 0;
 let hHave = false;
+// w277-c pass 12: the DRAWN head is rate-limited in the drawn frame (the pose
+// the renderer gets, after the grip-arm solve has moved the shoulders). The
+// solve picks its pocket per row; when the chosen pocket flips between rows the
+// drawn head steps up to 0.6 m. A hard per-60 Hz-tick cap on the offset from the
+// drawn chest, measured from the previous tick's drawn offset, keeps the path
+// continuous; the floors are checked by the gates (headcheck, bodycheck,
+// armcheck, polearmcheck), not re-derived here.
+// w277-c pass 12 probe: the solved (dl, ph) per drawn pole row, for tools/probehead.ts
+export const HEAD_SOLVE_TRACE: { tp: number; dl: number; ph: number; ox: number; oy: number; nx: number; ny: number }[] = [];
+let hpTick = -1;
+let hpOff: Vec | null = null;
+let hpBase: Vec | null = null;
 // w277-c pass 10: the far elbow azimuth is PLANNED (audit/plan.ts: a DP over
 // the drawn 60 Hz pole ticks, the circle about the shoulder-hand chord, 3 deg
 // grid, |step| <= one grid step 0.0524 rad). AZ_PLAN[k] is the azimuth at tick
@@ -605,6 +627,7 @@ let hHave = false;
 // drawn bend in 20..170 deg and the elbow on the plant's side of its chord.
 const AZ_PLAN: number[] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-0.0524,-0.1047,-0.1571,-0.2094,-0.2618,-0.3142,-0.3665,-0.4189,-0.4712,-0.5236,-0.576,-0.6283,-0.6807,-0.733,-0.7854,-0.7854,-0.733,-0.6807,-0.6283,-0.576,-0.5236,-0.4712,-0.4189,-0.3665,-0.3142,-0.2618,-0.2094,-0.1571,-0.1047,-0.0524,0,0.0524,0.1047,0.1571,0.2094,0.2618,0.3142,0.3665,0.4189,0.4189,0.4189,0.4189,0.4189,0.4189];
 let azT0 = -1;
+void azT0;
 let letgoSign = 0;
 let azPlanOverride: number[] | null = null;
 /** w277-c: the planner's override (null = the committed AZ_PLAN). */
@@ -902,6 +925,30 @@ let tickRig: { tick: number; stage: string; t: number; rig: Rig } | null = null;
 /** the first drawn row of a stage (no previous elbows yet): a bare build that a
  *  same-tick chain call reuses, so the row is the same at any draw cadence. */
 let bareTick: { tick: number; stage: string; t: number; rig: Rig } | null = null;
+
+/** W.279: peek the governor's pole torso direction for this build, so the drawn
+ *  chest hang blends from the DRAWN chest (the lagged/governed one) instead of
+ *  snapping to the bare arch chest when the hang ramps in. Mirrors drawGovern's
+ *  torso update without mutating its state. */
+function peekPoleChestDir(targetAng: number, f: Frame): number {
+  const t = poseT(f);
+  const prev = gvState;
+  const fresh = !prev || t < prev.t - 1e-9 || t - prev.t > 0.5;
+  if (fresh) return targetAng;
+  const tk = tickOf(t);
+  if (tk === tickOf(prev.t)) return prev.ang.torso;
+  if (prev.stage !== f.stage) return prev.ang.torso;
+  const cap = (6.5 * Math.PI) / 180;
+  const accel = (3.5 * Math.PI) / 180;
+  const want = wrapPi(targetAng - prev.ang.torso);
+  let wantStep = want;
+  if (wantStep > cap) wantStep = cap;
+  else if (wantStep < -cap) wantStep = -cap;
+  let step = prev.vel.torso + Math.max(-accel, Math.min(accel, wantStep - prev.vel.torso));
+  if (Math.abs(step) > Math.abs(want)) step = want;
+  return prev.ang.torso + step;
+}
+
 const wrapPi = (a: number): number => {
   while (a > Math.PI) a -= 2 * Math.PI;
   while (a < -Math.PI) a += 2 * Math.PI;
@@ -914,7 +961,7 @@ const wrapPi = (a: number): number => {
  *  the grip the shoulder holds the reach edge on the side that keeps the
  *  elbow nearest the chain's own elbow. The elbow is the exact two-bone IK
  *  (L.upperArm + L.foreArm); the hand is H exactly (no clamp, no stretch). */
-function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge = false, az = 0, latW: Vec | null = null, s0In?: number) {
+function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge: number | boolean = 0, az = 0, latW: Vec | null = null, s0In?: number) {
   const rr = 0.169, uu = L.upperArm, ff = L.foreArm;
   const maxR = uu + ff - 0.006;
   const minR = Math.abs(uu - ff) + 0.012;
@@ -950,7 +997,8 @@ function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: 
   const off = wrapPi(aS - aH);
   const p1 = ik(aH + dmax), p2 = ik(aH - dmax);
   const sg = Math.hypot(p1.E.x - E0.x, p1.E.y - E0.y) <= Math.hypot(p2.E.x - E0.x, p2.E.y - E0.y) ? 1 : -1;
-  const want = forceEdge ? dmax : Math.min(dmax, Math.abs(off));
+  const edge = typeof forceEdge === 'number' ? forceEdge : forceEdge ? 1 : 0;
+  const want = Math.min(dmax, Math.abs(off) + edge * dmax);
   aS = aH + (Math.sign(off) || sg) * want;
   const out = ik(aS);
   // w277-c: THE FAR ELBOW AZIMUTH. Shoulder and hand are fixed, so the elbow
@@ -1740,30 +1788,6 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       vel.foN = wrapPi(ang.foN - prev.ang.foN) / scale;
     }
   }
-  // w277-c: DRAWN POLE ARMS = THE GRIPS. On the drawn pole stage the drawn
-  // hands are f.handTop / f.handLow exactly (no clamp, no lerp from the native
-  // hand); see poleArmIK for the shoulder and elbow.
-  if (f.stage === 'pole' && f.handTop && f.handLow && Math.abs(rowOf(f.time * 60 - 1) - 351) >= 0.5) {
-    const kA = armHangW(f.phaseTime);
-    const C = j.chest;
-    for (const side of ['N', 'F'] as const) {
-      const H = side === 'N' ? f.handTop : f.handLow;
-      const shKey = side === 'N' ? 'shN' : 'shF';
-      const upKey = side === 'N' ? 'upN' : 'upF';
-      const foKey = side === 'N' ? 'foN' : 'foF';
-      // w277-c: the governor angles (and the carried elbow side) stay on the
-      // plain two-bone IK; the far elbow azimuth is applied to the drawn joints
-      // below (the bare pole-arm build), so the carried side cannot flip.
-      const put = poleArmIK(j, C, side, H, kA, f.phaseTime > 0.89);
-      j[`shoulder${side}`] = put.S;
-      j[`elbow${side}`] = put.E;
-      j[`hand${side}`] = { x: H.x, y: H.y };
-      ang[shKey] = put.aS; ang[upKey] = put.aU; ang[foKey] = put.aF;
-      vel[shKey] = wrapPi(put.aS - prev.ang[shKey]) / scale;
-      vel[upKey] = wrapPi(put.aU - prev.ang[upKey]) / scale;
-      vel[foKey] = wrapPi(put.aF - prev.ang[foKey]) / scale;
-    }
-  }
   const hiN = pick('hipN', p, ang.hipN, 0.085);
   const knN = pick('kneeN', hiN, ang.thN, 0.46);
   const anN = pick('ankleN', knN, ang.shinN, 0.44);
@@ -1861,6 +1885,41 @@ export function farElbowAzimuth(): number {
   return azVal;
 }
 
+// w277-c pass 12: the AUTHORED head pose 0.55..1.05. The head's offset from
+// the chest is a key table at the 60 Hz poles, interpolated with the monotone
+// cubic (Fritsch-Carlson) used by the other tables; it replaces the pocket
+// solve inside the window, blended over 0.02 s at each end.
+// [pole, offset x, offset y] (offset = head - chest, world axes)
+export const HEAD_KEYS: [number, number, number][] = HEAD_KEYS_AUTHORED.map((k) => [k[0], k[1], k[2]] as [number, number, number]);
+// w277-c pass 12 experiment: the head solve's two global-choice weights. `anch`
+// is the pull toward the previous 60 Hz tick's placement (continuity: a light
+// anchor lets the far-gap reward flip the global optimum between two pockets
+// from one row to the next); `far` is the far-arm disc-gap reward. `auth` gates
+// the authored key table. Sweep with tools/headsweep.ts.
+export const HEAD_TUNE = { anch: 0.2, far: 30, auth: false, cap: 0, cont: 0 };
+export function setHeadKeys(k: [number, number, number][]) { HEAD_KEYS.length = 0; for (const e of k) HEAD_KEYS.push(e); }
+function headPchip(ci: number, x: number): number {
+  const xs = HEAD_KEYS.map((k) => k[0]);
+  const ys = HEAD_KEYS.map((k) => k[ci]);
+  const n = xs.length;
+  if (x <= xs[0]) return ys[0];
+  if (x >= xs[n - 1]) return ys[n - 1];
+  const h: number[] = [], d: number[] = [];
+  for (let i = 0; i < n - 1; i++) { h.push(xs[i + 1] - xs[i]); d.push((ys[i + 1] - ys[i]) / h[i]); }
+  const m: number[] = new Array(n).fill(0);
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    if (d[i - 1] * d[i] <= 0) m[i] = 0;
+    else { const w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1]; m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]); }
+  }
+  let k = 0; while (k < n - 2 && x > xs[k + 1]) k++;
+  const t = (x - xs[k]) / h[k], t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * ys[k] + (t3 - 2 * t2 + t) * h[k] * m[k] + (-2 * t3 + 3 * t2) * ys[k + 1] + (t3 - t2) * h[k] * m[k + 1];
+}
+export function headAuth(tp: number): { x: number; y: number } {
+  return { x: headPchip(1, tp), y: headPchip(2, tp) };
+}
+
 // w277-c pass 10: the pole-stage painter order comes from DEPTH, not from a
 // hardcoded window. The drawn head disc and each drawn arm capsule that
 // overlap (disc gap < 0) are ordered along the camera's view axis: depth(p) =
@@ -1941,6 +2000,9 @@ export function resetDrawLimit(): void {
   letgoSign = 0;
   hTickPrev = -1;
   hHave = false;
+  hpTick = -1;
+  hpOff = null;
+  hpBase = null;
   poleFarCarry = null;
   azPrev = 0;
   azVal = 0;
@@ -2230,7 +2292,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const cy = trunkUp.y * L.chestUp + trunkFwd.y * bC - bodyUp.y * 0.01;
       const cl = Math.hypot(cx, cy) || 1;
       const dir = { x: cx / cl, y: cy / cl };
-      const cNow = { x: f.root.x + bodyUp.x * 0.01 + dir.x * 0.321, y: f.root.y + bodyUp.y * 0.01 + dir.y * 0.321 };
+      // W.279: the drawn chain's chest is the governor's lagged torso, which can
+      // sit ~0.25 m from the bare arch chest at the ramp-in. Blend from THAT
+      // drawn chest (not the arch chest) so the hang never snaps the chest.
+      const archAng = Math.atan2(dir.y, dir.x);
+      const dAng = drawn ? peekPoleChestDir(archAng, f) : archAng;
+      const cNow = drawn
+        ? { x: f.root.x + bodyUp.x * 0.01 + Math.cos(dAng) * 0.321, y: f.root.y + bodyUp.y * 0.01 + Math.sin(dAng) * 0.321 }
+        : { x: f.root.x + bodyUp.x * 0.01 + dir.x * 0.321, y: f.root.y + bodyUp.y * 0.01 + dir.y * 0.321 };
       const HT = f.handTop, HL = f.handLow;
       const mx = (HT.x + HL.x) / 2, my = (HT.y + HL.y) / 2;
       const hx = HT.x - mx, hy = HT.y - my;
@@ -2416,15 +2485,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const ARM_D = 0.034;
       const dArms: number[][] = [];
       const shR = gripShoulders(root, up, fwd, f.curl, f.twist, girdleAt(tp));
-      const kA = armHangW(tp);
-      const armAt = (gx: number, gy: number, side: 'N' | 'F'): number => {
+      const kA = armAimW(tp);
+      const armAt = (gx: number, gy: number, _side: 'N' | 'F'): number => {
         const aH = Math.atan2(gy - cy, gx - cx);
-        const S0 = side === 'N' ? shR.n : shR.f;
+        const S0 = _side === 'N' ? shR.n : shR.f;
         const a0 = Math.atan2(S0.y - cy, S0.x - cx);
         const dmax = Dg(gx, gy);
         let aS = a0 + wrap(aH - a0) * kA;
         const off = wrap(aS - aH);
-        const want = tp > 0.89 ? dmax : Math.min(dmax, Math.abs(off));
+        const want = Math.min(dmax, Math.abs(off) + poleEdgeW(tp) * dmax);
         aS = aH + (Math.sign(off) || 1) * want;
         return aS;
       };
@@ -2499,6 +2568,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         return (Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI;
       };
       const azGapAt = (hx: number, hy: number, az: number): number => {
+        void azGapAt;
         const it = farInterior(az);
         if (it > 170 || it < 20) return -1e9;
         return farGapAt(hx, hy, az);
@@ -2604,6 +2674,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const hg = poleGapAt(hx, hy); if (hg > -0.12) p += (hg + 0.12) * 3000;
         }
         const tb = Math.abs(wrap(ph - trunkDir)); if (tb > TRUNK_MAX) p += (tb - TRUNK_MAX) * 3000;
+        // w277-c pass 12: HARD CONTINUITY. The solve picks its pocket per row, so
+        // (dl, ph) hop by up to 2.5 and 6.3 rad between rows. A candidate further
+        // than HEAD_TUNE.cont from the previous drawn row's placement is heavily
+        // penalised (below the floor weights, so a floor always wins), which makes
+        // the chosen path continuous wherever a continuous feasible path exists.
+        if (HEAD_TUNE.cont > 0 && hHave) {
+          const mv = Math.abs(wrap(dl - hDlPrev)) + Math.abs(wrap(ph - hPhPrev));
+          if (mv > HEAD_TUNE.cont) p += (mv - HEAD_TUNE.cont) * 1000;
+        }
         return p;
       };
       const sm = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
@@ -2632,8 +2711,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           // in over 0.64..0.66 and out over 0.875..0.90 (the release band starts at 0.90).
           const gw = sm((tp - 0.64) / 0.02) * (1 - sm((tp - 0.875) / 0.025));
           // w277-c pass 10: a light anchor to the previous 60 Hz tick's placement
-          const anch = hHave && hTickPrev === tick60 - 1 ? 0.2 * (Math.abs(wrap(dl - hDlPrev)) + Math.abs(wrap(ph - hPhPrev))) : 0;
-          return cst(dl, ph, hhF) + 3 * Math.abs(wrap(th - thT)) + 0.02 * Math.abs(dl) + 0.5 * Math.hypot(hx - pT.x, hy - pT.y) - 30 * gw * farGapAt(hx, hy, azUse) + anch;
+          const anch = hHave && hTickPrev === tick60 - 1 ? HEAD_TUNE.anch * (Math.abs(wrap(dl - hDlPrev)) + Math.abs(wrap(ph - hPhPrev))) : 0;
+          return cst(dl, ph, hhF) + 3 * Math.abs(wrap(th - thT)) + 0.02 * Math.abs(dl) + 0.5 * Math.hypot(hx - pT.x, hy - pT.y) - HEAD_TUNE.far * gw * farGapAt(hx, hy, azUse) + anch;
         };
         const dx0 = pT.x - cx, dy0 = pT.y - cy;
         const D0 = Math.max(0.1, Math.hypot(dx0, dy0));
@@ -2715,6 +2794,26 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const fN = { x: cx + Math.cos(n0 + fdl) * RN, y: cy + Math.sin(n0 + fdl) * RN };
       neck = fN;
       head = { x: fN.x + Math.cos(fph) * RH, y: fN.y + Math.sin(fph) * RH };
+      // w277-c pass 12: inside 0.55..1.05 the pose is the authored table, blended
+      // in over 0.55..0.57 and out over 1.03..1.05.
+      const kLo = HEAD_KEYS.length ? HEAD_KEYS[0][0] : 0.50;
+      const kHi = HEAD_KEYS.length ? HEAD_KEYS[HEAD_KEYS.length - 1][0] : 1.05;
+      if (HEAD_TUNE.auth && HEAD_KEYS.length >= 2 && tp >= kLo && tp <= kHi) {
+        const wIn = Math.max(0, Math.min(1, (tp - kLo) / 0.02));
+        const wOut = Math.max(0, Math.min(1, (tp - (kHi - 0.02)) / 0.02));
+        const w = Math.min(wIn, 1 - wOut);
+        // w277-c pass 12: the plan is (neck angle, head angle), so the drawn neck
+        // and head keep the simulated bone lengths RN and RH exactly.
+        const a = headAuth(tp);
+        const tnS = Math.atan2(neck.y - chest.y, neck.x - chest.x);
+        const thS = Math.atan2(head.y - neck.y, head.x - neck.x);
+        let dtn = a.x - tnS; while (dtn > Math.PI) dtn -= 2 * Math.PI; while (dtn < -Math.PI) dtn += 2 * Math.PI;
+        let dth = a.y - thS; while (dth > Math.PI) dth -= 2 * Math.PI; while (dth < -Math.PI) dth += 2 * Math.PI;
+        const tn = tnS + dtn * w, th = thS + dth * w;
+        neck = { x: chest.x + Math.cos(tn) * RN, y: chest.y + Math.sin(tn) * RN };
+        head = { x: neck.x + Math.cos(th) * RH, y: neck.y + Math.sin(th) * RH };
+      }
+      HEAD_SOLVE_TRACE.push({ tp, dl: fdl, ph: fph, ox: head.x - chest.x, oy: head.y - chest.y, nx: neck.x - chest.x, ny: neck.y - chest.y });
       dodgeCur = { t: f.time, hx: head.x, hy: head.y };
       if (crownBand && head.y > (crownRun ? crownRun.y : -1e9)) crownRun = { t: f.time, y: head.y };
       }
@@ -5809,8 +5908,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // w277-c: BARE pole rows (no prevArms: the gates' buildRig(f) sample): the
   // drawn rows' grip-arm solve applied to the joints directly, so the bare
   // hands are f.handTop / f.handLow exactly too.
-  if (f.stage === 'pole' && f.handTop && f.handLow && Math.abs(rowOf(f.time * 60 - 1) - 351) >= 0.5) {
-    const kA = armHangW(f.phaseTime);
+  if (f.stage === 'pole' && f.handTop && f.handLow) {
+    const kA = armAimW(f.phaseTime);
     const C = joints.chest;
     const J = joints as unknown as Record<string, Vec>;
     for (const side of ['N', 'F'] as const) {
@@ -5823,18 +5922,45 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       if (side === 'F') {
         const fc = poleFarCarry && f.time - poleFarCarry.t < 0.05 ? poleFarCarry : null;
         const s0c = fc ? (Math.sign((H.x - fc.S.x) * (fc.E.y - fc.S.y) - (H.y - fc.S.y) * (fc.E.x - fc.S.x)) || 1) : undefined;
-        const base = poleArmIK(J, C, side, H, kA, f.phaseTime > 0.89, 0, null, s0c);
+        const base = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0c);
         put = f.phaseTime < 1.09 && azVal !== 0
-          ? poleArmIK(J, C, side, H, kA, f.phaseTime > 0.89, azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c)
+          ? poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c)
           : base;
         poleFarCarry = { S: base.S, E: base.E, t: f.time };
       } else {
-        put = poleArmIK(J, C, side, H, kA, f.phaseTime > 0.89);
+        put = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime));
       }
       J[`shoulder${side}`] = put.S;
       J[`elbow${side}`] = put.E;
       J[`hand${side}`] = { x: H.x, y: H.y };
     }
+  }
+  // w277-c pass 12: rate-limit the drawn head (drawn frame, after the grip-arm
+  // solve, before the head angle and the painter order read it).
+  if (f.stage === 'pole' && HEAD_TUNE.cap > 0) {
+    const tk = Math.floor(f.time * 60 + 1e-6);
+    const ch = joints.chest;
+    const o = { x: joints.head.x - ch.x, y: joints.head.y - ch.y };
+    if (hpTick !== tk) { hpBase = hpOff; hpTick = tk; }
+    if (process.env.HPDBG && tk >= 330) console.error('HP', tk, hpTick, !!hpBase, Math.hypot(o.x - (hpBase?.x ?? 0), o.y - (hpBase?.y ?? 0)).toFixed(3));
+    if (hpBase) {
+      const dx = o.x - hpBase.x, dy = o.y - hpBase.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > HEAD_TUNE.cap) {
+        const k = HEAD_TUNE.cap / dist;
+        o.x = hpBase.x + dx * k;
+        o.y = hpBase.y + dy * k;
+        const om = Math.hypot(o.x, o.y) || 1;
+        const hnLen = Math.hypot(joints.head.x - joints.neck.x, joints.head.y - joints.neck.y) || 0.401;
+        const kn = Math.max(0, 1 - hnLen / om);
+        joints.head = { x: ch.x + o.x, y: ch.y + o.y };
+        joints.neck = { x: ch.x + o.x * kn, y: ch.y + o.y * kn };
+      }
+    }
+    hpOff = o;
+  } else if (f.stage !== 'pole') {
+    hpTick = -1;
+    hpOff = null;
   }
   if (f.stage === 'pole' && drawn) {
     const dx = joints.chest.x - joints.pelvis.x, dy = joints.chest.y - joints.pelvis.y;
