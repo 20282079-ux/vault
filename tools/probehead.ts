@@ -6,7 +6,7 @@ HEAD_TUNE.cap = 0;
 resetDrawLimit();
 const sim = new VaultSim() as any;
 sim.reset(); sim.runQ = 1; sim.plantQ = 1;
-let swung = false, turned = false, lastTick = -1;
+let swung = false, turned = false;
 while (sim.time < 18) {
   if (sim.stage === 'pole') {
     if (!swung && sim.stageTime >= C.SWING_IDEAL) { swung = true; sim.swing(); }

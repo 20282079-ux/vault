@@ -46,7 +46,7 @@ const run = (label: string) => {
     const j = rig.j as any;
     const sg = rig.front >= 0 ? 1 : -1;
     const ox = j.head.x - j.chest.x, oy = j.head.y - j.chest.y;
-    const tg = headAuth();
+    const tg = headAuth(f.phaseTime);
     rows.push({ tp: f.phaseTime, ox, oy, d: (ox * rig.fwd.x + oy * rig.fwd.y) * sg, cov: armsCov(j.head, j), wx: j.head.x, wy: j.head.y, tx: tg.x - j.chest.x, ty: tg.y - j.chest.y });
   }
   let maxStep = 0, atTp = 0, maxW = 0, atW = 0, maxFrac = 0, atF = 0, badSteps = 0;

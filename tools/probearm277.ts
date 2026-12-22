@@ -1,6 +1,6 @@
 // w277-c arm probe: drawn arm chain in the pole and early air (elbow interior angle, reach, hand-head).
 import { C, VaultSim } from '../src/sim';
-import { buildRig, resetDrawLimit, L, bendBy, armHangW, ARM_HANG_CHEST } from '../src/rig';
+import { buildRig, resetDrawLimit } from '../src/rig';
 const D = 180 / Math.PI;
 const dirOf = (a: any, b: any) => ({ x: a.x - b.x, y: a.y - b.y });
 const angAt = (a: any, b: any, c: any) => {

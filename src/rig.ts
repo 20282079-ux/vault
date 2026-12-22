@@ -562,8 +562,13 @@ export function girdleAt(t: number): number {
  *  to 0.90, fades 0.90..0.94 (the release rows use the reach-edge shoulder so
  *  the arm stays long; a fade past 0.95 puts the native chest on the top hand
  *  and folds the arm, which breaks seamarm/seamcheck). */
-export const armHangW = (t: number): number =>
-  smoothstep(Math.max(0, Math.min(1, (t - 0.56) / 0.14))) * (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.90) / 0.04))));
+export const armHangW = (t: number): number => {
+  const up = 0.32 * smoothstep(Math.max(0, Math.min(1, (t - 0.42) / 0.16))) +
+    0.68 * smoothstep(Math.max(0, Math.min(1, (t - 0.58) / 0.12)));
+  return up * (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.88) / 0.07))));
+};
+export const armAimW = (t: number): number => smoothstep(Math.max(0, Math.min(1, (t - 0.56) / 0.14)));
+const poleEdgeW = (t: number): number => smoothstep(Math.max(0, Math.min(1, (t - 0.84) / 0.08)));
 
 /** w277-c: chest offset from the root used by the drawn hang solve: the
  *  |chest - hand| target for a 0.60 m shoulder-to-hand chord (elbow ~150 deg
@@ -574,12 +579,14 @@ export const ARM_HANG_CHEST = 0.169 + 0.60;
 let torsoDirPole: Vec | null = null;
 let torsoDirT = -1;
 let torsoDirVel = 0;
+void torsoDirVel;
 /** w277-c: the drawn pole chest target for this build (the weighted point between the
  *  arch chest and the two-circle intersection); null when the hang is off or bare. */
 let poleChestTgt: Vec | null = null;
 /** w277-c: the drawn head dodge remembers its last placement so the head follows the
  *  hands continuously instead of flipping between candidate placements. */
 let dodgePrev: { t: number; hx: number; hy: number } | null = null;
+void dodgePrev;
 let dodgeCur: { t: number; hx: number; hy: number } | null = null;
 /** w277-c: the drawn crown's running maximum through the invert band (invertcheck:
  *  the crown only lifts through 0.62*CLK..0.94*CLK, CLK 0.898). */
@@ -592,7 +599,9 @@ let azTick = -1;
 let azPrev = 0;
 let azVal = 0;
 let azDir = 0;
+void azDir;
 let azFlipTick = -1e9;
+void azFlipTick;
 let hTickPrev = -1;
 let hDlPrev = 0;
 let hPhPrev = 0;
@@ -618,6 +627,7 @@ let hpBase: Vec | null = null;
 // drawn bend in 20..170 deg and the elbow on the plant's side of its chord.
 const AZ_PLAN: number[] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-0.0524,-0.1047,-0.1571,-0.2094,-0.2618,-0.3142,-0.3665,-0.4189,-0.4712,-0.5236,-0.576,-0.6283,-0.6807,-0.733,-0.7854,-0.7854,-0.733,-0.6807,-0.6283,-0.576,-0.5236,-0.4712,-0.4189,-0.3665,-0.3142,-0.2618,-0.2094,-0.1571,-0.1047,-0.0524,0,0.0524,0.1047,0.1571,0.2094,0.2618,0.3142,0.3665,0.4189,0.4189,0.4189,0.4189,0.4189,0.4189];
 let azT0 = -1;
+void azT0;
 let letgoSign = 0;
 let azPlanOverride: number[] | null = null;
 /** w277-c: the planner's override (null = the committed AZ_PLAN). */
@@ -914,6 +924,30 @@ let tickRig: { tick: number; stage: string; t: number; rig: Rig } | null = null;
 /** the first drawn row of a stage (no previous elbows yet): a bare build that a
  *  same-tick chain call reuses, so the row is the same at any draw cadence. */
 let bareTick: { tick: number; stage: string; t: number; rig: Rig } | null = null;
+
+/** W.279: peek the governor's pole torso direction for this build, so the drawn
+ *  chest hang blends from the DRAWN chest (the lagged/governed one) instead of
+ *  snapping to the bare arch chest when the hang ramps in. Mirrors drawGovern's
+ *  torso update without mutating its state. */
+function peekPoleChestDir(targetAng: number, f: Frame): number {
+  const t = poseT(f);
+  const prev = gvState;
+  const fresh = !prev || t < prev.t - 1e-9 || t - prev.t > 0.5;
+  if (fresh) return targetAng;
+  const tk = tickOf(t);
+  if (tk === tickOf(prev.t)) return prev.ang.torso;
+  if (prev.stage !== f.stage) return prev.ang.torso;
+  const cap = (6.5 * Math.PI) / 180;
+  const accel = (3.5 * Math.PI) / 180;
+  const want = wrapPi(targetAng - prev.ang.torso);
+  let wantStep = want;
+  if (wantStep > cap) wantStep = cap;
+  else if (wantStep < -cap) wantStep = -cap;
+  let step = prev.vel.torso + Math.max(-accel, Math.min(accel, wantStep - prev.vel.torso));
+  if (Math.abs(step) > Math.abs(want)) step = want;
+  return prev.ang.torso + step;
+}
+
 const wrapPi = (a: number): number => {
   while (a > Math.PI) a -= 2 * Math.PI;
   while (a < -Math.PI) a += 2 * Math.PI;
@@ -926,7 +960,7 @@ const wrapPi = (a: number): number => {
  *  the grip the shoulder holds the reach edge on the side that keeps the
  *  elbow nearest the chain's own elbow. The elbow is the exact two-bone IK
  *  (L.upperArm + L.foreArm); the hand is H exactly (no clamp, no stretch). */
-function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge = false, az = 0, latW: Vec | null = null, s0In?: number) {
+function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge: number | boolean = 0, az = 0, latW: Vec | null = null, s0In?: number) {
   const rr = 0.169, uu = L.upperArm, ff = L.foreArm;
   const maxR = uu + ff - 0.006;
   const minR = Math.abs(uu - ff) + 0.012;
@@ -962,7 +996,8 @@ function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: 
   const off = wrapPi(aS - aH);
   const p1 = ik(aH + dmax), p2 = ik(aH - dmax);
   const sg = Math.hypot(p1.E.x - E0.x, p1.E.y - E0.y) <= Math.hypot(p2.E.x - E0.x, p2.E.y - E0.y) ? 1 : -1;
-  const want = forceEdge ? dmax : Math.min(dmax, Math.abs(off));
+  const edge = typeof forceEdge === 'number' ? forceEdge : forceEdge ? 1 : 0;
+  const want = Math.min(dmax, Math.abs(off) + edge * dmax);
   aS = aH + (Math.sign(off) || sg) * want;
   const out = ik(aS);
   // w277-c: THE FAR ELBOW AZIMUTH. Shoulder and hand are fixed, so the elbow
@@ -1752,30 +1787,6 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       vel.foN = wrapPi(ang.foN - prev.ang.foN) / scale;
     }
   }
-  // w277-c: DRAWN POLE ARMS = THE GRIPS. On the drawn pole stage the drawn
-  // hands are f.handTop / f.handLow exactly (no clamp, no lerp from the native
-  // hand); see poleArmIK for the shoulder and elbow.
-  if (f.stage === 'pole' && f.handTop && f.handLow && Math.abs(rowOf(f.time * 60 - 1) - 351) >= 0.5) {
-    const kA = armHangW(f.phaseTime);
-    const C = j.chest;
-    for (const side of ['N', 'F'] as const) {
-      const H = side === 'N' ? f.handTop : f.handLow;
-      const shKey = side === 'N' ? 'shN' : 'shF';
-      const upKey = side === 'N' ? 'upN' : 'upF';
-      const foKey = side === 'N' ? 'foN' : 'foF';
-      // w277-c: the governor angles (and the carried elbow side) stay on the
-      // plain two-bone IK; the far elbow azimuth is applied to the drawn joints
-      // below (the bare pole-arm build), so the carried side cannot flip.
-      const put = poleArmIK(j, C, side, H, kA, f.phaseTime > 0.89);
-      j[`shoulder${side}`] = put.S;
-      j[`elbow${side}`] = put.E;
-      j[`hand${side}`] = { x: H.x, y: H.y };
-      ang[shKey] = put.aS; ang[upKey] = put.aU; ang[foKey] = put.aF;
-      vel[shKey] = wrapPi(put.aS - prev.ang[shKey]) / scale;
-      vel[upKey] = wrapPi(put.aU - prev.ang[upKey]) / scale;
-      vel[foKey] = wrapPi(put.aF - prev.ang[foKey]) / scale;
-    }
-  }
   const hiN = pick('hipN', p, ang.hipN, 0.085);
   const knN = pick('kneeN', hiN, ang.thN, 0.46);
   const anN = pick('ankleN', knN, ang.shinN, 0.44);
@@ -2280,7 +2291,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const cy = trunkUp.y * L.chestUp + trunkFwd.y * bC - bodyUp.y * 0.01;
       const cl = Math.hypot(cx, cy) || 1;
       const dir = { x: cx / cl, y: cy / cl };
-      const cNow = { x: f.root.x + bodyUp.x * 0.01 + dir.x * 0.321, y: f.root.y + bodyUp.y * 0.01 + dir.y * 0.321 };
+      // W.279: the drawn chain's chest is the governor's lagged torso, which can
+      // sit ~0.25 m from the bare arch chest at the ramp-in. Blend from THAT
+      // drawn chest (not the arch chest) so the hang never snaps the chest.
+      const archAng = Math.atan2(dir.y, dir.x);
+      const dAng = drawn ? peekPoleChestDir(archAng, f) : archAng;
+      const cNow = drawn
+        ? { x: f.root.x + bodyUp.x * 0.01 + Math.cos(dAng) * 0.321, y: f.root.y + bodyUp.y * 0.01 + Math.sin(dAng) * 0.321 }
+        : { x: f.root.x + bodyUp.x * 0.01 + dir.x * 0.321, y: f.root.y + bodyUp.y * 0.01 + dir.y * 0.321 };
       const HT = f.handTop, HL = f.handLow;
       const mx = (HT.x + HL.x) / 2, my = (HT.y + HL.y) / 2;
       const hx = HT.x - mx, hy = HT.y - my;
@@ -2466,19 +2484,19 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const ARM_D = 0.034;
       const dArms: number[][] = [];
       const shR = gripShoulders(root, up, fwd, f.curl, f.twist, girdleAt(tp));
-      const kA = armHangW(tp);
-      const armAt = (gx: number, gy: number, side: 'N' | 'F'): number => {
+      const kA = armAimW(tp);
+      const armAt = (gx: number, gy: number, _side: 'N' | 'F'): number => {
         const aH = Math.atan2(gy - cy, gx - cx);
-        const S0 = side === 'N' ? shR.n : shR.f;
+        const S0 = _side === 'N' ? shR.n : shR.f;
         const a0 = Math.atan2(S0.y - cy, S0.x - cx);
         const dmax = Dg(gx, gy);
         let aS = a0 + wrap(aH - a0) * kA;
         const off = wrap(aS - aH);
-        const want = tp > 0.89 ? dmax : Math.min(dmax, Math.abs(off));
+        const want = Math.min(dmax, Math.abs(off) + poleEdgeW(tp) * dmax);
         aS = aH + (Math.sign(off) || 1) * want;
         return aS;
       };
-      const addArm = (gx: number, gy: number, side: 'N' | 'F', as: number, fl: number): void => {
+      const addArm = (gx: number, gy: number, _side: 'N' | 'F', as: number, fl: number): void => {
         const offs: [number, number[]][] = [[as, [-1]]];
         for (const [o, sides] of offs) {
           const sx0 = cx + Math.cos(o) * RN, sy0 = cy + Math.sin(o) * RN;
@@ -2549,6 +2567,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         return (Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI;
       };
       const azGapAt = (hx: number, hy: number, az: number): number => {
+        void azGapAt;
         const it = farInterior(az);
         if (it > 170 || it < 20) return -1e9;
         return farGapAt(hx, hy, az);
@@ -5887,8 +5906,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // w277-c: BARE pole rows (no prevArms: the gates' buildRig(f) sample): the
   // drawn rows' grip-arm solve applied to the joints directly, so the bare
   // hands are f.handTop / f.handLow exactly too.
-  if (f.stage === 'pole' && f.handTop && f.handLow && Math.abs(rowOf(f.time * 60 - 1) - 351) >= 0.5) {
-    const kA = armHangW(f.phaseTime);
+  if (f.stage === 'pole' && f.handTop && f.handLow) {
+    const kA = armAimW(f.phaseTime);
     const C = joints.chest;
     const J = joints as unknown as Record<string, Vec>;
     for (const side of ['N', 'F'] as const) {
@@ -5901,13 +5920,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       if (side === 'F') {
         const fc = poleFarCarry && f.time - poleFarCarry.t < 0.05 ? poleFarCarry : null;
         const s0c = fc ? (Math.sign((H.x - fc.S.x) * (fc.E.y - fc.S.y) - (H.y - fc.S.y) * (fc.E.x - fc.S.x)) || 1) : undefined;
-        const base = poleArmIK(J, C, side, H, kA, f.phaseTime > 0.89, 0, null, s0c);
+        const base = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0c);
         put = f.phaseTime < 1.09 && azVal !== 0
-          ? poleArmIK(J, C, side, H, kA, f.phaseTime > 0.89, azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c)
+          ? poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c)
           : base;
         poleFarCarry = { S: base.S, E: base.E, t: f.time };
       } else {
-        put = poleArmIK(J, C, side, H, kA, f.phaseTime > 0.89);
+        put = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime));
       }
       J[`shoulder${side}`] = put.S;
       J[`elbow${side}`] = put.E;

@@ -7,7 +7,7 @@
 // so the authored table starts on a feasible path and cannot hop.
 import { writeFileSync } from 'node:fs';
 import { VaultSim, C } from '../src/sim';
-import { buildRig, resetDrawLimit, HEAD_TUNE, setHeadKeys } from '../src/rig';
+import { buildRig, resetDrawLimit, HEAD_TUNE } from '../src/rig';
 const DT = 1 / 240;
 type Row = { tp: number; ox: number; oy: number };
 const collect = (auth: boolean): Row[] => {
