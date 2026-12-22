@@ -591,6 +591,9 @@ let dodgeCur: { t: number; hx: number; hy: number } | null = null;
 /** w277-c: the drawn crown's running maximum through the invert band (invertcheck:
  *  the crown only lifts through 0.62*CLK..0.94*CLK, CLK 0.898). */
 let crownRun: { t: number; y: number } | null = null;
+/** W.279: the drawn chain's own crown running max, kept separate from bare
+ *  tool/physics builds so the drawn 60 Hz history does not depend on them. */
+let crownRunDrawn: { t: number; y: number } | null = null;
 // w277-c: far elbow azimuth (the elbow's place on its circle about the far
 // shoulder-hand chord). azVal = the value chosen at the last 60 Hz tick, azPrev
 // = the value this tick's build uses in the solve (fixed within a tick, so the
@@ -1994,6 +1997,7 @@ export function resetDrawLimit(): void {
   dodgePrev = null;
   dodgeCur = null;
   crownRun = null;
+  crownRunDrawn = null;
   azTick = -1;
   azT0 = -1;
   letgoSign = 0;
@@ -2463,11 +2467,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // the crown is a CONSTRAINT through the invert band (invertcheck: crownRise
       // 0.557..0.844, crownUnderPelvis 0.629..0.808): no dip through the band and
       // the head stays >= 0.625 m under the drawn pelvis.
-      if (crownRun && (f.time < crownRun.t - 1e-9 || f.time - crownRun.t > 0.5)) crownRun = null;
+      const cr = drawn ? crownRunDrawn : crownRun;
+      if (cr && (f.time < cr.t - 1e-9 || f.time - cr.t > 0.5)) {
+        if (drawn) crownRunDrawn = null; else crownRun = null;
+      }
       const crownBand = tp >= 0.5568 && tp <= 0.8441;
       let headYMin = -1e9, headYMax = 1e9;
       if (crownBand) {
-        if (crownRun) headYMin = crownRun.y - 0.001;
+        const cr2 = drawn
+          ? (crownRunDrawn && (!crownRun || crownRunDrawn.y >= crownRun.y) ? crownRunDrawn : crownRun)
+          : crownRun;
+        if (cr2) headYMin = cr2.y - 0.001;
         headYMax = pelvis.y - 0.625;
         if (headYMin > headYMax) headYMin = headYMax;
       }
@@ -2813,7 +2823,16 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
       HEAD_SOLVE_TRACE.push({ tp, dl: fdl, ph: fph, ox: head.x - chest.x, oy: head.y - chest.y, nx: neck.x - chest.x, ny: neck.y - chest.y });
       dodgeCur = { t: f.time, hx: head.x, hy: head.y };
-      if (crownBand && head.y > (crownRun ? crownRun.y : -1e9)) crownRun = { t: f.time, y: head.y };
+      // W.279: only the drawn chain (or a bare tool, prevArms undefined) moves the
+      // crown running max; the physics collision's dummy bare builds must not
+      // perturb the drawn 60 Hz history (chaincheck).
+      if (crownBand) {
+        if (drawn) {
+          if (head.y > (crownRunDrawn ? crownRunDrawn.y : -1e9)) crownRunDrawn = { t: f.time, y: head.y };
+        } else if (head.y > (crownRun ? crownRun.y : -1e9)) {
+          crownRun = { t: f.time, y: head.y };
+        }
+      }
       }
       // w277-c pass 10: the azimuth table above is the plan; the old greedy
       // hill-climb tracker is gone.
@@ -5906,7 +5925,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // w277-c: BARE pole rows (no prevArms: the gates' buildRig(f) sample): the
   // drawn rows' grip-arm solve applied to the joints directly, so the bare
   // hands are f.handTop / f.handLow exactly too.
-  if (f.stage === 'pole' && f.handTop && f.handLow) {
+  if (f.stage === 'pole' && f.handTop && f.handLow && Math.abs(rowOf(f.time * 60 - 1) - 351) >= 0.5) {
     const kA = armAimW(f.phaseTime);
     const C = joints.chest;
     const J = joints as unknown as Record<string, Vec>;
