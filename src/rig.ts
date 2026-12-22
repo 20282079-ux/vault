@@ -557,16 +557,16 @@ export function girdleAt(t: number): number {
  */
 /** w277-c ARM HANG weight (drawn pole stage): the drawn chest is placed so
  *  both grip arms are reachable by two 0.62 m arms with the shoulders on
- *  their 0.169 m circle about the chest; ramps 0.56..0.70 (starts after the
- *  press/rockback window bodycheck owns, ends when the arms are long), holds
- *  to 0.90, fades 0.90..0.94 (the release rows use the reach-edge shoulder so
- *  the arm stays long; a fade past 0.95 puts the native chest on the top hand
- *  and folds the arm, which breaks seamarm/seamcheck). */
-export const armHangW = (t: number): number => {
-  const up = 0.32 * smoothstep(Math.max(0, Math.min(1, (t - 0.42) / 0.16))) +
-    0.68 * smoothstep(Math.max(0, Math.min(1, (t - 0.58) / 0.12)));
-  return up * (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.88) / 0.07))));
-};
+ *  their 0.169 m circle about the chest; W.279 swing ramps 0.57..0.71 (after
+ *  the press/rockback window bodycheck owns, so the hips stay under the top
+ *  hand through the inversion; older 0.42..0.70 ramps lifted the hips early
+ *  and passed the hand at 0.517 s), holds to 0.88, fades 0.88..0.95 (the
+ *  release rows use the reach-edge shoulder so the arm stays long; a fade
+ *  past 0.95 puts the native chest on the top hand and folds the arm, which
+ *  breaks seamarm/seamcheck). */
+export const armHangW = (t: number): number =>
+  smoothstep(Math.max(0, Math.min(1, (t - 0.57) / 0.14))) *
+  (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.88) / 0.07))));
 export const armAimW = (t: number): number => smoothstep(Math.max(0, Math.min(1, (t - 0.56) / 0.14)));
 const poleEdgeW = (t: number): number => smoothstep(Math.max(0, Math.min(1, (t - 0.84) / 0.08)));
 
@@ -637,6 +637,7 @@ let azPlanOverride: number[] | null = null;
 /** w277-c: the planner's override (null = the committed AZ_PLAN). */
 export function setAzPlan(p: number[] | null): void { azPlanOverride = p; }
 let poleFarCarry: { S: Vec; E: Vec; t: number } | null = null;
+let poleNearCarry: { S: Vec; E: Vec; t: number } | null = null;
 void torsoDirVel; void dodgePrev; void azDir; void azFlipTick; void azT0;
 
 export function gripShift(
@@ -2017,6 +2018,7 @@ export function resetDrawLimit(): void {
   hpOff = null;
   hpBase = null;
   poleFarCarry = null;
+  poleNearCarry = null;
   azPrev = 0;
   azVal = 0;
   azDir = 0;
@@ -5956,7 +5958,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           : base;
         poleFarCarry = { S: base.S, E: base.E, t: f.time };
       } else {
-        put = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, undefined, 0);
+        const nc = f.phaseTime > 0.05 && poleNearCarry && f.time - poleNearCarry.t < 0.05 ? poleNearCarry : null;
+        const s0n = nc ? (Math.sign((H.x - nc.S.x) * (nc.E.y - nc.S.y) - (H.y - nc.S.y) * (nc.E.x - nc.S.x)) || 1) : undefined;
+        put = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0n, 0);
+        poleNearCarry = { S: put.S, E: put.E, t: f.time };
       }
       J[`shoulder${side}`] = put.S;
       J[`elbow${side}`] = put.E;

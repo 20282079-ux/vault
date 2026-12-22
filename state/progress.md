@@ -963,3 +963,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
   -0.05). S/T/U/V/W not landed; strips not viewed.
 
 - W.279 plant pop (w279-plant): fixed drawn hang base (peek governor torso direction) and f351 grip inclusion, widened/split armHangW and armAimW, smoothed poleEdgeW. Pole drawn steps W.278 -> new: head .273->.173, chest .268->.196, shoulderF .346->.209, elbowN .302->.209, elbowF .279->.173. All pole gates green except headhop (auth false; head plan still open). tsc/build OK; strip audit/img/w279-closeup-plant.png viewed.
+
+- W.279 swing timing (w279-swing, base 3581c3b): armHangW ramp moved to 0.57..0.71, near grip elbow side carried (poleNearCarry), W228 root dipped -0.21 m 0.38..0.76. swingtime 48%/108 deg -> 56%/180 deg PASS; 43-tool sweep only baseline reds (turncheck 2, motioncheck 17, formcheck 1, w178glitch 273 vs base 275); tsc/build clean; pole strip 0.55..1.05 viewed.
