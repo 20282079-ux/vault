@@ -1,5 +1,29 @@
 # now
 
+## W.279 swing timing (2026-12-22) — branch w279-swing, base 3581c3b
+
+**What changed.** `src/rig.ts`: `armHangW` now one smooth ramp 0.57..0.71
+(was 0.42..0.58 + 0.58..0.70), same 0.88..0.95 fade; the drawn chest hang no
+longer lifts the hips through the press, so the inversion stays under the top
+hand. Added `poleNearCarry` for the near grip arm (same carried elbow-side rule
+as `poleFarCarry`, active after pole 0.05) so the near elbow cannot flip when
+the delayed hang lifts. `src/sim.ts`: `w228RootAt` adds a smooth -0.21 m root
+vertical dip (0.38..0.56 in, held to 0.60, faded by 0.76) to hold the drawn
+hips below the top hand while the body closes. No gate limit changed.
+
+**Numbers.** `tools/swingtime.ts`: press 45 deg 0.292 s; hips pass top hand
+0.517 s (48%) trunk 108 deg -> 0.604 s (56%) trunk 180 deg; level 0.504 s;
+back contact/other facts unchanged. `swingtime` PASS (0 problems).
+
+**Gates.** 43-tool sweep: 39 green / 4 red; reds = allowed baseline only:
+turncheck 2, motioncheck 17, formcheck 1, w178glitch 273 (base 275, improved
+by 2); swingtime now PASS. All others PASS (seamarm, seamcheck, posecheck,
+armcheck, polearmcheck, headcheck, invertcheck, chaincheck, etc.).
+`npx tsc --noEmit` clean; `npx vite build --base=/vault/` builds. Pole strip
+0.55..1.05 viewed: `audit/img/w279-swing-strip-pole.png` (shoulders under the
+top hand while closing, hips climb to the hand, legs whip then trunk opens).
+Brief `vault/BRIEF-W279-swing.md` was not present in the repo.
+
 ## W.279 — the smooth approach run (2026-12-22) — branch freebuff/ec8c74c829a8d7d8a28507bb, base 0c3d13c
 
 **What changed.** `src/sim.ts` run swing `gaitFoot` only (pole/air/land

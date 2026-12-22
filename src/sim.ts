@@ -536,9 +536,15 @@ function w228RootAt(t: number, end: number): { x: number; y: number } | null {
   const h10 = u3 - 2 * u2 + u;
   const h01 = -2 * u3 + 3 * u2;
   const h11 = u3 - u2;
+  // W.279 swing: hold the drawn root lower through the inversion so the hips
+  // stay under the top hand while the body closes (a smooth -0.21 m dip over
+  // 0.38..0.56, held to 0.60, faded back by 0.76); the swingtime gate's
+  // hips-pass moves 0.517 -> 0.604 s and the trunk opens to 180 deg.
+  const dip = 0.21 * smooth(clamp((t - 0.38) / 0.18, 0, 1)) * (1 - smooth(clamp((t - 0.60) / 0.16, 0, 1)));
+  const outY = h00 * a[2] + h10 * T * a[4] + h01 * b[2] + h11 * T * b[4] - dip;
   return {
     x: h00 * a[1] + h10 * T * a[3] + h01 * b[1] + h11 * T * b[3],
-    y: h00 * a[2] + h10 * T * a[4] + h01 * b[2] + h11 * T * b[4],
+    y: outY,
   };
 }
 

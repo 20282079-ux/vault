@@ -372,3 +372,5 @@ is not lowered. motioncheck pops stay at 2.
   only, release value 0.253. rig release WANT 0.2605 -> 0.2525. pikecheck PASS,
   headcheck PASS (new release mutant caught). 41 gates: 36 green / 5 red.
 
+
+- W.279 swing: delayed armHangW (0.57..0.71) plus a smooth -0.21 m W228 root dip and near-arm elbow-side carry; no gate limits changed. Brief vault/BRIEF-W279-swing.md was missing from the repo.
