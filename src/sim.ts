@@ -7774,29 +7774,49 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         f.thighFar += th;
       }
       // W.227: THE RELEASE HAND-OVER. The turn locks out the pole's swing
-      // rotation in one physics step (stageTime TURN_IDEAL) and the grip hang
-      // falls to zero by the release; the drawn root copied both, so its x
-      // speed collapsed 9.75 -> 5.70 -> 2.43 m/s and its y speed dipped before
-      // the release. Hand the drawn root over on one C1 cubic from the last
-      // swing frame to two frames before the release: same position and
-      // velocity at both ends, smooth speed between them. Draw offset only;
-      // the CM, release, grip and flight are untouched (seamBlend still takes
-      // the two last pole frames as its reference).
+      // rotation in one physics step and the grip hang falls to zero by the
+      // release; the drawn root copied both, so its x speed collapsed 9.5 ->
+      // 2.4 m/s before the release. Hand the drawn root over on one C1 cubic
+      // from the last swing frame to two frames before the release: same
+      // position and velocity at both ends, smooth speed between them.
+      //
+      // W.279b: THE CUBIC'S ENDS FOLLOW THE BAR. Its constants were authored
+      // at 4.90: the start was the W.228 chain's end knot and the end
+      // (1.2156, 5.3484) was the grip solve's root AT 4.90. At every other bar
+      // the solve's release root sits at another point (0.30 m lower at 4.60,
+      // 1.08 m higher at 6.00) while the constants stayed put, so the drawn
+      // body popped up at A and down at B: 0.29 m up and 0.30 m down at the
+      // opening height, and the 60 Hz drawn row read that drop as the release
+      // velocity, dragging the whole flight down through the bar. Now the
+      // start is the chain's own value at A, and the far end is the solve's
+      // release root measured over 4.60..6.00: linearly bar-relative to the
+      // 4.90 constants (x +0.018/m, y +0.984/m, within 1.5 cm at 4.6 and
+      // 5.5). At 4.90 this is the curve W.227 authored, to the millimetre.
       const A = C.TURN_IDEAL - 0.0525749;
       const B = A + 1 / 6;
-      if (f.stage === 'pole' && this.stageTime > A && this.stageTime < B) {
-        const u = (this.stageTime - A) / (B - A);
-        const u2 = u * u;
-        const u3 = u2 * u;
-        const h00 = 2 * u3 - 3 * u2 + 1;
-        const h10 = u3 - 2 * u2 + u;
-        const h01 = -2 * u3 + 3 * u2;
-        const h11 = u3 - u2;
-        const T = B - A;
-        f.root = {
-          x: h00 * 0.4267064 + h10 * T * 6.0256156 + h01 * 1.2155757 + h11 * T * 2.2354071 + poleFoldOffset(this.stageTime).x,
-          y: h00 * 4.9680373 + h10 * T * 5.2399845 + h01 * 5.3484133 + h11 * T * 0.4 + poleFoldOffset(this.stageTime).y,
-        };
+      {
+        const bt = this.stageTime;
+        if (bt > A && bt < B) {
+          const u = (bt - A) / (B - A);
+          const u2 = u * u;
+          const u3 = u2 * u;
+          const h00 = 2 * u3 - 3 * u2 + 1;
+          const h10 = u3 - 2 * u2 + u;
+          const h01 = -2 * u3 + 3 * u2;
+          const h11 = u3 - u2;
+          const T = B - A;
+          const chainAtA = w228RootAt(Math.max(0.0041, A - 1e-4), A);
+          const off = poleFoldOffset(bt);
+          const sx = chainAtA ? chainAtA.x : 0.4267064;
+          const sy = chainAtA ? chainAtA.y : 4.9680373;
+          const dB = C.BAR_H - 4.9;
+          const ex = 1.2155757 + 0.0178 * dB;
+          const ey = 5.3484133 + 0.9836 * dB;
+          f.root = {
+            x: h00 * sx + h10 * T * 6.0256156 + h01 * ex + h11 * T * 2.2354071 + off.x,
+            y: h00 * sy + h10 * T * 5.2399845 + h01 * ey + h11 * T * 0.4 + off.y,
+          };
+        }
       }
       // W.241b: recompute the released far hand's arc around the shoulder the
       // rig actually draws (after the pin lean and release root hand-over).
