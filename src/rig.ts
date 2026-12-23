@@ -241,7 +241,6 @@ const smoothstep = (t: number): number => {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
 };
-const sm = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
 
 /** Point on the segment a->b at distance d from a (d may exceed |ab|). */
 const along = (a: Vec, b: Vec, d: number): Vec => {
@@ -895,7 +894,6 @@ let airLateStart: {
   thfF: number;
   bfF: number;
 } | null = null;
-let landNearOff: { x: number; y: number } | null = null;
 /** W.274: ONE DRAWN POSE CHAIN. The drawn pose is defined on the 60 Hz lattice
  *  of sim time (tick = floor(time * 60)). A frame inside the same tick as the
  *  last drawn frame gets the last drawn rig unchanged, so the pose sequence is
@@ -2024,7 +2022,6 @@ export function resetDrawLimit(): void {
   azDir = 0;
   azFlipTick = -1e9;
   gvState = null;
-  landNearOff = null;
   airLateStart = null;
   airPrevChain = null;
   tickRig = null;
@@ -3694,7 +3691,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     }
   }
 
-  if (f.stage !== 'land' && f.stage !== 'done') landNearOff = null;
   const joints = {
     pelvis,
     chest,
@@ -3936,243 +3932,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // W.116: THE LAND IS DRAWN FROM src/landpose.ts. Nothing on the land path
   // may overwrite a joint after this. The pose builds all 17 joints from the
   // 17 angles and the constant bone lengths; this block only copies them.
+  // W.280: THE LANDING POSE IS OWNED BY src/landpose.ts. Nothing on the land
+  // path may overwrite a joint after this; this block only copies them.
   if (f.landPose && (f.stage === 'land' || f.stage === 'done') && f.landPose.joints) {
-    const lpNow = f.landPose!;
-    // W.274: the seam is the sim's own contact-frame pose (registered by the
-    // contact trigger through noteAirLandSeam), not the drawn air tick: the
-    // land root continues the contact frame's root and the drawn air's tail
-    // ends in that same native pose.
-    const p = lpNow.joints!;
+    const p = f.landPose.joints!;
     for (const k of Object.keys(p) as (keyof Joints)[]) joints[k] = { x: p[k].x, y: p[k].y };
-    // W.256: DRAWN landing arms and head, independent of the late-air seam.
-    // The landPose plant x is measured from the air seam's hand x; the W.256
-    // contact folds the hands toward the chest, so the seam hand x is no longer
-    // the baseline plant x. Restore the baseline plant/rest arm path here
-    // (draw-only; landpose.ts is untouched). The lower seam head also flips the
-    // pose's head sign; rebuild the head with the baseline +1 sign.
-    {
-      const lt0 = f.stage === 'done' ? 1.15 : f.phaseTime;
-      const seamLP = f.landPose.seam;
-      if (lt0 < 0.083 && seamLP && seamLP.joints) {
-        const k = sm(lt0 / 0.083);
-        const Hs = seamLP.joints.head;
-        const Ns = seamLP.joints.neck;
-        if (k > 1e-6) {
-          const Hw = { x: (joints.head.x - (1 - k) * Hs.x) / k, y: (joints.head.y - (1 - k) * Hs.y) / k };
-          const Ne = { x: (joints.neck.x - (1 - k) * Ns.x) / k, y: (joints.neck.y - (1 - k) * Ns.y) / k };
-          const vx = Hw.x - Ne.x, vy = Hw.y - Ne.y;
-          const a = (40 * Math.PI) / 180;
-          const Hr = { x: Ne.x + vx * Math.cos(a) - vy * Math.sin(a), y: Ne.y + vx * Math.sin(a) + vy * Math.cos(a) };
-          joints.head = { x: (1 - k) * Hs.x + k * Hr.x, y: (1 - k) * Hs.y + k * Hr.y };
-        }
-      } else {
-        const neckDir = norm(sub(joints.neck, joints.chest));
-        const hd = rot(neckDir, ((180 - f.landPose.angles.head) * Math.PI) / 180);
-        const hl = Math.hypot(joints.head.x - joints.neck.x, joints.head.y - joints.neck.y);
-        joints.head = { x: joints.neck.x + hd.x * hl, y: joints.neck.y + hd.y * hl };
-      }
-      const nearLift = 0.069 * sm((lt0 - 0.083) / 0.02) * (1 - sm((lt0 - 0.095) / 0.045)) + 0.010 * sm((lt0 - 0.126) / 0.010) * (1 - sm((lt0 - 0.138) / 0.010));
-      const rootS = lpNow.seam ? lpNow.seam.root.x : f.root.x;
-      const plantX = rootS + 1.038;
-      const seamP = prevArms?.seam && prevArms.seam.stage === 'air' && prevArms.seam.pose ? prevArms.seam.pose : null;
-      const armAt = (side: 'N' | 'F'): void => {
-        const sh = joints[`shoulder${side}` as 'shoulderN'];
-        if (side === 'N') {
-          // W.256: seam-to-catch walk by HAND POSITION (drawn carries the real
-          // air seam hand's offset from its shoulder; bare uses a fixed high
-          // offset). Linear w spreads the ~34 deg catch fold evenly over the
-          // 0.1 s so no 60 Hz angle step exceeds 6 deg.
-          if (lt0 < 0.1041666) {
-            const w = Math.max(0, Math.min(1, (lt0 - 0.004) / (0.1041666 - 0.004)));
-            if (seamP?.handN && seamP?.shoulderN) {
-              landNearOff = { x: seamP.handN.x - seamP.shoulderN.x, y: seamP.handN.y - seamP.shoulderN.y };
-            }
-            const off = landNearOff ?? { x: 0.561, y: 0.073 };
-            const lift0 = 0.01 * (1 - sm((lt0 - 0.004) / (0.03 - 0.004)));
-            const startH = { x: sh.x + off.x, y: sh.y + off.y + lift0 };
-            const sd = Math.hypot(startH.x - sh.x, startH.y - sh.y) || 1e-6;
-            const st = ik2(sh, startH, L.upperArm, L.foreArm, { x: -(startH.y - sh.y) / sd, y: (startH.x - sh.x) / sd }, undefined, 0.0002);
-            const bendAt = (el: Vec, ha: Vec): number => {
-              const ax = sh.x - el.x, ay = sh.y - el.y;
-              const bx = ha.x - el.x, by = ha.y - el.y;
-              const c = Math.max(-1, Math.min(1, (ax * bx + ay * by) / ((Math.hypot(ax, ay) * Math.hypot(bx, by)) || 1)));
-              return Math.acos(c);
-            };
-            const uS = Math.atan2(st.mid.y - sh.y, st.mid.x - sh.x);
-            const bS = bendAt(st.mid, st.end);
-            const uC = (18.2 * Math.PI) / 180;
-            const bC = (122.0 * Math.PI) / 180;
-            const chestJ = joints.chest;
-            const torsoNow = Math.atan2(sh.y - chestJ.y, sh.x - chestJ.x);
-            const sj = lpNow.seam?.joints;
-            const torsoSeam = sj ? Math.atan2(sj.shoulderN.y - sj.chest.y, sj.shoulderN.x - sj.chest.x) : torsoNow;
-            const rS = uS - torsoSeam;
-            const rC = uC - torsoNow;
-            let dr = rC - rS;
-            while (dr > Math.PI) dr -= 2 * Math.PI;
-            while (dr < -Math.PI) dr += 2 * Math.PI;
-            const u = torsoNow + rS + dr * w;
-            const b = bS + (bC - bS) * w;
-            const fo = u - Math.PI + b;
-            const el = { x: sh.x + Math.cos(u) * L.upperArm, y: sh.y + Math.sin(u) * L.upperArm };
-            joints.elbowN = el;
-            joints.handN = { x: el.x + Math.cos(fo) * L.foreArm, y: el.y + Math.sin(fo) * L.foreArm };
-            return;
-          }
-          const restX = sh.x + 0.399;
-          const kx = Math.max(0, Math.min(1, (lt0 - 0.46) / (0.95 - 0.46)));
-          const ky = sm((lt0 - 0.28) / (0.90 - 0.28));
-          const foamY = foamTopAt(plantX, f.matDent, f.root.x) + 0.064 + nearLift;
-          const plantY = foamY + (0.6805 - foamY) * sm((lt0 - 0.105) / 0.24) - 0.008 * sm((lt0 - 0.145) / 0.025) * (1 - sm((lt0 - 0.175) / 0.03));
-          const x = plantX + (restX - plantX) * kx;
-          const y = plantY + (0.602 - plantY) * ky;
-          let txN = x, tyN = y;
-          if (lt0 < 0.14) {
-            const uC = (18.2 * Math.PI) / 180;
-            const bC = (122.0 * Math.PI) / 180;
-            const foC = uC - Math.PI + bC;
-            const ex = sh.x + Math.cos(uC) * L.upperArm;
-            const ey = sh.y + Math.sin(uC) * L.upperArm;
-            const hx0 = ex + Math.cos(foC) * L.foreArm;
-            const hy0 = ey + Math.sin(foC) * L.foreArm;
-            const kb = sm((lt0 - 0.1041666) / 0.035);
-            txN = hx0 + (x - hx0) * kb;
-            tyN = hy0 + (y - hy0) * kb;
-          }
-          const dx = txN - sh.x, dy = tyN - sh.y;
-          const d = Math.hypot(dx, dy) || 1e-6;
-          const ik = ik2(sh, { x: txN, y: tyN }, L.upperArm, L.foreArm, { x: -dy / d, y: dx / d }, undefined, 0.0002);
-          joints.elbowN = ik.mid;
-          joints.handN = ik.end;
-          return;
-        }
-        if (lt0 < 0.30) {
-          // W.259: seam-to-plant far walk over land 0.004-0.204, then hold the
-          // plant to 0.30. The far bend follows a keyed schedule so the drawn
-          // elbow cap (5.5 deg/frame to 0.164) tracks it without lag and the
-          // hand lands exactly on the plant at 0.204.
-          const startH = seamP?.handF && seamP?.shoulderF
-            ? { x: sh.x + (seamP.handF.x - seamP.shoulderF.x), y: sh.y + (seamP.handF.y - seamP.shoulderF.y) }
-            : { x: rootS + 0.967, y: 1.05 };
-          const dS = Math.hypot(startH.x - sh.x, startH.y - sh.y) || 1e-6;
-          const bS = Math.acos(Math.max(-1, Math.min(1, (L.upperArm * L.upperArm + L.foreArm * L.foreArm - dS * dS) / (2 * L.upperArm * L.foreArm))));
-          const aS = Math.atan2(startH.y - sh.y, startH.x - sh.x);
-          const pdx = plantX - sh.x, pdy = 0.6805 - sh.y;
-          const aP = Math.atan2(pdy, pdx);
-          let da = aP - aS;
-          while (da > Math.PI) da -= 2 * Math.PI;
-          while (da < -Math.PI) da += 2 * Math.PI;
-          const wd = sm((lt0 - 0.004) / (0.204 - 0.004));
-          const liftDir = 0.14 * sm((lt0 - 0.02) / 0.03) * (1 - sm((lt0 - 0.12) / 0.08));
-          const dir = aS + da * wd + liftDir;
-          const D = Math.PI / 180;
-          let b: number;
-          if (lt0 < 0.104) {
-            const u = Math.max(0, Math.min(1, (lt0 - 0.004) / 0.10));
-            b = bS + (104.5 * D - bS) * u * u;
-          } else {
-            const u = Math.max(0, Math.min(1, (lt0 - 0.104) / (0.30 - 0.104)));
-            b = (104.5 + (151.6 - 104.5) * u) * D;
-          }
-          const d = Math.sqrt(Math.max(0, L.upperArm * L.upperArm + L.foreArm * L.foreArm - 2 * L.upperArm * L.foreArm * Math.cos(b)));
-          const hx = sh.x + Math.cos(dir) * d;
-          const hy = sh.y + Math.sin(dir) * d;
-          const dx = hx - sh.x, dy = hy - sh.y;
-          const ik = ik2(sh, { x: hx, y: hy }, L.upperArm, L.foreArm, { x: dy / d, y: -dx / d });
-          joints.elbowF = ik.mid;
-          joints.handF = ik.end;
-          return;
-        }
-        const restX = sh.x + 0.362;
-        const bumpW = sm((lt0 - 0.30) / 0.14);
-        const xAt44 = plantX + 0.0208;
-        const xU = Math.max(0, Math.min(1, (lt0 - 0.44) / (0.85 - 0.44)));
-        const x = lt0 < 0.44
-          ? plantX + 0.0208 * bumpW
-          : xAt44 + (restX - xAt44) * Math.pow(xU, 1.6);
-        const yBump = 0.681 + 0.0105 * bumpW;
-        const ySlide = Math.pow(sm((lt0 - 0.44) / (0.74 - 0.44)), 0.8);
-        const y = yBump * (1 - ySlide) + 0.602 * ySlide;
-        const sideSign = lt0 < 0.44 ? -1 : 1;
-        const ha = { x, y };
-        const dx = ha.x - sh.x, dy = ha.y - sh.y;
-        const d = Math.hypot(dx, dy) || 1e-6;
-        const ik = ik2(sh, ha, L.upperArm, L.foreArm, { x: (-dy / d) * sideSign, y: (dx / d) * sideSign }, undefined, 0.00002);
-        joints.elbowF = ik.mid;
-        joints.handF = ik.end;
-      };
-      armAt('N');
-      armAt('F');
-    }
-    // W.255: DRAWN landing finish (after the landPose copy; landpose.ts is
-    // untouched). The head meets the foam by land 0.70: an additional -19.8 deg
-    // roll about the neck, linear from 0.16 to 0.69 s (about 0.62 deg a 60 Hz
-    // frame on top of the pose's own roll, so the neck stays under 3 deg/frame).
-    // The hands open away from the head as the landing settles: from 0.85 to
-    // 0.95 s each drawn hand eases to the rest spot 0.40 m ahead of its
-    // shoulder's x on the same foam height, re-solved with the arm's own
-    // 0.32/0.30 m bones and the current elbow side.
-    const lt = f.stage === 'done' ? 1.15 : f.phaseTime;
-    if (lt > 0.16) {
-      const kh = Math.max(0, Math.min(1, (lt - 0.16) / 0.53));
-      const a = (-19.8 * Math.PI / 180) * kh;
-      const hx = joints.head.x - joints.neck.x;
-      const hy = joints.head.y - joints.neck.y;
-      joints.head = {
-        x: joints.neck.x + hx * Math.cos(a) - hy * Math.sin(a),
-        y: joints.neck.y + hx * Math.sin(a) + hy * Math.cos(a),
-      };
-    }
-    if (lt > 0.85) {
-      const u = Math.min(1, Math.max(0, (lt - 0.85) / 0.10));
-      for (const side of ['N', 'F'] as const) {
-        const sh = joints[`shoulder${side}` as 'shoulderN'];
-        const el0 = joints[`elbow${side}` as 'elbowN'];
-        const ha0 = joints[`hand${side}` as 'handN'];
-        const restX = sh.x + 0.40;
-        const h = { x: ha0.x + (restX - ha0.x) * u, y: ha0.y };
-        const chx = h.x - sh.x, chy = h.y - sh.y;
-        const cl = Math.hypot(chx, chy) || 1;
-        const nx = -chy / cl, ny = chx / cl;
-        const mx = sh.x + chx * 0.5, my = sh.y + chy * 0.5;
-        const sgn = (el0.x - mx) * nx + (el0.y - my) * ny >= 0 ? 1 : -1;
-        const ik = ik2(sh, h, L.upperArm, L.foreArm, { x: nx * sgn, y: ny * sgn });
-        joints[`elbow${side}` as 'elbowN'] = ik.mid;
-        joints[`hand${side}` as 'handN'] = ik.end;
-      }
-    }
-    if (lt > 0.95) {
-      for (const side of ['N', 'F'] as const) {
-        const sh = joints[`shoulder${side}` as 'shoulderN'];
-        const ha = { x: sh.x + 0.40 + 0.13 * (lt - 0.95), y: 0.602 };
-        const dx = ha.x - sh.x, dy = ha.y - sh.y;
-        const d = Math.hypot(dx, dy) || 1e-6;
-        const ik = ik2(sh, ha, L.upperArm, L.foreArm, { x: -dy / d, y: dx / d });
-        joints[`elbow${side}` as 'elbowN'] = ik.mid;
-        joints[`hand${side}` as 'handN'] = ik.end;
-      }
-    }
-    // W.268: landing rest (draw-only). The legs lower from the knees-up catch
-    // to a nearly flat rest (knees still bent >= 12 deg, calves on the foam),
-    // and the arms come down from overhead to rest on the torso (near hand on
-    // the chest, far hand on the belly) with the elbows on the foam.
-    {
-      const lerpV = (a: Vec, b: Vec, u: number): Vec => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
-      // Linear over land .3375-.6208 (17 drawn frames): the knees and ankles
-      // move below the w178 joint-pop rate (<= 0.004 m/frame) while posecheck's
-      // .26-.36 knee window stays inside 26..56 deg and the rest is done at .62.
-      const uLeg = Math.max(0, Math.min(1, (lt - 0.3375) / (0.6208333333333333 - 0.3375)));
-      if (uLeg > 0) {
-        const anT = { N: { x: 4.580, y: 0.595 }, F: { x: 4.566, y: 0.595 } };
-        const knT = { N: { x: 4.994, y: 0.745 }, F: { x: 4.974, y: 0.760 } };
-        const toT = { N: { x: 4.3717, y: 0.6838 }, F: { x: 4.3757, y: 0.6838 } };
-        for (const s of ['N', 'F'] as const) {
-          joints[`ankle${s}` as 'ankleN'] = lerpV(joints[`ankle${s}` as 'ankleN'], anT[s], uLeg);
-          joints[`knee${s}` as 'kneeN'] = lerpV(joints[`knee${s}` as 'kneeN'], knT[s], uLeg);
-          joints[`toe${s}` as 'toeN'] = lerpV(joints[`toe${s}` as 'toeN'], toT[s], uLeg);
-        }
-      }
-    }
   }
   // W.223: the W.100b rig mutant runs AFTER the land pose's copy above (it used
   // to sit before it, so the pose overwrote the mirrored knees and the mutant
@@ -4584,49 +4348,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     }
     joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
     joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
-    // W.268: landing arm pose is applied AFTER W.180's final solve so the
-    // drawn elbow and hand are the exact scheduled angles from the final shoulder.
-    if (f.stage === 'land' || f.stage === 'done') {
-      const ltArm = f.stage === 'done' ? 1.15 : f.phaseTime;
-      // W.268 pass 2 arms: dense per-frame angle-space schedule on the 60 Hz
-      // drawn land rows from f455 (0.00417 s, the seam pose) to f511 (0.9375 s,
-      // rest on the foam; old rest f483 / 0.47083 s -> new f511 / 0.9375 s), then
-      // held through f523. Near arm: the elbow swings over the early cross while
-      // the shoulder turns on its own rate, then the arm comes down and out to
-      // the near hand beside the hip with evenly spaced keys (old 29 keys
-      // f455-483 -> new 69 keys f455-523). Far arm: the elbow stays on the head
-      // side, comes down to the foam by f478 and the arm lies out along the mat
-      // past the head. Both hands end on the foam, 1.18 m apart.
-      const ARM_T0 = 0.004166666666666667;
-      const TH_N = [19.2349, 20.1281, 20.5806, 20.8826, 21.6351, 23.3763, 24.757, 25.998, 29.337, 37.174, 45.059, 52.95, 60.9284, 68.191, 75.4675, 82.7063, 89.7331, 95.8371, 101.807, 107.775, 113.74, 119.718, 125.765, 131.81, 137.782, 143.766, 149.755, 155.685, 160.123, 164.002, 167.732, 168.780769, 169.829538, 170.878308, 171.927077, 172.975846, 174.024615, 175.073385, 176.122154, 177.170923, 178.219692, 179.268462, 180.317231, 181.366, 182.414769, 183.463538, 184.512308, 185.561077, 186.609846, 187.658615, 188.707385, 189.756154, 190.804923, 191.853692, 192.902462, 193.951231, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0];
-      const PH_N = [-69.1793, -78.3031, -87.8469, -97.5629, -106.829, -115.088, -124.207, -133.193, -139.23, -138.489, -138.3, -133.546, -125.618, -119.793, -115.006, -111.861, -110.502, -111.383, -112.584, -113.781, -114.999, -116.242, -117.411, -118.575, -119.814, -121.063, -122.327, -123.577, -126.848, -130.709, -134.714, -136.249462, -137.752502, -139.225319, -140.670375, -142.089804, -143.485471, -144.859011, -146.211867, -147.545313, -148.860487, -150.158398, -151.439952, -152.705959, -153.957147, -155.19417, -156.41762, -157.628025, -158.825867, -160.011576, -161.185542, -162.348114, -163.499608, -164.640305, -165.770458, -166.89029, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0];
-      const TH_F = [-45.09368, -43.960873, -42.828067, -41.69526, -40.562453, -39.429647, -38.29684, -37.164033, -36.031227, -34.89842, -33.765613, -32.632807, -31.5, -31.5, -31.130499, -30.760998, -30.391497, -30.021996, -29.652494, -29.282993, -28.913492, -28.543991, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449];
-      // Far rest hand sits on the raised head-side foam (surface 0.604 m):
-      // phi 11.0 deg from index 22 on keeps its skin >= 0.005 m above it.
-      const PH_F = [38.05724, 38.59442, 38.61109, 38.134873, 36.912093, 34.498368, 31.107708, 29.575226, 29.208632, 27.938431, 26.416331, 24.780648, 22.976464, 23.130675, 22.592685, 21.441487, 19.864289, 18.0441, 16.156446, 14.369456, 12.845926, 11.708439, 10.999994, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0];
-      if (ltArm >= 0) {
-        const k = Math.max(0, Math.min(68, (ltArm - ARM_T0) * 60));
-        const i = Math.min(67, Math.floor(k));
-        const w = k - i;
-        for (const side of ['N', 'F'] as const) {
-          const sh = joints[`shoulder${side}` as 'shoulderN'];
-          const TH = side === 'N' ? TH_N : TH_F;
-          const PH = side === 'N' ? PH_N : PH_F;
-          const th = ((TH[i] + (TH[i + 1] - TH[i]) * w) * Math.PI) / 180;
-          const ph = ((PH[i] + (PH[i + 1] - PH[i]) * w) * Math.PI) / 180;
-          const el = { x: sh.x + Math.cos(th) * L.upperArm, y: sh.y + Math.sin(th) * L.upperArm };
-          const ha = { x: el.x + Math.cos(ph) * L.foreArm, y: el.y + Math.sin(ph) * L.foreArm };
-          joints[`elbow${side}` as 'elbowN'] = el;
-          joints[`hand${side}` as 'handN'] = ha;
-            // W.274 join: row 0 (t = ARM_T0) is the air's last drawn pose (the
-            // seam pose); rows after it are chased in the W.268 hand limiter.
-            if (side === 'N' && seam && seam.stage === 'air' && seam.pose.handN && seam.pose.elbowN && f.phaseTime < ARM_T0 + 0.008) {
-              joints.handN = { x: seam.pose.handN.x, y: seam.pose.handN.y };
-              joints.elbowN = { x: seam.pose.elbowN.x, y: seam.pose.elbowN.y };
-            }
-        }
-      }
-    }
     // W.274 piece 4B: the real contact speed makes the landing's plant a
     // touch faster; the drawn land's hands hold the owner's 0.095 m plant
     // rule on the first 0.10 s (a 1-3 mm ease on two frames). Applied after
@@ -5131,66 +4852,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // FLEXION is the seam's, and the ankle moves to the chord that angle needs -
     // a foot may slide a little, a bone may not - so the knee's angle eases over
     // SEAM_WALK while the bones stay at their rest lengths.
-    const seamP = prevArms?.seam && prevArms.seam.stage === 'air' && f.stage === 'land' && f.phaseTime < SEAM_WALK ? prevArms.seam.pose : null;
-    let walkHintN: Vec | null = null;
-    let walkHintF: Vec | null = null;
-    if (seamP) {
-      const uSeam = Math.max(0, Math.min(1, f.phaseTime / SEAM_WALK));
-      // Nearly uniform signed-flex walk: a small derivative dip at both ends
-      // so the landing's own drift and the branch crossing stay gentle.
-      const kw = uSeam - 0.008 * Math.sin(2 * Math.PI * uSeam);
-      const signedFlex = (h: Vec, k: Vec, a: Vec): number => {
-        const tx = k.x - h.x, ty = k.y - h.y;
-        const sx = a.x - k.x, sy = a.y - k.y;
-        const tb = { x: tx * fwd.x + ty * fwd.y, y: tx * up.x + ty * up.y };
-        const sb = { x: sx * fwd.x + sy * fwd.y, y: sx * up.x + sy * up.y };
-        return -Math.atan2(tb.x * sb.y - tb.y * sb.x, tb.x * sb.x + tb.y * sb.y);
-      };
-      for (const side of ['N', 'F'] as const) {
-        const hp0 = seamP[`hip${side}`];
-        const kn0 = seamP[`knee${side}`];
-        const an0 = seamP[`ankle${side}`];
-        if (!hp0 || !kn0 || !an0) continue;
-        const hp = joints[`hip${side}`];
-        const knLand = joints[`knee${side}`];
-        const anLand = joints[`ankle${side}`];
-        // W.254: the air's last knee and the landing's knee can sit on opposite
-        // sides of the hip-ankle chord. Walk the SIGNED flexion through straight
-        // (k = 0) so the knee crosses the chord near-straight instead of
-        // mirror-flipping in one frame when the seam window ends.
-        const k0 = signedFlex(hp0, kn0, an0);
-        const k1 = signedFlex(hp, knLand, anLand);
-        const k = k0 + (k1 - k0) * kw;
-        const d = Math.sqrt(L.thigh * L.thigh + L.shin * L.shin + 2 * L.thigh * L.shin * Math.cos(k));
-        let dir = norm(sub(anLand, hp));
-        // Carry the shoe's chord through the seam with a gentle swing: a
-        // little early so the foot does not stall near straight, and a little
-        // late so the knee does not stall against the landing's own turn.
-        const swAng = 0.04 * Math.exp(-(((uSeam - 0.82) / 0.14) ** 2)) * (1 - uSeam)
-          + 0.03 * Math.exp(-(((uSeam - 0.12) / 0.10) ** 2)) * Math.sin(Math.PI * uSeam) ** 2;
-        {
-          const cs = Math.cos(swAng), sn = Math.sin(swAng);
-          dir = { x: dir.x * cs - dir.y * sn, y: dir.x * sn + dir.y * cs };
-        }
-        const an2 = { x: hp.x + dir.x * d, y: hp.y + dir.y * d };
-        joints[`ankle${side}`] = an2;
-        const to = joints[`toe${side}`];
-        // W.254: carry the shoe with the ankle instead of re-aiming from the
-        // moved ankle to the old toe (which rotated the foot when the chord
-        // length changed during the signed branch walk).
-        joints[`toe${side}`] = { x: to.x + (an2.x - anLand.x), y: to.y + (an2.y - anLand.y) };
-        const ca = Math.max(-1, Math.min(1, (L.thigh * L.thigh + d * d - L.shin * L.shin) / (2 * L.thigh * d)));
-        const alpha = Math.acos(ca) * (k >= 0 ? 1 : -1);
-        const aC = Math.atan2(an2.y - hp.y, an2.x - hp.x);
-        const hintK = { x: hp.x + Math.cos(aC + alpha) * L.thigh, y: hp.y + Math.sin(aC + alpha) * L.thigh };
-        if (side === 'N') walkHintN = hintK; else walkHintF = hintK;
-      }
-    }
+    const walkHintN: Vec | null = null;
+    const walkHintF: Vec | null = null;
     // W.183: through the land's seam walk the SEAM's own knee is the side hint,
     // so the shin keeps the air's side instead of flipping to the mat's (the
     // flexion already matches; the 0.27 m step was a mirrored joint, not a bend).
-    const hintN0 = walkHintN ?? seamP?.kneeN ?? joints.kneeN;
-    const hintF0 = walkHintF ?? seamP?.kneeF ?? joints.kneeF;
+    const hintN0 = walkHintN ?? joints.kneeN;
+    const hintF0 = walkHintF ?? joints.kneeF;
     // W.196: THE SIM'S KNEE IS THE ONLY WRITER FOR THE RUN'S NEAR LEG. This
     // solve is the last writer in the rig and it replaced the handed-over knee
     // with the IK's (the drawn knee at 4.6667 was the IK's, not legKneeNear).

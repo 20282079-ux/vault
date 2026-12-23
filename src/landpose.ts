@@ -55,6 +55,9 @@ export type LandSeam = {
   contacts: LandContacts;
   /** (x, dent centre x) -> the drawn foam top */
   padAt: (x: number, cx: number) => number;
+  /** W.280: the drawn air's last joints BEFORE the seat drop, for the landing
+   *  seam row (the rig's own seam hand-over used the undropped drawn pose) */
+  rawJoints?: LandJoints;
 };
 
 export type LandPose = {
@@ -372,6 +375,8 @@ export function noteAirLandSeam(j: LandJoints, root: Vec, up: Vec, padAt: (x: nu
     if (q && typeof q.y === 'number' && q.y < lowY) { lowY = q.y; lowX = q.x; }
   }
   const SEAM_SEAT = 0.10;
+  const rawJoints = {} as LandJoints;
+  for (const k of Object.keys(j) as (keyof LandJoints)[]) rawJoints[k] = { x: j[k].x, y: j[k].y };
   const drop = Math.max(0, lowY - (padAt(lowX, root.x) + SEAM_SEAT));
   if (drop > 0) {
     for (const k of Object.keys(j) as (keyof LandJoints)[]) j[k] = { x: j[k].x, y: j[k].y - drop };
@@ -380,7 +385,7 @@ export function noteAirLandSeam(j: LandJoints, root: Vec, up: Vec, padAt: (x: nu
   for (const [k, a, b] of BONES) bones[k] = len(sub(j[b], j[a]));
   lastAirAt = atTime ?? -1;
   lastAir = {
-    angles: measureLandAngles(j, norm(up)), root: { x: root.x, y: root.y }, up: norm(up), joints: j, bones,
+    angles: measureLandAngles(j, norm(up)), root: { x: root.x, y: root.y }, up: norm(up), joints: j, bones, rawJoints,
     contacts: {
       nearHandX: j.handN.x, farHandX: j.handF.x, hipX: j.pelvis.x,
       nearAnkleX: j.ankleN.x, farAnkleX: j.ankleF.x,
@@ -789,6 +794,137 @@ export function airSeamAtTick(t: number): boolean {
   return lastAir !== null && lastAirAt >= 0 && Math.abs(lastAirAt - Math.floor(t * 60 + 1e-6) / 60) < 1e-4;
 }
 
+// W.280: THE LANDING POSE IS OWNED HERE. The drawn arm schedule (W.268 pass 2),
+// the head finish (W.256/W.255) and the rest legs (W.268) used to live in
+// src/rig.ts and overwrite the landPose joints after the copy. They are
+// authored in this file now, so this file is the one owner of the drawn
+// landing pose and rig.ts only consumes f.landPose.joints.
+const ARM_UP = 0.32;
+const ARM_LO = 0.30;
+const ARM_T0 = 0.004166666666666667;
+/** arm schedule rows: elbow angle then forearm angle (deg, world, about the
+ *  drawn shoulder), 60 Hz rows from ARM_T0 to 0.9375 s, then held to 1.2 s. */
+const TH_N: number[] = [19.2349, 20.1281, 20.5806, 20.8826, 21.6351, 23.3763, 24.757, 25.998, 29.337, 37.174, 45.059, 52.95, 60.9284, 68.191, 75.4675, 82.7063, 89.7331, 95.8371, 101.807, 107.775, 113.74, 119.718, 125.765, 131.81, 137.782, 143.766, 149.755, 155.685, 160.123, 164.002, 167.732, 168.780769, 169.829538, 170.878308, 171.927077, 172.975846, 174.024615, 175.073385, 176.122154, 177.170923, 178.219692, 179.268462, 180.317231, 181.366, 182.414769, 183.463538, 184.512308, 185.561077, 186.609846, 187.658615, 188.707385, 189.756154, 190.804923, 191.853692, 192.902462, 193.951231, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0, 195.0];
+const PH_N: number[] = [-69.1793, -78.3031, -87.8469, -97.5629, -106.829, -115.088, -124.207, -133.193, -146.23, -149.489, -150.3, -144.546, -134.618, -124.793, -115.006, -111.861, -110.502, -111.383, -112.584, -113.781, -114.999, -116.242, -117.411, -118.575, -119.814, -121.063, -122.327, -123.577, -126.848, -130.709, -134.714, -136.249462, -137.752502, -139.225319, -140.670375, -142.089804, -143.485471, -144.859011, -146.211867, -147.545313, -148.860487, -150.158398, -151.439952, -152.705959, -153.957147, -155.19417, -156.41762, -157.628025, -158.825867, -160.011576, -161.185542, -162.348114, -163.499608, -164.640305, -165.770458, -166.89029, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0, -168.0];
+const TH_F: number[] = [-45.09368, -43.960873, -42.828067, -41.69526, -40.562453, -39.429647, -38.29684, -37.164033, -36.031227, -34.89842, -33.765613, -32.632807, -31.5, -31.5, -31.130499, -30.760998, -30.391497, -30.021996, -29.652494, -29.282993, -28.913492, -28.543991, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449, -28.17449];
+const PH_F: number[] = [38.05724, 38.59442, 38.61109, 38.134873, 36.912093, 34.498368, 31.107708, 29.575226, 29.208632, 27.938431, 26.416331, 24.780648, 22.976464, 23.130675, 22.592685, 21.441487, 19.864289, 18.0441, 16.156446, 14.369456, 12.845926, 11.708439, 10.999994, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0];
+function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAngles): void {
+  // 1. arms: the dense per-frame angle schedule (moved from rig.ts W.268 pass 2)
+  {
+    const k = Math.max(0, Math.min(68, (t - ARM_T0) * 60));
+    const i = Math.min(67, Math.floor(k));
+    const w = k - i;
+    for (const side of ['N', 'F'] as const) {
+      const sh = side === 'N' ? j.shoulderN : j.shoulderF;
+      const TH = side === 'N' ? TH_N : TH_F;
+      const PH = side === 'N' ? PH_N : PH_F;
+      const th = ((TH[i] + (TH[i + 1] - TH[i]) * w) * Math.PI) / 180;
+      const ph = ((PH[i] + (PH[i + 1] - PH[i]) * w) * Math.PI) / 180;
+      const el = { x: sh.x + Math.cos(th) * ARM_UP, y: sh.y + Math.sin(th) * ARM_UP };
+      const ha = { x: el.x + Math.cos(ph) * ARM_LO, y: el.y + Math.sin(ph) * ARM_LO };
+      // row 0 (the seam row) is the air's last drawn near arm
+      if (side === 'N' && from && t < ARM_T0 + 0.008) {
+        const rj = from.rawJoints ?? from.joints;
+        j.elbowN = { x: rj.elbowN.x, y: rj.elbowN.y };
+        j.handN = { x: rj.handN.x, y: rj.handN.y };
+      } else {
+        j[side === 'N' ? 'elbowN' : 'elbowF'] = el;
+        j[side === 'N' ? 'handN' : 'handF'] = ha;
+      }
+    }
+  }
+  // 2. head: the seam's sign, then the W.255 roll onto the foam by land 0.70
+  if (from) {
+    if (t < 0.083) {
+      // W.256: rebuild the early head toward the baseline +1 sign (the seam's
+      // head flipped it) while the W.211 seam blend runs
+      const k = smooth(t / 0.083);
+      const Hs = from.joints.head;
+      const Ns = from.joints.neck;
+      if (k > 1e-6) {
+        const Hw = { x: (j.head.x - (1 - k) * Hs.x) / k, y: (j.head.y - (1 - k) * Hs.y) / k };
+        const Ne = { x: (j.neck.x - (1 - k) * Ns.x) / k, y: (j.neck.y - (1 - k) * Ns.y) / k };
+        const vx = Hw.x - Ne.x, vy = Hw.y - Ne.y;
+        const a = (40 * Math.PI) / 180;
+        const Hr = { x: Ne.x + vx * Math.cos(a) - vy * Math.sin(a), y: Ne.y + vx * Math.sin(a) + vy * Math.cos(a) };
+        j.head = { x: (1 - k) * Hs.x + k * Hr.x, y: (1 - k) * Hs.y + k * Hr.y };
+      }
+    } else {
+      const neckDir = norm(sub(j.neck, j.chest));
+      const hd = rot(neckDir, ((180 - ang.head) * Math.PI) / 180);
+      const hl = Math.hypot(j.head.x - j.neck.x, j.head.y - j.neck.y);
+      j.head = { x: j.neck.x + hd.x * hl, y: j.neck.y + hd.y * hl };
+    }
+    if (t > 0.16) {
+      const kh = Math.max(0, Math.min(1, (t - 0.16) / 0.53));
+      // W.280: the head rolls onto the foam over land 0.16-0.69 (W.255; moved
+      // here from rig.ts).
+      const a = ((-19.8 * Math.PI) / 180) * kh;
+      const hx = j.head.x - j.neck.x, hy = j.head.y - j.neck.y;
+      j.head = { x: j.neck.x + hx * Math.cos(a) - hy * Math.sin(a), y: j.neck.y + hx * Math.sin(a) + hy * Math.cos(a) };
+    }
+  }
+  // 2c. W.183 (moved from rig.ts): the landing's knee angle walks from the
+  // air's last signed flexion to the land's own over 0.14 s, the ankle on the
+  // chord that angle needs (bones stay at their rest lengths), the foot
+  // carried with the ankle.
+  if (from && t < 0.14) {
+    const SEAM_WALK = 0.14;
+    const TH = 0.46, SH = 0.44;
+    const uSeam = Math.max(0, Math.min(1, t / SEAM_WALK));
+    const kw = uSeam - 0.008 * Math.sin(2 * Math.PI * uSeam);
+    const sf = (h: Vec, k: Vec, a: Vec): number => {
+      const tx = k.x - h.x, ty = k.y - h.y;
+      const sx = a.x - k.x, sy = a.y - k.y;
+      return -Math.atan2(tx * sy - ty * sx, tx * sx + ty * sy);
+    };
+    for (const side of ['N', 'F'] as const) {
+      const hp0 = from.joints[side === 'N' ? 'hipN' : 'hipF'];
+      const kn0 = from.joints[side === 'N' ? 'kneeN' : 'kneeF'];
+      const an0 = from.joints[side === 'N' ? 'ankleN' : 'ankleF'];
+      const hp = j[side === 'N' ? 'hipN' : 'hipF'];
+      const knLand = j[side === 'N' ? 'kneeN' : 'kneeF'];
+      const anLand = j[side === 'N' ? 'ankleN' : 'ankleF'];
+      const k0 = sf(hp0, kn0, an0), k1 = sf(hp, knLand, anLand);
+      const k = k0 + (k1 - k0) * kw;
+      const d = Math.sqrt(TH * TH + SH * SH + 2 * TH * SH * Math.cos(k));
+      let dir = norm(sub(anLand, hp));
+      const swAng = 0.04 * Math.exp(-(((uSeam - 0.82) / 0.14) ** 2)) * (1 - uSeam)
+        + 0.03 * Math.exp(-(((uSeam - 0.12) / 0.10) ** 2)) * Math.sin(Math.PI * uSeam) ** 2;
+      {
+        const cs = Math.cos(swAng), sn = Math.sin(swAng);
+        dir = { x: dir.x * cs - dir.y * sn, y: dir.x * sn + dir.y * cs };
+      }
+      const an2 = { x: hp.x + dir.x * d, y: hp.y + dir.y * d };
+      const to = j[side === 'N' ? 'toeN' : 'toeF'];
+      j[side === 'N' ? 'ankleN' : 'ankleF'] = an2;
+      j[side === 'N' ? 'toeN' : 'toeF'] = { x: to.x + (an2.x - anLand.x), y: to.y + (an2.y - anLand.y) };
+      const ca = Math.max(-1, Math.min(1, (TH * TH + d * d - SH * SH) / (2 * TH * d)));
+      const alpha = Math.acos(ca);
+      const aC = Math.atan2(an2.y - hp.y, an2.x - hp.x);
+      const chx = an2.x - hp.x, chy = an2.y - hp.y;
+      const s1 = chx * (knLand.y - hp.y) - chy * (knLand.x - hp.x) >= 0 ? 1 : -1;
+      j[side === 'N' ? 'kneeN' : 'kneeF'] = { x: hp.x + Math.cos(aC + s1 * alpha) * TH, y: hp.y + Math.sin(aC + s1 * alpha) * TH };
+    }
+  }
+  // 3. rest legs (W.268): the legs lower from the knees-up catch to a nearly
+  // flat rest over land 0.3375-0.6208, the ankles on the foam they lie on.
+  {
+    const uLeg = Math.max(0, Math.min(1, (t - 0.3375) / (0.6208333333333333 - 0.3375)));
+    if (uLeg > 0) {
+      const lerpV = (a: Vec, b: Vec, u: number): Vec => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
+      const anT = { N: { x: 4.580, y: 0.595 }, F: { x: 4.566, y: 0.595 } };
+      const knT = { N: { x: 4.994, y: 0.745 }, F: { x: 4.974, y: 0.760 } };
+      const toT = { N: { x: 4.3717, y: 0.6838 }, F: { x: 4.3757, y: 0.6838 } };
+      for (const s of ['N', 'F'] as const) {
+        j[s === 'N' ? 'ankleN' : 'ankleF'] = lerpV(j[s === 'N' ? 'ankleN' : 'ankleF'], anT[s], uLeg);
+        j[s === 'N' ? 'kneeN' : 'kneeF'] = lerpV(j[s === 'N' ? 'kneeN' : 'kneeF'], knT[s], uLeg);
+        j[s === 'N' ? 'toeN' : 'toeF'] = lerpV(j[s === 'N' ? 'toeN' : 'toeF'], toT[s], uLeg);
+      }
+    }
+  }
+}
+
 export function landPose(
   t: number,
   seam?: LandSeam | null,
@@ -814,6 +950,7 @@ export function landPose(
       const sideN = sgn(sub(j0.handN, j0.shoulderN), chNorm) || 1;
       j0.elbowN = solve2(j0.shoulderN, j0.handN, from.bones['shoulderN-elbowN'], from.bones['elbowN-handN'], sideN);
     }
+    refineLand(0, j0, from, from.angles);
     return { t: 0, angles: { ...from.angles }, root: { ...from.root }, up: { ...from.up }, seamFrame: true, seam: from, joints: j0, contacts: from.contacts };
   }
   const keys = denseKeys(from);
@@ -877,6 +1014,7 @@ export function landPose(
       j.elbowN = solve2(j.shoulderN, j.handN, from.bones['shoulderN-elbowN'], from.bones['elbowN-handN'], sideN);
     }
   }
+  if (joints) refineLand(time, joints, from, c.a);
   return { t: time, angles: c.a, root, up: c.up, seamFrame: false, seam: from ?? null, joints, contacts: from?.contacts ?? null };
 }
 
