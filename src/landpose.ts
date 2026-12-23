@@ -530,7 +530,7 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // W.226: 0.8 cm, not 1.5: on the mat-side branch the near elbow sits under
   // the chord and runs at the 129 deg bend limit at 0.10-0.12; the hand stays
   // a little further out so the elbow clears the foam.
-  const nearIn = -0.008 * smooth(clamp(t / 0.083, 0, 1)) * (1 - smooth(clamp((t - 0.10) / 0.10, 0, 1)));
+  const nearIn = -0.008 * smooth(clamp(t / 0.083, 0, 1)) * (1 - smooth(clamp((t - 0.10) / 0.10, 0, 1))) ;
   // W.226: the far hand plants 6.5 cm further downrange (the seam's own far
   // contact is 6.535; the near hand already sits at 6.59). Its mat-side elbow
   // is the lower branch: at the seam's x it sat 2-5 cm inside the foam through
@@ -913,9 +913,32 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
     const uLeg = Math.max(0, Math.min(1, (t - 0.3375) / (0.6208333333333333 - 0.3375)));
     if (uLeg > 0) {
       const lerpV = (a: Vec, b: Vec, u: number): Vec => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
-      const anT = { N: { x: 4.580, y: 0.595 }, F: { x: 4.566, y: 0.595 } };
-      const knT = { N: { x: 4.994, y: 0.745 }, F: { x: 4.974, y: 0.760 } };
-      const toT = { N: { x: 4.3717, y: 0.6838 }, F: { x: 4.3757, y: 0.6838 } };
+      // W.281: the rest targets are RELATIVE to the landed pelvis (offsets from
+      // the normal landing's pelvis x 5.31), not fixed world x. A no-swing or
+      // no-turn attempt lands at a different x, and the fixed 4.58 targets put
+      // its feet toward the pit instead of back down the runway.
+      const px = from ? from.root.x - 0.1793232311 : j.pelvis.x;
+      const anT = { N: { x: px - 0.730, y: 0.595 }, F: { x: px - 0.744, y: 0.595 } };
+      // W.281: the rest knee is the real two-bone solve from the rest hip and
+      // ankle (TH 0.46 / SH 0.44), on the mat side (higher y), so the drawn
+      // leg governor reads the same lengths the rig solves: the old fixed
+      // knee targets sat 15 cm short of the thigh and made the late-land knee
+      // oscillate around straight.
+      const TH = 0.46, SH = 0.44;
+      const knFor = (s: 'N' | 'F'): Vec => {
+        const hp = j[s === 'N' ? 'hipN' : 'hipF'];
+        const an = anT[s];
+        const dx = an.x - hp.x, dy = an.y - hp.y;
+        const d = Math.max(Math.abs(TH - SH) + 1e-4, Math.min(TH + SH - 1e-4, Math.hypot(dx, dy)));
+        const ux = dx / (Math.hypot(dx, dy) || 1), uy = dy / (Math.hypot(dx, dy) || 1);
+        const ex = (TH * TH - SH * SH + d * d) / (2 * d);
+        const h = Math.sqrt(Math.max(0, TH * TH - ex * ex));
+        const k1 = { x: hp.x + ux * ex - uy * h, y: hp.y + uy * ex + ux * h };
+        const k2 = { x: hp.x + ux * ex + uy * h, y: hp.y + uy * ex - ux * h };
+        return k1.y >= k2.y ? k1 : k2;
+      };
+      const knT = { N: knFor('N'), F: knFor('F') };
+      const toT = { N: { x: px - 0.9383, y: 0.6838 }, F: { x: px - 0.9343, y: 0.6838 } };
       for (const s of ['N', 'F'] as const) {
         j[s === 'N' ? 'ankleN' : 'ankleF'] = lerpV(j[s === 'N' ? 'ankleN' : 'ankleF'], anT[s], uLeg);
         j[s === 'N' ? 'kneeN' : 'kneeF'] = lerpV(j[s === 'N' ? 'kneeN' : 'kneeF'], knT[s], uLeg);
