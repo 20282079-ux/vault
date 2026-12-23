@@ -5659,6 +5659,20 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const hdTurn = (f.headPitch ?? 0) + C.RUN_POLE_HEAD_TURN * headK;
     headAng = Math.atan2(joints.shoulderN.x - joints.pelvis.x, joints.shoulderN.y - joints.pelvis.y) + hdTurn;
   }
+    // W.281: keep the near hand clear of the head through the landing fold
+    // (the hand passes 0.19 m from the head at land 0.14; the fold gate is
+    // 0.20 m). A smooth 2 cm push away from the head, zero at the window
+    // edges; the hand moves slowly (<= 3 mm a row), so bone travel stays tiny.
+    if (f.stage === 'land' && f.phaseTime > 0.08 && f.phaseTime < 0.22) {
+      const hx = joints.handN.x - joints.head.x, hy = joints.handN.y - joints.head.y;
+      const hd = Math.hypot(hx, hy) || 1;
+      const uu = Math.sin(Math.PI * Math.max(0, Math.min(1, (f.phaseTime - 0.08) / 0.14)));
+      const want = 0.212;
+      if (hd < want) {
+        const push = (want - hd) * uu;
+        joints.handN = { x: joints.handN.x + (hx / hd) * push, y: joints.handN.y + (hy / hd) * push };
+      }
+    }
   const rigOut: Rig = {
     j: joints,
     up: trunkUp,
