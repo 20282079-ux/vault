@@ -1,7 +1,79 @@
 // W.281 join probe: print the drawn chain around a sample index for one path.
 // Usage: npx tsx tools/w281probe.ts [from] [to] [pathName]
-import { VaultSim, C } from '../src/sim';
+import { VaultSim, C, barClearance, bodySegments } from '../src/sim';
 import { buildRig } from '../src/rig';
+
+if (process.argv[2] === 'traj') {
+  const D2R = Math.PI / 180;
+  const bar = Number(process.argv[3]);
+  const ts: number[] = [];
+  for (let t = 0.20; t <= 0.481; t += 0.02) ts.push(Math.round(t * 1000) / 1000);
+  for (const target of ts) {
+    C.BAR_H = bar;
+    const s = new VaultSim(); s.reset(); s.runQ = 1; s.plantQ = 1;
+    let swung = false, turned = false, guard = 0;
+    while (s.stage !== 'done' && guard++ < 5000) {
+      if (s.stage === 'pole') {
+        if (!swung && s.stageTime >= C.SWING_IDEAL) { swung = true; s.swing(); }
+        if (!turned && s.stageTime >= C.TURN_IDEAL) { turned = true; s.turn(); }
+      }
+      s.step(1 / 240);
+      if (s.stage === 'air' && s.airTime >= target - 1e-6) break;
+    }
+    const f = s.frame();
+    const segs = bodySegments(f);
+    let best = { gap: Infinity, key: '' };
+    const gaps: Record<string, number> = {};
+    for (const g of segs) { const v = barClearance(g); gaps[g.key] = v; if (v < best.gap) best = { gap: v, key: g.key }; }
+    const ang = Math.atan2(-f.up.x, f.up.y) / D2R;
+    const si = s as unknown as { airTurnT: number; crossU: number; bodyAng: number };
+    console.log(`bar ${bar} air=${target.toFixed(2)} att=${ang.toFixed(1)} bodyAng=${(si.bodyAng * 180 / Math.PI).toFixed(1)} turnT=${si.airTurnT.toFixed(3)} crossU=${si.crossU.toFixed(3)} root=(${f.root.x.toFixed(2)},${f.root.y.toFixed(2)}) min=${best.gap.toFixed(3)}@${best.key} torso=${gaps.torso?.toFixed(3)} uarmN=${gaps.upperarmn?.toFixed(3)} thN=${f.thighNear.toFixed(2)} knN=${f.kneeNear.toFixed(2)}`);
+  }
+  process.exit(0);
+}
+
+if (process.argv[2] === 'bar') {
+  const D2R = Math.PI / 180;
+  const bars = [4.6, 4.9, 5.3, 5.5, 5.6, 5.8, 5.9, 6.0, 6.31, 6.4];
+  for (const bar of bars) {
+    C.BAR_H = bar;
+    const sim = new VaultSim();
+    sim.reset();
+    sim.runQ = 1; sim.plantQ = 1;
+        const make = () => { const s = new VaultSim(); s.reset(); s.runQ = 1; s.plantQ = 1; return s; };
+    const run = (s: VaultSim, stopAir = Infinity) => {
+      let swung = false, turned = false, guard = 0;
+      while (s.stage !== 'done' && guard++ < 5000) {
+        if (s.stage === 'pole') {
+          if (!swung && s.stageTime >= C.SWING_IDEAL) { swung = true; s.swing(); }
+          if (!turned && s.stageTime >= C.TURN_IDEAL) { turned = true; s.turn(); }
+        }
+        s.step(1 / 240);
+        if (stopAir < Infinity && s.stage === 'air' && s.airTime >= stopAir - 1e-6) break;
+      }
+    };
+    const s1 = make();
+    void sim;
+    run(s1);
+    const ma = s1.marginAt;
+    const margin = s1.margin;
+    const part = s1.marginPart;
+    const s2 = make();
+    run(s2, ma ? ma.air : 0);
+    const f = s2.frame();
+    const segs = bodySegments(f);
+    let best = { gap: Infinity, key: '' };
+    for (const s of segs) { const g = barClearance(s); if (g < best.gap) best = { gap: g, key: s.key }; }
+    const rig = buildRig(f).j;
+    const ang = Math.atan2(-f.up.x, f.up.y) / D2R;
+    const near = [...segs].map((s) => ({ k: s.key, g: barClearance(s), y: (s.a.y + s.b.y) / 2, x: (s.a.x + s.b.x) / 2 }))
+      .sort((a, b) => a.g - b.g).slice(0, 5);
+    console.log(`bar ${bar.toFixed(2)} margin ${margin.toFixed(3)} part ${part} at ${ma ? `${ma.stage} air=${ma.air.toFixed(3)} (${ma.x.toFixed(2)},${ma.y.toFixed(2)})` : '-'} | frame ${f.stage} at ${best.key} gap ${best.gap.toFixed(3)} phase=${f.phaseTime.toFixed(3)} att=${ang.toFixed(1)}deg`);
+    console.log(`  frame: up=(${f.up.x.toFixed(3)},${f.up.y.toFixed(3)}) root=(${f.root.x.toFixed(3)},${f.root.y.toFixed(3)}) pelvis=(${rig.pelvis.x.toFixed(3)},${rig.pelvis.y.toFixed(3)}) chest=(${rig.chest.x.toFixed(3)},${rig.chest.y.toFixed(3)}) head=(${rig.head.x.toFixed(3)},${rig.head.y.toFixed(3)}) shN=(${rig.shoulderN.x.toFixed(3)},${rig.shoulderN.y.toFixed(3)}) elN=(${rig.elbowN.x.toFixed(3)},${rig.elbowN.y.toFixed(3)}) haN=(${rig.handN.x.toFixed(3)},${rig.handN.y.toFixed(3)}) thN=${f.thighNear.toFixed(2)} knN=${f.kneeNear.toFixed(2)} thF=${f.thighFar.toFixed(2)} knF=${f.kneeFar.toFixed(2)}`);
+    console.log('  closest: ' + near.map((n) => `${n.k} ${n.g.toFixed(3)}@(${n.x.toFixed(2)},${n.y.toFixed(2)})`).join(' | '));
+  }
+  process.exit(0);
+}
 
 type Vec2 = { x: number; y: number };
 type SeamRef = { stage: string; pose: Record<string, Vec2>; root?: Vec2; up?: Vec2; fwd?: Vec2; curl?: number };

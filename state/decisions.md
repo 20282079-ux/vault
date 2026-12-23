@@ -2,6 +2,7 @@
 
 ## W.281 join (2026-12-23)
 - Item 1: fix the pole->pole far-hand seam on the DRAWN chain, not the bare pose. The bare pole chest-hang hand-over stays 0.57..0.73 (armswingcheck measures the bare build and passes); the drawn chain walks the same branch swing over 0.50..0.70 so the drawn hips' relative motion fits the motioncheck joint caps while both hands stay on the shaft. No guard threshold changed.
+- Item 2: fix the bar clearance in the POSE, not the gate: a 4.5 cm drawn hip lift over the crossing (air 0.14..0.395, smooth). Lowering the folded crossing-attitude ceiling (tried 108, 106) fixed the ladder but failed posecheck's head-down crossing gate (trunk must be 25-75 deg below horizontal, up.y <= -0.423) and worsened crosscheck; the lift keeps the authored crossing attitude, puts the closest part back on the torso at all rungs, and ends before the 6.31 ceiling bar's lay-out pass (-0.010 miss).
 
 ## W.281 (2026-12-23)
 - Removed all four air pose overrides (W.255 plane boost, W.270/271 dense air tables, W.270 trunk/head, W.261 crossing leg) so air pose follows the sim targets; release trim folded into the wall-frame 60 Hz turn clamp.

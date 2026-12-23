@@ -1,5 +1,11 @@
 # now
 
+## W.281 join item 2 (2026-12-23) — branch w281-join, base 9abb7e0
+
+**What changed (`src/sim.ts`).** The drawn air root gets a smooth 4.5 cm hip lift over the crossing in `buildFrame` (air 0.14..0.34 ramp/hold, faded to 0 by air 0.395), on the final air root after `seamBlend` and the airRootPrevX clamp. CM, physics, release seam and landing are untouched; the attitude and the crossed pose are unchanged. The lift ends before the lay-out's closest pass at 6.31, so the ceiling stays a miss. No guard limit changed.
+
+**Numbers.** `ladder` FAIL (worst 5.60 +0.053; 5.80 +0.074, 5.90 +0.077, 6.00 +0.098) -> PASS worst 5.90 +0.095; rungs: 4.60 +0.181, 4.90 +0.159, 5.50 +0.097, 5.60 +0.096, 5.80 +0.099, 5.90 +0.095, 6.00 +0.102 (part torso above 5.6, upperarmn 5.3-5.5); ceiling 6.31 -0.010, 6.40 -0.124, 6.50 -0.101, 6.80 -0.102, 7.00 -0.097 all miss. `tsc` clean; motioncheck 0; posecheck 0; turncheck OK; matcheck/headhop/armswing/runarm/play PASS; armcheck/letgoarm/polearm/seamarm/chain/invert/pike PASS; tuckcheck, airfootcheck, airstepcheck, releasesmooth, landsteps, landposecheck, footcheck, contactcheck, toestep PASS. airshape 5, airlegcheck 11, crosscheck 9, flightcheck 1 match base 9abb7e0.
+
 ## W.281 join item 1 (2026-12-23) — branch w281-join, base 9abb7e0
 
 **What changed (`src/rig.ts`).** The drawn pole hang branch swing (`sCross`) now uses an earlier 0.50..0.70 window on the drawn chain only (`drawn`), while the bare pose keeps the authored 0.57..0.73. The far hand and top hand stay exactly on the shaft; the drawn hips cross the hand line over 0.20 s instead of 0.16 s. This removes the merge's fast drawn-body swing that moved the far hand 22 cm relative to the hips at #1315 and 25 cm in the snap. No guard limit changed.
