@@ -1479,7 +1479,9 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       const by = tgtEl.y - tgtSh.y;
       return Math.sign(ax * by - ay * bx) || 1;
     })();
-    const sideSign = (side === 'N' ? prev.sideN : prev.sideF) || rawSide;
+    // The near (carrying) arm keeps its carry side through the plant hand-over,
+    // the side the pole stage takes at the seam; the free arm keeps its own.
+    const sideSign = side === 'N' ? 1 : (prev.sideF || rawSide);
     if (f.stage === 'pole') {
       if (side === 'N' && !gvState?.sideN) gvState!.sideN = rawSide;
       if (side === 'F' && !gvState?.sideF) gvState!.sideF = rawSide;
@@ -1554,51 +1556,107 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
     vel[foKey] = wrapPi(out.aF - prev.ang[foKey]) / scale;
     return { sh: out.sh, el: out.el };
   };
-  if (f.stage === 'pole' || f.stage === 'run') {
-    let a = solveArm('N', shN, handTargetN);
-    shN = a.sh; elN = a.el;
-    if (f.stage === 'run' && f.time >= 4.299 && f.time <= 4.767) {
-      // W.253: draw-only near-arm trajectory through the run's drive phase.
-      // The near arm's world upper/forearm steps and shoulder vector stay
-      // under 0.06 m/frame while the drawn hand stays within the 19.5 mm
-      // shaft tolerance and the shoulder radius changes by <= 0.98 mm/frame.
-      // Values are keyed to drawn frames f257..f285 (60 Hz), interpolated with
-      // cubic Hermite so other sample rates stay smooth. Ends on the W.252
-      // pose at f285, so the run->pole seam is unchanged.
-      const u = L.upperArm, fo = L.foreArm;
-      const C = j.chest;
-      const H0 = j.handN;
-      const U = [6.1171,3.9869,6.6388,16.5222,27.2375,35.3776,46.0930,56.6704,67.2055,73.3479,78.8053,83.3403,87.4309,92.0372,97.3744,102.2198,106.1528,109.3164,111.7794,121.0585,122.2101,120.3242,123.1748,123.5091,122.0937,118.5353,114.9513,112.2342,110.2467];
-      const F = [-107.0552,-104.7723,-102.5006,-98.4715,-88.9867,-85.0911,-74.8058,-63.3742,-51.9341,-40.6705,-29.4057,-19.0483,-9.1397,1.2848,12.4423,23.1150,32.8852,41.8917,50.1967,56.2897,63.2563,66.7138,67.9034,70.8449,68.9280,70.9640,73.1817,74.2651,74.2525];
-      const P = [0.00000,-0.01611,-0.00956,0.01906,0.01555,0.01942,0.01352,0.01004,0.01942,0.01240,0.01097,0.01029,0.00933,0.00634,0.00729,0.00969,0.00765,0.00244,-0.00407,0.01612,0.01941,-0.00149,-0.00911,-0.01939,-0.01817,-0.00101,0.01504,0.01236,-0.00097];
-      const fr = f.time * 60 - 1;
-      const k = Math.max(0, Math.min(U.length - 1, fr - 257));
-      const i = Math.min(U.length - 2, Math.floor(k));
-      const s = k - i;
-      const herm = (arr: number[]): number => {
-        const sl = (m: number): number => m <= 0 ? arr[1] - arr[0] : m >= arr.length - 1 ? arr[arr.length - 1] - arr[arr.length - 2] : (arr[m + 1] - arr[m - 1]) * 0.5;
-        const s2 = s * s, s3 = s2 * s;
-        const h00 = 2 * s3 - 3 * s2 + 1, h10 = s3 - 2 * s2 + s, h01 = -2 * s3 + 3 * s2, h11 = s3 - s2;
-        return h00 * arr[i] + h10 * sl(i) + h01 * arr[i + 1] + h11 * sl(i + 1);
-      };
-      const aU = (herm(U) * Math.PI) / 180;
-      const aF = (herm(F) * Math.PI) / 180;
-      const pull = herm(P);
-      const Vx = u * Math.cos(aU) + fo * Math.cos(aF), Vy = u * Math.sin(aU) + fo * Math.sin(aF);
-      const vm = Math.hypot(Vx, Vy) || 1;
-      const vx = Vx / vm, vy = Vy / vm;
-      const S = { x: H0.x - (vm + pull) * vx, y: H0.y - (vm + pull) * vy };
-      const E = { x: S.x + u * Math.cos(aU), y: S.y + u * Math.sin(aU) };
-      const H = { x: E.x + fo * Math.cos(aF), y: E.y + fo * Math.sin(aF) };
-      const aS = Math.atan2(S.y - C.y, S.x - C.x);
-      j.shoulderN = S; j.elbowN = E; j.handN = H;
-      ang.shN = aS; ang.upN = aU; ang.foN = aF;
-      vel.shN = wrapPi(aS - prev.ang.shN) / scale;
-      vel.upN = wrapPi(aU - prev.ang.upN) / scale;
-      vel.foN = wrapPi(aF - prev.ang.foN) / scale;
-      shN = S; elN = E;
+  const solveRunArm = (side: 'N' | 'F', H0: Vec): { sh: Vec; el: Vec } => {
+    // W.281: the drawn run arms track the authored hands with a bounded elbow
+    // turn (the upper arm may turn at most ~4.8 deg per 60 Hz tick, so the
+    // elbow moves <= 0.028 m a frame) while the shoulder turns on its 0.169 m
+    // rest bone about the chest. The hand may give up to 19.5 mm (the shaft
+    // tolerance) at the near-singular plant hand-over. The free arm keeps a
+    // runner's bent elbow (70..100 deg) through the swing.
+    const u = L.upperArm;
+    const fo = L.foreArm;
+    const r = 0.169;
+    const minR = Math.abs(u - fo) + 0.012;
+    const maxR = u + fo - 0.006;
+    const shKey = side === 'N' ? 'shN' : 'shF';
+    const upKey = side === 'N' ? 'upN' : 'upF';
+    const foKey = side === 'N' ? 'foN' : 'foF';
+    const pS = prev.ang[shKey];
+    const pU = prev.ang[upKey];
+    const pF = prev.ang[foKey];
+    const tgtEl = side === 'N' ? targetElbowN : targetElbowF;
+    const tgtHa = side === 'N' ? handTargetN : handTargetF;
+    const tgtSh = side === 'N' ? targetShoulderN : targetShoulderF;
+    const rawSide = (() => {
+      const ax = tgtHa.x - tgtSh.x;
+      const ay = tgtHa.y - tgtSh.y;
+      const bx = tgtEl.x - tgtSh.x;
+      const by = tgtEl.y - tgtSh.y;
+      return Math.sign(ax * by - ay * bx) || 1;
+    })();
+    // The near (carrying) arm keeps its carry side through the plant hand-over,
+    // the side the pole stage takes at the seam; the free arm keeps its own.
+    const sideSign = side === 'N' ? 1 : (prev.sideF || rawSide);
+    const C = chest;
+    const targetShAngle = Math.atan2(tgtSh.y - C.y, tgtSh.x - C.x);
+    const shCap = (30 * Math.PI) / 180;
+    const uCap = (4.8 * Math.PI) / 180;
+    const fCap = (9 * Math.PI) / 180;
+    let best: { score: number; aS: number; aU: number; aF: number; S: Vec; E: Vec; H: Vec } | null = null;
+    for (let k = -60; k <= 60; k++) {
+      const aS = pS + (k / 60) * shCap;
+      const S = { x: C.x + Math.cos(aS) * r, y: C.y + Math.sin(aS) * r };
+      const dx = H0.x - S.x;
+      const dy = H0.y - S.y;
+      const d0 = Math.hypot(dx, dy);
+      const d = Math.max(minR, Math.min(maxR, d0));
+      const phi = Math.atan2(dy, dx);
+      const Ht = d0 > maxR ? { x: S.x + Math.cos(phi) * d, y: S.y + Math.sin(phi) * d } : H0;
+      const cosA = Math.max(-1, Math.min(1, (u * u + d * d - fo * fo) / (2 * u * d)));
+      const alpha = Math.acos(cosA);
+      for (const sgn of [1, -1]) {
+        const aUg = phi + sgn * alpha;
+        const Eg = { x: S.x + Math.cos(aUg) * u, y: S.y + Math.sin(aUg) * u };
+        const sideNow = Math.sign((Ht.x - S.x) * (Eg.y - S.y) - (Ht.y - S.y) * (Eg.x - S.x)) || 1;
+        if (sideNow !== sideSign) continue;
+        const aU = pU + Math.max(-uCap, Math.min(uCap, wrapPi(aUg - pU)));
+        const Eg2 = { x: S.x + Math.cos(aU) * u, y: S.y + Math.sin(aU) * u };
+        const aFg = Math.atan2(Ht.y - Eg2.y, Ht.x - Eg2.x);
+        const aF = pF + Math.max(-fCap, Math.min(fCap, wrapPi(aFg - pF)));
+        const E = Eg2;
+        const H = { x: E.x + fo * Math.cos(aF), y: E.y + fo * Math.sin(aF) };
+        const err = Math.hypot(H.x - H0.x, H.y - H0.y);
+        const bendDeg = (Math.abs(wrapPi(aF - aU)) * 180) / Math.PI;
+        const ds = Math.abs(wrapPi(aS - pS));
+        const du = Math.abs(wrapPi(aU - pU));
+        const df = Math.abs(wrapPi(aF - pF));
+        const aim = Math.abs(wrapPi(aS - targetShAngle));
+        // Free arm: a runner's bent elbow, 71..99 deg. Near arm: a slow breathing
+        // bend so the carrying elbow never sits still for 0.15 s.
+        const prevBendDeg = (Math.abs(wrapPi(pF - pU)) * 180) / Math.PI;
+        // Free arm: runner's bend 70..100 through the swing; over the last
+        // strides into the plant it straightens (the pole stage takes it long).
+        const plantK = Math.min(1, Math.max(0, (f.carry - 0.55) / 0.30));
+        const loB = 70.5 + (18 - 70.5) * (plantK * plantK * (3 - 2 * plantK));
+        const bendBad = side === 'F'
+          ? Math.max(0, loB - bendDeg, bendDeg - 99.5)
+          : Math.max(0, 22 - bendDeg, bendDeg - 170) + 0.15 * Math.abs(bendDeg - (113 + 3.5 * Math.sin((2 * Math.PI * f.time) / 0.30)));
+        const bendCap = side === 'F' ? 4.5 : 8;
+        const bendStep = Math.max(0, Math.abs(bendDeg - prevBendDeg) - bendCap);
+        const score = err / 0.004 + 0.4 * Math.max(ds / shCap, du / uCap, df / fCap) + bendBad + 2.0 * aim + 3 * bendStep;
+        if (!best || score < best.score) best = { score, aS, aU, aF, S, E, H };
+      }
     }
-    const b = solveArm('F', shF, handTargetF);
+    let out: { sh: Vec; el: Vec; hand: Vec; aS: number; aU: number; aF: number };
+    if (!best) {
+      const S = { x: C.x + Math.cos(pS) * r, y: C.y + Math.sin(pS) * r };
+      out = { sh: S, el: { x: (S.x + H0.x) / 2, y: (S.y + H0.y) / 2 }, hand: H0, aS: pS, aU: pU, aF: pF };
+    } else out = { sh: best.S, el: best.E, hand: best.H, aS: best.aS, aU: best.aU, aF: best.aF };
+    j[`shoulder${side}`] = out.sh;
+    j[`elbow${side}`] = out.el;
+    j[`hand${side}`] = out.hand;
+    ang[shKey] = out.aS;
+    ang[upKey] = out.aU;
+    ang[foKey] = out.aF;
+    vel[shKey] = wrapPi(out.aS - pS) / scale;
+    vel[upKey] = wrapPi(out.aU - pU) / scale;
+    vel[foKey] = wrapPi(out.aF - pF) / scale;
+    return { sh: out.sh, el: out.el };
+  };
+  if (f.stage === 'pole' || f.stage === 'run') {
+    let a = f.stage === 'run' ? solveRunArm('N', handTargetN) : solveArm('N', shN, handTargetN);
+    shN = a.sh; elN = a.el;
+    const b = f.stage === 'run' ? solveRunArm('F', handTargetF) : solveArm('F', shF, handTargetF);
     shF = b.sh; elF = b.el;
     if (f.stage === 'pole' && len(sub(handTargetF, j.handF)) > 1e-9) {
       // W.274 piece 3: the far hand keeps its exact seat. The shoulder-angle
@@ -3032,6 +3090,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     shoulderF = sF.sh;
     handN = sN.ha;
     handF = sF.ha;
+    if (f.stage === 'run' && (!prevArms || !gvState)) {
+      // W.281: the bare first run frame keeps the free arm's runner bend
+      // (chord 0.50 m -> 72 deg) by letting the shoulder ride up to 4 cm toward
+      // the hand on the carried shaft.
+      const v = sub(handF, shoulderF);
+      const d = len(v);
+      if (d > 0.50) shoulderF = add(shoulderF, norm(v), Math.min(0.04, d - 0.50));
+    }
     // the grip wrist solves all the way to the palm: 12 mm of "wrist short of
     // the grip" cost the top elbow ~22 deg of extension on its own
     // PASS S: the drawn grip arm goes all the way out (0.05 mm reserve, not 2 mm):
@@ -3188,6 +3254,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     shoulderF = sF.sh;
     handN = sN.ha;
     handF = sF.ha;
+    if (f.stage === 'run' && (!prevArms || !gvState)) {
+      // W.281: the bare first run frame keeps the free arm's runner bend
+      // (chord 0.50 m -> 72 deg) by letting the shoulder ride up to 4 cm toward
+      // the hand on the carried shaft.
+      const v = sub(handF, shoulderF);
+      const d = len(v);
+      if (d > 0.50) shoulderF = add(shoulderF, norm(v), Math.min(0.04, d - 0.50));
+    }
     // on the mat the arms lie almost horizontal: a body-relative hint ends up
     // parallel to the arm and can flip an elbow under it, into the foam, so
     // bend both elbows toward the sky there
