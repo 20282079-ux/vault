@@ -530,7 +530,7 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // W.226: 0.8 cm, not 1.5: on the mat-side branch the near elbow sits under
   // the chord and runs at the 129 deg bend limit at 0.10-0.12; the hand stays
   // a little further out so the elbow clears the foam.
-  const nearIn = -0.008 * smooth(clamp(t / 0.083, 0, 1)) * (1 - smooth(clamp((t - 0.10) / 0.10, 0, 1)));
+  const nearIn = -0.008 * smooth(clamp(t / 0.083, 0, 1)) * (1 - smooth(clamp((t - 0.10) / 0.10, 0, 1))) ;
   // W.226: the far hand plants 6.5 cm further downrange (the seam's own far
   // contact is 6.535; the near hand already sits at 6.59). Its mat-side elbow
   // is the lower branch: at the seam's x it sat 2-5 cm inside the foam through
@@ -693,13 +693,8 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // hip->ankle chord lets the calf lie at <= 0.09 m on the foam (it was 0.11).
   // W.223: the rest ankles sit 1 cm / 2 cm further toward the runway so the
   // calves lie flat on the foam with the ankle's own 0.050 m foot radius clear.
-  // W.281: the rest ankles sit 0.72/0.74 m back down the runway from the REST
-  // pelvis, not relative to the seam's ankles. A no-swing or no-turn attempt
-  // lands with its air seam ankles still toward the pit, so the old seam-based
-  // x left the feet toward the pit at rest; the normal landing differs by < 5 mm.
-  const restPelvisX = restRootX + restUp.x * 0.01;
-  const ankleXN = restPelvisX - 0.72;
-  const ankleXF = restPelvisX - 0.74;
+  const ankleXN = c.nearAnkleX - 0.06;
+  const ankleXF = c.farAnkleX - 0.08;
   const ankleYN = padAt(ankleXN, p.root.x) + c.footSkin - 0.012;
   const ankleYF = padAt(ankleXF, p.root.x) + c.footSkin - 0.012;
   const leg = (h: 'N' | 'F'): { knee: Vec; ankle: Vec; toe: Vec } => {
@@ -922,7 +917,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       // the normal landing's pelvis x 5.31), not fixed world x. A no-swing or
       // no-turn attempt lands at a different x, and the fixed 4.58 targets put
       // its feet toward the pit instead of back down the runway.
-      const px = j.pelvis.x;
+      const px = from ? from.root.x + (0.724 - KEY_LOCAL_X) + 0.995 * 0.01 : j.pelvis.x;
       const anT = { N: { x: px - 0.730, y: 0.595 }, F: { x: px - 0.744, y: 0.595 } };
       const knT = { N: { x: px - 0.316, y: 0.745 }, F: { x: px - 0.336, y: 0.760 } };
       const toT = { N: { x: px - 0.9383, y: 0.6838 }, F: { x: px - 0.9343, y: 0.6838 } };

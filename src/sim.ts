@@ -1155,7 +1155,7 @@ export const SUPINE_ANGLE = FLYAWAY_ANGLE - LAND_SETTLE;
 // wall clock, so every table and window still sees the same progress and only
 // the wall speed changes. Frame.time stays the wall clock.
 export const AIR_DRAW = 1;
-export const AIR_POSE_K = 1.6;
+export const AIR_POSE_K = 1.5;
 /** Pass K, measured and NOT used: how fast the drawn clock would settle into the flight's slow motion. The
  *  release is a change of constraint, not a change of speed: the first frames
  *  of the flight are drawn at the pole's own rate and the 1.6x dilation eases
@@ -4439,7 +4439,24 @@ export class VaultSim {
     // turn obeys the 6.75 deg / wall-60-Hz ceiling through the trim fade too.
     const trimU = clamp((this.stageTime - 0.18) / 0.074, 0, 1);
     const trimA = this.drawnTrim * (1 - trimU) * (1 - trimU);
-    let upAng = this.bodyAng + trimA;
+    // W.281: the crossing attitude boost (W.232's 30 deg, held to a 134.25 deg
+    // ceiling through the bar plane) folded INTO the clamped drawn angle, so
+    // the head-down crossing pose returns without a post-step turn whip.
+    const pBoost = this.stageTime / Math.max(1e-3, this.airTurnT);
+    let boost = 0;
+    if (this.stageTime > 0 && pBoost < 0.225) {
+      const baseDeg = (this.bodyAng + trimA) * 180 / Math.PI;
+      const B = (30 * Math.PI) / 180;
+      let wB: number;
+      if (this.stageTime < 0.229) wB = clamp((120 - baseDeg) / 30, this.attPrev === null ? 0 : -1, 1);
+      else if (pBoost <= 0.13) wB = 1;
+      else wB = 1 - smooth((pBoost - 0.13) / 0.095);
+      // fade the negative part in after the release seam so the first air
+      // frame keeps the pole's hand-over attitude
+      if (wB < 0) wB *= smooth(clamp((this.stageTime - 0.02) / 0.03, 0, 1));
+      boost = B * wB;
+    }
+    let upAng = this.bodyAng + trimA + boost;
     if (this.attPrev !== null) {
       // W.227: 6.78 -> 6.75 deg/60Hz.
       // W.281: the 6.75 deg ceiling is per WALL 60 Hz frame (the drawn turn the
@@ -6334,6 +6351,14 @@ export class VaultSim {
           thighFar = lerp(thighFar, thighNear + 6 * D2R, legSplit);
           kneeNear = lerp(kneeNear, 35 * D2R, legSplit);
           kneeFar = lerp(kneeFar, 16 * D2R, legSplit);
+        }
+        // W.281: after the crossing the legs lengthen toward the long seam
+        // pose (the base late-air legs were near straight at the seam); this
+        // also gives the landing walk the long legs its settle knees expect.
+        {
+          const lateLong = smooth(clamp((t - 0.35) / 0.25, 0, 1));
+          kneeNear = lerp(kneeNear, 8 * D2R, lateLong);
+          kneeFar = lerp(kneeFar, 8 * D2R, lateLong);
         }
         // W.175: THE TWO LEGS ARE NEVER IN REGISTER. Through the whole flight the
         // pair drew with identical hip and knee angles, so the side view read as

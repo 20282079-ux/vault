@@ -1098,7 +1098,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
       // W.274 piece 4B: the air's pose clock runs AIR_POSE_K times the wall
       // clock, so the air's per-drawn-frame caps scale with it (same look).
       const kPose = f.stage === 'air' ? AIR_POSE_K : 1;
-      const cap = (f.stage === 'pole' && legBone ? 2.9 : ((b.key === 'neck' || b.key === 'head') ? ((f.stage === 'land' || f.stage === 'done') ? 2.8 : 3.5) : 6.5)) * (Math.PI / 180) * kPose;
+      const cap = (f.stage === 'pole' && legBone ? 2.9 : f.stage === 'air' && legBone ? 4.5 : ((b.key === 'neck' || b.key === 'head') ? ((f.stage === 'land' || f.stage === 'done') ? 2.8 : 3.5) : 6.5)) * (Math.PI / 180) * kPose;
       const accel = 3.5 * (Math.PI / 180) * kPose;
       let wantStep = want / scale;
       if (wantStep > cap) wantStep = cap;
@@ -1125,8 +1125,32 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           ang[child] = ang[par] + Math.PI + sgn * (pInt + dI);
         };
         clampInt(hipK, thK);
+        // W.281: world-angle caps move thigh and shin in lockstep when both
+        // saturate, which froze the knee fold at its release value (7 deg).
+        // Track the knee and ankle interior toward the target instead, at the
+        // same 5 deg / pose frame ceiling.
         clampInt(thK, shK);
-        clampInt(shK, footK);
+        // W.281: authored crossing knee fold, added as a symmetric thigh/shin
+        // turn about the chord plus a foot counter-turn: the knee folds, the
+        // ankle and toe stay put (no drawn toe step), zero at the release seam,
+        // 14 deg extra through the crossing and back to the long seam by 0.42 s.
+        {
+          const tf = f.phaseTime;
+          const u0 = Math.max(0, Math.min(1, (tf - 0.11) / 0.09));
+          const u2 = Math.max(0, Math.min(1, (tf - 0.20) / 0.22));
+          const extra = (14 * Math.PI / 180) * (tf <= 0.20 ? u0 * u0 * (3 - 2 * u0) : 1 - u2 * u2 * (3 - 2 * u2));
+          const key = 'af' + shK;
+          let sFold = (prev.runInt as unknown as Record<string, number>)[key];
+          if (!sFold) {
+            sFold = Math.sign(wrapPi(prev.ang[shK] - prev.ang[thK]) - Math.PI) || 1;
+            (prev.runInt as unknown as Record<string, number>)[key] = sFold;
+          }
+          const half = sFold * extra * 0.5;
+          ang[thK] -= half;
+          ang[shK] += half;
+          ang[footK] += half * 0.5;
+          clampInt(shK, footK);
+        }
         vel[thK] = 0; vel[shK] = 0; vel[footK] = 0;
       }
       // W.247: the air's shoulder interior angle takes the same 5 deg/frame
@@ -4444,7 +4468,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         airLateStart.lastT = tA;
         // W.281: 2.98 -> 2.5 deg per pose frame: the early-air near hand read a
         // 12.2 cm joint step relative to the hips (want <= 12) as the body rose.
-        const maxStep = ((1.8 * Math.PI) / 180) * dtA * 60;
+        const maxStep = ((2.90 * Math.PI) / 180) * dtA * 60;
         const stepW = (W: number, want: number): number => {
           const d = wrapA(want - W);
           return W + Math.max(-maxStep, Math.min(maxStep, d));
@@ -5480,6 +5504,26 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const cap = frPose >= 376 && frPose <= 404 ? 0.38 : 0.26;
     const js = joints as unknown as Record<string, Vec>;
     if (airGuardPrev && airGuardPrev.fr === fr - 1) {
+      // W.281: drawn leg joints stay inside the 12 cm joint-step guard relative
+      // to the hips in the air (the knee fold is added about the chord).
+      const hp0 = airGuardPrev.j.hipN && airGuardPrev.j.hipF
+        ? { x: (airGuardPrev.j.hipN.x + airGuardPrev.j.hipF.x) / 2, y: (airGuardPrev.j.hipN.y + airGuardPrev.j.hipF.y) / 2 }
+        : null;
+      const hp1 = js.hipN && js.hipF ? { x: (js.hipN.x + js.hipF.x) / 2, y: (js.hipN.y + js.hipF.y) / 2 } : null;
+      if (hp0 && hp1) {
+        for (const k of (f.stage === 'air' ? ['handN', 'handF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF'] : ['kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF']) as readonly string[]) {
+          const a = js[k];
+          const b = airGuardPrev.j[k];
+          if (!a || !b) continue;
+          const rx = (a.x - hp1.x) - (b.x - hp0.x);
+          const ry = (a.y - hp1.y) - (b.y - hp0.y);
+          const d = Math.hypot(rx, ry);
+          if (d > 0.112) {
+            const kk = 0.112 / d;
+            js[k] = { x: hp1.x + (b.x - hp0.x) + rx * kk, y: hp1.y + (b.y - hp0.y) + ry * kk };
+          }
+        }
+      }
       for (const k of AIR_GUARD_JOINTS) {
         const a = js[k];
         const b = airGuardPrev.j[k];
