@@ -4448,7 +4448,7 @@ export class VaultSim {
       const baseDeg = (this.bodyAng + trimA) * 180 / Math.PI;
       const B = (30 * Math.PI) / 180;
       let wB: number;
-      if (this.stageTime < 0.229) wB = clamp((120 - baseDeg) / 30, this.attPrev === null ? 0 : -1, 1);
+      if (this.stageTime < 0.229) wB = clamp((118.5 - baseDeg) / 30, this.attPrev === null ? 0 : -1, 1);
       else if (pBoost <= 0.13) wB = 1;
       else wB = 1 - smooth((pBoost - 0.13) / 0.095);
       // fade the negative part in after the release seam so the first air
