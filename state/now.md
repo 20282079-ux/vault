@@ -1,5 +1,17 @@
 # now
 
+## W.281 release/air/seam (2026-12-23) — branch w281-release, base 471a16c
+
+**What changed.**
+- `src/sim.ts`: `w228RootAt` shifts x by the plant offset `w228Dx` (4.90 unchanged); air drawn attitude clamp now uses the WALL 60 Hz frame (`stepDt*60`) and clamps `bodyAng + trimA` (release trim inside the clamp); `applyPlaneDraw` is a no-op (W.255 attitude boost/thigh drop removed).
+- `src/rig.ts`: all drawn air overrides removed/permanently neutral: dense W.270/W.271 tables off (`w271Drawn=false`), drawGovern W.270 tilt/head block and W.261 crossing-leg block deleted, 3B crossing rows smoothed, W260 keyframe and 3B legs world-capped 5 deg/frame, release rows ramp to long legs (thigh 84/82, knee 4, foot off 0.15; fr351 fixed), W.259 arm maxStep 2.98->1.8 deg/pose frame, run drawn legs capped 6.5 deg/frame.
+- `src/landpose.ts`: rest legs targets and `ankleXN/ankleXF` in buildJoints now relative to `j.pelvis.x` (no-swing/no-turn rest pose faces back down the runway).
+
+**Numbers.** turncheck exit 0 (release knee 4 deg, hips->toe 1.17 vs long 1.18, swings-close 1.15). motioncheck exit 0 (0 problems; bar order ok, turn rate <=6.8, joint jumps <=12 cm, hand steps <=13 cm, rest ok). seamwalk plant seam now ok at all bars (4.60 run->pole pelvis 0.204->0.143 m, 5.50 kneeF 0.757->0.103, 6.00 1.280->0.088). `npx tsc --noEmit` clean.
+
+**Still red.** posecheck 7 problems (settle knees 62..81 at land 0.35, crossing trunk up.y -0.17 / |up.y| 0.75, crossing knee fold 7, hand near head 0.16/0.18, landread hands 0.091). seamwalk release seam 0.19-0.21 (default plant), landing seam handN 0.40-0.47, land landing seam arm hand step up to 0.49/0.87/1.08; w178glitch air angle pops kneeF removed, tip jump 0.38 removed, plant seam improved. Audit's other red gates (catchshape, landelbow, flightpathcheck 10, settlecheck, runarmcheck, armswingcheck, headhop) are also red on base 471a16c. Stills rendered (tools/stills.ts exit 0) but release frames not yet visually reviewed. No guard limit changed. No protected numbers changed.
+
+
 ## W.279 swing timing (2026-12-22) — branch w279-swing, base 3581c3b
 
 **What changed.** `src/rig.ts`: `armHangW` now one smooth ramp 0.57..0.71

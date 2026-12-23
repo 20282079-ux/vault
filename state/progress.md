@@ -1,5 +1,11 @@
 # progress (append only)
 
+## W.281 (2026-12-23) — branch w281-release
+- Done: plant seam facts gone (seamwalk 4.60/5.50/6.00 plant seam ok), turncheck 0, motioncheck 0, tsc clean, stills rendered.
+- Open: posecheck 7 red (crossing attitude/knee, settle knees, air/land hands), seamwalk release+landing seam red (handN 0.40-0.47, everywhere hand 0.49-1.08), npm run checks fails at posecheck. Audit baseline reds unchanged.
+- Commits: 729cd17, 03e4e71, f717af0.
+
+
 ## W.178 — the run's stride audit and the whole-vault glitch check
 
 **What changed.** `tools/w178run.ts` (new): one row per contact for the last four

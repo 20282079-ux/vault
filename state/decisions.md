@@ -1,5 +1,12 @@
 # decisions
 
+## W.281 (2026-12-23)
+- Removed all four air pose overrides (W.255 plane boost, W.270/271 dense air tables, W.270 trunk/head, W.261 crossing leg) so air pose follows the sim targets; release trim folded into the wall-frame 60 Hz turn clamp.
+- Plant seam fixed by shifting the W.228 drawn root in x by the bar's plant offset (`w228Dx`); 4.90 unchanged.
+- Rest pose fixed in `src/landpose.ts`: rest leg targets and buildJoints rest ankles are offsets from `j.pelvis.x`.
+- Known open: posecheck 7 red and seamwalk release/landing seam red from the new air arm/leg chain; no guard limits touched.
+
+
 - The hip is highest at mid-stance (W.178). The owner's run spec overrides the
   sprint literature's mid-stance trough; the bob's keys put the peak at p 0.095
   and the troughs at the two flights, 0.045 m peak to peak.
