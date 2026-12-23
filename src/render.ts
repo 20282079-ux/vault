@@ -87,6 +87,19 @@ const norm2 = (a: { x: number; y: number }, b: { x: number; y: number }): { x: n
   return { x: dx / l, y: dy / l };
 };
 
+/** W.280 7.3: reference scale (CSS px per metre) at which the offscreen
+ *  backdrop layers are painted. They are blitted at cam.scale / LAYER_REF, so
+ *  a layer stays valid through the whole camera zoom and is only rebuilt on a
+ *  canvas resize (or, for the sky, when the slow dusk bucket changes). */
+const LAYER_REF = 200;
+type LayerCanvas = HTMLCanvasElement | OffscreenCanvas;
+interface Layer {
+  c: LayerCanvas;
+  /** CSS-pixel size of the layer */
+  w: number;
+  h: number;
+}
+
 export class Renderer {
   ctx: CanvasRenderingContext2D;
   W = 0;
@@ -122,6 +135,11 @@ export class Renderer {
   private vigGrad?: { w: number; h: number; dpr: number; g: CanvasGradient; wash: CanvasGradient };
   private ro?: ResizeObserver;
   private dprMq?: MediaQueryList;
+  /** W.280 7.3: offscreen backdrop layers (sky, deck, grandstand+crowd, ad
+   *  band, pit), keyed on the canvas size and DPR: a resize rebuilds them; a
+   *  pan, zoom or animation only blits them. */
+  private layers = new Map<string, Layer>();
+  private layerOk: boolean | undefined;
 
   constructor(private canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d', { alpha: false });
@@ -166,7 +184,91 @@ export class Renderer {
     this.W = w;
     this.H = h;
     this.vigGrad = undefined;
+    this.layers.clear();
     this.watchDpr();
+  }
+
+  /** W.280 7.3: can this platform give us an offscreen 2D canvas? The Node
+   *  paint stub has no document and no OffscreenCanvas: it falls back to the
+   *  direct draw path (so paintcheck still counts every direct call). */
+  private canLayer(): boolean {
+    if (this.layerOk === undefined) {
+      this.layerOk =
+        (typeof OffscreenCanvas !== 'undefined') ||
+        (typeof document !== 'undefined' && typeof document.createElement === 'function');
+    }
+    return this.layerOk;
+  }
+
+  /** Get or paint a cached layer of CSS size w x h, painted at the current DPR.
+   *  `paint` runs with this.ctx set to the layer's context (and the caller may
+   *  set a virtual this.cam around its own drawing, which getLayer restores).
+   *  Returns null when no offscreen canvas is available: draw directly then. */
+  private getLayer(id: string, wCss: number, hCss: number, paint: () => void): Layer | null {
+    if (!this.canLayer()) return null;
+    const dpr = this.dpr;
+    const pw = Math.max(1, Math.ceil(wCss * dpr));
+    const ph = Math.max(1, Math.ceil(hCss * dpr));
+    const key = `${id}|${pw}x${ph}@${dpr}`;
+    const hit = this.layers.get(key);
+    if (hit) return hit;
+    let c: LayerCanvas;
+    let ctx: CanvasRenderingContext2D | null = null;
+    try {
+      if (typeof OffscreenCanvas !== 'undefined') {
+        c = new OffscreenCanvas(pw, ph);
+        ctx = c.getContext('2d') as CanvasRenderingContext2D | null;
+      } else {
+        const el = document.createElement('canvas');
+        el.width = pw;
+        el.height = ph;
+        c = el;
+        ctx = el.getContext('2d');
+      }
+    } catch {
+      this.layerOk = false;
+      return null;
+    }
+    if (!ctx) {
+      this.layerOk = false;
+      return null;
+    }
+    const svCtx = this.ctx;
+    const svCam = this.cam;
+    try {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.ctx = ctx;
+      paint();
+    } catch {
+      this.layerOk = false;
+      return null;
+    } finally {
+      this.ctx = svCtx;
+      this.cam = svCam;
+    }
+    const L: Layer = { c, w: pw / dpr, h: ph / dpr };
+    this.layers.set(key, L);
+    // bounded cache: the sky adds one entry per dusk bucket (2 s or more)
+    while (this.layers.size > 16) {
+      const k0 = this.layers.keys().next().value as string | undefined;
+      if (!k0) break;
+      this.layers.delete(k0);
+    }
+    return L;
+  }
+
+  /** Blit a tileable band layer across the screen. `x0` is where the layer's
+   *  local x = 0 lands; the band wraps horizontally with its own width, so any
+   *  parallax shift is covered without widening the layer. */
+  private blitBand(L: Layer, x0: number, y: number, w: number, h: number): void {
+    const ctx = this.ctx;
+    if (!(w > 0)) return;
+    let x = ((x0 % w) + w) % w - w;
+    // at most a few tiles: w is >= 1.4 * W
+    for (let i = 0; i < 8 && x < this.W; i++) {
+      ctx.drawImage(L.c as CanvasImageSource, x, y, w, h);
+      x += w;
+    }
   }
 
   /** Height of the surface under `x`, from the sim's one surface rule. */
@@ -221,15 +323,28 @@ export class Renderer {
 
   private drawSky(f: Frame): void {
     const ctx = this.ctx;
-    const g = ctx.createLinearGradient(0, 0, 0, this.H);
+    // W.280 7.3: the sky is an offscreen layer. Its gradient depends only on
+    // the canvas size and the very slow dusk (0.01 per 100 s), so it is
+    // rebuilt on resize or when a 0.02 dusk bucket is crossed (>= 2 s), not
+    // per frame.
     const dusk = 0.5 + 0.5 * Math.sin(this.time * 0.02);
-    g.addColorStop(0, PAL.sky0);
-    g.addColorStop(0.42, PAL.sky1);
-    g.addColorStop(0.78, mix(PAL.sky2, '#6d7488', 0.35 * dusk));
-    g.addColorStop(1, '#0b1420');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, this.W, this.H);
-
+    const duskQ = Math.round(dusk * 50);
+    const paint = (): void => {
+      const c = this.ctx;
+      const g = c.createLinearGradient(0, 0, 0, this.H);
+      g.addColorStop(0, PAL.sky0);
+      g.addColorStop(0.42, PAL.sky1);
+      g.addColorStop(0.78, mix(PAL.sky2, '#6d7488', 0.35 * dusk));
+      g.addColorStop(1, '#0b1420');
+      c.fillStyle = g;
+      c.fillRect(0, 0, this.W, this.H);
+    };
+    const L = this.getLayer(`sky|${duskQ}`, this.W, this.H, paint);
+    if (L) {
+      ctx.drawImage(L.c as CanvasImageSource, 0, 0, this.W, this.H);
+      return;
+    }
+    paint();
     void f;
   }
 
@@ -237,36 +352,62 @@ export class Renderer {
     const ctx = this.ctx;
     const par = 0.25;
     const off = (f.root.x - this.cam.x) * this.cam.scale * par;
+    const r = this.cam.scale / LAYER_REF;
 
-    // ---- distant upper deck (parallax far)
-    ctx.save();
-    ctx.translate(-off * 0.3, 0);
-    const deckBot = this.sy(6.2);
-    const deckTop = this.sy(8.0);
-    ctx.fillStyle = '#0b1220';
-    ctx.fillRect(-this.W * 0.2, deckTop, this.W * 1.4, deckBot - deckTop);
-    ctx.fillStyle = 'rgba(122,145,178,0.14)';
-    ctx.fillRect(-this.W * 0.2, deckBot - 2, this.W * 1.4, 2);
-    // W.280 7.3: the dot layout is precomputed once; the two colours are set
-    // once each instead of per dot
-    const deckL = -this.W * 0.2;
-    const deckW = this.W * 1.4;
-    const deckH = (deckBot - deckTop) * 0.9;
-    for (let s = 0; s < 2; s++) {
-      ctx.fillStyle = s ? 'rgba(255,226,178,0.35)' : 'rgba(170,190,220,0.12)';
-      for (const d of DECK_DOTS) {
-        if ((d.c > 0.7 ? 1 : 0) !== s) continue;
-        ctx.fillRect(deckL + d.a * deckW, deckTop + d.b * deckH, 1.6, 1.6);
+    // ---- distant upper deck (parallax far). Cached band, blitted with the
+    // parallax shift; the layer is painted at LAYER_REF so the blit width and
+    // height scale with the camera zoom (W.280 7.3).
+    {
+      const roofH = this.H * 0.05;
+      const wCss = this.W * 1.4;
+      const hCss = roofH + (8.0 - 6.2) * LAYER_REF + 4;
+      const paint = (): void => {
+        const c = this.ctx;
+        c.save();
+        c.translate(this.W * 0.2, roofH);
+        const deckBot = this.sy(6.2);
+        const deckTop = this.sy(8.0);
+        c.fillStyle = '#0b1220';
+        c.fillRect(-this.W * 0.2, deckTop, this.W * 1.4, deckBot - deckTop);
+        c.fillStyle = 'rgba(122,145,178,0.14)';
+        c.fillRect(-this.W * 0.2, deckBot - 2, this.W * 1.4, 2);
+        const deckL = -this.W * 0.2;
+        const deckW = this.W * 1.4;
+        const deckH = (deckBot - deckTop) * 0.9;
+        for (let s = 0; s < 2; s++) {
+          c.fillStyle = s ? 'rgba(255,226,178,0.35)' : 'rgba(170,190,220,0.12)';
+          for (const d of DECK_DOTS) {
+            if ((d.c > 0.7 ? 1 : 0) !== s) continue;
+            c.fillRect(deckL + d.a * deckW, deckTop + d.b * deckH, 1.6, 1.6);
+          }
+        }
+        // roof lip
+        c.fillStyle = '#080e18';
+        c.fillRect(-this.W * 0.2, deckTop - this.H * 0.05, this.W * 1.4, this.H * 0.05);
+        c.fillStyle = 'rgba(200,215,240,0.10)';
+        c.fillRect(-this.W * 0.2, deckTop - this.H * 0.05, this.W * 1.4, 1.5);
+        c.restore();
+      };
+      const L = this.getLayer('deck', wCss, hCss, () => {
+        // virtual camera: sy(y) = (8 - y) * LAYER_REF
+        this.cam = { x: 0, y: 8.0 - this.H / (2 * LAYER_REF), scale: LAYER_REF, shake: 0 };
+        paint();
+      });
+      if (L) {
+        const w = L.w * r;
+        const h = L.h * r;
+        this.blitBand(L, -off * 0.3 - this.W * 0.2 * r, this.sy(8.0) - roofH * r, w, h);
+      } else {
+        // direct path: paint() draws in layer-local coords (origin shifted by
+        // 0.2 W and the roof lip), so undo that shift and apply the parallax
+        ctx.save();
+        ctx.translate(-this.W * 0.2 - off * 0.3, -roofH);
+        paint();
+        ctx.restore();
       }
     }
-    // roof lip
-    ctx.fillStyle = '#080e18';
-    ctx.fillRect(-this.W * 0.2, deckTop - this.H * 0.05, this.W * 1.4, this.H * 0.05);
-    ctx.fillStyle = 'rgba(200,215,240,0.10)';
-    ctx.fillRect(-this.W * 0.2, deckTop - this.H * 0.05, this.W * 1.4, 1.5);
-    ctx.restore();
 
-    // ---- floodlight masts behind the main stand
+    // ---- floodlight masts behind the main stand (world-anchored: dynamic)
     ctx.save();
     ctx.translate(-off * 0.3, 0);
     for (const tx of [-19, -3, 14, 29]) {
@@ -296,72 +437,117 @@ export class Renderer {
     }
     ctx.restore();
 
-    // ---- main grandstand
-    ctx.save();
-    ctx.translate(-off * 0.4, 0);
-    const baseY = this.sy(1.35);
-    const topY = this.sy(3.5);
-    const bodyH = baseY - topY;
-    const wg = ctx.createLinearGradient(0, topY, 0, baseY);
-    wg.addColorStop(0, '#1a2436');
-    wg.addColorStop(0.55, '#141d2b');
-    wg.addColorStop(1, '#0e1621');
-    ctx.fillStyle = wg;
-    ctx.fillRect(-this.W * 0.2, topY, this.W * 1.4, bodyH);
-    // tiers
-    const tiers = 6;
-    const tierH = bodyH / tiers;
-    for (let i = 0; i < tiers; i++) {
-      const y = topY + i * tierH;
-      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.10)';
-      ctx.fillRect(-this.W * 0.2, y, this.W * 1.4, tierH);
-      ctx.fillStyle = 'rgba(178,198,224,0.09)';
-      ctx.fillRect(-this.W * 0.2, y + tierH - 1.5, this.W * 1.4, 1.5);
-    }
-    // crowd: precomputed layout, one fillStyle per tone bucket (W.280 7.3)
-    for (let k = 0; k < CROWD_STYLES.length; k++) {
-      const [style, big] = CROWD_STYLES[k];
-      ctx.fillStyle = style;
-      const s = big ? 2.2 : 1.8;
-      for (const d of CROWD_DOTS) {
-        if (d.bucket !== k) continue;
-        ctx.fillRect(-this.W * 0.2 + d.a * this.W * 1.4, topY + d.b * bodyH * 0.94, s, s);
+    // ---- main grandstand + crowd (cached band; the crowd layout, tiers and
+    // wall are static for a canvas size)
+    {
+      const wCss = this.W * 1.4;
+      const hCss = (3.5 - 0.7) * LAYER_REF + 4;
+      const paint = (): void => {
+        const c = this.ctx;
+        c.save();
+        c.translate(this.W * 0.2, 0);
+        const baseY = this.sy(1.35);
+        const topY = this.sy(3.5);
+        const bodyH = baseY - topY;
+        const wg = c.createLinearGradient(0, topY, 0, baseY);
+        wg.addColorStop(0, '#1a2436');
+        wg.addColorStop(0.55, '#141d2b');
+        wg.addColorStop(1, '#0e1621');
+        c.fillStyle = wg;
+        c.fillRect(-this.W * 0.2, topY, this.W * 1.4, bodyH);
+        // tiers
+        const tiers = 6;
+        const tierH = bodyH / tiers;
+        for (let i = 0; i < tiers; i++) {
+          const y = topY + i * tierH;
+          c.fillStyle = i % 2 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.10)';
+          c.fillRect(-this.W * 0.2, y, this.W * 1.4, tierH);
+          c.fillStyle = 'rgba(178,198,224,0.09)';
+          c.fillRect(-this.W * 0.2, y + tierH - 1.5, this.W * 1.4, 1.5);
+        }
+        // crowd: precomputed layout, one fillStyle per tone bucket (W.280 7.3)
+        for (let k = 0; k < CROWD_STYLES.length; k++) {
+          const [style, big] = CROWD_STYLES[k];
+          c.fillStyle = style;
+          const sz = big ? 2.2 : 1.8;
+          for (const d of CROWD_DOTS) {
+            if (d.bucket !== k) continue;
+            c.fillRect(-this.W * 0.2 + d.a * this.W * 1.4, topY + d.b * bodyH * 0.94, sz, sz);
+          }
+        }
+        // front wall + rail
+        const wallTop = this.sy(1.35);
+        const wallBot = this.sy(0.7);
+        c.fillStyle = '#0b1220';
+        c.fillRect(-this.W * 0.2, wallTop, this.W * 1.4, wallBot - wallTop);
+        c.fillStyle = 'rgba(190,208,232,0.14)';
+        c.fillRect(-this.W * 0.2, wallTop, this.W * 1.4, 2);
+        c.fillStyle = 'rgba(0,0,0,0.25)';
+        c.fillRect(-this.W * 0.2, wallBot - 3, this.W * 1.4, 3);
+        c.restore();
+      };
+      const L = this.getLayer('stand', wCss, hCss, () => {
+        // virtual camera: sy(y) = (3.5 - y) * LAYER_REF
+        this.cam = { x: 0, y: 3.5 - this.H / (2 * LAYER_REF), scale: LAYER_REF, shake: 0 };
+        paint();
+      });
+      if (L) {
+        this.blitBand(L, -off * 0.4 - this.W * 0.2 * r, this.sy(3.5), L.w * r, L.h * r);
+      } else {
+        ctx.save();
+        ctx.translate(-this.W * 0.2 - off * 0.4, 0);
+        paint();
+        ctx.restore();
       }
     }
-    // front wall + rail
-    const wallTop = this.sy(1.35);
-    const wallBot = this.sy(0.7);
-    ctx.fillStyle = '#0b1220';
-    ctx.fillRect(-this.W * 0.2, wallTop, this.W * 1.4, wallBot - wallTop);
-    ctx.fillStyle = 'rgba(190,208,232,0.14)';
-    ctx.fillRect(-this.W * 0.2, wallTop, this.W * 1.4, 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.fillRect(-this.W * 0.2, wallBot - 3, this.W * 1.4, 3);
-    ctx.restore();
 
-    // ad board behind the runway
-    ctx.save();
-    ctx.translate(-off * 0.6, 0);
-    // sit the hoarding on the ground line (y≈0.06) so its lettering is not
-    // swallowed by the track drawn after the stands
-    const adY = this.sy(0.76);
-    const adH = Math.max(14, this.px(0.7));
-    ctx.font = `600 ${Math.round(adH * 0.42)}px "Barlow Condensed", sans-serif`;
-    const adText = 'VAULTR  ·  POLE VAULT';
-    // pitch follows the measured wordmark so repeats never collide at any zoom
-    const pitch = Math.max(150, ctx.measureText(adText).width + 34);
-    ctx.fillStyle = PAL.ad;
-    ctx.fillRect(0, adY, this.W, adH);
-    ctx.fillStyle = 'rgba(255,255,255,0.045)';
-    for (let i = -2; i < 16; i++) {
-      ctx.fillRect(i * pitch + 30, adY + 6, 74, adH - 12);
+    // ad board behind the runway: a periodic hoarding band (period = one
+    // repeat). One layer holds as many repeats as the screen needs, and the
+    // parallax shift is wrapped by the blit; the text and blocks are painted
+    // once, not 16 times a frame (W.280 7.3).
+    {
+      const adText = 'VAULTR  ·  POLE VAULT';
+      const adHRef = Math.max(14, this.px(0.7));
+      const adHref = Math.max(14, 0.7 * LAYER_REF);
+      if (this.canLayer()) {
+        // measure the repeat at the layer's own font (the layer paints at REF)
+        ctx.font = `600 ${Math.round(adHref * 0.42)}px "Barlow Condensed", sans-serif`;
+        const pitch = Math.max(150, ctx.measureText(adText).width + 34);
+        const cols = Math.max(1, Math.ceil(this.W / pitch));
+        const tileW = pitch * cols;
+        const adL = this.getLayer(`ad|${Math.round(pitch)}|${cols}`, tileW, adHref, () => {
+          const lc = this.ctx;
+          lc.fillStyle = PAL.ad;
+          lc.fillRect(0, 0, tileW, adHref);
+          lc.fillStyle = 'rgba(255,255,255,0.045)';
+          for (let i = 0; i < cols; i++) lc.fillRect(i * pitch + 30, 6, 74, adHref - 12);
+          lc.fillStyle = 'rgba(232,201,106,0.18)';
+          lc.font = `600 ${Math.round(adHref * 0.42)}px "Barlow Condensed", sans-serif`;
+          lc.textAlign = 'center';
+          for (let i = 0; i < cols; i++) lc.fillText(adText, i * pitch + 67, adHref * 0.66);
+        });
+        if (adL) this.blitBand(adL, -off * 0.6, this.sy(0.76), adL.w * r, adHref * r);
+      } else {
+        ctx.save();
+        ctx.translate(-off * 0.6, 0);
+        // sit the hoarding on the ground line (y≈0.06) so its lettering is not
+        // swallowed by the track drawn after the stands
+        const adY = this.sy(0.76);
+        ctx.font = `600 ${Math.round(adHRef * 0.42)}px "Barlow Condensed", sans-serif`;
+        // pitch follows the measured wordmark so repeats never collide at any zoom
+        const pitch = Math.max(150, ctx.measureText(adText).width + 34);
+        ctx.fillStyle = PAL.ad;
+        ctx.fillRect(0, adY, this.W, adHRef);
+        ctx.fillStyle = 'rgba(255,255,255,0.045)';
+        for (let i = -2; i < 16; i++) ctx.fillRect(i * pitch + 30, adY + 6, 74, adHRef - 12);
+        ctx.fillStyle = 'rgba(232,201,106,0.18)';
+        ctx.textAlign = 'center';
+        for (let i = -2; i < 16; i++) ctx.fillText(adText, i * pitch + 67, adY + adHRef * 0.66);
+        ctx.restore();
+      }
     }
-    ctx.fillStyle = 'rgba(232,201,106,0.18)';
-    ctx.textAlign = 'center';
-    for (let i = -2; i < 16; i++) ctx.fillText(adText, i * pitch + 67, adY + adH * 0.66);
-    ctx.restore();
 
-    // floodlight towers
+    // floodlight towers (world-anchored: dynamic)
     for (const tx of [-14, 8, 26]) {
       const x = this.sx(tx) - off * 0.25;
       if (x < -this.W * 0.3 || x > this.W * 1.3) continue;
@@ -460,6 +646,35 @@ export class Renderer {
   }
 
   private drawPit(f: Frame): void {
+    // W.280 7.3: the mat is a cached layer at LAYER_REF, blitted at the camera's
+    // scale and position. It is camera-independent in metre space, so it is
+    // rebuilt only on resize. While the foam is dented (the body is sinking in,
+    // about 0.3 s) the dent makes the top edge path dynamic: draw directly then.
+    const dent = clamp(f.matDent, 0, MAT_DENT_MAX);
+    if (dent <= 0.001) {
+      const wCss = 2 * C.MAT_HALF * LAYER_REF + 2;
+      const hCss = (C.MAT_TOP + 0.04) * LAYER_REF + 2;
+      const L = this.getLayer('pit', wCss, hCss, () => {
+        // virtual camera: sx(worldX) = (worldX - x0) * LAYER_REF, sy(y) = (MAT_TOP - y) * LAYER_REF
+        this.cam = {
+          x: C.MAT_X - C.MAT_HALF + this.W / (2 * LAYER_REF),
+          y: C.MAT_TOP - this.H / (2 * LAYER_REF),
+          scale: LAYER_REF,
+          shake: 0,
+        };
+        this.paintPit(f);
+      });
+      if (L) {
+        const r = this.cam.scale / LAYER_REF;
+        this.ctx.drawImage(L.c as CanvasImageSource, this.sx(C.MAT_X - C.MAT_HALF), this.sy(C.MAT_TOP), L.w * r, L.h * r);
+        return;
+      }
+    }
+    this.paintPit(f);
+  }
+
+  /** The pit as a direct draw (also the paint routine of the cached layer). */
+  private paintPit(f: Frame): void {
     const ctx = this.ctx;
     const x0 = this.sx(C.MAT_X - C.MAT_HALF);
     const x1 = this.sx(C.MAT_X + C.MAT_HALF);
@@ -871,26 +1086,26 @@ export class Renderer {
     if (ex.trail.length < 2) return;
     const ctx = this.ctx;
     ctx.save();
-    // W.280 7.3: one path per alpha bucket (6 fills, not up to 70): the dots
-    // fade in toward the head of the trail exactly as before
+    // W.280 7.3: ONE path for the whole trail (was 6 alpha buckets / up to 70
+    // discs): a single linear gradient along the trail fades its tail toward
+    // the head in one fill.
     const n = ex.trail.length;
     const s = Math.max(1, this.px(0.045));
-    const BUCKETS = 6;
-    for (let b = 0; b < BUCKETS; b++) {
-      const i0 = Math.floor((b * n) / BUCKETS);
-      const i1 = Math.floor(((b + 1) * n) / BUCKETS);
-      if (i1 <= i0) continue;
-      ctx.fillStyle = `rgba(232,201,106,${(((i0 + i1) / 2 / n) * 0.28).toFixed(4)})`;
-      ctx.beginPath();
-      for (let i = i0; i < i1; i++) {
-        const p = ex.trail[i];
-        const x = this.sx(p.x);
-        const y = this.sy(p.y);
-        ctx.moveTo(x + s, y);
-        ctx.arc(x, y, s, 0, Math.PI * 2);
-      }
-      ctx.fill();
+    const p0 = ex.trail[0];
+    const p1 = ex.trail[n - 1];
+    const g = ctx.createLinearGradient(this.sx(p0.x), this.sy(p0.y), this.sx(p1.x), this.sy(p1.y));
+    g.addColorStop(0, 'rgba(232,201,106,0.02)');
+    g.addColorStop(1, 'rgba(232,201,106,0.28)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const p = ex.trail[i];
+      const x = this.sx(p.x);
+      const y = this.sy(p.y);
+      ctx.moveTo(x + s, y);
+      ctx.arc(x, y, s, 0, Math.PI * 2);
     }
+    ctx.fill();
     ctx.restore();
     void f;
   }

@@ -101,7 +101,16 @@ let prevTwist: number | null = null;
 let worstFront = 0;
 let worstTwist = 0;
 const dt = 1 / 240;
+// W.280 7.1: per-frame timing. `tDraw` is the renderer.draw() call only (the JS
+// draw path into the canvas), `tLoop` is sim.step + sim.frame + draw for the
+// frames that draw. Node has no rasteriser here: the stub's calls are no-ops,
+// so this measures the JS path, not GPU/raster cost.
+let tDraw = 0;
+let tLoop = 0;
+let tSteps = 0;
+const tAll0 = performance.now();
 for (let i = 0; i < 14 * 240; i++) {
+  const ts0 = performance.now();
   sim.step(dt);
   if (sim.stage === 'pole' && !swung && sim.stageTime > C.SWING_OPEN + 0.15) {
     sim.swing();
@@ -115,6 +124,7 @@ for (let i = 0; i < 14 * 240; i++) {
   // stage seam. One 1/240 step of the authored half-turn is ~0.05; a seam snap
   // (the old air->land 0.59->1.00) shows up here as a spike far above it.
   const f = sim.frame();
+  tSteps += performance.now() - ts0;
   if (prevFront !== null) worstFront = Math.max(worstFront, Math.abs(f.front - prevFront));
   if (prevTwist !== null) worstTwist = Math.max(worstTwist, Math.abs(f.twist - prevTwist));
   prevFront = f.front;
@@ -122,7 +132,11 @@ for (let i = 0; i < 14 * 240; i++) {
   if (i % 6 === 0) {
     seen.add(f.stage);
     drawn.push(f.front);
+    const td0 = performance.now();
     renderer.draw(f, cam, extras);
+    const td1 = performance.now();
+    tDraw += td1 - td0;
+    tLoop += td1 - ts0;
   }
   if (sim.stage === 'done' && sim.stageTime > 0.5) break;
 }
@@ -145,5 +159,7 @@ if (counts.texts < 3) fail(`only ${counts.texts} texts drawn — the bib or HUD 
 console.log(
   `paintcheck OK — ${colours} colours, ${seen.size} stages drawn, ${drawn.length} frames, ` +
     `${counts.stops} gradient stops, ${counts.fills} fills, ${counts.strokes} strokes, ${counts.texts} texts, ` +
-    `worst front step ${worstFront.toFixed(3)}, worst twist step ${worstTwist.toFixed(3)}`,
+    `worst front step ${worstFront.toFixed(3)}, worst twist step ${worstTwist.toFixed(3)}, ` +
+    `draw ${(tDraw / drawn.length).toFixed(3)} ms/frame, loop ${(tLoop / drawn.length).toFixed(3)} ms/frame, ` +
+    `step+frame ${(tSteps / (14 * 240)).toFixed(3)} ms/240 Hz step, total ${(performance.now() - tAll0).toFixed(0)} ms for ${drawn.length} drawn frames`,
 );
