@@ -804,10 +804,56 @@ const ARM_LO = 0.30;
 const ARM_T0 = 0.004166666666666667;
 /** arm schedule rows: elbow angle then forearm angle (deg, world, about the
  *  drawn shoulder), 60 Hz rows from ARM_T0 to 0.9375 s, then held to 1.2 s. */
-const TH_N: number[] = [19.2349, 20.1281, 20.5806, 20.8826, 21.6351, 23.3763, 24.757, 25.998, 34, 114.829019, -243.892781, -237.781914, -225.696037, -220.936612, -216.32935, 146, 149, 152, 155, 158, 160, 162, 164, 166, 168, 171, 175, 182, 194, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9, -155.9];
-const PH_N: number[] = [-69.1793, -78.3031, -87.8469, -97.5629, -106.829, -115.088, -124.207, -133.193, -138, 273, -82.192781, -88.081914, -87.296037, -87.736612, -88.42935, 263.284523, 257.432571, 253.223176, 250.185128, 247.857154, 247.641452, 247.862895, 248.54104, 249.72662, 250.927491, 248.991955, 244.109841, 234.041306, 219.441, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9, -149.9];
-const TH_F: number[] = [-45.09368, -43.960873, -42.828067, -41.69526, -40.562453, -39.429647, -38.29684, -37.164033, -36.031227, -34.89842, -33.765613, -32.632807, -31.501733, -32.942209, -34.376694, -35.803233, -37.219896, -38.624799, -40.016112, -41.392082, -42.751042, -44.091424, -45.411769, -46.710739, -47.987119, -49.239827, -50.467913, -51.670562, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093];
-const PH_F: number[] = [38.05724, 38.59442, 38.61109, 38.134873, 36.912093, 34.498368, 31.107708, 29.575226, 29.208632, 27.938431, 26.416331, 24.780648, 22.998267, 21.439041, 19.885806, 18.340517, 16.805104, 15.281451, 13.771388, 12.276668, 10.798958, 9.339826, 7.900731, 6.483011, 5.087881, 3.716423, 2.369587, 1.048188, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093];
+const TH_N: number[] = [];
+const PH_N: number[] = [];
+const TH_F: number[] = [-28.88, -30.4495, -32.019, -33.5884, -35.1579, -36.7273, -38.29684, -37.164033, -36.031227, -34.89842, -33.765613, -32.632807, -31.501733, -32.942209, -34.376694, -35.803233, -37.219896, -38.624799, -40.016112, -41.392082, -42.751042, -44.091424, -45.411769, -46.710739, -47.987119, -49.239827, -50.467913, -51.670562, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093];
+const PH_F: number[] = [10.12, 13.618, 17.1159, 20.6139, 24.1118, 27.6098, 31.107708, 29.575226, 29.208632, 27.938431, 26.416331, 24.780648, 22.998267, 21.439041, 19.885806, 18.340517, 16.805104, 15.281451, 13.771388, 12.276668, 10.798958, 9.339826, 7.900731, 6.483011, 5.087881, 3.716423, 2.369587, 1.048188, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093];// W.281: the near arm is generated from its interior angle (bend) and upper
+// arm direction: it folds smoothly to the early cross (side flips through the
+// folded branch while the elbow stays near its chord), unfolds within the
+// settle caps (6 deg/frame to 0.35, 3 after), puts the hand on the mat by 0.45
+// and rests down beside the body by 0.92. phi is the body's chest->shoulder
+// direction, so the drawn shoulder joint angle (phi - th) walks evenly.
+{
+  const D = Math.PI / 180;
+  const chordOf = (b: number): number => Math.sqrt(ARM_UP * ARM_UP + ARM_LO * ARM_LO - 2 * ARM_UP * ARM_LO * Math.cos(b * D));
+  const alphaOf = (b: number): number => {
+    const c = chordOf(b);
+    return Math.acos(Math.max(-1, Math.min(1, (ARM_UP * ARM_UP + c * c - ARM_LO * ARM_LO) / (2 * ARM_UP * c)))) / D;
+  };
+  const phi = [196.67, 195.46, 193.11, 190.66, 188.79, 188.33, 188.33, 187.49, 186.71, 186.29, 185.76];
+  const be: number[] = [];
+  const th: number[] = [];
+  for (let i = 0; i <= 7; i++) be[i] = 58 - (39.8 * i) / 7;
+  be[8] = 12.3;
+  be[9] = 10;
+  be[10] = 8.5;
+  be[11] = 14.5;
+  for (let i = 12; i <= 20; i++) be[i] = 14.5 + 6 * (i - 11);
+  for (let i = 21; i <= 68; i++) be[i] = Math.min(174, 68.5 + 3 * (i - 20));
+  const th0 = -4 + alphaOf(be[0]);
+  const sh0 = phi[0] - th0;
+  const th10 = 101;
+  const sh10 = phi[10] - th10;
+  for (let i = 0; i <= 10; i++) th[i] = phi[i] - (sh0 + ((sh10 - sh0) * i) / 10);
+  th[11] = th10;
+  th[12] = 106.4;
+  for (let i = 13; i <= 20; i++) th[i] = 106.4 + ((153 - 106.4) * (i - 12)) / 8;
+  const b29 = be[29];
+  const c29 = chordOf(b29);
+  const th29 = 180 + Math.asin(0.275 / c29) / D - alphaOf(b29);
+  for (let i = 21; i <= 29; i++) th[i] = 153 + ((th29 - 153) * (i - 20)) / 9;
+  for (let i = 30; i <= 56; i++) {
+    const relY = -0.275 + (-0.2865 + 0.275) * ((i - 29) / 27);
+    const c = chordOf(be[i]);
+    th[i] = 180 + Math.asin(Math.max(-1, Math.min(1, -relY / c))) / D - alphaOf(be[i]);
+  }
+  for (let i = 57; i <= 68; i++) th[i] = th[56];
+  for (let i = 0; i <= 68; i++) {
+    TH_N[i] = th[i];
+    PH_N[i] = i <= 10 ? th[i] - (180 - be[i]) : th[i] + (180 - be[i]);
+  }
+}
+
 function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAngles): void {
   // 1. arms: the dense per-frame angle schedule (moved from rig.ts W.268 pass 2)
   {
@@ -822,15 +868,8 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       const ph = ((PH[i] + (PH[i + 1] - PH[i]) * w) * Math.PI) / 180;
       const el = { x: sh.x + Math.cos(th) * ARM_UP, y: sh.y + Math.sin(th) * ARM_UP };
       const ha = { x: el.x + Math.cos(ph) * ARM_LO, y: el.y + Math.sin(ph) * ARM_LO };
-      // row 0 (the seam row) is the air's last drawn near arm
-      if (side === 'N' && from && t < ARM_T0 + 0.008) {
-        const rj = from.rawJoints ?? from.joints;
-        j.elbowN = { x: rj.elbowN.x, y: rj.elbowN.y };
-        j.handN = { x: rj.handN.x, y: rj.handN.y };
-      } else {
-        j[side === 'N' ? 'elbowN' : 'elbowF'] = el;
-        j[side === 'N' ? 'handN' : 'handF'] = ha;
-      }
+      j[side === 'N' ? 'elbowN' : 'elbowF'] = el;
+      j[side === 'N' ? 'handN' : 'handF'] = ha;
     }
   }
   // 2. head: the seam's sign, then the W.255 roll onto the foam by land 0.70
@@ -855,13 +894,22 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       const hl = Math.hypot(j.head.x - j.neck.x, j.head.y - j.neck.y);
       j.head = { x: j.neck.x + hd.x * hl, y: j.neck.y + hd.y * hl };
     }
-    if (t > 0.16) {
-      const kh = Math.max(0, Math.min(1, (t - 0.16) / 0.53));
-      // W.280: the head rolls onto the foam over land 0.16-0.69 (W.255; moved
-      // here from rig.ts).
-      const a = ((-19.8 * Math.PI) / 180) * kh;
-      const hx = j.head.x - j.neck.x, hy = j.head.y - j.neck.y;
-      j.head = { x: j.neck.x + hx * Math.cos(a) - hy * Math.sin(a), y: j.neck.y + hx * Math.sin(a) + hy * Math.cos(a) };
+    // W.281: the head holds just above the shoulder line through 0.16, then
+    // rolls steadily onto the foam (2.95 deg per drawn frame) and rests at
+    // -80 deg by land 0.623; the head bone keeps its exact length.
+    {
+      const aDeg = t <= 0.146 ? 2 : Math.max(-80, t <= 0.35 ? 2 - 180 * (t - 0.146) : -34.72 - 153 * (t - 0.35));
+      // W.281: the rig's rigid-bone pass projects chest/neck along their rest
+      // bones after this pose; place the head about that projected neck so the
+      // drawn head angle is exactly aDeg and the rest is still from 0.62 on.
+      const dPB = sub(j.chest, j.pelvis);
+      const lPB = Math.hypot(dPB.x, dPB.y) || 1;
+      const chestN = { x: j.pelvis.x + (dPB.x / lPB) * 0.321, y: j.pelvis.y + (dPB.y / lPB) * 0.321 };
+      const dCN = sub(j.neck, chestN);
+      const lCN = Math.hypot(dCN.x, dCN.y) || 1;
+      const neckN = { x: chestN.x + (dCN.x / lCN) * 0.169, y: chestN.y + (dCN.y / lCN) * 0.169 };
+      const a = (aDeg * Math.PI) / 180;
+      j.head = { x: neckN.x + Math.cos(a) * 0.232, y: neckN.y + Math.sin(a) * 0.232 };
     }
   }
   // 2c. W.183 (moved from rig.ts): the landing's knee angle walks from the
@@ -913,9 +961,9 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
     const uLeg = Math.max(0, Math.min(1, (t - 0.3375) / (0.6208333333333333 - 0.3375)));
     if (uLeg > 0) {
       const lerpV = (a: Vec, b: Vec, u: number): Vec => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
-      const anT = { N: { x: 4.580, y: 0.595 }, F: { x: 4.566, y: 0.595 } };
-      const knT = { N: { x: 4.994, y: 0.745 }, F: { x: 4.974, y: 0.760 } };
-      const toT = { N: { x: 4.3717, y: 0.6838 }, F: { x: 4.3757, y: 0.6838 } };
+      const anT = { N: { x: 4.580, y: 0.520 }, F: { x: 4.566, y: 0.520 } };
+      const knT = { N: { x: 4.994, y: 0.720 }, F: { x: 4.974, y: 0.735 } };
+      const toT = { N: { x: 4.3717, y: 0.6088 }, F: { x: 4.3757, y: 0.6088 } };
       for (const s of ['N', 'F'] as const) {
         j[s === 'N' ? 'ankleN' : 'ankleF'] = lerpV(j[s === 'N' ? 'ankleN' : 'ankleF'], anT[s], uLeg);
         j[s === 'N' ? 'kneeN' : 'kneeF'] = lerpV(j[s === 'N' ? 'kneeN' : 'kneeF'], knT[s], uLeg);
