@@ -374,3 +374,5 @@ is not lowered. motioncheck pops stay at 2.
 
 
 - W.279 swing: delayed armHangW (0.57..0.71) plus a smooth -0.21 m W228 root dip and near-arm elbow-side carry; no gate limits changed. Brief vault/BRIEF-W279-swing.md was missing from the repo.
+
+- W.281-head: replaced the sparse wrapped-angle head table with a dense 240 Hz DP plan (5 mm grid, fixed IK branch, headcheck/bodycheck/invertcheck/pikecheck hard constraints) and wired it into the pole head solve with HEAD_TUNE.auth = true; outer pole solver keeps the table through its last key + 1e-5. No gate limit raised or loosened; no scored window narrowed. Added audit/order.ts because the check named in the brief was absent from the 471a16c bundle.

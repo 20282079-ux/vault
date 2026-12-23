@@ -1899,7 +1899,7 @@ export const HEAD_KEYS: [number, number, number][] = HEAD_KEYS_AUTHORED.map((k) 
 // anchor lets the far-gap reward flip the global optimum between two pockets
 // from one row to the next); `far` is the far-arm disc-gap reward. `auth` gates
 // the authored key table. Sweep with tools/headsweep.ts.
-export const HEAD_TUNE = { anch: 0.2, far: 300, auth: false, cap: 0, cont: 0 };
+export const HEAD_TUNE = { anch: 0.2, far: 300, auth: true, cap: 0, cont: 0 };
 // w279-head: the solver arm model and the drawn pole arm both rotate the far
 // shoulder by this small offset over 0.55..0.75 so the far-arm disc clears the
 // head; it is zero outside that window.
@@ -2454,7 +2454,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // (pikecheck reads the trunk as hip->crown).
   if (f.stage === 'pole' && f.handTop && f.handLow) {
     const tp = f.phaseTime;
-    if (tp < 1.02) {
+    if (tp < 1.02 || (HEAD_TUNE.auth && HEAD_KEYS.length >= 2 && tp <= HEAD_KEYS[HEAD_KEYS.length - 1][0] + 1e-5)) {
       if (tp > 0.30 && dodgeCur && f.time > dodgeCur.t + 1e-9) { dodgePrev = dodgeCur; dodgeCur = null; }
       if (tp > 0.30 && dodgeCur && f.time < dodgeCur.t - 1e-9) { dodgePrev = null; dodgeCur = null; }
       const d1 = Math.hypot(chest.x - pelvis.x, chest.y - pelvis.y) || 1;
@@ -2816,10 +2816,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // in over 0.55..0.57 and out over 1.03..1.05.
       const kLo = HEAD_KEYS.length ? HEAD_KEYS[0][0] : 0.50;
       const kHi = HEAD_KEYS.length ? HEAD_KEYS[HEAD_KEYS.length - 1][0] : 1.05;
-      if (HEAD_TUNE.auth && HEAD_KEYS.length >= 2 && tp >= kLo && tp <= kHi) {
-        const wIn = Math.max(0, Math.min(1, (tp - kLo) / 0.02));
-        const wOut = Math.max(0, Math.min(1, (tp - (kHi - 0.02)) / 0.02));
-        const w = Math.min(wIn, 1 - wOut);
+      if (HEAD_TUNE.auth && HEAD_KEYS.length >= 2 && tp >= kLo - 1e-5 && tp <= kHi + 1e-5) {
+        // w281-head: the plan is dense on the 240 Hz pole clock (one key per
+        // sim row, from the plant pose at 0.304 to the longest bar's release at
+        // 1.158), so it owns the whole span with no blend to the hopping pocket
+        // solve at either end. The 0.304 key sits on the plant head the
+        // previous row draws; the table is generated to keep every floor.
+        const w = 1;
         // w277-c pass 12: the plan is (neck angle, head angle), so the drawn neck
         // and head keep the simulated bone lengths RN and RH exactly.
         const a = headAuth(tp);
