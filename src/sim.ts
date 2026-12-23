@@ -6237,6 +6237,20 @@ export class VaultSim {
       // -4.32 m/s step at frame 348 and the pole->air seam as the bad one.)
       if (this.airRootPrevX !== null && root.x < this.airRootPrevX) root.x = this.airRootPrevX;
       this.airRootPrevX = root.x;
+      // W.281 join: the drawn hips and torso pass the bar a touch high, the
+      // vaulter's hip lift over the crossbar. A smooth DRAW offset on the final
+      // air root (the CM, physics and seamBlend are untouched): it lifts the
+      // whole drawn body 4.5 cm through the crossing (air 0.14..0.34) and is
+      // gone by 0.395, well before the lay-out ends and the mat catch, so the
+      // ceiling bars (whose closest pass is the late lay-out at ~0.42) are
+      // unchanged.
+      if (st === 'air') {
+        const barLift =
+          0.045 *
+          smooth(clamp((this.airTime - 0.14) / 0.12, 0, 1)) *
+          (1 - smooth(clamp((this.airTime - 0.34) / 0.055, 0, 1)));
+        if (barLift > 0) root = { x: root.x, y: root.y + barLift };
+      }
       this.drawnRootX = root.x;
       armMode = st === 'land' ? 'land' : 'free';
       const t = this.airTime;
