@@ -917,7 +917,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       // the normal landing's pelvis x 5.31), not fixed world x. A no-swing or
       // no-turn attempt lands at a different x, and the fixed 4.58 targets put
       // its feet toward the pit instead of back down the runway.
-      const px = 5.31;
+      const px = from ? from.root.x - 0.1793232311 : j.pelvis.x;
       const anT = { N: { x: px - 0.730, y: 0.595 }, F: { x: px - 0.744, y: 0.595 } };
       // W.281: the rest knee is the real two-bone solve from the rest hip and
       // ankle (TH 0.46 / SH 0.44), on the mat side (higher y), so the drawn
