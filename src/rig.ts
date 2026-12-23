@@ -5615,6 +5615,38 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             joints[`hand${side}` as 'handN'] = { x: el.x + (vx / vl) * L.foreArm, y: el.y + (vy / vl) * L.foreArm };
           }
         }
+        // W.281: keep both drawn hands clear of the head through the late-air
+        // fold (the head settle target brings the crown toward the hands and
+        // the nearest hand read 0.194 m at air 1.61, below the 0.20 m gate).
+        // Rotate each forearm a few mm outward about its elbow inside a window
+        // that is zero before 1.56 and at the seam (1.67+), so bone lengths and
+        // the landing seam are unchanged.
+        {
+          const u = (f.phaseTime - 1.56) / 0.11;
+          const w = u > 0 && u < 1 ? Math.sin(Math.PI * u) : 0;
+          if (w > 0) {
+            for (const side of ['N', 'F'] as const) {
+              const sh = joints[`shoulder${side}` as 'shoulderN'];
+              const el = joints[`elbow${side}` as 'elbowN'];
+              const h = joints[`hand${side}` as 'handN'];
+              const hx = h.x - joints.head.x, hy = h.y - joints.head.y;
+              const hd = Math.hypot(hx, hy) || 1;
+              const want = hd + 0.010 * w;
+              const tx = joints.head.x + (hx / hd) * want, ty = joints.head.y + (hy / hd) * want;
+              // Re-solve the two bones to the moved hand, keeping the elbow on
+              // the side it already is (exact upper-arm and forearm lengths).
+              const sideSign = Math.sign((h.x - sh.x) * (el.y - sh.y) - (h.y - sh.y) * (el.x - sh.x)) || 1;
+              const ux = tx - sh.x, uy = ty - sh.y;
+              const raw = Math.hypot(ux, uy) || 1;
+              const d = Math.max(Math.abs(L.upperArm - L.foreArm) + 0.004, Math.min(L.upperArm + L.foreArm - 0.004, raw));
+              const c = Math.max(-1, Math.min(1, (L.upperArm * L.upperArm + d * d - L.foreArm * L.foreArm) / (2 * L.upperArm * d)));
+              const aC = Math.atan2(uy, ux);
+              const aE = aC + sideSign * Math.acos(c);
+              joints[`elbow${side}` as 'elbowN'] = { x: sh.x + Math.cos(aE) * L.upperArm, y: sh.y + Math.sin(aE) * L.upperArm };
+              joints[`hand${side}` as 'handN'] = { x: sh.x + (ux / raw) * d, y: sh.y + (uy / raw) * d };
+            }
+          }
+        }
       }
     }
   }
