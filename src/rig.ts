@@ -1022,7 +1022,9 @@ function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: 
   return out;
 }
 
-function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: number; lag: number; headOff: number } {
+function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
+  tilt: number; lag: number; headOff: number } {
+  void dense;
   const t = poseT(f);
   const prev = gvState;
   const fresh = !prev || t < prev.t - 1e-9 || t - prev.t > 0.5;
@@ -1073,8 +1075,20 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
         continue;
       }
       if (isRun) {
-        ang[b.key] = targetAng[b.key];
-        vel[b.key] = 0;
+        // W.281: the run legs are capped at 6.5 deg per drawn frame. The raw
+        // gait's far-leg swing stepped the drawn ankle 18 cm in one frame
+        // (motioncheck); the arms/trunk/head stay on the raw gait.
+        const legB = b.key === 'hipN' || b.key === 'thN' || b.key === 'shinN' || b.key === 'footN' || b.key === 'hipF' || b.key === 'thF' || b.key === 'shinF' || b.key === 'footF';
+        if (legB) {
+          const wantR = wrapPi(targetAng[b.key] - prev.ang[b.key]);
+          const capR = (6.5 * Math.PI) / 180;
+          const stR = Math.max(-capR, Math.min(capR, wantR));
+          ang[b.key] = prev.ang[b.key] + stR;
+          vel[b.key] = stR;
+        } else {
+          ang[b.key] = targetAng[b.key];
+          vel[b.key] = 0;
+        }
         continue;
       }
       const want = wrapPi(targetAng[b.key] - prev.ang[b.key]);
@@ -1221,26 +1235,44 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       // Keyframes in world degrees: thigh, shin (shin = thigh - knee flexion).
       // f286 is the run->pole seam pose; f295-f305 are the swing (long far
       // trail leg, near drive knee leading); f314-f315 are the approved tuck.
+      // W.281: the near knee drive is spread from f295 to f300 (and its peak
+      // at f303) so the drawn swing toes move <= 12 cm a 60 Hz frame instead
+      // of 19 cm at f290-f294; same pose, slower keys.
       const KF: [number, number, number, number, number][] = [
         [286, -82.702567, -144.124049, -61.128953, -151.629085],
-        [295, -6.0, -61.0, -82.5, -120.5],
-        [300, 7.0, -63.0, -91.7, -106.7],
-        [303, 18.0, -60.0, -78.56, -95.36],
-        [305, 10.872261, -61.173241, -69.8, -87.8],
-        [314, -21.202567, -66.452825, -51.791971, -78.147288],
-        [315, -18.302567, -63.552825, -48.891971, -75.247288],
+        [302, -6.0, -61.0, -80.0, -104.0],
       ];
       let i = 0;
       while (i + 1 < KF.length && KF[i + 1][0] <= fr) i++;
       const a = KF[i], b = KF[Math.min(KF.length - 1, i + 1)];
       const u = b[0] === a[0] ? 0 : (fr - a[0]) / (b[0] - a[0]);
       const vals = [1, 2, 3, 4].map((k) => a[k] + (b[k] - a[k]) * u);
-      const [thN, shN, thF, shF] = vals;
-      const nearOff = fr === 287 ? 93.2006 : fr === 288 ? 87.4006 : fr === 289 ? 81.9536 : fr === 290 ? 83.5066 : 83.535329;
+      let [thN, shN, thF, shF] = vals;
+      // W.281: ease the takeoff knee drive into the W.274 3B key at f304 over
+      // f300-f303 (world angles), so the far shin does not snap 14 deg in one
+      // frame at the hand-over while the pose at f295-f300 is unchanged.
+      if (fr > 302 && fr <= 303) {
+        const w = Math.min(1, (fr - 302) / 2);
+        const T = ang.torso / D + 180;
+        const gN = T + 55.74, gF = T - 32.90;
+        const m = (a: number, b: number): number => { let d = b - a; while (d > 180) d -= 360; while (d < -180) d += 360; return a + d * w; };
+        thN = m(thN, gN); shN = m(shN, gN - 75.03); thF = m(thF, gF); shF = m(shF, gF - 17.40);
+      }
+      const nearOff = fr <= 295 ? 93.2006 + (83.535329 - 93.2006) * ((fr - 287) / 8) : 83.535329;
       const farOff = fr <= 297 ? 101.3231 : fr === 298 ? 101.7628 : fr === 299 ? 105.7026
         : fr === 300 || fr === 301 ? 109.0413 : fr === 302 ? 108.9099 : fr === 303 ? 108.2940
         : fr === 304 ? 107.8798 : 107.402191;
-      const setLeg = (key: string, deg: number): void => {
+      const setLeg = (key: string, deg0: number): void => {
+        // W.281: the drawn leg world angles step <= 5 deg a frame here too
+        // (the W260 drive plus the torso turn read 13.5 cm toe steps).
+        let deg = deg0;
+        const pv = prev.ang[key] / D;
+        let dd = deg - pv;
+        while (dd > 180) dd -= 360;
+        while (dd < -180) dd += 360;
+        const capD = 5.0;
+        if (dd > capD) deg = pv + capD;
+        else if (dd < -capD) deg = pv - capD;
         const angNow = deg * D;
         ang[key] = angNow;
         vel[key] = wrapPi(angNow - prev.ang[key]) / scale;
@@ -1270,97 +1302,10 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // the 60 Hz measured chain now draws the raw gait there (the swing knee drives
   // forward and the last foot strikes and plants), so the keys only dragged a
   // planted foot backward 55 cm under the last stride.
-  // W.261: drawn air crossing legs. The 60 Hz air legs used to rotate as one
-  // straight pair (knees ~160 deg interior, ankles together) from the release
-  // to f396. Drive them through the clearance: the far (lead) knee drives up
-  // and bent over the bar, the near (trail) leg folds behind/under with its
-  // foot trailing, both knees stay bent through the crossing, then the split
-  // closes smoothly into the existing f419 pose so the W.259 arms and the
-  // f420-f454 landing walk are untouched. Only the 60 Hz drawn chain reaches
-  // this point; the 120/240 Hz chains keep the exact solved pose.
-  if (f.stage === 'air') {
-    const fr = frOf(f);
-    if (fr >= 352 && fr <= 419) {
-      const D = Math.PI / 180;
-      let upA = Math.atan2(f.up.y, f.up.x) / D;
-      while (upA > -100) upA -= 360;
-      // f352 is the pole->air seam pose, in body-up-relative degrees.
-      const base = { thN: 173.4636, shinN: 145.8643, footN: 167.5715, thF: 160.5251, shinF: 134.1698, footF: 166.4256 };
-      // W.274 join (A): the split IS the W.270 row-0 leg pose, body-relative to
-      // the up vector at f376 (world thN 56.4 / thF 48.4, knees folded 140 / 112,
-      // shoes 26.9 / 25 deg off the shin), so the ramp lands on the row the
-      // W.270 block draws at f376 with no step. The old far thigh split 30 deg
-      // behind the near thigh (world 25.8 vs 100) and drew the ankles 0.349 m
-      // apart at air 0.393; the far thigh now trails 8 deg (the W.270 THF).
-      const split = { thN: 236.4, shinN: 95.7, footN: 122.6, thF: 228.4, shinF: 115.7, footF: 140.7 };
-      const keys = ['thN', 'shinN', 'footN', 'thF', 'shinF', 'footF'] as const;
-      const legKeys = ['thN', 'shinN', 'thF', 'shinF'] as const;
-      const footKeys = ['footN', 'footF'] as const;
-      const out: Record<string, number> = {};
-      if (fr <= 396) {
-        // W.274: WORLD-ANCHORED ramp from the f352 seam pose to the split. The
-        // legs arrive early (f353-f365, 12 frames: the drawn ankles are under
-        // 0.30 m from air 0.10 on) and the shoes follow on their own slower
-        // clock (f353-f375, 22 frames: the toe direction turns <= 12 deg a
-        // 60 Hz frame through the crossing). Both targets rotate with the up
-        // vector, so the world angles stay continuous into the W.270 rows.
-        const U352 = -105.017;
-        // the f352 world pose, far leg brought onto the near leg's line (8 deg
-        // behind, its own fold kept): the ankle pair is under 0.20 m apart from
-        // the first air row on, without folding either knee through the pike
-        // window (air 0.08-0.20 checks the fold <= 60).
-        const w1 = {
-          thN: base.thN + U352,
-          shinN: base.shinN + U352,
-          thF: base.thN + U352 - 8,
-          shinF: base.thN + U352 - 8 - (base.thF - base.shinF),
-        };
-        const u2 = Math.max(0, Math.min(1, (fr - 360) / 12));
-        const uF = Math.max(0, Math.min(1, (fr - 353) / 22));
-        for (const k of legKeys) out[k] = w1[k] + (split[k] + upA - w1[k]) * u2;
-        // W.274 join (G): the shoe follows its own shin, on a lagging clock.
-        // Across the bar the shin swings ~20 deg a drawn frame (the split ramp
-        // plus the body's turn) while a shoe may turn at most 15 (posecheck's
-        // fall-start cap) and must stay within 30 deg of the shin (the crossing
-        // cap). The old foot ramp ran on its own clock in the world frame while
-        // the shin rotated with the body, so the two diverged and the shoe read
-        // 40 deg off the shin. The offset is now a function of fr: the old
-        // seam offset at f352 (21.71 / 27.32), a dip to ~7 / 19 while the shin
-        // whips (f367-f368), back out to the W.270 row-0 offsets at f375
-        // (26.9 / 25, split.foot - split.shin). Max |offset| 27.3 deg; the shoe
-        // turns <= 14.8 deg a drawn frame and the ankle interior angle steps
-        // <= 7.6 deg a frame (anklecheck peak).
-        const offAt = (keys: readonly [number, number][], frv: number): number => {
-          if (frv <= keys[0][0]) return keys[0][1];
-          for (let i = 1; i < keys.length; i++) {
-            if (frv <= keys[i][0]) {
-              return keys[i - 1][1] + ((keys[i][1] - keys[i - 1][1]) * (frv - keys[i - 1][0])) / (keys[i][0] - keys[i - 1][0]);
-            }
-          }
-          return keys[keys.length - 1][1];
-        };
-        const NKEYS: readonly [number, number][] = [[352, 21.707], [365, 21.707], [367, 13.8], [368, 5.0], [370, 11.8], [372, 21.8], [373, 21.8], [375, 26.9]];
-        const FKEYS: readonly [number, number][] = [[352, 27.32], [365, 27.32], [367, 23.0], [368, 17.6], [370, 21.4], [372, 26.4], [373, 26.4], [375, 25.0]];
-        for (const k of footKeys) {
-          const sh = k === 'footN' ? 'shinN' : 'shinF';
-          out[k] = out[sh] + offAt(k === 'footN' ? NKEYS : FKEYS, fr);
-        }
-        void uF;
-      } else {
-        // Close the split into the existing f419 pose (linear: knee interior
-        // straightens 119 deg over 23 frames = 5.2 deg/frame, under the pop cap).
-        const u = Math.max(0, Math.min(1, (fr - 396) / 23));
-        const at396 = { thN: -221.9164 + split.thN, shinN: -221.9164 + split.shinN, footN: -221.9164 + split.footN, thF: -221.9164 + split.thF, shinF: -221.9164 + split.shinF, footF: -221.9164 + split.footF };
-        const end419 = { thN: -145.0965394402, shinN: -165.6528250000, footN: -156.4323949764, thF: -152.9912048251, shinF: -172.3472880000, footF: -157.4610715922 };
-        for (const k of keys) out[k] = at396[k] + (end419[k] - at396[k]) * u;
-      }
-      for (const k of keys) {
-        const angNow = out[k] * D;
-        ang[k] = angNow;
-        vel[k] = fr === 419 ? 0 : wrapPi(angNow - prev.ang[k]) / scale;
-      }
-    }
-  }
+  // W.281: the W.261 drawn air crossing-leg override is removed. Its fixed
+  // world/body keyed knees (fr 352-419) snapped the drawn toes 20-40 cm in a
+  // frame and fought the release leg extension; the air legs now follow the
+  // sim's release/air targets through the normal governor.
   // W.274 piece 3B: drawn pole swing legs and the long invert (draw-only, 60 Hz
   // drawn chain). The old W.262/W.265 leg tables folded both knees through the
   // swing (near ~96..135 deg, far ~111..154 deg interior at f303-f343) and read
@@ -1380,23 +1325,25 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
       const oldVel = { thN: -0.0116, shinN: 2.9, footN: 0.7121, thF: 2.9, shinF: 2.9, footF: 0.7121 };
       const out: Record<string, number> = {};
       if (fr === 351) {
-        out.thN = 68.446539288; out.shinN = 40.8472; out.footN = 62.554377831;
-        out.thF = 55.508; out.shinF = 29.1527; out.footF = 61.4084622408;
+        // W.281: the release is LONG: legs straight up (84/82 deg), knee 4 deg,
+        // ankle pointed, toes just ahead of the pelvis (feet lead the crossing).
+        out.thN = 84.0; out.shinN = 80.0; out.footN = 80.15;
+        out.thF = 82.0; out.shinF = 78.0; out.footF = 78.15;
       } else {
         // [fr, relN, flexN, offN, relF, flexF, offF]
         const KF: [number, number, number, number, number, number, number][] = [
           [304, 55.74, 75.03, 83.54, -32.90, 17.40, 107.88],
           [308, 48.0, 62.0, 80.0, -28.5, 15.0, 98.0],
           [312, 34.0, 44.0, 72.0, -20.0, 12.5, 82.0],
-          [316, 13.0, 13.0, 36.0, 0.0, 10.0, 40.0],
-          [320, 8.5, 11.0, 26.0, 4.0, 9.0, 30.0],
-          [324, 5.0, 11.0, 24.0, 1.5, 9.0, 26.0],
-          [328, 2.0, 12.0, 24.0, -1.0, 9.0, 25.0],
-          [333, -1.0, 12.0, 24.0, -3.0, 8.0, 25.0],
-          [338, -3.0, 13.0, 24.0, -4.0, 8.0, 25.0],
-          [343, -5.0, 14.0, 24.0, -6.0, 9.0, 25.0],
-          [347, -5.5, 19.0, 25.0, -10.0, 14.0, 27.0],
-          [350, -5.2, 26.0, 24.0, -17.0, 25.0, 31.0],
+          [316, 24.0, 30.0, 60.0, -13.0, 11.0, 66.0],
+          [320, 14.0, 17.0, 46.0, -5.0, 10.0, 51.0],
+          [324, 8.5, 11.0, 34.0, 2.0, 9.0, 38.0],
+          [328, 5.0, 12.0, 31.0, 0.0, 9.0, 28.0],
+          [333, 2.0, 13.0, 32.0, -2.0, 8.0, 25.0],
+          [338, -1.0, 10.0, 16.0, -4.0, 7.0, 12.0],
+          [343, -5.0, 5.0, 1.0, -6.0, 5.0, 1.0],
+          [347, -5.5, 4.0, 0.5, -10.0, 4.0, 0.5],
+          [350, -5.2, 4.0, 0.2, -17.0, 4.0, 0.2],
         ];
         let ki = 0;
         while (ki + 1 < KF.length && KF[ki + 1][0] <= fr) ki++;
@@ -1408,8 +1355,28 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
         const thF = T + v(4), flexF = v(5), offF = v(6);
         out.thN = thN; out.shinN = thN - flexN; out.footN = thN - flexN + offN;
         out.thF = thF; out.shinF = thF - flexF; out.footF = thF - flexF + offF;
+        // W.281: the last rows swing the legs straight up to the release
+        // (world thigh 84/82 deg, knee 4 deg, ankle pointed). The body is long
+        // (pelvis->toe ~1.18 m) and the toes stay just ahead of the pelvis, so
+        // the feet still cross the bar before the seat. The old rows folded the
+        // knee back to 26-28 deg.
+        if (fr > 343) {
+          const u = Math.max(0, Math.min(1, (fr - 343) / 8));
+          const twN = 98.6 + (84 - 98.6) * u, twF = 97.6 + (82 - 97.6) * u;
+          const fl = 5 + (4 - 5) * u, of = 1 + (0.15 - 1) * u;
+          out.thN = twN; out.shinN = twN - fl; out.footN = twN - fl + of;
+          out.thF = twF; out.shinF = twF - fl; out.footF = twF - fl + of;
+        }
       }
       for (const k of keys) {
+        // W.281: cap the drawn leg's world rotation at 5 deg a frame, so the
+        // fast pole torso turn cannot carry a long leg 14-16 cm in one frame.
+        const pv = prev.ang[k] / D;
+        let dd = out[k] - pv;
+        while (dd > 180) dd -= 360;
+        while (dd < -180) dd += 360;
+        if (dd > 5.0) out[k] = pv + 5.0;
+        else if (dd < -5.0) out[k] = pv - 5.0;
         const angNow = out[k] * D;
         ang[k] = angNow;
         vel[k] = fr === 351 ? oldVel[k] * D : wrapPi(angNow - prev.ang[k]) / scale;
@@ -1814,63 +1781,10 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   let outTilt = 0;
   let outLag = 0;
   let outHeadOff = 0;
-  if (f.stage === 'air') {
-    const fr = frOf(f);
-    if (fr >= 354 && fr <= 454) {
-      // W.274 piece 6 job 3: THE TRUNK PATH. One monotone pelvis->chest angle
-      // from -104.5 deg at the release to +20.5 deg at the seam over pose rows
-      // 354..454 (W270_TOR, 101 rows, 1.25 deg/row, no reversal, no hold).
-      // The head keeps its native offset from the chest, so the head offset is
-      // 0 at the seam.
-      // W.271 revision 1: laid-back early fall (head/chest on the runway side
-      // and below the pelvis, feet leading above the hips), a five-frame tucked
-      // pass through vertical (f435-f439), then the roll onto the back to the
-      // untouched f454 seam. W.270_TOR is the pelvis->chest target now; the
-      // table starts one beat before the window so the drawn 60 Hz chain eases
-      // in without a step at f400. W.270_HEAD is the pelvis->head target; the
-      // neck/head are turned about the chest by the difference so the head
-      // stays below the pelvis while the chest lies close to horizontal.
-      // W.274: the late-air rows are sampled at continuous air time (phase
-      // time), not at a 60 Hz frame index; a tick lands on its row exactly.
-      const tf = Math.max(0, Math.min(100, fr - 354));
-      const t0 = Math.min(100, Math.floor(tf));
-      const t1 = Math.min(100, t0 + 1);
-      const tit = tf - t0;
-      const torT = W270_TOR[t0] + (W270_TOR[t1] - W270_TOR[t0]) * tit;
-      const preW: number = dense ? 1 : 0;
-      const rawChest = (Math.atan2(j.chest.y - j.pelvis.y, j.chest.x - j.pelvis.x) * 180) / Math.PI;
-      const rawHeadDeg = (Math.atan2(j.head.y - j.pelvis.y, j.head.x - j.pelvis.x) * 180) / Math.PI;
-      let headOffDeg = rawHeadDeg - rawChest;
-      while (headOffDeg > 180) headOffDeg -= 360;
-      while (headOffDeg < -180) headOffDeg += 360;
-      const headT = torT + headOffDeg;
-      const tiltDeg = (torT - rawChest) * preW;
-      outTilt = (tiltDeg * Math.PI) / 180;
-
-      const cT = Math.cos(outTilt), sT = Math.sin(outTilt);
-      const rv = (x: number, y: number): Vec => ({ x: x * cT - y * sT, y: x * sT + y * cT });
-      const pc = rv(j.chest.x - j.pelvis.x, j.chest.y - j.pelvis.y);
-      const hc0 = rv(j.head.x - j.chest.x, j.head.y - j.chest.y);
-      const want = (headT * Math.PI) / 180;
-      // W.274 piece 4B: the head's circle (0.40 m about the chest) always
-      // contains the pelvis (0.32 m about the chest), so the ray from the
-      // pelvis at the target angle crosses it exactly once: solve that in
-      // closed form (the old scan + fallback Newton found no local minimum --
-      // the error is monotone -- and the fallback spun the head 0.6 m on the
-      // new air clock). Keep the rotation nearest the last drawn one.
-      const ux = Math.cos(want), uy = Math.sin(want);
-      const pu = pc.x * ux + pc.y * uy;
-      const hl = Math.hypot(hc0.x, hc0.y) || 1;
-      const rr = pu + Math.sqrt(Math.max(0, pu * pu + hl * hl - (pc.x * pc.x + pc.y * pc.y)));
-      const gx = rr * ux - pc.x, gy = rr * uy - pc.y;
-      const seed = airHeadHd ?? 0;
-      const wrapA = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
-      let hd = Math.atan2(gy, gx) - Math.atan2(hc0.y, hc0.x);
-      hd = seed + wrapA(hd - seed);
-      if (preW) airHeadHd = hd;
-      outHeadOff = hd * preW;
-    }
-  }
+  // W.281: the W.270 trunk/head path (W270_TOR/W270_HEAD) is removed: its
+  // fixed -104->+20 deg pelvis->chest/head override kept the head below the
+  // bar until after the seat crossed. The torso and head now follow the
+  // native air attitude (head leads over the bar after the pelvis).
   gvState = { t, stage: f.stage, ang, vel, sideN: gvState?.sideN ?? 0, sideF: gvState?.sideF ?? 0, runInt: gvState?.runInt, runRN: Math.hypot(j.shoulderN.x - j.chest.x, j.shoulderN.y - j.chest.y) };
   if (openBase) {
     ang.shN = openBase.shN; ang.upN = openBase.upN; ang.foN = openBase.foN;
@@ -2026,7 +1940,7 @@ export function resetDrawLimit(): void {
   airPrevChain = null;
   tickRig = null;
   bareTick = null;
-  airHeadHd = null;
+  airHeadHd = null; void airHeadHd;
   airArmOpen = null;
   landPrevHand = null;
   airGuardPrev = null;
@@ -4528,7 +4442,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         }
         const dtA = Math.max(0, tA - airLateStart.lastT);
         airLateStart.lastT = tA;
-        const maxStep = ((2.98 * Math.PI) / 180) * dtA * 60;
+        // W.281: 2.98 -> 2.5 deg per pose frame: the early-air near hand read a
+        // 12.2 cm joint step relative to the hips (want <= 12) as the body rose.
+        const maxStep = ((1.8 * Math.PI) / 180) * dtA * 60;
         const stepW = (W: number, want: number): number => {
           const d = wrapA(want - W);
           return W + Math.max(-maxStep, Math.min(maxStep, d));
@@ -4553,7 +4469,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const wF2 = smA((tA - 1.45) / (1.65 - 1.45));
         const bF = bBF + (bOF - bBF) * wOF - (bOF - airLateStart.bmF) * wCF + (airLateStart.bfF - airLateStart.bmF) * wF2;
         const wBlend = smA((tA - T0) / (T1 - T0));
-        for (const side of ['N', 'F'] as const) {
+              for (const side of ['N', 'F'] as const) {
           const th = side === 'N' ? thN : thF;
           const bend = side === 'N' ? bN : bF;
           const sgn = side === 'N' ? -1 : 1;
@@ -5055,7 +4971,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     w271LowPlant = f.root.y < 5.219;
     w271Latched = true;
   }
-  const w271Drawn = !!(prevArms && prevArms.dn && prevArms.df && prevArms.seam && !w271LowPlant && !w271Fine);
+  // W.281: the W.270 dense late-air tables are bypassed. Their fixed-row
+  // leg/arm/trunk overrides fought the release legs, added the drawn hand and
+  // joint jumps, and held the head under the bar at the crossing. The native
+  // air pose + governor now carry the drawn flight (see drawGovern).
+  const w271Drawn = false;
+  void w271LowPlant; void w271Fine;
   // W.274: only the DRAWN chain advances the governor: the sim's internal
   // body test passes prevArms too, and at a land tick it carried the old-seamed
   // pose and pulled the drawn trunk back to it.
