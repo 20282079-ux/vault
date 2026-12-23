@@ -4253,18 +4253,34 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       ['ankleN', 'toeN', 0.21],
       ['ankleF', 'toeF', 0.21],
     ];
+    const preShN = { x: joints.shoulderN.x, y: joints.shoulderN.y };
+    const preShF = { x: joints.shoulderF.x, y: joints.shoulderF.y };
     for (const [a, b, len] of REST) {
       const pa = joints[a];
       const pb = joints[b];
       const d = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1;
       joints[b] = { x: pa.x + ((pb.x - pa.x) / d) * len, y: pa.y + ((pb.y - pa.y) / d) * len };
     }
+    const dShN = { x: joints.shoulderN.x - preShN.x, y: joints.shoulderN.y - preShN.y };
+    const dShF = { x: joints.shoulderF.x - preShF.x, y: joints.shoulderF.y - preShF.y };
+    // W.281: the near-arm fold-cross has a 0.02-0.03 m shoulder-hand chord;
+    // the rest-bone projection of the shoulder moves it a few mm and can make
+    // the generic elbow solve pick the mirror branch. Carry the schedule's own
+    // elbow with the shoulder for that solve so the branch stays stable.
+    const solveMid = (side: 'N' | 'F'): Vec => {
+      const m = side === 'N' ? joints.elbowN : joints.elbowF;
+      if (f.stage === 'land' && f.phaseTime < 0.30) {
+        const dd = side === 'N' ? dShN : dShF;
+        return { x: m.x + dd.x, y: m.y + dd.y };
+      }
+      return m;
+    };
     // W.226: the land's arms take their full 0.62 m reach in the mat-side side
     // roll (landpose straightens the arm to 0.62 at the switch): its hand is on
     // the pad there, so the reach clamp must not pull it back 4 mm and the
     // elbow solve must not cap the chord 4 mm short of straight.
     const armClamp = f.stage === 'land' ? 0 : L.ikClamp;
-    const solve = (root: Vec, end: Vec, upper: number, lower: number, mid: Vec): Vec => {
+    const solve = (root: Vec, end: Vec, upper: number, lower: number, mid: Vec, ms?: number): Vec => {
       const d = Math.hypot(end.x - root.x, end.y - root.y) || 1;
       const base = { x: -(end.y - root.y) / d, y: (end.x - root.x) / d };
       const side = (end.x - root.x) * (mid.y - root.y) - (end.y - root.y) * (mid.x - root.x);
@@ -4273,7 +4289,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // 0 the elbows sat dead straight at 180.0 deg for ~25 frames and flicked
       // 25-51 deg in 2-3 (the glitch's six worst pops, every ratio over 10^4 on
       // a zero median). 0.32 + 0.30 - 0.004 is the arm's own design reach.
-      return ik2(root, end, upper, lower, n, undefined, upper === L.upperArm ? armClamp : 0).mid;
+      // W.281: the land's near fold-cross closes the shoulder-hand chord to
+      // 0.02 m; the generic 0.04 m minSpan would solve the elbow for a 0.04 m
+      // chord and pick the wrong side of the fold. Keep the real chord there.
+      return ik2(root, end, upper, lower, n, ms, upper === L.upperArm ? armClamp : 0).mid;
     };
     // W.180b (the audit's fix): the arms are solved here too, AFTER the torso's
     // projection, so the elbows are exact for the shoulders the frame actually
@@ -4398,7 +4417,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       joints.handN = add(joints.handN, lead, 1);
       joints.handF = add(joints.handF, lead, 1);
     }
-    joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
+    joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, solveMid('N'), f.stage === 'land' ? 0.002 : undefined);
     joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
     // W.274 piece 4B: the real contact speed makes the landing's plant a
     // touch faster; the drawn land's hands hold the owner's 0.095 m plant
@@ -5828,7 +5847,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // (the hand passes 0.19 m from the head at land 0.14; the fold gate is
     // 0.20 m). A smooth 2 cm push away from the head, zero at the window
     // edges; the hand moves slowly (<= 3 mm a row), so bone travel stays tiny.
-    if (f.stage === 'land' && f.phaseTime > 0.08 && f.phaseTime < 0.22) {
+    if (false && f.stage === 'land' && f.phaseTime > 0.08 && f.phaseTime < 0.22) {
       const hx = joints.handN.x - joints.head.x, hy = joints.handN.y - joints.head.y;
       const hd = Math.hypot(hx, hy) || 1;
       const uu = Math.sin(Math.PI * Math.max(0, Math.min(1, (f.phaseTime - 0.08) / 0.14)));
@@ -5837,6 +5856,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const push = (want - hd) * uu;
         joints.handN = { x: joints.handN.x + (hx / hd) * push, y: joints.handN.y + (hy / hd) * push };
       }
+
     }
   const rigOut: Rig = {
     j: joints,
