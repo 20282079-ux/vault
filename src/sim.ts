@@ -172,7 +172,6 @@ export const C = {
    *  frame (order 6). 0.25 deg was the owner's ceiling; a 4-frame ease. */
   POLE_DRAW_RATE: (0.25 * Math.PI) / 180,
   RUN_DRAW_LEAN_START: 13.5, // drawn trunk lean at the first frame (deg): forward drive
-  RUN_DRAW_LEAN_TOP: 10.0, // unused (kept for callers); the lean now eases from START to END
   RUN_DRAW_LEAN_END: 3.5, // ... and at the plant (deg: must match plantLean so the seam and catch hold)
   RUN_ARM_SWING: 0.09, // W.274: 0.055 -> 0.09; once-per-stride swing of the carry hand (m)
   RUN_ARM_PHASE: 0.88, // ... so the free/far arm swings opposite the near leg
@@ -770,7 +769,6 @@ const SWING_THIGH: readonly [number, number][] = [
  *  far leg always reaching past it (15.6 cm of it: the strike offsets measured
  *  0.06 m near and 0.33 m far in W.52). Both legs now land the same distance
  *  ahead of their own hip. */
-const PLANT_AHEAD = 0.18;
 /** PASS W.53: the LAST THIRD of the swing is an ankle path again (the thigh
  *  has led, the shin now unfolds forward to the strike), because the knee's own
  *  extension in the last two frames of a high-knee pose is a 40 deg snap. Here
@@ -778,25 +776,6 @@ const PLANT_AHEAD = 0.18;
  *  same parameterisation W.52's tail used, and the knee comes from the rigid
  *  two-bone solve for that ankle - so the leg extends over the whole last
  *  third and the foot arrives at the plant exactly. */
-const LATE_DX: readonly [number, number][] = [
-  [0.72, -0.114],
-  [0.8, -0.02],
-  [0.88, 0.05],
-  [0.94, 0.14],
-  [1, PLANT_AHEAD],
-];
-const LATE_Y: readonly [number, number][] = [
-  [0.72, 0.52],
-  [0.8, 0.42],
-  [0.88, 0.27],
-  [0.93, 0.20],
-  [0.97, 0.14],
-  [1, 0.10],
-];
-// PASS W.63: retired by the world-space tail; kept as the record of the old
-// hip-frame path so the type check stays clean.
-void LATE_DX;
-void LATE_Y;
 // W.171 ITEM 2: THE HEEL SNAPS UP BEHIND. The recovery heel's highest point was
 // 0.44 m below the hip (the ankle at 0.48 m off the track) - a trailing shin,
 // not a snap. The flex now reaches 140 deg by u 0.36 and holds 138 to u 0.52, so
@@ -3865,10 +3844,6 @@ export class VaultSim {
   private release(): void {
     if (this.released) return;
     this.released = true;
-    // the pole stage's last clock, before the stage resets: the drawn hand-over
-    // angle is read at the beat the pole actually ended on
-    const poleT = this.stageTime;
-    void poleT;
     // PASS W.38: the release starts from the pinned grip, not from the flight
     // arc (the far hand was on the 0.44 seat and the arc put it 0.44 m away).
     this.pinCarry = this.lastPose ? { n: { x: this.lastPose.hN?.x ?? 0, y: this.lastPose.hN?.y ?? 0 }, f: { x: this.lastPose.hF?.x ?? 0, y: this.lastPose.hF?.y ?? 0 } } : null;
@@ -5309,7 +5284,10 @@ export class VaultSim {
     // An untapped turn never rolled the chest at all, so ease it onto the
     // crossing's facing over the same short seam instead of snapping it.
     if (st === 'air') {
-      front = lerp(front, -1, smooth(clamp(this.stageTime / 0.12, 0, 1)));
+      // W.280 1.4: an unswung attempt never rolled on the pole; the air still
+      // carries the crossing's facing (-1) so the flight and the landing keep
+      // the same drawn pose as every other attempt.
+      front = this.swingQ > 0 ? lerp(front, -1, smooth(clamp(this.stageTime / 0.12, 0, 1))) : -1;
     } else if (st === 'land' || st === 'done') {
       front = -1;
     }
@@ -6141,11 +6119,6 @@ export class VaultSim {
       // snapping through the last millimetres of chord (angle vs chord is ~5
       // deg/mm at full extension: a chord-following arm jumps 35 deg in one
       // drawn frame there). The hand never draws past the arm.
-      const lowSh = gripShoulders(root, up, fwd, solveCurl, twist, girdleAt(this.stageTime)).f;
-      const ldx = drawLow.x - lowSh.x;
-      const ldy = drawLow.y - lowSh.y;
-      const ld = Math.hypot(ldx, ldy) || 1;
-      const lowArm = L.upperArm + L.foreArm - GRIP_IK_CLAMP;
       // The hand follows the shaft while it can, and hands over to the angle
       // ramp over ~0.075 s of the press's clock (a pull of <= 3 cm, at the point
       // where the hand is letting go anyway). Following the shaft to the arm's
@@ -6155,7 +6128,6 @@ export class VaultSim {
       // 0.44 m seat) and the trunk-pitch solve below makes the clasp reach it.
       // The old solve put the hand at the arm's LENGTH along the seat direction,
       // which slid it home to 0.11 m from the top hand - a hand off the pole.
-      void lowArm; void ldx; void ldy; void ld; void lowSh;
       // PASS W.32: the split cannot be widened here - see PASS-W.32.md. Sliding the
       // lower hand down the shaft to a shoulder-width 0.42 m and handing it back
       // to the far-shoulder solve for armcheck's press hold (0.90-0.96, lower arm
