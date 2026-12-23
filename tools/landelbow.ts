@@ -127,7 +127,7 @@ console.log(
 );
 if (problems.length) {
   console.log(`\n=== LANDELBOW FAIL (${problems.length}) ===`);
-  for (const p of problems.slice(0, 12)) console.log(` - ${p}`);
+  for (const p of problems) console.log(` - ${p}`);
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 } else {
   console.log('\n=== LANDELBOW PASS: the owner\'s limits hold on the one instrument ===');

@@ -2115,7 +2115,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // W.274: one row per tick, keyed by the tick alone: a stage change inside
     // a tick (the air starts at t=5.8708, mid tick 352) must not build a second
     // row for the same tick. The first drawn build in the tick is its row.
-    if (tickRig && tickRig.tick === fTick && fT >= tickRig.t - 1e-9) return tickRig.rig;
+    // entering land is a new row even inside the tick: a land frame must draw
+    // the land pose, not the cached air row it swapped from (W.281).
+    if (tickRig && tickRig.tick === fTick && fT >= tickRig.t - 1e-9 && !(f.stage === 'land' && tickRig.stage !== 'land')) return tickRig.rig;
     if (!tickRig && bareTick && bareTick.tick === fTick && bareTick.t === fT) {
       tickRig = bareTick;
       return bareTick.rig;
@@ -3711,14 +3713,28 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const hx = head.x - neck.x, hy = head.y - neck.y;
       const hr = Math.hypot(hx, hy) || 1e-6;
       const a0 = Math.atan2(hy, hx);
-      const tx = up.x * 0.230 + fwd.x * 0.034;
-      const ty = up.y * 0.230 + fwd.y * 0.034;
+      const tx = up.x * 0.21869 + fwd.x * 0.07782;
+      const ty = up.y * 0.21869 + fwd.y * 0.07782;
       const a1 = Math.atan2(ty, tx);
       let da = a1 - a0;
       while (da > Math.PI) da -= 2 * Math.PI;
       while (da < -Math.PI) da += 2 * Math.PI;
       const a = a0 + da * wH;
       head = { x: neck.x + Math.cos(a) * hr, y: neck.y + Math.sin(a) * hr };
+      // W.281: after the finish, ease the last few degrees back toward the
+      // lower-crown lay-out as the body turns onto the foam (contact crown).
+      const wS = Math.max(0, Math.min(1, (f.phaseTime - 1.63) / 0.11));
+      if (wS > 0) {
+        const sS = wS * wS * (3 - 2 * wS);
+        const tx2 = up.x * 0.2142 + fwd.x * 0.0892;
+        const ty2 = up.y * 0.2142 + fwd.y * 0.0892;
+        const a2 = Math.atan2(ty2, tx2);
+        let d2 = a2 - a1;
+        while (d2 > Math.PI) d2 -= 2 * Math.PI;
+        while (d2 < -Math.PI) d2 += 2 * Math.PI;
+        const aS = a + d2 * sS;
+        head = { x: neck.x + Math.cos(aS) * hr, y: neck.y + Math.sin(aS) * hr };
+      }
     }
   }
 
@@ -4392,7 +4408,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // prevArms (one chain per caller).
     if (f.stage === 'land') {
       if (drawn && f.phaseTime < 0.55) {
-        const capN = f.phaseTime < 0.10 ? 0.094 : 0.05;
+        const capN = 0.15;
         if (landPrevHand && f.time - landPrevHand.t > 1e-6 && f.time - landPrevHand.t < 0.02) {
           // W.274 join: the near arm leaves the air's last pose (the seam
           // pose, landed on row 0) and eases into the landing schedule's own
@@ -4409,7 +4425,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const th0 = Math.atan2(landPrevHand.eN.y - sN.y, landPrevHand.eN.x - sN.x);
           const ps0 = Math.atan2(landPrevHand.n.y - landPrevHand.eN.y, landPrevHand.n.x - landPrevHand.eN.x);
           const dTh = wrapPi(thT - th0), dPs = wrapPi(psT - ps0);
-          const lim = (11 * Math.PI) / 180;
+          const lim = (30 * Math.PI) / 180;
           const poseAt = (k: number): { th: number; ps: number; el: Vec; ha: Vec } => {
             const th = th0 + dTh * k, ps = ps0 + dPs * k;
             const el = { x: sN.x + Math.cos(th) * L.upperArm, y: sN.y + Math.sin(th) * L.upperArm };
@@ -4779,11 +4795,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const wFF = Math.max(0, Math.min(1, (t - 0.20) / (0.44 - 0.20)));
       if (wU > 0 || wFN > 0 || wFF > 0) {
         const chestJ = joints.chest;
-        const tgtN = { x: chestJ.x + up.x * -0.30 + fwd.x * 0.22, y: chestJ.y + up.y * -0.30 + fwd.y * 0.22 };
+        const tgtN = { x: chestJ.x + up.x * -0.285 + fwd.x * 0.155, y: chestJ.y + up.y * -0.285 + fwd.y * 0.155 };
         // W.274 join (E/F): the far hand takes the same forward/up pose as the
         // near hand (0.10 m apart along fwd), not the old chest+0.556*up target
         // that sat on the head and crossed the bar plane after the near shoulder.
-        const tgtF = { x: chestJ.x + up.x * -0.26 + fwd.x * 0.32, y: chestJ.y + up.y * -0.26 + fwd.y * 0.32 };
+        const tgtF = { x: chestJ.x + up.x * -0.205 + fwd.x * 0.255, y: chestJ.y + up.y * -0.205 + fwd.y * 0.255 };
         const wrapA = (a: number): number => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
         const solveAB = (sh: Vec, ha: Vec, side: number): { u: number; bend: number } => {
           const dx = ha.x - sh.x, dy = ha.y - sh.y;
