@@ -844,6 +844,12 @@ const PH_F: number[] = [25.42, 19.85, 17.1159, 20.6139, 24.1118, 27.6098, 31.107
   const c29 = chordOf(b29);
   const th29 = 180 + Math.asin(0.275 / c29) / D - alphaOf(b29);
   for (let i = 21; i <= 29; i++) th[i] = 153 + ((th29 - 153) * (i - 20)) / 9;
+  // W.281: the forearm clears the trunk's axis at land 0.225: lower the
+  // upper arm 2.3 deg through rows 13-20 (keeps the drawn shoulder joint steps
+  // inside the arrival cap) and ease the offset back to zero by row 29 (late
+  // cap 3 deg/frame); the skin row 29 is unchanged.
+  for (let i = 13; i <= 20; i++) th[i] -= 2.3;
+  for (let i = 21; i <= 29; i++) th[i] -= (2.3 * (29 - i)) / 9;
   for (let i = 30; i <= 56; i++) {
     const relY = -0.275 + (-0.2865 + 0.275) * ((i - 29) / 27);
     const c = chordOf(be[i]);
