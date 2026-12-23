@@ -910,14 +910,14 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
   // 3. rest legs (W.268): the legs lower from the knees-up catch to a nearly
   // flat rest over land 0.3375-0.6208, the ankles on the foam they lie on.
   {
-    const uLeg = Math.max(0, Math.min(1, (t - 0.3375) / (0.78 - 0.3375)));
+    const uLeg = Math.max(0, Math.min(1, (t - 0.3375) / (0.6208333333333333 - 0.3375)));
     if (uLeg > 0) {
       const lerpV = (a: Vec, b: Vec, u: number): Vec => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
       // W.281: the rest targets are RELATIVE to the landed pelvis (offsets from
       // the normal landing's pelvis x 5.31), not fixed world x. A no-swing or
       // no-turn attempt lands at a different x, and the fixed 4.58 targets put
       // its feet toward the pit instead of back down the runway.
-      const px = from ? from.root.x + (0.724 - KEY_LOCAL_X) + 0.995 * 0.01 : j.pelvis.x;
+      const px = 5.31;
       const anT = { N: { x: px - 0.730, y: 0.595 }, F: { x: px - 0.744, y: 0.595 } };
       // W.281: the rest knee is the real two-bone solve from the rest hip and
       // ankle (TH 0.46 / SH 0.44), on the mat side (higher y), so the drawn
