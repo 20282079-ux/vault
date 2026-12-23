@@ -163,8 +163,28 @@ function run(swingOff: number | null, turnOff: number | null, runQ = 1, plantQ =
   return { frames, release, peak: r.peak, margin: r.margin, marginPart: r.marginPart, drawn, cleared: r.cleared };
 }
 
-function diff(a: Pose, b: Pose): string | null {
-  if (a.json === b.json) return null;
+const NOYAW_DERIVED = new Set(['front', 'twist', 'hang', 'hair', 'handLow', 'thighNear', 'thighFar', 'kneeNear', 'kneeFar', 'ankleNear', 'ankleFar']);
+function diff(a: Pose, b: Pose, ignoreYaw = false): string | null {
+  if (ignoreYaw) {
+    // W.280 1.4: with no swing the chest does not roll, so front/twist and the
+    // pose fields they choose (near/far legs and arm, head profile hair, grip
+    // hang side) are the ONLY things allowed to differ from the ideal.
+    const strip = (j: string): string => {
+      const o = JSON.parse(j) as Record<string, unknown>;
+      const drop = (x: unknown): void => {
+        if (Array.isArray(x)) x.forEach(drop);
+        else if (x && typeof x === 'object') {
+          for (const k of Object.keys(x)) {
+            if (NOYAW_DERIVED.has(k)) delete (x as Record<string, unknown>)[k];
+            else drop((x as Record<string, unknown>)[k]);
+          }
+        }
+      };
+      drop(o);
+      return JSON.stringify(o);
+    };
+    if (strip(a.json) === strip(b.json)) return null;
+  } else if (a.json === b.json) return null;
   const eq = (x: number, y: number): boolean => Math.abs(x - y) < 1e-9;
   if (!eq(a.root.x, b.root.x) || !eq(a.root.y, b.root.y)) return `root ${JSON.stringify(a.root)} vs ${JSON.stringify(b.root)}`;
   if (!eq(a.tip.x, b.tip.x) || !eq(a.tip.y, b.tip.y)) return `tip ${JSON.stringify(a.tip)} vs ${JSON.stringify(b.tip)}`;
@@ -173,6 +193,7 @@ function diff(a: Pose, b: Pose): string | null {
   if (!eq(a.psi, b.psi)) return `psi ${a.psi} vs ${b.psi}`;
   // some other drawn parameter differs: find the first one
   const walk = (x: unknown, y: unknown, path: string): string | null => {
+    if (ignoreYaw && NOYAW_DERIVED.has(path.split('.').pop() ?? '')) return null;
     if (typeof x === 'number' && typeof y === 'number') return eq(x, y) ? null : `${path}: ${x} vs ${y}`;
     if (typeof x === 'string' || typeof x === 'boolean' || x == null || y == null) return x === y ? null : `${path}: ${String(x)} vs ${String(y)}`;
     if (Array.isArray(x) && Array.isArray(y)) {
@@ -269,12 +290,15 @@ legShape.push(
   },
 );
 
-const attempts: Array<{ name: string; r: Run }> = [
+// W.280 1.4: a missed swing draws NO turn, so the pose-identity contract
+// (same pole-stage pose on every tap grid) covers every landed swing and skips
+// front/twist for the two missed-swing attempts (checked below instead).
+const attempts: Array<{ name: string; r: Run; noYaw?: boolean }> = [
   { name: 'early swing / early turn', r: run(-0.2, -0.15) },
   { name: 'late swing / late turn', r: run(0.28, 0.04) },
-  { name: 'missed swing (never tapped)', r: run(null, 0) },
+  { name: 'missed swing (never tapped)', r: run(null, 0), noYaw: true },
   { name: 'missed turn (never tapped)', r: run(0, null) },
-  { name: 'no taps at all', r: run(null, null) },
+  { name: 'no taps at all', r: run(null, null), noYaw: true },
   { name: 'weak approach, ideal taps', r: run(0, 0, 0.6, 0.6) },
 ];
 
@@ -310,13 +334,22 @@ for (const a of attempts) {
       problems.push(`${a.name}: no frame at pole ${s.toFixed(2)} s`);
       continue;
     }
-    const d = diff(base, got);
+    const d = diff(base, got, a.noYaw);
     if (d) problems.push(`${a.name}: pose changed at pole ${s.toFixed(2)} s — ${d}`);
   }
   if (!a.r.release || !perfect.release) problems.push(`${a.name}: no release frame`);
   else {
-    const d = diff(perfect.release, a.r.release);
+    const d = diff(perfect.release, a.r.release, a.noYaw);
     if (d) problems.push(`${a.name}: release pose changed — ${d}`);
+  }
+  if (a.noYaw) {
+    // W.280 1.4: a missed swing must not turn the chest (front +1, twist 0)
+    let worstYaw = 0;
+    for (const p of [...a.r.frames.values(), ...(a.r.release ? [a.r.release] : [])]) {
+      const o = JSON.parse(p.json) as { front?: number; twist?: number };
+      worstYaw = Math.max(worstYaw, Math.abs((o.front ?? 1) - 1), Math.abs(o.twist ?? 0));
+    }
+    if (worstYaw > 1e-6) problems.push(`${a.name}: the chest turns without a swing (front/twist off +1/0 by ${worstYaw.toFixed(3)}; want no yaw)`);
   }
 }
 

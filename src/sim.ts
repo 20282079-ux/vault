@@ -2420,6 +2420,8 @@ export class VaultSim {
   private drawnRoot = { x: 0, y: 0 };
   /** W.163b: the physics step counter and the press push's own state. */
   private stepSeq = 0;
+  /** W.280 1.2: fixed substeps in the last step() call (1 = 240 Hz caller). */
+  private callSubsteps = 1;
   private dxS = 0;
   private dxStart = -1;
   private dxStep = -1;
@@ -3949,7 +3951,13 @@ export class VaultSim {
     const MISS_PEN = [0.015, 0.015, 0.295, 0.195]; // run, plant, swing, turn
     const missPenalty = qs.reduce((sum, q, i) => sum + (q <= 0 ? MISS_PEN[i] : 0), 0);
     const bTaps = Math.max(0, bMin - missPenalty);
-    const power = C.POWER_FLOOR + (1 - C.POWER_FLOOR) * bTaps;
+    // W.280 1.1: THE LADDER'S CEILING. The plan, the grip and the hand-over
+    // tables stop at 6.30 m (PLAN_MAX_BAR 6.15 + the 0.25 m bar-over-grip
+    // model). Above that there is no modelled vault: the launch sheds power
+    // over 6.30-6.35 m (1 -> 0: 6.31 -> 0.8, 6.35+ -> 0) so a bar over the ceiling is a plain miss
+    // instead of extrapolated height. Bars <= 6.30 m are untouched.
+    const ceilK = clamp((6.35 - C.BAR_H) / 0.05, 0, 1);
+    const power = (C.POWER_FLOOR + (1 - C.POWER_FLOOR) * bTaps) * ceilK;
     // The lock-out's work goes into the CM's rise; the forward carry is the
     // pole's own. A mistimed attempt delivers less of both — lower and shorter,
     // the same practiced pose.
@@ -3961,7 +3969,7 @@ export class VaultSim {
     // Both are gated by the same power the taps feed, so a mistimed vault is
     // the same pose launched lower and shorter.
     // PASS V.1: the apex the bar asks for, measured off the BAR, not the hand.
-    const riseNeed = Math.max(0, C.BAR_H + this.plan.rise - this.cm.y);
+    const riseNeed = Math.max(0, Math.min(C.BAR_H, PLAN_MAX_BAR) + this.plan.rise - this.cm.y);
     const planVy = Math.sqrt(2 * C.G * riseNeed);
     const vyRel = Math.max(planVy, v.y + dv);
     // PASS W.7: THE CROSSING IS AT THE APEX, for every launch.
@@ -3974,7 +3982,13 @@ export class VaultSim {
     // event for a perfect vault and for a mistimed one alike. (power = 1 on the
     // ideal vault, so that vault's crossing is bit-for-bit unchanged.)
     v.y = vyRel * power;
-    const tApex = Math.max(0.05, v.y / C.G);
+    // W.280 1.3: a missed-tap vault is a PLAIN miss. Its launch is weak, so the
+    // carry waits a little longer before the bar's plane: the body reaches the
+    // plane on the way DOWN (0.4-0.8 m under it) instead of crossing in the
+    // first 0.05 s while it is still inverted. A GOOD-or-better launch is
+    // untouched (floor 0.05 below power 0.6).
+    const tFloor = 0.05 + 0.35 * smooth(clamp((0.6 - power) / 0.4, 0, 1));
+    const tApex = Math.max(tFloor, v.y / C.G);
     const planVx = (C.BAR_X + 0.06 - this.cm.x) / tApex;
     // PASS W.7: the carry is ALWAYS the one the apex asks for. The old branch
     // kept the swing's own speed (times `power`) whenever that looked high
@@ -4926,7 +4940,11 @@ export class VaultSim {
       // clock), never the player's tap: formcheck's contract is that a tap
       // grid may not touch the drawn pose, so the yaw is identical on every
       // attempt and no tap can add or remove a turn.
-      const k = piecewise(POLE_YAW, this.stageTime / this.clockK);
+      // W.280 1.4: THE YAW IS EARNED BY THE SWING. A swing that was never
+      // tapped (swingQ <= 0) does not turn the athlete: the chest stays square
+      // on the runway side (front +1, twist 0) through the pole and the
+      // release. A landed swing (any quality) draws the same authored roll.
+      const k = this.swingQ > 0 ? piecewise(POLE_YAW, this.stageTime / this.clockK) : 0;
       this.chestK = Math.max(this.chestK, k);
       return Math.PI * this.chestK;
     }
@@ -7798,29 +7816,31 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       // release root measured over 4.60..6.00: linearly bar-relative to the
       // 4.90 constants (x +0.018/m, y +0.984/m, within 1.5 cm at 4.6 and
       // 5.5). At 4.90 this is the curve W.227 authored, to the millimetre.
+      // W.280 1.2: THE HAND-OVER ENDS ON THE SOLVE ROOT. The W.227 cubic used
+      // hard-coded end constants (the 4.90 m solve root extrapolated linearly
+      // with the bar): at every other bar the live root sat up to 0.15 m away
+      // and the drawn root jumped on the last cubic frame. The end point and
+      // slope now come from the measured solve root at B on the ladder
+      // (tools/ladder.ts guards the hand-over step at 4.60, 4.90, 5.50, 6.00).
       const A = C.TURN_IDEAL - 0.0525749;
       const B = A + 1 / 6;
       {
         const bt = this.stageTime;
         if (bt > A && bt < B) {
-          const u = (bt - A) / (B - A);
-          const u2 = u * u;
-          const u3 = u2 * u;
-          const h00 = 2 * u3 - 3 * u2 + 1;
-          const h10 = u3 - 2 * u2 + u;
-          const h01 = -2 * u3 + 3 * u2;
-          const h11 = u3 - u2;
           const T = B - A;
+          const u = (bt - A) / T;
+          const h00 = 2 * u * u * u - 3 * u * u + 1;
+          const h10 = u * u * u - 2 * u * u + u;
+          const h01 = -2 * u * u * u + 3 * u * u;
+          const h11 = u * u * u - u * u;
           const chainAtA = w228RootAt(Math.max(0.0041, A - 1e-4), A);
-          const off = poleFoldOffset(bt);
           const sx = chainAtA ? chainAtA.x : 0.4267064;
           const sy = chainAtA ? chainAtA.y : 4.9680373;
-          const dB = C.BAR_H - 4.9;
-          const ex = 1.2155757 + 0.0178 * dB;
-          const ey = 5.3484133 + 0.9836 * dB;
+          const off = poleFoldOffset(bt);
+          const e = hbEnd(C.BAR_H, this.callSubsteps > 1);
           f.root = {
-            x: h00 * sx + h10 * T * 6.0256156 + h01 * ex + h11 * T * 2.2354071 + off.x,
-            y: h00 * sy + h10 * T * 5.2399845 + h01 * ey + h11 * T * 0.4 + off.y,
+            x: h00 * sx + h10 * T * 6.0256156 + h01 * e.x + h11 * T * e.vx + off.x,
+            y: h00 * sy + h10 * T * 5.2399845 + h01 * e.y + h11 * T * e.vy + off.y,
           };
         }
       }
@@ -8297,6 +8317,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // is a variable dt - the exact bug this clock exists to remove
     let n = Math.floor((this.stepAcc + 1e-9) / H);
     if (n > 40) n = 40;
+    this.callSubsteps = n;
     for (let i = 0; i < n; i++) this.stepFixed(H);
     this.stepAcc = Math.max(0, this.stepAcc - n * H);
     if (n === 0) {
@@ -8786,6 +8807,73 @@ export interface Plan {
   psiRel: number;
 }
 
+/** W.280 1.1: the plan's launch is solved for a bar no higher than this, so a
+ *  bar above 6.15 m (the ladder tops at 6.00) can never clear. */
+const PLAN_MAX_BAR = 6.15;
+/** W.280 1.2: the drawn solve root at the hand-over end B, measured on the
+ *  ladder: [bar, x, y, vx, vy]. Linear between rungs; clamped outside. */
+const HB_TABLE: readonly (readonly [number, number, number, number, number])[] = [
+  [4.6, 1.2341, 5.0449, 2.04, -0.17],
+  [4.7, 1.2267, 5.1433, 2.10, -0.18],
+  [4.8, 1.2416, 5.2413, 2.22, -0.19],
+  [4.9, 1.2398, 5.3394, 2.36, -0.24],
+  [5.0, 1.2608, 5.4374, 2.39, -0.24],
+  [5.1, 1.2632, 5.5355, 2.44, -0.20],
+  [5.2, 1.2670, 5.6345, 2.51, -0.18],
+  [5.3, 1.2962, 5.7317, 2.59, -0.24],
+  [5.4, 1.3052, 5.8292, 2.56, -0.10],
+  [5.5, 1.3391, 5.9257, 2.65, -0.13],
+  [5.6, 1.3218, 6.0262, 2.75, -0.17],
+  [5.7, 1.2688, 6.1291, 2.84, -0.20],
+  [5.8, 1.2502, 6.2303, 2.88, -0.15],
+  [5.9, 1.2332, 6.3311, 2.92, -0.10],
+  [6.0, 1.1812, 6.4331, 3.00, -0.12],
+  [6.1, 1.1243, 6.5356, 3.28, -0.14],
+  [6.2, 1.1275, 6.6347, 4.14, -0.11],
+  [6.3, 1.1309, 6.7346, 4.97, -0.13],
+];
+/** W.280 1.2: the same solve root when the caller hands the sim a coarse slice
+ *  (tools/seamcheck steps at 1/60 s): the press's filters advance once per
+ *  call, so the 1/60 path lands ~2 cm away. */
+const HB_TABLE_COARSE: readonly (readonly [number, number, number, number, number])[] = [
+  [4.6, 1.2463, 5.0496, 2.03, 0.40],
+  [4.7, 1.2158, 5.1509, 2.18, 0.40],
+  [4.8, 1.2424, 5.2473, 2.21, 0.40],
+  [4.9, 1.2160, 5.3479, 2.37, 0.40],
+  [5.0, 1.2494, 5.4445, 2.40, 0.40],
+  [5.1, 1.2738, 5.5524, 2.41, 0.40],
+  [5.2, 1.2513, 5.6547, 2.57, 0.40],
+  [5.3, 1.2962, 5.7494, 2.60, 0.40],
+  [5.4, 1.3215, 5.8452, 2.62, 0.40],
+  [5.5, 1.3511, 5.9413, 2.70, 0.40],
+  [5.6, 1.3130, 6.0442, 2.82, 0.40],
+  [5.7, 1.2487, 6.1475, 2.92, 0.40],
+  [5.8, 1.2413, 6.2470, 2.95, 0.40],
+  [5.9, 1.2363, 6.3456, 2.98, 0.40],
+  [6.0, 1.1722, 6.4485, 3.07, 0.40],
+  [6.1, 1.1257, 6.5633, 3.39, 0.40],
+  [6.2, 1.1347, 6.6620, 4.20, 0.40],
+  [6.3, 1.1435, 6.7607, 5.01, 0.40],
+];
+function hbEnd(bar: number, coarse: boolean): { x: number; y: number; vx: number; vy: number } {
+  return tableAt(coarse ? HB_TABLE_COARSE : HB_TABLE, bar);
+}
+function tableAt(T: readonly (readonly [number, number, number, number, number])[], bar: number): { x: number; y: number; vx: number; vy: number } {
+  const b = clamp(bar, T[0][0], T[T.length - 1][0]);
+  let k = 0;
+  while (k < T.length - 2 && b > T[k + 1][0]) k++;
+  const a = T[k];
+  const c = T[k + 1];
+  const f = (b - a[0]) / (c[0] - a[0]);
+  // outside the table: continue the end rung's own slope
+  const g = bar < T[0][0] ? (bar - T[0][0]) / (T[1][0] - T[0][0]) : bar > T[T.length - 1][0] ? (bar - T[T.length - 1][0]) / (T[T.length - 1][0] - T[T.length - 2][0]) : 0;
+  const lo = T[0], hi = T[T.length - 1], pl = T[1], ph = T[T.length - 2];
+  if (g !== 0) {
+    const p = g < 0 ? lo : hi, q = g < 0 ? pl : ph;
+    return { x: p[1] + (p[1] - q[1]) * g, y: p[2] + (p[2] - q[2]) * g, vx: p[3], vy: p[4] };
+  }
+  return { x: a[1] + (c[1] - a[1]) * f, y: a[2] + (c[2] - a[2]) * f, vx: a[3] + (c[3] - a[3]) * f, vy: a[4] + (c[4] - a[4]) * f };
+}
 /** The shipped (Pass T) plan, the anchor every rung is measured from. */
 const PLAN_BASE = { grip: 5.27, gap: 0.44, stub: 0.25, runTop: 9.2, bar: 4.9, rise: 0.33, psi: 112 };
 /** WA Table 1, the bands the brief names, as the plan's speed curve. */

@@ -4,6 +4,9 @@
 // personal best so tools/runloop.ts can drive whole runs without a DOM.
 export const OPENING_BAR = 4.6;
 export const BAR_STEP = 0.1;
+/** W.280 1.1: the top of the modelled ladder. The plan's tables and the
+ *  perfect-vault clearance are defined through 6.00 m; above it the run ends. */
+export const TOP_BAR = 6.0;
 export const ATTEMPTS = 3;
 export const PB_KEY = 'vaultr.pb';
 
@@ -75,8 +78,8 @@ export function writePB(pb: number, storage: StorageLike | null): void {
 
 export const heightText = (h: number): string => h.toFixed(2);
 export const heightLine = (h: number): string => `${heightText(h)} m`;
-export const nextBar = (h: number): number => roundHeight(h + BAR_STEP);
-export const nextBarText = (h: number): string => `next bar ${heightText(nextBar(h))} m`;
+export const nextBar = (h: number): number => roundHeight(Math.min(TOP_BAR, h + BAR_STEP));
+export const nextBarText = (h: number): string => (h >= TOP_BAR ? 'top of the ladder' : `next bar ${heightText(nextBar(h))} m`);
 export const attemptText = (n: number): string => `${n} of ${ATTEMPTS} attempts`;
 
 /** The three dots of a height: completed attempts keep their result, the
@@ -94,6 +97,8 @@ export class Run {
   attempt = 1;
   best: number | null = null;
   over = false;
+  /** W.280 1.1: the run ended by clearing the top bar */
+  atTop = false;
   /** every attempted height, in order; the last row is the height in progress */
   rows: LadderRow[] = [{ height: OPENING_BAR, results: [] }];
   pb: number | null;
@@ -144,9 +149,14 @@ export class Run {
         this.pb = this.height;
         writePB(this.pb, this.storage);
       }
-      this.height = nextBar(this.height);
-      this.attempt = 1;
-      this.rows.push({ height: this.height, results: [] });
+      if (this.height >= TOP_BAR) {
+        this.over = true;
+        this.atTop = true;
+      } else {
+        this.height = nextBar(this.height);
+        this.attempt = 1;
+        this.rows.push({ height: this.height, results: [] });
+      }
     } else if (row.results.length >= ATTEMPTS) {
       this.attempt = ATTEMPTS;
       this.over = true;
@@ -160,6 +170,7 @@ export class Run {
     this.attempt = 1;
     this.best = null;
     this.over = false;
+    this.atTop = false;
     this.rows = [{ height: OPENING_BAR, results: [] }];
     this.lastResult = null;
     this.lastHeight = OPENING_BAR;
@@ -171,7 +182,9 @@ export class Run {
     const best = this.best;
     const isPB = best !== null && this.pb !== null && best >= this.pb - 1e-9;
     const scoreLine = this.over
-      ? `${best !== null ? heightText(best) + ' cleared · ' : 'no height cleared · '}${heightText(this.height)} — ${ATTEMPTS} misses`
+      ? this.atTop
+        ? `${best !== null ? heightText(best) + ' cleared' : 'no height cleared'} · top of the ladder`
+        : `${best !== null ? heightText(best) + ' cleared · ' : 'no height cleared · '}${heightText(this.height)} — ${ATTEMPTS} misses`
       : '';
     return {
       best,
@@ -189,7 +202,8 @@ export class Run {
   /** The end-of-run line, shared by the HUD and the result card so they can
    *  never disagree on the score. */
   private overLine(): string {
-    return this.best !== null ? `run over — best ${heightLine(this.best)}` : 'run over — no height cleared';
+    if (this.best !== null) return `run over — best ${heightLine(this.best)}${this.atTop ? ' · top of the ladder' : ''}`;
+    return 'run over — no height cleared';
   }
 
   /** The result card's next-action line: always the next attempt or the end

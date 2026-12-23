@@ -672,11 +672,11 @@ for (const f of fired) problems.push(f.msg);
   if (!ok) problems.push(`the release state moved: ${msg}`);
   else lines.push(msg);
 }
-// 7. the tap cannot add or remove a turn. formcheck's protected contract is
-// that every tap grid (ideal, none, late) draws the SAME pole-stage pose — the
-// athlete swings and turns on the ideal beats and the taps only record quality
-// — so a no-swing or late attempt is handed exactly the ideal turn and the
-// release state, and no tap can turn the body early, late or twice.
+// 7. W.280 1.4: THE NO-SWING RULE, DECIDED ONCE. A landed swing (ideal or
+// late) draws the same authored yaw and release facing; a swing that was never
+// tapped does NOT turn: front stays +1 and twist 0 on every pole frame and at
+// the release. (formcheck's pose-identity check now skips front/twist for a
+// missed swing, so the two tools agree.)
 {
   const lateSwing = collect(PATHS[2][1]);
   const lateTurn = collect(PATHS[3][1]);
@@ -686,27 +686,30 @@ for (const f of fired) problems.push(f.msg);
     for (let i = 0; i < n; i++) d = Math.max(d, Math.abs(s[i].front - ideal[i].front), Math.abs(s[i].twist - ideal[i].twist));
     return d;
   };
-  const worst = Math.max(diff(noSwing), diff(lateSwing), diff(lateTurn));
-  const rel = [noSwing, lateSwing, lateTurn].map((g) => g[g.length - 1]).filter((r) => r);
-  // a late turn tap lands after the release and cannot regress the release pose
-  const lateRelease = [noSwing[noSwing.length - 1], lateSwing[lateSwing.length - 1]];
-  const bad = lateRelease.filter((r) => Math.abs(r.front + 1) > 0.01 || Math.abs(r.twist) > 0.01);
+  const worst = Math.max(diff(lateSwing), diff(lateTurn));
+  const rel = [lateSwing, lateTurn].map((g) => g[g.length - 1]).filter((r) => r);
+  const bad = rel.filter((r) => Math.abs(r.front + 1) > 0.01 || Math.abs(r.twist) > 0.01);
   if (worst > 0.001)
-    problems.push(`a tap moves the drawn turn: a no-swing / late grid differs from the ideal by front/twist ${worst.toFixed(3)} (want none: the taps record quality, they do not steer the yaw)`);
+    problems.push(`a late tap moves the drawn turn: a late-swing / late-turn grid differs from the ideal by front/twist ${worst.toFixed(3)} (want none: a landed tap records quality, it does not steer the yaw)`);
   else if (bad.length)
-    problems.push(`a no-swing or late swing attempt releases on front ${bad[0].front.toFixed(2)} / twist ${bad[0].twist.toFixed(2)} (want exactly -1.00 / 0.00)`);
+    problems.push(`a late swing or late turn attempt releases on front ${bad[0].front.toFixed(2)} / twist ${bad[0].twist.toFixed(2)} (want exactly -1.00 / 0.00)`);
   else
     lines.push(
-      `no-swing / late-swing / late-turn taps: the drawn front+twist match the ideal frame for frame (worst ${worst.toFixed(4)}), all release on front -1.00 / twist 0.00 (${rel.length} attempts)`,
+      `late-swing / late-turn taps: the drawn front+twist match the ideal frame for frame (worst ${worst.toFixed(4)}), both release on front -1.00 / twist 0.00`,
     );
-  // The brief also asks for "a no-swing attempt must not turn". This build DOES
-  // turn on it — measured, not assumed — because formcheck (a protected tool)
-  // requires every tap grid to draw the identical pole-stage pose. Print the
-  // conflict so a reader of this output sees it, not only a reader of NOTES.
-  lines.push(
-    `brief item 4 "a no-swing attempt must not turn": NOT IMPLEMENTED — a never-tapped attempt still draws the turn (measured front -1.00 at its last pole frame). ` +
-      `formcheck's protected contract ("the tap must not touch the pose at all") forbids gating the yaw on the tap; this guard asserts the strongest true version instead (no tap can add, remove or move the turn).`,
-  );
+  let nsWorst = 0;
+  let nsAt = 0;
+  for (const r of noSwing) {
+    const d = Math.max(Math.abs(r.front - 1), Math.abs(r.twist));
+    if (d > nsWorst) { nsWorst = d; nsAt = r.t; }
+  }
+  const nsRel = noSwing[noSwing.length - 1];
+  if (nsWorst > 0.001 || Math.abs(nsRel.front - 1) > 0.001 || Math.abs(nsRel.twist) > 0.001)
+    problems.push(`a no-swing attempt still turns: front/twist differ from +1.00 / 0.00 by ${nsWorst.toFixed(3)} at POLE ${nsAt.toFixed(2)} (want no yaw without a swing)`);
+  else
+    lines.push(
+      `brief item 4 "a no-swing attempt must not turn": IMPLEMENTED — a never-tapped swing keeps front +1.00 / twist 0.00 on every pole frame and releases on front +1.00 / twist 0.00`,
+    );
 }
 // 8-9. (PASS P removed the ball and the shoot: the swing's own rock-back closes
 // the knees at ~0.64 and they stay long from there, which is fact (d) in the
