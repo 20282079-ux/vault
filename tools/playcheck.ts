@@ -13,6 +13,7 @@
 //   4. a bot that taps on the window opening, with no ring reading, is worse
 import { BEATS, playAttempt, type Attempt, type Labels } from './bot';
 import { TUTORIAL_FORGIVE } from '../src/taps';
+import { poolMap } from './pool';
 
 const SEEDS = 30;
 
@@ -45,9 +46,23 @@ interface RunOptions {
   cueLag?: boolean;
 }
 
-function run(label: string, forgive: number, opts: RunOptions = {}): { clears: number; perfect: number; taps: number; grades: string; attempts: Attempt[] } {
-  const attempts: Attempt[] = [];
-  for (let seed = 1; seed <= SEEDS; seed++) attempts.push(playAttempt(seed, forgive, opts));
+// W.280 6.5: the 6 x 30 attempts are independent vaults; run them in the pool.
+const RUNS: Array<{ label: string; forgive: number; opts: RunOptions }> = [
+  { label: 'practised, no tutorial', forgive: 1, opts: {} },
+  { label: 'practised, tutorial', forgive: TUTORIAL_FORGIVE, opts: {} },
+  { label: 'cue-lag, no tutorial', forgive: 1, opts: { cueLag: true } },
+  { label: 'cue-lag, tutorial', forgive: TUTORIAL_FORGIVE, opts: { cueLag: true } },
+  { label: 'sabotage: band = 0', forgive: 0, opts: {} },
+  { label: 'late (waits too long)', forgive: TUTORIAL_FORGIVE, opts: { late: 0.25 } },
+];
+const jobs = RUNS.flatMap((_, ri) => Array.from({ length: SEEDS }, (_, k) => ({ ri, seed: k + 1 })));
+const results = await poolMap('attempts', './playcheck.ts', jobs, (j) => playAttempt(j.seed, RUNS[j.ri].forgive, RUNS[j.ri].opts));
+const attemptsByRun: Attempt[][] = RUNS.map((_, ri) => results.filter((__, k) => jobs[k].ri === ri));
+
+function run(ri: number, blank = true): { clears: number; perfect: number; taps: number; grades: string; attempts: Attempt[] } {
+  const { label } = RUNS[ri];
+  if (blank) console.log('');
+  const attempts = attemptsByRun[ri];
   const s = summarise(attempts);
   console.log(
     `${label.padEnd(22)} ${String(s.clears).padStart(2)}/${SEEDS} cleared · ${s.perfect}/${s.taps} taps in the perfect band`,
@@ -58,17 +73,12 @@ function run(label: string, forgive: number, opts: RunOptions = {}): { clears: n
 
 console.log(`Playcheck — ${SEEDS} seeds, cue-reading bot (reaction 120-180 ms, motor sigma 55 ms)`);
 console.log('');
-const before = run('practised, no tutorial', 1);
-console.log('');
-const after = run('practised, tutorial', TUTORIAL_FORGIVE);
-console.log('');
-const naiveBefore = run('cue-lag, no tutorial', 1, { cueLag: true });
-console.log('');
-const naiveAfter = run('cue-lag, tutorial', TUTORIAL_FORGIVE, { cueLag: true });
-console.log('');
-const zero = run('sabotage: band = 0', 0);
-console.log('');
-const late = run('late (waits too long)', TUTORIAL_FORGIVE, { late: 0.25 });
+const before = run(0, false);
+const after = run(1);
+const naiveBefore = run(2);
+const naiveAfter = run(3);
+const zero = run(4);
+const late = run(5);
 
 const target = 0.7 * SEEDS;
 let failed = false;
@@ -100,4 +110,4 @@ if (failed) {
   console.error('\nPLAYCHECK FAILED');
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
 }
-console.log('\nPASS: the cues teach a naive player to clear the bar');
+if (!failed) console.log("\nPASS: the cues teach a naive player to clear the bar");

@@ -95,7 +95,8 @@ const poseOf = (sim: VaultSim, att: number, upY: number): Pose => {
   };
 };
 
-const makeSim = (runQ: number, plantQ: number): VaultSim => {
+const makeSim = (runQ: number, plantQ: number, bar: number): VaultSim => {
+  C.BAR_H = bar;
   const s = new VaultSim();
   s.reset();
   s.runQ = runQ;
@@ -111,19 +112,19 @@ type Flight = {
   maxStep: number; // the biggest forward (increasing) step, deg
 };
 
-const flyVault = (runQ: number, plantQ: number): Flight => {
-  const sim = makeSim(runQ, plantQ);
+const flyVault = (runQ: number, plantQ: number, bar: number): Flight => {
+  const sim = makeSim(runQ, plantQ, bar);
   let swung = false;
   let turned = false;
   const flight: Flight = { release: null, path: [], contact: null, flips: 0, maxStep: 0 };
   while (sim.time < 14) {
     sim.step(DT);
     if (sim.stage === 'pole') {
-      if (!swung && sim.stageTime >= 0.4) {
+      if (!swung && sim.stageTime >= C.SWING_IDEAL) {
         swung = true;
         sim.swing();
       }
-      if (!turned && sim.stageTime >= 1.0) {
+      if (!turned && sim.stageTime >= C.TURN_IDEAL) {
         turned = true;
         sim.turn();
       }
@@ -171,8 +172,8 @@ type PolePose = {
   handsOnPole: number;
 };
 
-const swingVault = (runQ: number, plantQ: number): PolePose[] => {
-  const sim = makeSim(runQ, plantQ);
+const swingVault = (runQ: number, plantQ: number, bar: number): PolePose[] => {
+  const sim = makeSim(runQ, plantQ, bar);
   let swung = false;
   let turned = false;
   const out: PolePose[] = [];
@@ -180,11 +181,11 @@ const swingVault = (runQ: number, plantQ: number): PolePose[] => {
     const before = sim.stageTime;
     sim.step(DT);
     if (sim.stage !== 'pole') continue;
-    if (!swung && sim.stageTime >= 0.4) {
+    if (!swung && sim.stageTime >= C.SWING_IDEAL) {
       swung = true;
       sim.swing();
     }
-    if (!turned && sim.stageTime >= 1.0) {
+    if (!turned && sim.stageTime >= C.TURN_IDEAL) {
       turned = true;
       sim.turn();
     }
@@ -285,8 +286,16 @@ const reversalFaults = (path: Pose[]): string[] => {
   return [`the drawn trunk reverses its rotation ${bad.length} time(s) (biggest ${worst.toFixed(1)} deg/frame): a front flip, not one backward turn onto the back`];
 };
 
+// W.280 6.3: the sweep. The flight path, the contact and the pole swing are
+// checked at every bar in the ladder's valid range (4.60, 4.90, 5.50, 6.00).
+// The driver uses the bar's own ideal beats (C.SWING_IDEAL / C.TURN_IDEAL,
+// rescaled by reset()) instead of the old literal 0.4 / 1.0 s.
+const BARS = [4.6, 4.9, 5.5, 6.0];
+let total = 0;
+const allProblems: string[] = [];
+for (const bar of BARS) {
 const problems: string[] = [];
-const ideal = flyVault(1, 1);
+const ideal = flyVault(1, 1, bar);
 
 // ---- FLIGHT -----------------------------------------------------------------
 if (!ideal.release || !ideal.contact) {
@@ -324,7 +333,7 @@ if (!ideal.release || !ideal.contact) {
     ['slow run', 0.75, 1],
   ];
   for (const [label, rq, pq] of grades) {
-    const g = flyVault(rq, pq);
+    const g = flyVault(rq, pq, bar);
     if (!g.contact || g.path.length < 10) {
       problems.push(`${label}: the flight was never drawn`);
       continue;
@@ -352,7 +361,7 @@ if (!ideal.release || !ideal.contact) {
 }
 
 // ---- POLE -------------------------------------------------------------------
-const idealSwing = swingVault(1, 1);
+const idealSwing = swingVault(1, 1, bar);
 const swingAt = (st: number): PolePose | null => {
   let best: PolePose | null = null;
   for (const p of idealSwing) if (!best || Math.abs(p.st - st) < Math.abs(best.st - st)) best = p;
@@ -422,10 +431,15 @@ for (const p of idealSwing) {
       `${p.feetLine.toFixed(2)}   ${p.kneeFlex.toFixed(0).padStart(3)}   ${p.chestToPole.toFixed(2).padStart(5)}   ${p.handsOnPole.toFixed(2)}`,
   );
 }
+console.log(`FLIGHTPATHCHECK bar ${bar.toFixed(2)}: ${problems.length ? `FAIL (${problems.length})` : 'PASS'}`);
+total += problems.length;
+for (const p of problems) allProblems.push(`[bar ${bar.toFixed(2)}] ${p}`);
+}
+
 console.log(
-  problems.length
-    ? `=== FLIGHTPATH PROBLEMS (${problems.length}) ===\n` + problems.map((p) => ` - ${p}`).join('\n')
-    : '=== FLIGHTPATH PROBLEMS (0) ===',
+  total
+    ? `=== FLIGHTPATH PROBLEMS (${total}) over bars ${BARS.map((b) => b.toFixed(2)).join(', ')} ===\n` + allProblems.map((p) => ` - ${p}`).join('\n')
+    : `=== FLIGHTPATH PROBLEMS (0) over bars ${BARS.map((b) => b.toFixed(2)).join(', ')} ===`,
 );
-console.log(problems.length ? 'FLIGHTPATHCHECK FAIL' : 'FLIGHTPATHCHECK PASS');
-if (problems.length) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
+console.log(total ? 'FLIGHTPATHCHECK FAIL' : 'FLIGHTPATHCHECK PASS');
+if (total) (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;

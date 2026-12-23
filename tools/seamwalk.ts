@@ -78,7 +78,7 @@ const flexOf = (hip: Vec, knee: Vec, ankle: Vec): number => {
 type SeamRef = { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number };
 type Chain = { n: Vec; f: Vec; dn?: Vec; df?: Vec; seam?: SeamRef };
 type Row = { t: number; st: string; stt: number; p: Record<Joint, Vec> };
-type Run = { label: string; rows: Row[]; seam: number };
+type Run = { label: string; bar: number; rows: Row[]; seam: number };
 // W.111: the tap times are OFFSETS from the ideal, resolved after sim.reset().
 // reset() rescales C.SWING_IDEAL/C.TURN_IDEAL to the bar's own clock (0.4 ->
 // 0.3594 at the default 4.9 bar plan), and a module-load copy froze the old
@@ -93,7 +93,8 @@ const ATTEMPTS: Attempt[] = [
   { label: 'default plant', swingOff: 0, turnOff: 0, runQ: 1, plantQ: 0.2 },
 ];
 
-const walk = (a: Attempt): Run => {
+const walk = (a: Attempt, bar: number): Run => {
+  C.BAR_H = bar;
   const sim = new VaultSim();
   sim.reset();
   resetDrawLimit();
@@ -145,7 +146,7 @@ const walk = (a: Attempt): Run => {
     if (sim.stage === 'done') break;
     sim.step(DT);
   }
-  return { label: a.label, rows, seam };
+  return { label: `${a.label} @ ${bar.toFixed(2)}`, bar, rows, seam };
 };
 
 // ---- the facts --------------------------------------------------------------
@@ -330,26 +331,41 @@ const applyMut = (m: Mut, runs: Run[]): Run[] => {
   return out;
 };
 
+// W.280 6.3: the sweep. Every attempt is walked at every bar in the ladder's
+// valid range (4.60, 4.90, 5.50, 6.00); the facts are scored per bar and the
+// zeroing mutants are run on the 4.90 bar's runs (the mutants are synthetic
+// edits to drawn rows, independent of the bar).
+const BARS = [4.6, 4.9, 5.5, 6.0];
 console.log('=== PASS W.94: EVERY STAGE SEAM, EVERY 60 Hz DRAWN FRAME ===');
 console.log(`  the whole timeline is walked, the boundary frames included; drawn through the renderer's {n,f,dn,df} + seam chain`);
 console.log(`  every boundary: each drawn joint <= ${SEAM_STEP} m a 60 Hz frame (land->done <= ${DONE_STEP}); the walk is ${WALK.toFixed(2)} s`);
+console.log(`  bars swept: ${BARS.map((b) => b.toFixed(2)).join(', ')}`);
 
-const runs = ATTEMPTS.map(walk);
-for (const r of runs) {
-  const trig = boundaryPairs(r).map((b) => `${b.pair}@${b.b.t.toFixed(4)}`).join(' ');
-  console.log(`  ${r.label.padEnd(14)} ${r.rows.length} frames, plant ${r.seam.toFixed(4)} s; ${trig}`);
+let badAll = 0;
+let missedAll = 0;
+let baseRuns: Run[] = [];
+for (const bar of BARS) {
+  console.log(`\n##### bar ${bar.toFixed(2)} m`);
+  const runs = ATTEMPTS.map((a) => walk(a, bar));
+  if (bar === 4.9) baseRuns = runs;
+  for (const r of runs) {
+    const trig = boundaryPairs(r).map((b) => `${b.pair}@${b.b.t.toFixed(4)}`).join(' ');
+    console.log(`  ${r.label.padEnd(22)} ${r.rows.length} frames, plant ${r.seam.toFixed(4)} s; ${trig}`);
+  }
+  const facts = measure(runs);
+  console.log(`\n=== W.94 SEAM FACTS [bar ${bar.toFixed(2)}] ===`);
+  for (const f of facts) console.log(`  ${f.ok ? 'ok  ' : 'FAIL'} ${f.key.padEnd(13)} ${f.detail}`);
+  const bad = facts.filter((f) => !f.ok);
+  badAll += bad.length;
 }
 
-const facts = measure(runs);
-console.log('\n=== W.94 SEAM FACTS ===');
-for (const f of facts) console.log(`  ${f.ok ? 'ok  ' : 'FAIL'} ${f.key.padEnd(13)} ${f.detail}`);
-
-console.log('\n=== ZEROING MUTANTS ===');
+console.log('\n=== ZEROING MUTANTS (bar 4.90) ===');
+const baseFacts = measure(baseRuns);
 let missed = 0;
 for (const m of MUTS) {
-  const mf = measure(applyMut(m, runs));
+  const mf = measure(applyMut(m, baseRuns));
   const broken = mf.filter((f) => !f.ok);
-  const baseFact = facts.find((f) => f.key === m.key);
+  const baseFact = baseFacts.find((f) => f.key === m.key);
   const mFact = mf.find((f) => f.key === m.key);
   // caught: its own fact is red AND its number moved (a fact already red at
   // base still has to get worse)
@@ -358,11 +374,11 @@ for (const m of MUTS) {
   const broke = broken.map((f) => f.key);
   console.log(`  ${caught ? 'ok  ' : 'MISS'} ${m.label.padEnd(54)} -> ${caught ? `${m.key}${broke.length > 1 ? ` [also: ${broke.filter((k) => k !== m.key).join(', ')}]` : ''}` : `nothing broke (${broke.join(', ') || 'none'})`}`);
 }
+missedAll = missed;
 
-const bad = facts.filter((f) => !f.ok);
-if (bad.length || missed) {
-  console.log(`\n=== SEAMWALK FAIL: ${bad.length} fact(s), ${missed} mutant(s) missed ===`);
+if (badAll || missedAll) {
+  console.log(`\n=== SEAMWALK FAIL: ${badAll} fact(s) over ${BARS.length} bars, ${missedAll} mutant(s) missed ===`);
   process.exitCode = 1;
 } else {
-  console.log('\n=== SEAMWALK PASS ===');
+  console.log(`\n=== SEAMWALK PASS (bars ${BARS.map((b) => b.toFixed(2)).join(', ')}) ===`);
 }

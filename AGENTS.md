@@ -15,6 +15,5 @@ action), `progress.md` (one append-only entry per pass), `decisions.md`,
 `context.md`. Read `state/now.md` first in a fresh session and update these
 files at the end of every pass so no session depends on chat history.
 
-Current pass: **W.274** — fresh-eyes audit of W.273 (`118a3c0`) on branch
-`audit/w273-fresh-eyes`; report in `AUDIT-W273.md`; findings and next action in
-`state/now.md`.
+Current pass: tracked in `state/now.md` (the latest entry is the current pass);
+`state/progress.md` holds the append-only pass log.

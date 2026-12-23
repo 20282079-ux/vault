@@ -22,11 +22,17 @@ const armsCov = (head: any, j: any) => {
   };
   return Math.max(cov(j.shoulderN, j.elbowN, j.handN), cov(j.shoulderF, j.elbowF, j.handF));
 };
-const run = (label: string) => {
+// W.280 6.3: the sweep. The head path is checked at every bar in the ladder's
+// valid range (4.60, 4.90, 5.50, 6.00), not only at the default 4.90.
+// W.280 6.1: a failing bar now sets a non-zero exit code.
+const BARS: number[] = [4.6, 4.9, 5.5, 6.0];
+const run = (label: string, bar: number) => {
   let ok = false;
+  C.BAR_H = bar;
   resetDrawLimit();
   const sim = new VaultSim() as any;
   sim.reset(); sim.runQ = 1; sim.plantQ = 1;
+  label = `${label} @ bar ${bar.toFixed(2)}`;
   let swung = false, turned = false, lastTick = -1;
   type Row = { tp: number; ox: number; oy: number; d: number; cov: number; wx: number; wy: number; tx: number; ty: number };
   const rows: Row[] = [];
@@ -104,8 +110,12 @@ const run = (label: string) => {
   console.log(`HEADHOP ${label}: 60 Hz frames ${rows.length}; max head-centre step (off the chest) ${maxStep.toFixed(4)} m at pole ${atTp.toFixed(3)}; worst step / local cap ${maxFrac.toFixed(2)} at ${atF.toFixed(3)}; steps over the local cap ${badSteps}; world step max ${maxW.toFixed(3)} m at ${atW.toFixed(3)}; depth sign changes unwrapped ${changes} (raw ${rawCh}, want <= 2); sign changes under arm coverage > 0.03 m: ${badCov} ${badList.join(', ')}`);
   console.log(`HEADHOP residual: pocket solve after 0.92 — ${overSolve} row(s) over the local cap (not scored)`);
   ok = changes <= 2 && badCov === 0 && overWin === 0;
-  console.log(ok ? '=== HEADHOP PASS' : '=== HEADHOP FAIL');
+  console.log(ok ? `=== HEADHOP PASS (bar ${bar.toFixed(2)})` : `=== HEADHOP FAIL (bar ${bar.toFixed(2)})`);
+  if (!ok) process.exitCode = 1;
 }
 
-run(process.argv.includes('--before') ? 'before (0c3d13c)' : 'after');
-if (process.argv.includes('--before')) run('after');
+const before = process.argv.includes('--before');
+for (const bar of BARS) {
+  if (before) run('before (0c3d13c)', bar);
+  run('after', bar);
+}

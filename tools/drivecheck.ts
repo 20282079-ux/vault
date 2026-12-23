@@ -18,6 +18,7 @@
 // is printed beside sim.result.peak, so a mismatch between what the inspector
 // shows and what the vault did is a failure here, not a later surprise.
 import { VaultSim, C } from '../src/sim';
+import { poolMap } from './pool';
 
 const literal = process.argv.includes('--literal');
 const DT = 1 / 60; // one rendered frame, exactly as game.ts steps
@@ -78,12 +79,14 @@ function vault(bar: number): Row {
   };
 }
 
-const rows: Row[] = [];
+// W.280 6.5: the rungs are independent vaults; run them in the pool.
+const rungBars: number[] = [];
 for (let i = 0; ; i++) {
   const bar = Math.round((OPEN + i * STEP) * 100) / 100;
   if (bar > TOP + 1e-9) break;
-  rows.push(vault(bar));
+  rungBars.push(bar);
 }
+const rows: Row[] = await poolMap('rungs', './drivecheck.ts', rungBars, (bar) => vault(bar));
 
 console.log(`=== PASS W.53: THE PERFECT VAULT, DRIVEN ON THE GAME PATH (${literal ? 'W.52 literals' : 'live constants'}) ===`);
 console.log('  bar   clockK  swing   turn    windows (s)                       peak    inspector  margin   result');

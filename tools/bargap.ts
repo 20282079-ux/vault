@@ -22,6 +22,7 @@
 //   npx tsx tools/bargap.ts
 //
 import { C, VaultSim, bodySegments, barClearance } from '../src/sim';
+import { poolMap } from './pool';
 
 // PASS W.5: this floor and tools/ladder.ts's exit floor are the SAME number,
 // one owner each side of the same measurement - they must never disagree.
@@ -127,6 +128,8 @@ function runEarlyClipped(turnQ: number, at: MarginAt, gap: number, key: string):
 let bad = 0;
 const bars: number[] = [];
 for (let b = 4.6; b <= 6.05 + 1e-9; b += 0.1) bars.push(Math.round(b * 100) / 100);
+// W.280 6.5: the rungs are independent vaults; run them in the process pool.
+const barRuns: Run[] = await poolMap('bars', './bargap.ts', bars, (bar) => run(bar, 1, 1, 1, 1));
 
 console.log('=== the ladder: every rung, the perfect attempt ===');
 console.log('  bar   gap     dip    margin  part');
@@ -134,8 +137,8 @@ let worstGap = Infinity;
 let worstGapAt = 0;
 let worstDip = 0;
 let worstDipAt = 0;
-for (const bar of bars) {
-  const r = run(bar, 1, 1, 1, 1);
+for (const [bi, bar] of bars.entries()) {
+  const r = barRuns[bi];
   const gap = r.margin;
   if (gap < worstGap) {
     worstGap = gap;
@@ -171,6 +174,21 @@ let dipKnocks = 0;
 const noCrossAt: string[] = [];
 let gridWorst = Infinity;
 let gridWorstAt = '';
+// W.280 6.5: the tap grid is independent vaults too; the pool returns them
+// in plan order, so the loop below walks them exactly as before.
+const gridPlan: Array<[number, number, number, number]> = [];
+for (const turnQ of [0.94, 0.97, 1.0, 1.03, 1.06]) {
+  for (const swingQ of [0.9, 0.95, 1.0, 1.05, 1.1]) {
+    for (const [runQ, plantQ] of [
+      [1, 1],
+      [0.75, 1],
+      [1, 0.75],
+      [0.5, 0.5],
+    ]) gridPlan.push([turnQ, swingQ, runQ, plantQ]);
+  }
+}
+const gridRuns: Run[] = await poolMap('grid', './bargap.ts', gridPlan, (g) => run(4.9, g[0], g[1], g[2], g[3]));
+let gi = 0;
 for (const turnQ of [0.94, 0.97, 1.0, 1.03, 1.06]) {
   for (const swingQ of [0.9, 0.95, 1.0, 1.05, 1.1]) {
     for (const [runQ, plantQ] of [
@@ -179,7 +197,7 @@ for (const turnQ of [0.94, 0.97, 1.0, 1.03, 1.06]) {
       [1, 0.75],
       [0.5, 0.5],
     ]) {
-      const r = run(4.9, turnQ, swingQ, runQ, plantQ);
+      const r = gridRuns[gi++];
       grid++;
       // a bar-down attempt is a knock, not a crossing: its negative margin in
       // the "worst gap among real crossings" line read as a penetration the

@@ -26,6 +26,7 @@
 import { readFileSync } from 'node:fs';
 import { VaultSim, C, grade } from '../src/sim';
 import { capByOutcome, PERFECT_MARGIN } from '../src/taps';
+import { poolMap } from './pool';
 
 const dt = 1 / 240; // the game's fixed step
 // the margin a PERFECT may not fall below (the owner's number)
@@ -39,6 +40,11 @@ type Cell = {
   margin: number;
   swingQ: number;
   turnQ: number;
+  /** W.280 6.5: the ideal beats the cell was tapped against (reset() scales
+   *  them per bar; the pooled parent never resets a sim, so the cell carries
+   *  its own reference instead of reading the global later) */
+  swingIdeal: number;
+  turnIdeal: number;
   /** PASS W.6: the drawn point of the closest pass, for the report */
   marginAt: { x: number; y: number; air: number; stage: string } | null;
 };
@@ -73,6 +79,8 @@ function attempt(swingAt: number, turnAt: number, runQ: number, plantQ: number):
     margin: r.margin,
     swingQ: sim.swingQ,
     turnQ: sim.turnQ,
+    swingIdeal: C.SWING_IDEAL,
+    turnIdeal: C.TURN_IDEAL,
     marginAt: sim.marginAt,
   };
 }
@@ -91,13 +99,16 @@ function effective(c: Cell): { label: string; raw: string; capped: string } {
 const turns: number[] = [];
 for (let t = 0.78; t <= 1.0601; t += 0.005) turns.push(+t.toFixed(3));
 
-const cells: Cell[] = [];
+// W.280 6.5: the cells are independent vaults; build the plan in the original
+// order and run it in the pool.
+const plan: [number, number, number, number][] = [];
 for (const swingAt of [0.3, 0.4, 0.5, 0.6]) {
-  for (const turnAt of turns) cells.push(attempt(swingAt, turnAt, 1, 1));
+  for (const turnAt of turns) plan.push([swingAt, turnAt, 1, 1]);
 }
 // one imperfect-qualities row: the same timing can win or lose with a weaker
 // approach, so the invariance has to hold there too
-for (let t = 0.9; t <= 1.0601; t += 0.01) cells.push(attempt(0.4, +t.toFixed(3), 0.8, 0.8));
+for (let t = 0.9; t <= 1.0601; t += 0.01) plan.push([0.4, +t.toFixed(3), 0.8, 0.8]);
+const cells: Cell[] = await poolMap('cells', './gradecheck.ts', plan, (p) => attempt(p[0], p[1], p[2], p[3]));
 
 console.log('=== GRADE vs OUTCOME (turn timing, swing 0.40, perfect approach) ===');
 for (const c of cells.filter((x) => x.swing === 0.4 && x.runQ === 1 && Math.abs((x.turn * 100) % 2) < 0.6)) {
@@ -133,8 +144,8 @@ const notes: string[] = [];
 const perfects: Cell[] = [];
 let cappedCount = 0;
 for (const c of cells) {
-  const turnErr = c.turn - C.TURN_IDEAL;
-  const swingErr = c.swing - C.SWING_IDEAL;
+  const turnErr = c.turn - c.turnIdeal;
+  const swingErr = c.swing - c.swingIdeal;
   const e = effective(c);
   const sg = grade(c.swingQ).label;
   if (e.capped) cappedCount++;

@@ -17,12 +17,14 @@
 import { C } from '../src/sim';
 import { TUTORIAL_FORGIVE } from '../src/taps';
 import { playAttempt } from './bot';
+import { poolMap } from './pool';
 import {
   ATTEMPTS,
   BAR_STEP,
   OPENING_BAR,
   PB_KEY,
   Run,
+  TOP_BAR,
   heightText,
   readPB,
   writePB,
@@ -93,15 +95,20 @@ function violations({ log, summary }: CheckInput): string[] {
     }
   }
 
-  // 3. the run ends on the third miss at its height, and nothing follows
+  // 3. the run ends on the third miss at its height, and nothing follows —
+  //    OR (W.280 1.1) it ends on the clear of the TOP_BAR rung: the ladder is
+  //    capped at TOP_BAR, so a clear there ends the run ("top of the ladder").
   const last = log[log.length - 1];
   const lastGroup = gs[gs.length - 1];
+  const endedAtTop = last.cleared && same(last.height, TOP_BAR) && same(lastGroup.events[lastGroup.events.length - 1].height, TOP_BAR);
   if (summary.failed !== null) {
     if (!same(summary.failed, last.height)) p.push(`the summary's failed height ${$(summary.failed)} is not the last attempt's ${$(last.height)}`);
-    if (lastGroup.events.length !== ATTEMPTS || lastGroup.events.some((e) => e.cleared)) {
-      p.push(`the run is over but ${$(last.height)} does not have exactly ${ATTEMPTS} misses`);
+    if (!endedAtTop) {
+      if (lastGroup.events.length !== ATTEMPTS || lastGroup.events.some((e) => e.cleared)) {
+        p.push(`the run is over but ${$(last.height)} does not have exactly ${ATTEMPTS} misses`);
+      }
+      if (last.cleared) p.push('the run ended on a clear');
     }
-    if (last.cleared) p.push('the run ended on a clear');
   } else {
     if (lastGroup.events.length >= ATTEMPTS && lastGroup.events.every((e) => !e.cleared)) {
       p.push(`three misses at ${$(last.height)} did not end the run`);
@@ -138,9 +145,11 @@ function violations({ log, summary }: CheckInput): string[] {
     }
   }
   if (summary.failed !== null) {
-    const expected = summary.best !== null
-      ? `${$(summary.best)} cleared · ${$(summary.failed)} — ${ATTEMPTS} misses`
-      : `no height cleared · ${$(summary.failed)} — ${ATTEMPTS} misses`;
+    const expected = endedAtTop
+      ? `${summary.best !== null ? $(summary.best) + ' cleared' : 'no height cleared'} · top of the ladder`
+      : summary.best !== null
+        ? `${$(summary.best)} cleared · ${$(summary.failed)} — ${ATTEMPTS} misses`
+        : `no height cleared · ${$(summary.failed)} — ${ATTEMPTS} misses`;
     if (summary.scoreLine !== expected) p.push(`score line is "${summary.scoreLine}", want "${expected}"`);
   }
 
@@ -225,10 +234,21 @@ console.log('Runloop — whole runs with the naive cue-lag bot, at each attempt\
 console.log('');
 
 // real whole runs, ending on the third miss at the height the bot cannot clear
+// W.280 6.5: each whole run is independent of the others; play them in the
+// process pool and keep the plain data the checks below read (the log, the
+// best, the attempt count and the summary).
+type Driven = { log: LogEvent[]; best: number | null; totalAttempts: number; summary: RunSummary };
+const playRun = (job: { seed: number; cueLag: boolean }): Driven => {
+  const { run, log } = drive(job.seed, job.cueLag);
+  return { log, best: run.best, totalAttempts: run.totalAttempts, summary: run.summary() };
+};
+const runJobs = [1, 2, 3, 4].map((seed) => ({ seed, cueLag: true })).concat([{ seed: 7, cueLag: false }]);
+const driven: Driven[] = await poolMap('runs', './runloop.ts', runJobs, playRun);
+
 let hudChecked = 0;
 let runCount = 0;
 for (const seed of [1, 2, 3, 4]) {
-  const { run, log } = drive(seed, true);
+  const { log, best, totalAttempts, summary } = driven[runCount];
   runCount++;
   hudChecked += log.length;
   const gs = groups(log);
@@ -236,9 +256,9 @@ for (const seed of [1, 2, 3, 4]) {
     .map((g) => `${$(g.height)} ${g.events.map((e) => (e.cleared ? '✓' : '✗')).join('')}`)
     .join(' · ');
   console.log(
-    `run ${seed}: ${line}  →  best ${run.best !== null ? $(run.best) : '—'} · ${run.totalAttempts} attempts · "${run.summary().scoreLine}"`,
+    `run ${seed}: ${line}  →  best ${best !== null ? $(best) : '—'} · ${totalAttempts} attempts · "${summary.scoreLine}"`,
   );
-  const p = violations({ log, summary: run.summary() });
+  const p = violations({ log, summary });
   check(p.length === 0, `run ${seed} obeys every rule${p.length ? ' — ' + p.join('; ') : ''}`);
   check(log.every((e) => same(e.barH, e.height)), `run ${seed}: every attempt used the run's height as C.BAR_H`);
   check(log.every((e) => e.hud === heightText(e.barH)), `run ${seed}: every attempt's HUD string equalled C.BAR_H`);
@@ -248,10 +268,10 @@ check(hudChecked > 0, `${hudChecked} attempts: HUD bar string === C.BAR_H at the
 
 // a practised run too: the rules are not particular to the naive reader
 {
-  const { run, log } = drive(7, false);
-  const p = violations({ log, summary: run.summary() });
+  const { log, best, totalAttempts, summary } = driven[4];
+  const p = violations({ log, summary });
   check(p.length === 0, `practised run 7 obeys every rule${p.length ? ' — ' + p.join('; ') : ''}`);
-  console.log(`practised run 7: best ${run.best !== null ? $(run.best) : '—'} · ${run.totalAttempts} attempts`);
+  console.log(`practised run 7: best ${best !== null ? $(best) : '—'} · ${totalAttempts} attempts`);
 }
 
 // ------------------------------------------------------ sabotage checks -- //
@@ -262,6 +282,25 @@ check(violations({ log: base.log, summary: baseSummary }).length === 0, 'base ru
 const clone = (log: LogEvent[]): LogEvent[] => log.map((e) => ({ ...e }));
 
 const sabotage: Array<{ name: string; input: CheckInput }> = [
+  {
+    name: 'run ends on a clear below the top of the ladder',
+    input: {
+      log: clone(base.log).slice(0, 2),
+      summary: {
+        ...baseSummary,
+        best: 4.7,
+        failed: 4.7,
+        rows: [
+          { height: 4.6, results: ['clear'] as LadderRow['results'] },
+          { height: 4.7, results: ['clear'] as LadderRow['results'] },
+        ],
+        totalAttempts: 2,
+        clears: 2,
+        misses: 0,
+        scoreLine: '4.70 cleared · top of the ladder',
+      },
+    },
+  },
   {
     name: 'four attempts at one height',
     input: {
@@ -397,5 +436,6 @@ check(readPB(null) === null, 'a missing storage reads as no PB');
 if (failed) {
   console.error('\nRUNLOOP FAILED');
   (globalThis as { process?: { exitCode?: number } }).process!.exitCode = 1;
+} else {
+  console.log('\nPASS: the run loop keeps three attempts per bar, steps exactly 0.10 m on a clear, ends on the third miss, records the true best and summary, and never strands a state');
 }
-console.log('\nPASS: the run loop keeps three attempts per bar, steps exactly 0.10 m on a clear, ends on the third miss, records the true best and summary, and never strands a state');

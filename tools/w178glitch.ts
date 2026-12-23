@@ -81,7 +81,8 @@ const cloneData = <T,>(o: T): T =>
       : o;
 
 /** The canonical vault, drawn at the game's 60 Hz through the renderer's chain. */
-export function readVault(): GFrame[] {
+export function readVault(bar: number = 4.9): GFrame[] {
+  C.BAR_H = bar;
   const sim = new VaultSim();
   sim.reset();
   resetDrawLimit();
@@ -367,10 +368,16 @@ export function analyze(rows: GFrame[]): Problem[] {
 }
 
 if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
-  const rows = readVault();
+  // W.280 6.3: the sweep. The drawn vault is checked at every bar in the
+  // ladder's valid range (4.60, 4.90, 5.50, 6.00), one full 60 Hz chain each.
+  const BARS = [4.6, 4.9, 5.5, 6.0];
+  let totalProbs = 0;
+  for (const bar of BARS) {
+  const verbose = bar === 4.9 || process.argv.includes('--verbose');
+  const rows = readVault(bar);
   const probs = analyze(rows);
   const stages = [...new Set(rows.map((r) => r.stage))];
-  console.log(`=== W.178 GLITCHCHECK: ${rows.length} drawn frames at 60 Hz, stages ${stages.join(' ')} ===`);
+  console.log(`\n=== W.178 GLITCHCHECK [bar ${bar.toFixed(2)} m]: ${rows.length} drawn frames at 60 Hz, stages ${stages.join(' ')} ===`);
   const byKind = new Map<string, number>();
   for (const p of probs) byKind.set(p.kind, (byKind.get(p.kind) ?? 0) + 1);
   for (const [k, n] of [...byKind].sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(4)}  ${k}`);
@@ -394,7 +401,7 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
     // W.183: a per-joint seam table. Every drawn joint: the last air frame against
   // the first land frame, position and speed. The seam is one step, not a pose.
   const seamI = rows.findIndex((r) => r.stage === 'land');
-  if (seamI > 0) {
+  if (seamI > 0 && verbose) {
     const a = rows[seamI - 1], b = rows[seamI], a0 = rows[seamI - 2];
     const names = ['pelvis', 'chest', 'neck', 'head', 'shoulderN', 'shoulderF', 'elbowN', 'elbowF', 'handN', 'handF', 'hipN', 'hipF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF'];
     console.log(`\n  THE AIR->LAND SEAM f${a.frame}->f${b.frame} t${a.time.toFixed(2)}->${b.time.toFixed(2)} (m, m per frame)`);
@@ -409,7 +416,7 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
       console.log(`  ${n.padEnd(10)} ${pos.toFixed(4)} m  speed ${vb.toFixed(4)} vs ${va.toFixed(4)} (${(va ? (vb / va) * 100 : 0).toFixed(0)}%)`);
     }
   }
-  if (releaseAt >= 0) {
+  if (releaseAt >= 0 && verbose) {
       const rel = airRows[releaseAt];
       console.log(`\n  the release: f${rel.frame} air t${rel.time.toFixed(2)} (the pole->air seam; the hands leave the shaft here)`);
       console.log('  the hand-to-shaft distance, the next 20 frames:');
@@ -420,7 +427,7 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
   }
   // W.179 item 8: the tip's distance to the box (its own point at the plant)
   const plantRow = rows.find((r) => r.stage === 'pole');
-  if (plantRow) {
+  if (plantRow && verbose) {
     const target = plantRow.tip;
     const runRows = rows.filter((r) => r.stage === 'run').slice(-40);
     console.log(`\n  the tip's distance to the box (the plant's tip point) over the last ${runRows.length} run frames:`);
@@ -469,6 +476,9 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
     console.log(`  -- ${kind}: ${ps.length}`);
     for (const p of ps.slice(0, 3)) console.log(line(p));
   }
-  console.log(`\n=== W178GLITCH ${probs.length === 0 ? 'PASS' : `FAIL: ${probs.length} problem(s)`} ===`);
-  process.exit(probs.length === 0 ? 0 : 1);
+  console.log(`  === W178GLITCH bar ${bar.toFixed(2)}: ${probs.length === 0 ? 'PASS' : `FAIL: ${probs.length} problem(s)`} ===`);
+  totalProbs += probs.length;
+  }
+  console.log(`\n=== W178GLITCH ${totalProbs === 0 ? `PASS (bars ${BARS.map((b) => b.toFixed(2)).join(', ')})` : `FAIL: ${totalProbs} problem(s) over ${BARS.length} bars`} ===`);
+  process.exit(totalProbs === 0 ? 0 : 1);
 }
