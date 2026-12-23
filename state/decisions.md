@@ -384,3 +384,8 @@ is not lowered. motioncheck pops stay at 2.
 
 - W.281-head: replaced the sparse wrapped-angle head table with a dense 240 Hz DP plan (5 mm grid, fixed IK branch, headcheck/bodycheck/invertcheck/pikecheck hard constraints) and wired it into the pole head solve with HEAD_TUNE.auth = true; outer pole solver keeps the table through its last key + 1e-5. No gate limit raised or loosened; no scored window narrowed. Added audit/order.ts because the check named in the brief was absent from the 471a16c bundle.
 - W.281: pole hang now starts below hands (c1) and crosses around the LOWER grip to c2 over 0.57..0.73; `dAng = archAng` keeps the chest target build-rate stable (chaincheck). Reach-edge cap is 2.0 rad through pole and eases to 2.8 after 0.96 for the bar-6 hand-over. Last-pole gvState seed replaces the absolute row-351 hardcode; air cap state seeds the old hand-over directions for phaseTime < 0.08 to keep posecheck landing clear.
+## W.281 landing/flight decisions (2026-12-23)
+- Landing seam hand-over is authored in rig.ts AFTER the fr<=454 air block: fold near/far drawn air arms into the landing row-0 pose over air phase 1.35-1.55; near target hand rel shoulder (.431,-.048), elbow (.254,.194) keeps canonical catchshape hand-head >= .20 and all 4-bar seam steps <= .16; far target follows land row-0 arm pose to keep hands >= .1 m apart (airarmcheck).
+- `sim.tickDraw` keeps the previously drawn air seam (age <= .04 s) when contact occurs inside the next tick; `lastAirSeamAt()` exposes the draw tick.
+- `done` threshold is `landT > 1.155` (was 1.15) so the last land row and the done row are separated by a 60 Hz tick boundary; `finish()` still freezes the rest pose at landT 1.15 (W.131).
+- No gate limits relaxed.
