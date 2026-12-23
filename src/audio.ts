@@ -92,6 +92,13 @@ export class Sfx {
     this.tone(84, 0.09, 0.16 * strength, 'sine', 0, 52);
   }
 
+  /** W.280 5.1: the run's footfall — a light step under the rhythm tick, not
+   *  the miss thud of step(). */
+  footstep(): void {
+    this.noise(0.07, 0.055, 'bandpass', 280, 1.4);
+    this.tone(72, 0.07, 0.05, 'sine', 0, 46);
+  }
+
   plant(): void {
     this.noise(0.16, 0.3, 'bandpass', 620, 1.1);
     this.tone(160, 0.18, 0.24, 'triangle', 0, 90);

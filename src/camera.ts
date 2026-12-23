@@ -12,7 +12,7 @@
 // cutting.
 
 import { AIR_DRAW, C, clamp, lerp, smooth, type Frame, type Vec, type VaultSim } from './sim';
-import { buildRig, LIMB, L } from './rig';
+import { buildRig, LIMB, L, type Rig } from './rig';
 
 export interface Viewport {
   W: number;
@@ -34,8 +34,8 @@ export interface CameraOptions {
 /** Smallest scale that keeps the drawn athlete's longest side at MIN_SHARE of
  *  the frame. One formula, used by the goal and by the per-frame catch-up. */
 const MIN_SHARE = 0.18;
-function shotFloor(f: Frame, view: Viewport): number {
-  const b = athleteBounds(f);
+function shotFloor(f: Frame, view: Viewport, rig?: Rig): number {
+  const b = athleteBounds(f, rig);
   const span = Math.max(b.maxX - b.minX, b.maxY - b.minY);
   return Math.min((MIN_SHARE * view.H) / Math.max(0.2, span), view.H / 1.6);
 }
@@ -83,8 +83,8 @@ const PEAK_PAD_FLOOR = 0.12;
 
 /** The peak shot: the drawn athlete at RUN_SHARE of the frame's width, the gear
  *  inside the same frame, sized as tight as the gear allows. */
-function peakShot(f: Frame, view: Viewport, gear: Vec[], crest = false): Framing {
-  const b = athleteBounds(f);
+function peakShot(f: Frame, view: Viewport, gear: Vec[], crest = false, rig?: Rig): Framing {
+  const b = athleteBounds(f, rig);
   const ax = (b.minX + b.maxX) / 2;
   let lo = b.minY;
   let hi = b.maxY;
@@ -133,8 +133,8 @@ function peakGear(): Vec[] {
  *  gear that framing already holds stays inside it. Used where the peak shot
  *  would have to widen past the framing's own fit (the flight's apex, where the
  *  plant box and the raised body together are taller than the peak's gear). */
-function anchorTo(base: Framing, f: Frame, view: Viewport, gear: Vec[]): Framing {
-  const b = athleteBounds(f);
+function anchorTo(base: Framing, f: Frame, view: Viewport, gear: Vec[], rig?: Rig): Framing {
+  const b = athleteBounds(f, rig);
   const ax = (b.minX + b.maxX) / 2;
   const Ww = view.W / base.scale;
   let x = ax + (0.5 - RUN_SHARE) * Ww;
@@ -187,8 +187,17 @@ const grow = (b: Bounds, x: number, y: number, r = 0): void => {
 
 /** The drawn body: every joint plus the stroke radius of the limb that reaches
  *  it, so the shot is built around the silhouette the player sees. */
-export function athleteBounds(f: Frame): Bounds {
-  const j = buildRig(f).j;
+// W.280 7.2: one rig per frame. The game hands the already-built rig in; the
+// standalone callers (tools, camcheck) still call with just the frame, and the
+// stateless build is cached on the frame object so cameraGoal/bodyCentre/hold
+// do not rebuild it three times for the same frame.
+const boundsByFrame = new WeakMap<Frame, Bounds>();
+export function athleteBounds(f: Frame, rig?: Rig): Bounds {
+  if (!rig) {
+    const hit = boundsByFrame.get(f);
+    if (hit) return hit;
+  }
+  const j = (rig ?? buildRig(f)).j;
   const pts: [number, number, number][] = [
     [j.pelvis.x, j.pelvis.y, LIMB.torso[0]],
     [j.chest.x, j.chest.y, LIMB.torso[1]],
@@ -211,6 +220,7 @@ export function athleteBounds(f: Frame): Bounds {
   ];
   const b: Bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   for (const [x, y, r] of pts) grow(b, x, y, r);
+  if (!rig) boundsByFrame.set(f, b);
   return b;
 }
 
@@ -262,8 +272,8 @@ const RUN_LEAD = 2.45;
 const RUN_RAMP_S = 4.3;
 
 /** the middle of the drawn body, exactly as the framing measures it */
-function bodyCentre(f: Frame): Vec {
-  const b = athleteBounds(f);
+function bodyCentre(f: Frame, rig?: Rig): Vec {
+  const b = athleteBounds(f, rig);
   return { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
 }
 
@@ -304,8 +314,8 @@ function fit(
   return { x: cx - (inset * 0.5 * view.W) / scale, y: cy, scale };
 }
 
-export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: CameraOptions = {}): Framing {
-  const body = athleteBounds(f);
+export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: CameraOptions = {}, rig?: Rig): Framing {
+  const body = athleteBounds(f, rig);
   const inset = clamp(opts.inspect ?? 0, 0, 0.62);
   if (inset > 0.001) {
     // inspector: the readout owns the left of the screen, so the athlete is a
@@ -422,7 +432,7 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
   // keep the e313d6b framing exactly, and a compact body flat on the foam is
   // where a shot would otherwise read as the camera being off the vaulter.
   if (sim.stage === 'land' || sim.stage === 'done') {
-    framing.scale = Math.max(framing.scale, shotFloor(f, view));
+    framing.scale = Math.max(framing.scale, shotFloor(f, view, rig));
   }
   // W.274b: THE PLANT APPROACH IS A RAMP, NOT A SWEEP. The plant cue (the ring
   // drawn on the box) and the bar must be in the safe shot while the plant
@@ -471,8 +481,8 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
       // the plant box is the ground the climb rose from: keep it in shot, so the
       // release does not have to pull the frame down to find it again
       gear.push({ x: C.BOX_X, y: C.BOX_Y });
-      const peak = peakShot(f, view, gear);
-      return mixFraming(framing, peak.scale >= framing.scale ? peak : anchorTo(framing, f, view, gear), w);
+      const peak = peakShot(f, view, gear, false, rig);
+      return mixFraming(framing, peak.scale >= framing.scale ? peak : anchorTo(framing, f, view, gear, rig), w);
     }
   } else if (sim.stage === 'air') {
     const w = 1 - smooth(clamp((sim.stageTime - 0.62 * AIR_DRAW) / (0.28 * AIR_DRAW), 0, 1));
@@ -487,14 +497,14 @@ export function cameraGoal(sim: VaultSim, f: Frame, view: Viewport, opts: Camera
       // fit held its centre only. The point is the box's near leg, not a new
       // object in the shot.
       if (sim.stageTime < 0.5) gear.push({ x: C.BOX_X - 0.35, y: C.BOX_Y });
-      const peak = peakShot(f, view, gear);
-      const outside = mixFraming(framing, peak.scale >= framing.scale ? peak : anchorTo(framing, f, view, gear), w);
+      const peak = peakShot(f, view, gear, false, rig);
+      const outside = mixFraming(framing, peak.scale >= framing.scale ? peak : anchorTo(framing, f, view, gear, rig), w);
       // the crest window: the pit top leaves the floor and the shot tightens
       const cw = smooth(clamp((sim.stageTime - 0.5) / 0.12, 0, 1)) * (1 - smooth(clamp((sim.stageTime - 0.95) / 0.12, 0, 1)));
       if (cw > 0) {
         // the bar and its two standards; the pit top is what the crest drops
         const [bar, standL, standR] = peakGear();
-        const crest = peakShot(f, view, [bar, standL, standR], true);
+        const crest = peakShot(f, view, [bar, standL, standR], true, rig);
         return mixFraming(outside, crest, cw);
       }
       return outside;
@@ -517,12 +527,12 @@ export class Camera {
   private fresh = false;
 
   /** Cut straight to the framing (a new attempt, a mode change). */
-  cut(sim: VaultSim, f: Frame, view: Viewport, opts: CameraOptions = {}): void {
-    const goal = cameraGoal(sim, f, view, opts);
+  cut(sim: VaultSim, f: Frame, view: Viewport, opts: CameraOptions = {}, rig?: Rig): void {
+    const goal = cameraGoal(sim, f, view, opts, rig);
     this.x = goal.x;
     this.y = goal.y;
     this.scale = goal.scale;
-    this.prev = bodyCentre(f);
+    this.prev = bodyCentre(f, rig);
     this.prevGoal = goal;
     this.fresh = true;
   }
@@ -530,9 +540,9 @@ export class Camera {
   /** Ride the athlete's own motion (fed forward, so no pan rate can out-run a
    *  running vaulter), then drift onto the framing. The drift closes what a
    *  stage change or a pose change opens, without ever cutting. */
-  update(dt: number, sim: VaultSim, f: Frame, view: Viewport, opts: CameraOptions = {}): void {
-    const goal = cameraGoal(sim, f, view, opts);
-    const s = bodyCentre(f);
+  update(dt: number, sim: VaultSim, f: Frame, view: Viewport, opts: CameraOptions = {}, rig?: Rig): void {
+    const goal = cameraGoal(sim, f, view, opts, rig);
+    const s = bodyCentre(f, rig);
     if (!this.prev) this.prev = s;
     const dx = s.x - this.prev.x;
     const dy = s.y - this.prev.y;
@@ -587,7 +597,7 @@ export class Camera {
         maxStep = Math.min(maxStep, 0.045);
         this.fresh = false;
       }
-      this.hold(f, view, opts.inspect ?? 0, runStage);
+      this.hold(f, view, opts.inspect ?? 0, runStage, rig);
       const step = Math.hypot(this.x - x0, this.y - y0);
       if (step > maxStep) {
         const f2 = maxStep / step;
@@ -609,7 +619,7 @@ export class Camera {
     // curls suddenly still catches up within a couple of frames instead of
     // waiting out the slow zoom ease.
     if ((sim.stage === 'land' || sim.stage === 'done') && !(opts.inspect && opts.inspect > 0.001)) {
-      const floor = shotFloor(f, view);
+      const floor = shotFloor(f, view, rig);
       if (this.scale < floor) this.scale = Math.min(floor, this.scale * 1.02);
     }
     // No single frame may slam the zoom, even when the floor and the goal ease
@@ -625,8 +635,8 @@ export class Camera {
   /** Keep the drawn athlete fully on screen while the framing is easing. The
    *  zoom cannot widen instantly, so a shot that is widening to the plant box
    *  would otherwise squeeze the athlete past the edge for a few frames. */
-  private hold(f: Frame, view: Viewport, inset: number, run = false): void {
-    const b = athleteBounds(f);
+  private hold(f: Frame, view: Viewport, inset: number, run = false, rig?: Rig): void {
+    const b = athleteBounds(f, rig);
     // W.274: the run holds a 6.5% safe margin (camcheck wants 6%), the other
     // stages keep the 5 px screen-edge guarantee.
     const m = 5;

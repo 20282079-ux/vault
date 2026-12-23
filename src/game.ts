@@ -13,8 +13,26 @@ import { capByOutcome, formatOffset, judge, labelFor, plantErr, runBeatOffset, t
 import { ATTEMPTS, OPENING_BAR, Run, attemptText, dotStates, heightLine, heightText, nextBarText } from './run';
 import { Renderer, type Cam, type Ring } from './render';
 import { Camera as CameraRig, type Viewport } from './camera';
-import { buildRig, L } from './rig';
+import { L } from './rig';
 import { Sfx } from './audio';
+
+// W.280 5.2: Vite replaces `import.meta.env.DEV` with a literal in a production
+// build, so every branch behind DEV (the dev-only ?auto still mode and the debug
+// camera) is removed from the shipped bundle. DEV is true in `vite dev` and tsx.
+declare global {
+  interface ImportMeta {
+    readonly env: { readonly DEV: boolean };
+  }
+}
+const DEV = import.meta.env.DEV;
+/** dev-only query (never read in production: QUERY is null there) */
+const QUERY = DEV && typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+/** dev-only still mode: ?auto=1&s=pole&t=1.1&cam=0.6,3,105 */
+const AUTO = !!QUERY && QUERY.has('auto');
+const SHOT_STAGE = QUERY?.get('s') ?? 'pole';
+const SHOT_T = QUERY?.has('t') ? parseFloat(QUERY.get('t') ?? '0') : NaN;
+const SHOT_X = QUERY?.has('x') ? parseFloat(QUERY.get('x') ?? '0') : NaN;
+const DEBUG_CAM = QUERY?.has('cam') ? (QUERY.get('cam') ?? '').split(',').map(Number) : null;
 
 type Mode = 'title' | 'run' | 'vault' | 'result';
 
@@ -203,8 +221,16 @@ export class Game {
     this.el.barHeight.textContent = heightText(this.run.height);
     this.syncRunHud('attempt');
     this.syncTitle();
+    // W.280 5.1: the run's stride: a light footstep on each foot plant, from
+    // the sim's own footfall beat (onFootstrike). The plant, swing, release,
+    // bar and landing already have their own sfx calls in game.ts, so the sim's
+    // onTakeoff/onSwing/onRelease/onBarHit/onLand/onStrideCycle callbacks stay
+    // unwired here (wiring them would play every one of those twice).
+    this.sim.onFootstrike = () => {
+      if (this.mode === 'run' || this.mode === 'vault') this.sfx.footstep();
+    };
     window.addEventListener('resize', () => this.renderer.resize());
-    if (this.auto) {
+    if (DEV && AUTO) {
       // Dev still mode: no title, no await, no user gesture. Begin the attempt
       // synchronously so the very first frame is the vault, then strip the
       // prompts that belong to play (the HUD's bar/attempt readout stays).
@@ -213,8 +239,8 @@ export class Game {
       // still's own pause (s/t) stops it. Without this the frame only arrives
       // at wall-clock speed, which a background tab throttles to a crawl — the
       // shot script cannot tell what it is looking at.
-      if (this.q.has('seek')) {
-        const steps = Math.round((parseFloat(this.q.get('seek') ?? '0') || 0) * 240);
+      if (QUERY?.has('seek')) {
+        const steps = Math.round((parseFloat(QUERY.get('seek') ?? '0') || 0) * 240);
         for (let i = 0; i < steps && !this.paused; i++) this.stepSim(1 / 240);
       }
       this.el.hud.classList.add('on');
@@ -489,6 +515,7 @@ export class Game {
     this.el.inspect.classList.add('on');
     this.el.inspect.setAttribute('aria-hidden', 'false');
     // the readout takes the left of the screen: cut to the close-up beside it
+    this.measureInspect();
     this.snapCamera();
     this.showToast('PERFECT VAULT', 'ideal timing — inspect every phase', 'perfect', 1.8);
   }
@@ -501,6 +528,7 @@ export class Game {
     this.hideVerdict();
     this.el.inspect.classList.remove('on');
     this.el.inspect.setAttribute('aria-hidden', 'true');
+    this.inspectInsetFrac = 0;
     this.el.hud.classList.remove('on');
     this.el.prompt.classList.remove('on');
     this.hideOverlay(this.el.result);
@@ -782,7 +810,7 @@ export class Game {
     // a still-mode frame (?auto=1) is a photograph, not a playable beat: the
     // cue card and the canvas rings would sit on the pose being judged. Pass M:
     // hide them whenever auto is on, for the same reason the inspector does.
-    if (this.inspect || this.auto) {
+    if (this.inspect || AUTO) {
       this.slowTarget = this.inspect ? this.inspectSpeed : 1;
       this.el.prompt.classList.remove('on');
       if (this.cueId) {
@@ -852,9 +880,9 @@ export class Game {
     // the title screen holds a still scene: never run an attempt behind it.
     // The dev still mode is the exception: ?auto begins its attempt before the
     // first frame, and a stray title state must not freeze it again.
-    if (this.mode === 'title' && !this.auto) return;
+    if (this.mode === 'title' && !AUTO) return;
     if (this.paused || this.helpOpen) return;
-    if (this.auto || this.inspect) {
+    if (AUTO || this.inspect) {
       if (s.stage === 'run') {
         this.plantQ = 1;
         s.plantQ = 1;
@@ -882,8 +910,8 @@ export class Game {
         this.turnQ = Math.max(0, s.turnQ);
         this.turnClicked = true;
       }
-      if (!isNaN(this.shotT) && s.stage === this.shotStage && s.stageTime >= this.shotT) this.paused = true;
-      if (!isNaN(this.shotX) && s.stage === 'run' && s.hipX >= this.shotX) this.paused = true;
+      if (!isNaN(SHOT_T) && s.stage === SHOT_STAGE && s.stageTime >= SHOT_T) this.paused = true;
+      if (!isNaN(SHOT_X) && s.stage === 'run' && s.hipX >= SHOT_X) this.paused = true;
     }
     // capture run input deadlines
     const T = this.timeToTakeoff();
@@ -920,7 +948,7 @@ export class Game {
     }
     if (before === 'land' && s.stage === 'done') {
       // dev still mode: hold the landed frame, never record a run or open a card
-      if (this.auto) {
+      if (DEV && AUTO) {
         this.paused = true;
         return;
       }
@@ -962,13 +990,8 @@ export class Game {
   private autoSwing = false;
   private autoTurn = false;
 
-  // dev-only inspection mode: ?auto=1&s=pole&t=1.1&cam=0.6,3,105
-  private q = new URLSearchParams(location.search);
-  private auto = this.q.has('auto');
-  private shotStage = this.q.get('s') ?? 'pole';
-  private shotT = this.q.has('t') ? parseFloat(this.q.get('t') ?? '0') : NaN;
-  private shotX = this.q.has('x') ? parseFloat(this.q.get('x') ?? '0') : NaN;
-  private debugCam = this.q.has('cam') ? (this.q.get('cam') ?? '').split(',').map(Number) : null;
+  // dev-only still mode and debug camera live in the module-level DEV block
+  // (W.280 5.2); only the paused flag is a real field
   private paused = false;
 
   // ---------------------------------------------------------------- UI ----
@@ -1090,7 +1113,8 @@ export class Game {
   private updateInspect(): void {
     const s = this.sim;
     const f = s.frame();
-    const rig = buildRig(f);
+    // W.280 7.2: the same rig the camera and the draw will use this frame
+    const rig = this.renderer.athleteRig(f);
     const arms = L.upperArm + L.foreArm;
     const overN = Math.hypot(rig.j.handN.x - rig.j.shoulderN.x, rig.j.handN.y - rig.j.shoulderN.y) - arms;
     const overF = Math.hypot(rig.j.handF.x - rig.j.shoulderF.x, rig.j.handF.y - rig.j.shoulderF.y) - arms;
@@ -1189,7 +1213,7 @@ export class Game {
     // the inspector is a viewer: its taps are controls, so an interactive-looking
     // ring there would invite an input that never reaches the athlete. A still
     // (?auto=1) is the same: no ring on the vaulter being photographed.
-    if (this.inspect || this.auto) {
+    if (this.inspect || AUTO) {
       this.rings = [];
       return;
     }
@@ -1263,22 +1287,25 @@ export class Game {
 
   private lastView: Viewport = { W: 0, H: 0 };
 
-  private updateCamera(dt: number): void {
-    if (this.debugCam && this.debugCam.length === 3) return;
+  private updateCamera(dt: number, f: Frame, rig: ReturnType<Renderer['athleteRig']>): void {
+    if (DEV && DEBUG_CAM && DEBUG_CAM.length === 3) return;
     const view = this.view();
-    // the canvas resized (a rotation, a window drag): the old framing belongs
-    // to the old shape, so re-frame rather than drift through a clipped shot
+    // the canvas resized (a rotation, a window drag, a DPR change): the old
+    // framing belongs to the old shape, so re-frame rather than drift through a
+    // clipped shot, and re-measure the inspector panel
     if (view.W !== this.lastView.W || view.H !== this.lastView.H) {
       this.lastView = view;
-      this.snapCamera();
+      this.measureInspect();
+      this.snapCamera(f, rig);
     }
-    this.cam.update(dt, this.sim, this.sim.frame(), view, { inspect: this.inspectInset() });
+    this.cam.update(dt, this.sim, f, view, { inspect: this.inspectInset() }, rig);
     if (this.cam.shake > 0) this.cam.shake = Math.max(0, this.cam.shake - dt * 1.8);
   }
 
   /** Cut straight to the current framing (a new attempt or a mode change). */
-  private snapCamera(): void {
-    this.cam.cut(this.sim, this.sim.frame(), this.view(), { inspect: this.inspectInset() });
+  private snapCamera(f?: Frame, rig?: ReturnType<Renderer['athleteRig']>): void {
+    const fr = f ?? this.sim.frame();
+    this.cam.cut(this.sim, fr, this.view(), { inspect: this.inspectInset() }, rig ?? this.renderer.athleteRig(fr));
     this.cam.shake = 0;
   }
 
@@ -1288,22 +1315,32 @@ export class Game {
 
   /** Screen fraction the inspector readout covers on the left. The close-up is
    *  framed in the free area beside it, so the vaulter is never hidden by the
-   *  panel that is there to inspect them. */
-  private inspectInset(): number {
-    if (!this.inspect) return 0;
+   *  panel that is there to inspect them. W.280 7.2: measured on inspect open
+   *  and on resize, not with a layout-forcing getBoundingClientRect every frame. */
+  private inspectInsetFrac = 0;
+  private measureInspect(): void {
+    if (!this.inspect) {
+      this.inspectInsetFrac = 0;
+      return;
+    }
     const r = this.el.inspect.getBoundingClientRect();
-    return clamp((r.right + 14) / (this.renderer.W || 1), 0, 0.62);
+    this.inspectInsetFrac = clamp((r.right + 14) / (this.renderer.W || 1), 0, 0.62);
+  }
+  private inspectInset(): number {
+    return this.inspectInsetFrac;
   }
 
   private render(dt: number): void {
     const s = this.sim;
     this.updateRings();
-    this.updateCamera(dt);
     const f: Frame = s.frame();
-    if (this.debugCam && this.debugCam.length === 3) {
-      this.cam.x = this.debugCam[0];
-      this.cam.y = this.debugCam[1];
-      this.cam.scale = this.debugCam[2];
+    // W.280 7.2: ONE rig per frame, shared by the camera and the draw
+    const rig = this.renderer.athleteRig(f);
+    this.updateCamera(dt, f, rig);
+    if (DEV && DEBUG_CAM && DEBUG_CAM.length === 3) {
+      this.cam.x = DEBUG_CAM[0];
+      this.cam.y = DEBUG_CAM[1];
+      this.cam.scale = DEBUG_CAM[2];
       this.cam.shake = 0;
     }
 
@@ -1311,8 +1348,7 @@ export class Game {
       this.trailT += dt;
       if (this.trailT > 0.045) {
         this.trailT = 0;
-        const ff = this.sim.frame();
-        this.trail.push({ x: ff.cm.x, y: ff.cm.y });
+        this.trail.push({ x: f.cm.x, y: f.cm.y });
         if (this.trail.length > 70) this.trail.shift();
       }
     } else if (s.stage === 'run' || s.stage === 'land') {

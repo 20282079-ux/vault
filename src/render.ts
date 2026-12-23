@@ -114,22 +114,59 @@ export class Renderer {
   private prevElbowDirN?: { x: number; y: number };
   private prevElbowDirF?: { x: number; y: number };
   private prevStage?: string;
+  /** W.280 7.2: the one rig built for the frame being drawn/updated this frame */
+  private pendingRig?: { f: Frame; rig: Rig };
+  /** per-draw colour pair cache (cleared at the top of draw) */
+  private pc = new Map<string, string>();
+  /** W.280 7.3: the screen-space vignette gradients, rebuilt only on resize */
+  private vigGrad?: { w: number; h: number; dpr: number; g: CanvasGradient; wash: CanvasGradient };
+  private ro?: ResizeObserver;
+  private dprMq?: MediaQueryList;
 
   constructor(private canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('2d context unavailable');
     this.ctx = ctx;
     this.resize();
+    // W.280 5.3: the canvas own box changing (mobile URL bar, a CSS layout
+    // change, a flex/grid resize) is observed directly, not only through the
+    // window resize event. A DPR change with no resize event (browser zoom,
+    // moving the window between monitors) is caught by the resolution media
+    // query, which is re-armed at every resize.
+    if (typeof ResizeObserver !== 'undefined') {
+      this.ro = new ResizeObserver(() => this.resize());
+      this.ro.observe(canvas);
+    }
+    this.watchDpr();
+  }
+
+  private onDprChange = (): void => {
+    this.resize();
+  };
+
+  private watchDpr(): void {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    try {
+      this.dprMq?.removeEventListener?.('change', this.onDprChange);
+      this.dprMq = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      this.dprMq.addEventListener?.('change', this.onDprChange);
+    } catch {
+      this.dprMq = undefined;
+    }
   }
 
   resize(): void {
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = this.canvas.clientWidth || window.innerWidth;
-    const h = this.canvas.clientHeight || window.innerHeight;
-    this.canvas.width = Math.round(w * this.dpr);
-    this.canvas.height = Math.round(h * this.dpr);
+    const w = this.canvas.clientWidth || window.innerWidth || this.W || 1;
+    const h = this.canvas.clientHeight || window.innerHeight || this.H || 1;
+    const bw = Math.round(w * this.dpr);
+    const bh = Math.round(h * this.dpr);
+    if (this.canvas.width !== bw) this.canvas.width = bw;
+    if (this.canvas.height !== bh) this.canvas.height = bh;
     this.W = w;
     this.H = h;
+    this.vigGrad = undefined;
+    this.watchDpr();
   }
 
   /** Height of the surface under `x`, from the sim's one surface rule. */
@@ -151,6 +188,7 @@ export class Renderer {
     const ctx = this.ctx;
     this.cam = cam;
     this.time = f.time;
+    this.pc.clear();
     ctx.save();
     // absolute transform every frame: a stray save/restore can never compound
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -209,11 +247,17 @@ export class Renderer {
     ctx.fillRect(-this.W * 0.2, deckTop, this.W * 1.4, deckBot - deckTop);
     ctx.fillStyle = 'rgba(122,145,178,0.14)';
     ctx.fillRect(-this.W * 0.2, deckBot - 2, this.W * 1.4, 2);
-    for (let i = 0; i < 120; i++) {
-      const rx = rand(i * 5 + 17) * this.W * 1.4 - this.W * 0.2;
-      const ry = deckTop + rand(i * 9 + 4) * (deckBot - deckTop) * 0.9;
-      ctx.fillStyle = rand(i * 13 + 1) > 0.7 ? 'rgba(255,226,178,0.35)' : 'rgba(170,190,220,0.12)';
-      ctx.fillRect(rx, ry, 1.6, 1.6);
+    // W.280 7.3: the dot layout is precomputed once; the two colours are set
+    // once each instead of per dot
+    const deckL = -this.W * 0.2;
+    const deckW = this.W * 1.4;
+    const deckH = (deckBot - deckTop) * 0.9;
+    for (let s = 0; s < 2; s++) {
+      ctx.fillStyle = s ? 'rgba(255,226,178,0.35)' : 'rgba(170,190,220,0.12)';
+      for (const d of DECK_DOTS) {
+        if ((d.c > 0.7 ? 1 : 0) !== s) continue;
+        ctx.fillRect(deckL + d.a * deckW, deckTop + d.b * deckH, 1.6, 1.6);
+      }
     }
     // roof lip
     ctx.fillStyle = '#080e18';
@@ -274,15 +318,15 @@ export class Renderer {
       ctx.fillStyle = 'rgba(178,198,224,0.09)';
       ctx.fillRect(-this.W * 0.2, y + tierH - 1.5, this.W * 1.4, 1.5);
     }
-    // crowd
-    for (let i = 0; i < 520; i++) {
-      const rx = rand(i * 3 + 7) * this.W * 1.4 - this.W * 0.2;
-      const ry = topY + rand(i * 7 + 11) * bodyH * 0.94;
-      const w = rand(i * 11 + 3);
-      ctx.fillStyle =
-        w > 0.94 ? 'rgba(255,214,158,0.62)' : w > 0.72 ? 'rgba(198,214,236,0.26)' : w > 0.4 ? 'rgba(160,180,208,0.16)' : 'rgba(120,140,170,0.10)';
-      const s = w > 0.9 ? 2.2 : 1.8;
-      ctx.fillRect(rx, ry, s, s);
+    // crowd: precomputed layout, one fillStyle per tone bucket (W.280 7.3)
+    for (let k = 0; k < CROWD_STYLES.length; k++) {
+      const [style, big] = CROWD_STYLES[k];
+      ctx.fillStyle = style;
+      const s = big ? 2.2 : 1.8;
+      for (const d of CROWD_DOTS) {
+        if (d.bucket !== k) continue;
+        ctx.fillRect(-this.W * 0.2 + d.a * this.W * 1.4, topY + d.b * bodyH * 0.94, s, s);
+      }
     }
     // front wall + rail
     const wallTop = this.sy(1.35);
@@ -827,13 +871,24 @@ export class Renderer {
     if (ex.trail.length < 2) return;
     const ctx = this.ctx;
     ctx.save();
-    for (let i = 0; i < ex.trail.length; i++) {
-      const p = ex.trail[i];
-      const a = (i / ex.trail.length) * 0.28;
-      ctx.fillStyle = `rgba(232,201,106,${a})`;
-      const s = Math.max(1, this.px(0.045));
+    // W.280 7.3: one path per alpha bucket (6 fills, not up to 70): the dots
+    // fade in toward the head of the trail exactly as before
+    const n = ex.trail.length;
+    const s = Math.max(1, this.px(0.045));
+    const BUCKETS = 6;
+    for (let b = 0; b < BUCKETS; b++) {
+      const i0 = Math.floor((b * n) / BUCKETS);
+      const i1 = Math.floor(((b + 1) * n) / BUCKETS);
+      if (i1 <= i0) continue;
+      ctx.fillStyle = `rgba(232,201,106,${(((i0 + i1) / 2 / n) * 0.28).toFixed(4)})`;
       ctx.beginPath();
-      ctx.arc(this.sx(p.x), this.sy(p.y), s, 0, Math.PI * 2);
+      for (let i = i0; i < i1; i++) {
+        const p = ex.trail[i];
+        const x = this.sx(p.x);
+        const y = this.sy(p.y);
+        ctx.moveTo(x + s, y);
+        ctx.arc(x, y, s, 0, Math.PI * 2);
+      }
       ctx.fill();
     }
     ctx.restore();
@@ -842,7 +897,16 @@ export class Renderer {
 
   // ------------------------------------------------------------- athlete --
 
-  private drawAthlete(f: Frame, ex: SceneExtras): void {
+  /** W.280 7.2: the athlete's rig for `f`, built at most once per frame. The
+   *  game asks for it before the camera update and the draw then reuses it. */
+  athleteRig(f: Frame): Rig {
+    if (this.pendingRig && this.pendingRig.f === f) return this.pendingRig.rig;
+    const rig = this.buildAthleteRig(f);
+    this.pendingRig = { f, rig };
+    return rig;
+  }
+
+  private buildAthleteRig(f: Frame): Rig {
     if (f.stage === 'run' && this.prevStage !== 'run') {
       this.prevElbowN = undefined;
       this.prevElbowF = undefined;
@@ -879,6 +943,11 @@ export class Renderer {
     this.prevElbowDirN = norm2(rig.j.elbowN, rig.j.shoulderN);
     this.prevElbowDirF = norm2(rig.j.elbowF, rig.j.shoulderF);
     this.side = rig.front;
+    return rig;
+  }
+
+  private drawAthlete(f: Frame, ex: SceneExtras): void {
+    const rig = this.athleteRig(f);
     const ctx = this.ctx;
     ctx.save();
     ctx.lineCap = 'round';
@@ -946,7 +1015,12 @@ export class Renderer {
    *  factor makes the roll read on the whole body (limbs, jersey, shorts,
    *  shoes, hair) instead of only on the bib. */
   private pair(near: boolean, nearCol: string, farCol: string): string {
-    return mix(nearCol, farCol, this.tone(near));
+    const key = (near ? 'n' : 'f') + nearCol + farCol;
+    const hit = this.pc.get(key);
+    if (hit !== undefined) return hit;
+    const out = mix(nearCol, farCol, this.tone(near));
+    this.pc.set(key, out);
+    return out;
   }
 
   /** How much of the far palette a side has: 0 when it is the near side at the
@@ -1128,9 +1202,10 @@ export class Renderer {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    const hairBase = this.pair(true, PAL.hair, PAL.hairFar);
     for (let i = 1; i < pts.length; i++) {
       const t = i / (pts.length - 1);
-      ctx.strokeStyle = i === 1 ? this.pair(true, PAL.hair, PAL.hairFar) : shade(this.pair(true, PAL.hair, PAL.hairFar), -0.06 - 0.1 * t);
+      ctx.strokeStyle = i === 1 ? hairBase : shade(hairBase, -0.06 - 0.1 * t);
       ctx.lineWidth = this.px(0.085 * (1 - t * 0.45));
       ctx.beginPath();
       ctx.moveTo(this.sx(pts[i - 1].x + hx), this.sy(pts[i - 1].y + hy));
@@ -1512,18 +1587,23 @@ export class Renderer {
 
   private drawVignette(f: Frame, ex: SceneExtras): void {
     const ctx = this.ctx;
-    const g = ctx.createRadialGradient(this.W / 2, this.H * 0.48, this.H * 0.3, this.W / 2, this.H * 0.5, this.H * 0.95);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,0.55)');
-    ctx.fillStyle = g;
+    // W.280 7.3: the screen-space vignette and light wash depend only on the
+    // canvas size, so their gradients are built once per resize
+    if (!this.vigGrad || this.vigGrad.w !== this.W || this.vigGrad.h !== this.H || this.vigGrad.dpr !== this.dpr) {
+      const g = ctx.createRadialGradient(this.W / 2, this.H * 0.48, this.H * 0.3, this.W / 2, this.H * 0.5, this.H * 0.95);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(0,0,0,0.55)');
+      const wash = ctx.createLinearGradient(0, 0, this.W, this.H);
+      wash.addColorStop(0, 'rgba(255,208,150,0.05)');
+      wash.addColorStop(0.45, 'rgba(255,208,150,0)');
+      wash.addColorStop(1, 'rgba(30,60,110,0.08)');
+      this.vigGrad = { w: this.W, h: this.H, dpr: this.dpr, g, wash };
+    }
+    ctx.fillStyle = this.vigGrad.g;
     ctx.fillRect(0, 0, this.W, this.H);
 
     // warm light wash from upper-left
-    const w = ctx.createLinearGradient(0, 0, this.W, this.H);
-    w.addColorStop(0, 'rgba(255,208,150,0.05)');
-    w.addColorStop(0.45, 'rgba(255,208,150,0)');
-    w.addColorStop(1, 'rgba(30,60,110,0.08)');
-    ctx.fillStyle = w;
+    ctx.fillStyle = this.vigGrad.wash;
     ctx.fillRect(0, 0, this.W, this.H);
 
     if (ex.intro > 0) {
@@ -1626,36 +1706,82 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
+/** Precomputed crowd layouts (W.280 7.3): the same deterministic dots the
+ *  per-frame loops used to roll, so the stands are identical without calling
+ *  rand() hundreds of times a frame. */
+interface Dot {
+  a: number;
+  b: number;
+  c: number;
+  bucket: number;
+}
+const DECK_DOTS: Dot[] = [];
+for (let i = 0; i < 120; i++) DECK_DOTS.push({ a: rand(i * 5 + 17), b: rand(i * 9 + 4), c: rand(i * 13 + 1), bucket: 0 });
+const CROWD_STYLES: [string, boolean][] = [
+  ['rgba(255,214,158,0.62)', true],
+  ['rgba(198,214,236,0.26)', false],
+  ['rgba(160,180,208,0.16)', false],
+  ['rgba(120,140,170,0.10)', false],
+];
+const CROWD_DOTS: Dot[] = [];
+for (let i = 0; i < 520; i++) {
+  const w = rand(i * 11 + 3);
+  CROWD_DOTS.push({ a: rand(i * 3 + 7), b: rand(i * 7 + 11), c: w, bucket: w > 0.94 ? 0 : w > 0.72 ? 1 : w > 0.4 ? 2 : 3 });
+}
+
 /** The colour helpers below feed each other (`shade(mix(a, b, t))`), so both
- *  parse every format they produce: #rrggbb, rgb(r,g,b) and rgba(r,g,b,a). */
+ *  parse every format they produce: #rrggbb, rgb(r,g,b) and rgba(r,g,b,a).
+ *  W.280 7.3: parseCol results are cached in a map, and shade/mix memoize
+ *  their palette combinations (bounded, so dynamically interpolated colours
+ *  cannot grow the cache without end). */
+const COL_CACHE = new Map<string, [number, number, number]>();
+const SHADE_CACHE = new Map<string, string>();
+const MIX_CACHE = new Map<string, string>();
+const CACHE_MAX = 2048;
 export function parseCol(c: string): [number, number, number] {
+  const hit = COL_CACHE.get(c);
+  if (hit) return hit;
+  let out: [number, number, number];
   if (c.startsWith('rgb')) {
     const parts = c.slice(c.indexOf('(') + 1, c.lastIndexOf(')')).split(',').map(Number);
     if (parts.length < 3 || !parts.slice(0, 3).every(Number.isFinite)) {
       throw new Error('unreadable colour: ' + c);
     }
-    return [parts[0], parts[1], parts[2]];
+    out = [parts[0], parts[1], parts[2]];
+  } else {
+    const h = c.replace('#', '');
+    const r = parseInt(h.slice(0, 2), 16);
+    const g = parseInt(h.slice(2, 4), 16);
+    const b = parseInt(h.slice(4, 6), 16);
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
+      throw new Error('unreadable colour: ' + c);
+    }
+    out = [r, g, b];
   }
-  const h = c.replace('#', '');
-  const r = parseInt(h.slice(0, 2), 16);
-  const g = parseInt(h.slice(2, 4), 16);
-  const b = parseInt(h.slice(4, 6), 16);
-  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
-    throw new Error('unreadable colour: ' + c);
-  }
-  return [r, g, b];
+  if (COL_CACHE.size < CACHE_MAX) COL_CACHE.set(c, out);
+  return out;
 }
 
 export function shade(col: string, amt: number): string {
+  const key = col + '|' + amt;
+  const hit = SHADE_CACHE.get(key);
+  if (hit !== undefined) return hit;
   const [r, g, b] = parseCol(col);
   const f = (v: number) => Math.round(clamp(amt > 0 ? v + (255 - v) * amt : v * (1 + amt), 0, 255));
-  return `rgb(${f(r)},${f(g)},${f(b)})`;
+  const out = `rgb(${f(r)},${f(g)},${f(b)})`;
+  if (SHADE_CACHE.size < CACHE_MAX) SHADE_CACHE.set(key, out);
+  return out;
 }
 
 export function mix(a: string, b: string, t: number): string {
+  const key = a + '|' + b + '|' + t;
+  const hit = MIX_CACHE.get(key);
+  if (hit !== undefined) return hit;
   const [ar, ag, ab] = parseCol(a);
   const [br, bg, bb] = parseCol(b);
-  return `rgb(${Math.round(lerp(ar, br, t))},${Math.round(lerp(ag, bg, t))},${Math.round(lerp(ab, bb, t))})`;
+  const out = `rgb(${Math.round(lerp(ar, br, t))},${Math.round(lerp(ag, bg, t))},${Math.round(lerp(ab, bb, t))})`;
+  if (MIX_CACHE.size < CACHE_MAX) MIX_CACHE.set(key, out);
+  return out;
 }
 
 function rand(n: number): number {
