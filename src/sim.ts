@@ -517,7 +517,7 @@ function letGoReleaseOffset(t: number): { x: number; y: number } {
   };
   return { x: herm(W253_LET_GO_X), y: herm(W253_LET_GO_Y) };
 }
-function w228RootAt(t: number, end: number): { x: number; y: number } | null {
+function w228RootAt(t: number, end: number, dx = 0): { x: number; y: number } | null {
   if (!(t > 0.004 && t < end)) return null;
   let k = 0;
   while (k < W228_KNOTS.length - 2 && t > W228_KNOTS[k + 1][0]) k++;
@@ -542,7 +542,7 @@ function w228RootAt(t: number, end: number): { x: number; y: number } | null {
   const dip = 0.21 * smooth(clamp((t - 0.38) / 0.18, 0, 1)) * (1 - smooth(clamp((t - 0.60) / 0.16, 0, 1)));
   const outY = h00 * a[2] + h10 * T * a[4] + h01 * b[2] + h11 * T * b[4] - dip;
   return {
-    x: h00 * a[1] + h10 * T * a[3] + h01 * b[1] + h11 * T * b[3],
+    x: h00 * (a[1] + dx) + h10 * T * a[3] + h01 * (b[1] + dx) + h11 * T * b[3],
     y: outY,
   };
 }
@@ -2139,6 +2139,8 @@ export class VaultSim {
    *  (starting it at zero dropped the drawn body 8.6 cm in one frame: vy
    *  -7.56 m/s at pole st 0.004). */
   private hangFollInit = true;
+  /** W.281: the W.228 drawn root was authored at 4.90's plant; shift x with the bar's plant. */
+  private w228Dx = 0;
   /** PASS V: the fixed-clock accumulator (1/240 s steps). */
   private stepAcc = 0;
   /** PASS V: the drawn attitude the flight opens on (CROSS_ANGLE at 4.90). */
@@ -2523,6 +2525,15 @@ export class VaultSim {
     // 0.35 m before the plane at the release, which is where the launch's own
     // carry can put the apex on the bar.
     C.TAKEOFF_HIP_X = C.BOX_X - C.GRIP * Math.cos(C.PLANT_ANGLE_DEG * D2R) + 0.0212;
+    // W.281: the plant seam. W228_KNOTS is in absolute x for the 4.90 m plant;
+    // every other rung plants TAKEOFF_HIP_X further back, so the first pole root
+    // jumped onto the 4.90 mark (0.20 m at 4.60, 0.75 at 5.50, 1.28 at 6.00).
+    // Shift the chain by the plant's own x offset; 4.90 is unchanged.
+    {
+      const rg = planFor(4.9).grip;
+      const ra = Math.asin(clamp((PLANT_HAND_Y - C.BOX_Y) / rg, -1, 1));
+      this.w228Dx = C.TAKEOFF_HIP_X - (C.BOX_X - rg * Math.cos(ra) + 0.0212);
+    }
     C.STEP_LEN = 1.918 * (plan.speed / 9.2);
     // W.121: THE RUN-UP KEEPS ITS PHASE AT THE TAKEOFF. The takeoff hip is solved
     // from the grip and the plant's hand height, so a grip that moves to fit a
@@ -4423,20 +4434,24 @@ export class VaultSim {
     // drew 12.9 and a 14.1 rad/s window. The clamp is the owner's own ceiling on
     // the drawn attitude's rate, not a pose change: whatever the input, the fall
     // turns no faster than the ideal's approved peak.
+    // W.281: the drawn up angle also carries the W.232 release trim (faded in
+    // buildFrame over pose time 0.18..0.254). Clamp the SUM, so the visible
+    // turn obeys the 6.75 deg / wall-60-Hz ceiling through the trim fade too.
+    const trimU = clamp((this.stageTime - 0.18) / 0.074, 0, 1);
+    const trimA = this.drawnTrim * (1 - trimU) * (1 - trimU);
+    let upAng = this.bodyAng + trimA;
     if (this.attPrev !== null) {
-      // W.227: 6.78 -> 6.75 deg/60Hz: the ideal fall's roll plateau sat on
-      // this ceiling for 13 frames, which made its peak/mean 3.11x; 6.75
-      // keeps the approved 6.8 fact and the same layout, and brings the
-      // peak/mean to 3.10x without touching the swing or the roll's ends.
-      // W.274 piece 4B: the ceiling is per POSE 60 Hz frame (the authored roll's
-      // own clock), so it scales with the pose clock, not the wall step.
-      const maxStep = (6.75 * D2R) * ((this.stepDt * AIR_POSE_K) / (1 / 60));
-      const dA = this.bodyAng - this.attPrev;
-      if (Math.abs(dA) > maxStep) this.bodyAng = this.attPrev + Math.sign(dA) * maxStep;
+      // W.227: 6.78 -> 6.75 deg/60Hz.
+      // W.281: the 6.75 deg ceiling is per WALL 60 Hz frame (the drawn turn the
+      // player sees), not per pose frame: motioncheck read 10.8 deg/60 Hz.
+      const maxStep = (6.75 * D2R) * (this.stepDt * 60);
+      const dA = upAng - this.attPrev;
+      if (Math.abs(dA) > maxStep) upAng = this.attPrev + Math.sign(dA) * maxStep;
     }
-    const prevAtt = this.attPrev ?? this.airFromAng;
-    if (this.bodyAng > prevAtt) this.bodyAng = prevAtt;
-    this.attPrev = this.bodyAng;
+    const prevAtt = this.attPrev ?? (this.airFromAng + trimA);
+    if (upAng > prevAtt) upAng = prevAtt;
+    this.attPrev = upAng;
+    this.bodyAng = upAng - trimA;
 
     this.peak = Math.max(this.peak, this.cm.y);
 
@@ -5966,7 +5981,7 @@ export class VaultSim {
       // turnover. This is the DRAWN root, set before the legs are posed so the
       // foot targets and the FK hand-over use the same pelvis; the CM, plant,
       // grip, physics and release are untouched.
-      const w228 = w228RootAt(this.stageTime, C.TURN_IDEAL - 0.0525749);
+      const w228 = w228RootAt(this.stageTime, C.TURN_IDEAL - 0.0525749, this.w228Dx);
       if (!raw && w228) {
         const off = poleFoldOffset(this.stageTime);
         const d = smooth(clamp((this.stageTime - 0.62) / 0.10, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.75) / 0.09, 0, 1)));
@@ -7810,7 +7825,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
           const h10 = u * u * u - 2 * u * u + u;
           const h01 = -2 * u * u * u + 3 * u * u;
           const h11 = u * u * u - u * u;
-          const chainAtA = w228RootAt(Math.max(0.0041, A - 1e-4), A);
+          const chainAtA = w228RootAt(Math.max(0.0041, A - 1e-4), A, this.w228Dx);
           const sx = chainAtA ? chainAtA.x : 0.4267064;
           const sy = chainAtA ? chainAtA.y : 4.9680373;
           const off = poleFoldOffset(bt);
@@ -8501,6 +8516,11 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
   // long and down) drawn only in the caller's frame: the flight physics, the
   // attitude schedule after this window and the air hand walk are untouched.
   private applyPlaneDraw(f: Frame): void {
+    // W.281: the W.255 attitude boost (+30 deg clamped at 134.25) and thigh drop
+    // (0.21 rad) are removed. They were the source of the drawn turn whip,
+    // the head-down crossing order and the drawn leg jumps; the native air
+    // attitude and leg targets carry the crossing now.
+    return;
     if (f.stage !== 'air') return;
     const turnT = Math.max(1e-3, this.airTurnT);
     const p = f.phaseTime / turnT;
