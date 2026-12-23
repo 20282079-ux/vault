@@ -4110,6 +4110,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     if (f.stage !== 'air' && f.stage !== 'land' && f.stage !== 'done') {
       joints.handN = rate(joints.handN, prevArms?.hn, prevArms?.hnRoot);
       joints.handF = rate(joints.handF, prevArms?.hf, prevArms?.hfRoot);
+    } else if (f.stage === 'land') {
+      joints.handN = rate(joints.handN, prevArms?.hn, prevArms?.hnRoot);
+      joints.handF = rate(joints.handF, prevArms?.hf, prevArms?.hfRoot);
     }
     if (prevArms) {
       prevArms.hn = { x: joints.handN.x, y: joints.handN.y };
