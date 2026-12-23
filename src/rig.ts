@@ -2326,7 +2326,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const h2 = Math.sqrt(Math.max(0, (Rb - 0.014) * (Rb - 0.014) - half * half));
       const nx = -hy / half, ny = hx / half;
       const tx = hx / half, ty = hy / half;
-      const sCross = smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.57) / 0.16)));
+      // W.281 join: the bare pose keeps the authored 0.57..0.73 hand-over.
+      // The DRAWN chain walks the same branch swing earlier (0.50..0.70): the
+      // drawn hips cross the hand line over 0.20 s instead of 0.16 s, so the
+      // far hand on the shaft stays continuous through the swing (its
+      // body-relative step is <= 23 cm per 60 Hz frame through the fast part
+      // and <= 9 cm after it) without moving off the grip.
+      const sCross = smoothstep(Math.max(0, Math.min(1, drawn ? (f.phaseTime - 0.50) / 0.20 : (f.phaseTime - 0.57) / 0.16)));
       // Route the hand-over around the LOWER grip (not through the hand-line
       // midpoint): the chest passes dmin beyond handLow, so the grips' bearings
       // stay slow and handTop is never closer than ~0.77 m.
