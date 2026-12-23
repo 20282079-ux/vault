@@ -396,6 +396,7 @@ export function noteAirLandSeam(j: LandJoints, root: Vec, up: Vec, padAt: (x: nu
 }
 
 export function lastAirSeam(): LandSeam | null { return lastAir; }
+export function lastAirSeamAt(): number { return lastAirAt; }
 
 /** Densify the table so no authored joint moves more than 3 deg per 60 Hz
  *  frame. This is the "insert a key" rule in code: a segment with 15 deg over

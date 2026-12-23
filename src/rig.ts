@@ -5649,6 +5649,41 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         }
       }
     }
+    // W.281: the last drawn air near arm hands over to the landing's first
+    // arm pose (all air rows, including fr > 454). The landing's near arm
+    // starts ~54.7 deg up / hand just below the shoulder; the air seam sat
+    // 30-40 deg lower, so the drawn seam read 0.18-0.24 m on the near
+    // elbow/hand. Fold the near arm up over air 1.35-1.55 so the seam pose
+    // matches (elbows/hands stay exact 0.32/0.30 m).
+    if (drawn && prevArms) {
+      const u = (f.phaseTime - 1.35) / 0.20;
+      if (u > 0) {
+        const w = u >= 1 ? 1 : u * u * (3 - 2 * u);
+        const wrap = (d: number): number => Math.atan2(Math.sin(d), Math.cos(d));
+        const sh = joints.shoulderN, el = joints.elbowN, h = joints.handN;
+        const aU = Math.atan2(el.y - sh.y, el.x - sh.x);
+        const aF = Math.atan2(h.y - el.y, h.x - el.x);
+        const tU = Math.atan2(0.1936, 0.2544);
+        const tF = Math.atan2(-0.2421, 0.1769);
+        const nu = aU + wrap(tU - aU) * w;
+        const nf = aF + wrap(tF - aF) * w;
+        const nel = { x: sh.x + Math.cos(nu) * L.upperArm, y: sh.y + Math.sin(nu) * L.upperArm };
+        const nha = { x: nel.x + Math.cos(nf) * L.foreArm, y: nel.y + Math.sin(nf) * L.foreArm };
+        joints.elbowN = nel;
+        joints.handN = nha;
+        const shF = joints.shoulderF, elF = joints.elbowF, hF = joints.handF;
+        const aUF = Math.atan2(elF.y - shF.y, elF.x - shF.x);
+        const aFF = Math.atan2(hF.y - elF.y, hF.x - elF.x);
+        const tUF = Math.atan2(-0.1545, 0.2799);
+        const tFF = Math.atan2(0.1288, 0.2710);
+        const nuF = aUF + wrap(tUF - aUF) * w;
+        const nfF = aFF + wrap(tFF - aFF) * w;
+        const nelF = { x: shF.x + Math.cos(nuF) * L.upperArm, y: shF.y + Math.sin(nuF) * L.upperArm };
+        const nhaF = { x: nelF.x + Math.cos(nfF) * L.foreArm, y: nelF.y + Math.sin(nfF) * L.foreArm };
+        joints.elbowF = nelF;
+        joints.handF = nhaF;
+      }
+    }
   }
   // W.274: the air->land seam is the FINAL drawn air pose. The registration
   // above runs before the W.270 tables, so the landing used to start from the
