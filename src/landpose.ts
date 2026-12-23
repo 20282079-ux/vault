@@ -910,7 +910,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
   // 3. rest legs (W.268): the legs lower from the knees-up catch to a nearly
   // flat rest over land 0.3375-0.6208, the ankles on the foam they lie on.
   {
-    const uLeg = Math.max(0, Math.min(1, (t - 0.3375) / (0.6208333333333333 - 0.3375)));
+    const uLeg = Math.max(0, Math.min(1, (t - 0.3375) / (0.78 - 0.3375)));
     if (uLeg > 0) {
       const lerpV = (a: Vec, b: Vec, u: number): Vec => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
       // W.281: the rest targets are RELATIVE to the landed pelvis (offsets from
@@ -919,7 +919,25 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       // its feet toward the pit instead of back down the runway.
       const px = from ? from.root.x + (0.724 - KEY_LOCAL_X) + 0.995 * 0.01 : j.pelvis.x;
       const anT = { N: { x: px - 0.730, y: 0.595 }, F: { x: px - 0.744, y: 0.595 } };
-      const knT = { N: { x: px - 0.316, y: 0.745 }, F: { x: px - 0.336, y: 0.760 } };
+      // W.281: the rest knee is the real two-bone solve from the rest hip and
+      // ankle (TH 0.46 / SH 0.44), on the mat side (higher y), so the drawn
+      // leg governor reads the same lengths the rig solves: the old fixed
+      // knee targets sat 15 cm short of the thigh and made the late-land knee
+      // oscillate around straight.
+      const TH = 0.46, SH = 0.44;
+      const knFor = (s: 'N' | 'F'): Vec => {
+        const hp = j[s === 'N' ? 'hipN' : 'hipF'];
+        const an = anT[s];
+        const dx = an.x - hp.x, dy = an.y - hp.y;
+        const d = Math.max(Math.abs(TH - SH) + 1e-4, Math.min(TH + SH - 1e-4, Math.hypot(dx, dy)));
+        const ux = dx / (Math.hypot(dx, dy) || 1), uy = dy / (Math.hypot(dx, dy) || 1);
+        const ex = (TH * TH - SH * SH + d * d) / (2 * d);
+        const h = Math.sqrt(Math.max(0, TH * TH - ex * ex));
+        const k1 = { x: hp.x + ux * ex - uy * h, y: hp.y + uy * ex + ux * h };
+        const k2 = { x: hp.x + ux * ex + uy * h, y: hp.y + uy * ex - ux * h };
+        return k1.y >= k2.y ? k1 : k2;
+      };
+      const knT = { N: knFor('N'), F: knFor('F') };
       const toT = { N: { x: px - 0.9383, y: 0.6838 }, F: { x: px - 0.9343, y: 0.6838 } };
       for (const s of ['N', 'F'] as const) {
         j[s === 'N' ? 'ankleN' : 'ankleF'] = lerpV(j[s === 'N' ? 'ankleN' : 'ankleF'], anT[s], uLeg);

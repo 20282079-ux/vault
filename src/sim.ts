@@ -3859,7 +3859,7 @@ export class VaultSim {
     // arc (the far hand was on the 0.44 seat and the arc put it 0.44 m away).
     this.pinCarry = this.lastPose ? { n: { x: this.lastPose.hN?.x ?? 0, y: this.lastPose.hN?.y ?? 0 }, f: { x: this.lastPose.hF?.x ?? 0, y: this.lastPose.hF?.y ?? 0 } } : null;
     this.stage = 'air';
-    this.stageTime = 0;
+    this.stageTime = -0.011;
     this.airTime = 0;
 
     const v = { ...this.cmVel };

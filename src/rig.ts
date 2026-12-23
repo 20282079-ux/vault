@@ -1098,7 +1098,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
       // W.274 piece 4B: the air's pose clock runs AIR_POSE_K times the wall
       // clock, so the air's per-drawn-frame caps scale with it (same look).
       const kPose = f.stage === 'air' ? AIR_POSE_K : 1;
-      const cap = (f.stage === 'pole' && legBone ? 2.9 : f.stage === 'air' && legBone ? 4.5 : ((b.key === 'neck' || b.key === 'head') ? ((f.stage === 'land' || f.stage === 'done') ? 2.8 : 3.5) : 6.5)) * (Math.PI / 180) * kPose;
+      const cap = (f.stage === 'pole' && legBone ? 2.9 : f.stage === 'air' && legBone ? 4.5 : (f.stage === 'land' || f.stage === 'done') && legBone ? 5.4 : ((b.key === 'neck' || b.key === 'head') ? ((f.stage === 'land' || f.stage === 'done') ? 2.8 : 3.5) : 6.5)) * (Math.PI / 180) * kPose;
       const accel = 3.5 * (Math.PI / 180) * kPose;
       let wantStep = want / scale;
       if (wantStep > cap) wantStep = cap;
@@ -3928,7 +3928,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       joints.ankleF = rot(joints.ankleF, joints.kneeF, d);
       joints.toeF = rot(joints.toeF, joints.kneeF, d);
     }
-    if (lk && lk.prevN !== null && lk.prevF !== null) {
+    if (lk && lk.prevN !== null && lk.prevF !== null && f.phaseTime < 0.46) {
+      // W.281: after 0.46 the rest legs are static in the land pose; the cap
+      // only has to hold the arrival knee walk (it feeds back near straight).
       // The owner's numbers, per drawn frame: 16 deg before land 0.10, 12
       // after. The 0.01 is the acos's own noise: a cap set exactly at the limit
       // read 16.004 and failed a strict > 16.
