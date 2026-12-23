@@ -3723,11 +3723,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       head = { x: neck.x + Math.cos(a) * hr, y: neck.y + Math.sin(a) * hr };
       // W.281: after the finish, ease the last few degrees back toward the
       // lower-crown lay-out as the body turns onto the foam (contact crown).
-      const wS = Math.max(0, Math.min(1, (f.phaseTime - 1.63) / 0.11));
+      const wS = Math.max(0, Math.min(1, (f.phaseTime - 1.55) / 0.12));
       if (wS > 0) {
         const sS = wS * wS * (3 - 2 * wS);
-        const tx2 = up.x * 0.2142 + fwd.x * 0.0892;
-        const ty2 = up.y * 0.2142 + fwd.y * 0.0892;
+        const tx2 = up.x * 0.190 + fwd.x * 0.133;
+        const ty2 = up.y * 0.190 + fwd.y * 0.133;
         const a2 = Math.atan2(ty2, tx2);
         let d2 = a2 - a1;
         while (d2 > Math.PI) d2 -= 2 * Math.PI;
@@ -5616,6 +5616,31 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           }
         }
       }
+    }
+  }
+  // W.281: contact knee bend. The native late-air near leg arrives almost
+  // straight (15 deg flex at the contact, want 20-45). Add 7 deg of near-knee
+  // flexion over the last 0.17 s, moving the ankle along its own hip chord so
+  // the bones stay exact and the knee keeps its side.
+  if (f.stage === 'air') {
+    const t = f.phaseTime;
+    const k = Math.max(0, Math.min(1, (t - 1.50) / (1.67 - 1.50)));
+    if (k > 0) {
+      const w = k * k * (3 - 2 * k);
+      const hp = joints.hipN, kn = joints.kneeN, an = joints.ankleN;
+      const ux = hp.x - kn.x, uy = hp.y - kn.y;
+      const vx = an.x - kn.x, vy = an.y - kn.y;
+      const cur = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / ((Math.hypot(ux, uy) * Math.hypot(vx, vy)) || 1))));
+      const want = Math.max(0.2, cur - (7 * Math.PI / 180) * w);
+      const c = Math.sqrt(L.thigh * L.thigh + L.shin * L.shin - 2 * L.thigh * L.shin * Math.cos(want));
+      const dx = an.x - hp.x, dy = an.y - hp.y, d = Math.hypot(dx, dy) || 1;
+      const an2 = { x: hp.x + (dx / d) * c, y: hp.y + (dy / d) * c };
+      const hint = chordBend(hp, an2, kn);
+      const ik = ik2(hp, an2, L.thigh, L.shin, hint);
+      const tx = joints.toeN.x - an.x, ty = joints.toeN.y - an.y;
+      joints.kneeN = ik.mid;
+      joints.ankleN = ik.end;
+      joints.toeN = { x: ik.end.x + tx, y: ik.end.y + ty };
     }
   }
   // W.274: the air->land seam is the FINAL drawn air pose. The registration
