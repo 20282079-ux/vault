@@ -1,5 +1,12 @@
 # now
 
+## W.281 arm motion (2026-12-23) — branch w281-arms, base 471a16c
+
+**What changed (`src/rig.ts` only).** Run arms: bounded elbow turn and a runner's free-arm bend; carry near elbow step and free far elbow step fixed; free elbow stays 70-100 deg (commit cc5a88f). Pole arms: `armHangW` ramps from 0.02..0.10 and holds to 0.88, fades 0.88..0.95; `armAimW` ramps 0.04..0.10; `poleEdgeW` adds the hand-over edge window 0.59..0.74 and a constant release edge; chest hang now starts below the hands (c1), swings around the LOWER grip over 0.57..0.73 to the above-hands branch (c2), and uses the breathing reach Rb 0.7775 +- 0.005 m; `dAng = archAng` so the hang target is build-rate stable. `poleArmIK` keeps its reach-edge shoulder on the carried side (sgIn, shoulder+elbow distance), caps the edge swing (2.0 -> 2.8 rad smoothly over 0.96..1.01), and returns `side`. Near/far carry stores side. Final pole override runs on every pole row (row 351 no longer hardcoded); on the last pole frame it seeds gvState arm angles with the approved air hand-over pose. Air->pole release seam walker morphs drawn arm angles over SEAM_WALK with exact bones and capped interior 149 deg. Air first rows seed the cap state with the old air hand-over directions (phaseTime < 0.08) so landing hand stays clear of the pad. No guard limit changed.
+
+**Numbers.** `armswingcheck` PASS (near plant 44, drive-out 18, up-swing 27, push 27; far long 27, pull 71; holds near 0.125 s / far 0.125 s). `runarmcheck` PASS. `airarmcheck` PASS. `headcheck` PASS. `polearmcheck` PASS. `letgoarm` PASS. `seamarm` PASS. `posecheck` 0 problems. `chaincheck` PASS. `npm run checks` PASS (ladder clears 4.60-6.00, misses 6.31-7.00). `tsc --noEmit` clean. `w178glitch` 1515 -> 1367 (4.60 251->287, 4.90 333->351, 5.50 468->366, 6.00 463->363). `seamwalk` 19 -> 17 facts; release seam arm facts gone (4.60 0.156, 4.90 0.134, 5.50 0.153 toeF non-arm; 6.00 toeF 0.243 non-arm); remaining new arm facts: bar 4.60 shoulderN 0.444 at pole 0.704, bar 5.50 release seam elbowN 0.178. Stills viewed: 03-plant, 04-rockback, 06-drive-up, 07-release; arms read extended through plant/drive-up and clear over the top hand at release.
+
+
 ## W.279 swing timing (2026-12-22) — branch w279-swing, base 3581c3b
 
 **What changed.** `src/rig.ts`: `armHangW` now one smooth ramp 0.57..0.71
