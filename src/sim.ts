@@ -4331,7 +4331,7 @@ export class VaultSim {
     // reaches the bar, so the trunk IS planeAtt at the crossing (the old code
     // finished it 0.02 after, which left the crossing mid-roll: measured up.y
     // -0.48 at the plane and a 5.4 deg/frame whip to reach the layout).
-    const FLAT_AT = Math.max(this.crossU - 0.02, 0.10);
+    const FLAT_AT = 0.10;
     // PASS W.121: THE CROSSING IS A LAYOUT. OLD 140 deg (the trunk 56 deg
     // head-down, the chest 0.29 m under the hips, the near arm 0.37 m under
     // them: "a rigid handstand", the owner). NEW 106 deg: up.y -0.18, the head

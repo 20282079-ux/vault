@@ -3680,8 +3680,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const hx = head.x - neck.x, hy = head.y - neck.y;
       const hr = Math.hypot(hx, hy) || 1e-6;
       const a0 = Math.atan2(hy, hx);
-      const tx = up.x * 0.230 + fwd.x * 0.034;
-      const ty = up.y * 0.230 + fwd.y * 0.034;
+      const tx = up.x * 0.200 + fwd.x * 0.115;
+      const ty = up.y * 0.200 + fwd.y * 0.115;
       const a1 = Math.atan2(ty, tx);
       let da = a1 - a0;
       while (da > Math.PI) da -= 2 * Math.PI;
@@ -4738,11 +4738,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const wFF = Math.max(0, Math.min(1, (t - 0.20) / (0.44 - 0.20)));
       if (wU > 0 || wFN > 0 || wFF > 0) {
         const chestJ = joints.chest;
-        const tgtN = { x: chestJ.x + up.x * -0.30 + fwd.x * 0.22, y: chestJ.y + up.y * -0.30 + fwd.y * 0.22 };
+        const tgtN = { x: chestJ.x + up.x * -0.285 + fwd.x * 0.155, y: chestJ.y + up.y * -0.285 + fwd.y * 0.155 };
         // W.274 join (E/F): the far hand takes the same forward/up pose as the
         // near hand (0.10 m apart along fwd), not the old chest+0.556*up target
         // that sat on the head and crossed the bar plane after the near shoulder.
-        const tgtF = { x: chestJ.x + up.x * -0.26 + fwd.x * 0.32, y: chestJ.y + up.y * -0.26 + fwd.y * 0.32 };
+        const tgtF = { x: chestJ.x + up.x * -0.205 + fwd.x * 0.255, y: chestJ.y + up.y * -0.205 + fwd.y * 0.255 };
         const wrapA = (a: number): number => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
         const solveAB = (sh: Vec, ha: Vec, side: number): { u: number; bend: number } => {
           const dx = ha.x - sh.x, dy = ha.y - sh.y;
