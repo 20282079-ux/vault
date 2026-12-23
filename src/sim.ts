@@ -3923,7 +3923,12 @@ export class VaultSim {
     // (p .46) > missed swing (p .38) > no taps (p .32), >= 5 mm of peak and
     // drawn clearance between each. All landed taps are read on the worst
     // landed beat as before.
-    const MISS_PEN = [0.015, 0.015, 0.295, 0.195]; // run, plant, swing, turn
+    // W.280 H: a missed TURN now costs more than a missed swing's old value: a
+    // vault whose turn tap never landed cleared 4.90 by +0.034 (playcheck's
+    // "waiting too long fails" saturated at 30/30). [0.015,0.015,0.295,0.195]
+    // -> [0.015,0.015,0.37,0.26]: missed turn power 0.46 -> 0.37, misses
+    // 4.60..6.00; formcheck's 5 mm peak steps stay >= 5 mm (5.7/5.6 mm).
+    const MISS_PEN = [0.015, 0.015, 0.37, 0.26]; // run, plant, swing, turn
     const missPenalty = qs.reduce((sum, q, i) => sum + (q <= 0 ? MISS_PEN[i] : 0), 0);
     const bTaps = Math.max(0, bMin - missPenalty);
     // W.280 1.1: THE LADDER'S CEILING. The plan, the grip and the hand-over
