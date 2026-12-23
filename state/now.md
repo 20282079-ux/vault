@@ -1,5 +1,11 @@
 # now
 
+## W.281 join item 3 report (2026-12-23) — branch w281-join, base 9abb7e0
+
+**Reported, not chased.** `seamwalk` FAIL: 10 facts over 4 bars, 0 mutants missed. Per bar: 4.60 landing seam handN 0.333 (weak), land done elbowN 0.027 (ideal); 4.90 land done elbowN 0.027 (weak); 5.50 landing seam handN 0.241 (default plant), land done elbowN 0.027 (ideal), everywhere handF 0.867 at pole 1.012 (ideal); 6.00 landing seam handN 0.243 (ideal), land done elbowN 0.027 (late tap), everywhere shoulderN 0.635 at pole 1.075 (ideal); plant and release seams ok at all bars (base 9abb7e0: 11 facts). `w178glitch` FAIL: 1751 problems over 4 bars (4.60 438, 4.90 429, 5.50 443, 6.00 441). Base 9abb7e0 measures 1759 (444, 428, 445, 442); the brief's "trunk 1363" is not what this merged tree measures. Categories: angle pop 318/318/304/328, bone length 75/69/78/87, joint pop 42/39/53/19, seam position 2/2/3/3, limb through torso 0/0/2/2, seam speed 1/1/2/2, flip 0/0/1/0.
+
+**Still red (not chased).** headcheck 2, bodycheck 1, seamcheck 1 (all unchanged from base 9abb7e0); airshape 5, airlegcheck 11, crosscheck 9, flightcheck 1 (unchanged from base); seamwalk 10, w178glitch 1751 (base 1759).
+
 ## W.281 join item 2 (2026-12-23) — branch w281-join, base 9abb7e0
 
 **What changed (`src/sim.ts`).** The drawn air root gets a smooth 4.5 cm hip lift over the crossing in `buildFrame` (air 0.14..0.34 ramp/hold, faded to 0 by air 0.395), on the final air root after `seamBlend` and the airRootPrevX clamp. CM, physics, release seam and landing are untouched; the attitude and the crossed pose are unchanged. The lift ends before the lay-out's closest pass at 6.31, so the ceiling stays a miss. No guard limit changed.

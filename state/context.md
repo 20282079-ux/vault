@@ -35,3 +35,4 @@
   armcheck, runcheck, seamarm, seamwalk, letgoarm, airfootcheck, turncheck,
   camcheck (plus airshape, tuckcheck, motioncheck, formcheck, swingtime).
 - The 240 Hz seam tools still sample every 240 Hz frame (60 Hz ticks held 4 rows).
+- W.281 join (branch `w281-join`, base `9abb7e0`): item 1 walks the DRAWN pole chest-hang `sCross` over 0.50..0.70 in `src/rig.ts` (bare keeps 0.57..0.73) so the far hand stays continuous (motioncheck 16 -> 0); item 2 adds a 4.5 cm drawn air hip lift (air 0.14..0.395) on the final air root in `src/sim.ts` so the torso clears every ladder rung (worst 5.90 +0.095) with the ceiling intact. Probe: `tools/w281probe.ts` (`bar`, `traj` modes).
