@@ -1,5 +1,5 @@
 import { bendBy, buildRig, chordBend, girdleAt, GRIP_IK_CLAMP, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, PRESS_ANGLE_FROM, PRESS_ANGLE_STOP, shinDir, thighDir } from './rig';
-import { airSeamAtTick, landPose } from './landpose';
+import { airSeamAtTick, lastAirSeam, lastAirSeamAt, landPose } from './landpose';
 
 /** W.151 probe only: name a pipeline stage to skip it (env W151_SKIP). */
 
@@ -4542,7 +4542,14 @@ export class VaultSim {
         // Skip it when a drawn air build already noted the seam for this tick
         // (the 60 Hz chain): that seam is the drawn f454's pose (toe 4.60) and
         // the bare rail's pre-guard pose has the toe at 4.79.
-        if (!airSeamAtTick(frame.time)) buildRig(frame, { n: { x: 0, y: 0 }, f: { x: 0, y: 0 } } as never, false);
+        // W.281: the drawn 60 Hz chain (tickDraw) already registered its air
+        // last pose on the previous tick. When contact falls a few 1/240 steps
+        // into the next tick, keep that drawn seam instead of replacing it with
+        // this contact frame's pre-guard pose (the landing then starts from the
+        // pose the air last DREW, not 0.3 m away from it).
+        const drawnAge = frame.time - lastAirSeamAt();
+        const keepDrawn = this.tickDraw && lastAirSeam() !== null && drawnAge >= 0 && drawnAge <= 0.04;
+        if (!airSeamAtTick(frame.time) && !keepDrawn) buildRig(frame, { n: { x: 0, y: 0 }, f: { x: 0, y: 0 } } as never, false);
       }
       this.matDent = 0;
       this.flexAt = { n: -1, f: -1 };
@@ -4892,7 +4899,7 @@ export class VaultSim {
     this.bodyAng += clamp(angGap, -settleRate * dt, settleRate * dt);
     // the drawn body is held out of the foam by buildFrame's clamp (the cache
     // is dropped at the top of every step), so a head-first arrival cannot sink
-    if (this.landT > 1.15) {
+    if (this.landT > 1.155) {
       this.stage = 'done';
       // W.131: the rest is the pose the land last DREW, not the next 4 ms of it.
       // landPose steps the near hand 0.057 m between t 1.150 and 1.154 (the

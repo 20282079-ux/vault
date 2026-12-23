@@ -745,7 +745,7 @@ export function gripShift(
   // own target, lifts the torso over the bar without lengthening that arm; the
   // lower arm's flex gives it the room to do that.
   if (h2 >= 0) {
-    let lift = (7 * Math.PI / 180) * smoothstep((t - 0.85) / 0.3);
+    let lift = (13 * Math.PI / 180) * smoothstep((t - 0.85) / 0.3);
     const v = sub(shift, p);
     if (lift > 1e-4 && Math.abs(v.x) > 1e-4) {
       lift *= Math.sign(v.x);
@@ -3729,11 +3729,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       head = { x: neck.x + Math.cos(a) * hr, y: neck.y + Math.sin(a) * hr };
       // W.281: after the finish, ease the last few degrees back toward the
       // lower-crown lay-out as the body turns onto the foam (contact crown).
-      const wS = Math.max(0, Math.min(1, (f.phaseTime - 1.63) / 0.11));
+      const wS = Math.max(0, Math.min(1, (f.phaseTime - 1.55) / 0.12));
       if (wS > 0) {
         const sS = wS * wS * (3 - 2 * wS);
-        const tx2 = up.x * 0.2142 + fwd.x * 0.0892;
-        const ty2 = up.y * 0.2142 + fwd.y * 0.0892;
+        const tx2 = up.x * 0.168 + fwd.x * 0.160;
+        const ty2 = up.y * 0.168 + fwd.y * 0.160;
         const a2 = Math.atan2(ty2, tx2);
         let d2 = a2 - a1;
         while (d2 > Math.PI) d2 -= 2 * Math.PI;
@@ -4259,18 +4259,34 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       ['ankleN', 'toeN', 0.21],
       ['ankleF', 'toeF', 0.21],
     ];
+    const preShN = { x: joints.shoulderN.x, y: joints.shoulderN.y };
+    const preShF = { x: joints.shoulderF.x, y: joints.shoulderF.y };
     for (const [a, b, len] of REST) {
       const pa = joints[a];
       const pb = joints[b];
       const d = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1;
       joints[b] = { x: pa.x + ((pb.x - pa.x) / d) * len, y: pa.y + ((pb.y - pa.y) / d) * len };
     }
+    const dShN = { x: joints.shoulderN.x - preShN.x, y: joints.shoulderN.y - preShN.y };
+    const dShF = { x: joints.shoulderF.x - preShF.x, y: joints.shoulderF.y - preShF.y };
+    // W.281: the near-arm fold-cross has a 0.02-0.03 m shoulder-hand chord;
+    // the rest-bone projection of the shoulder moves it a few mm and can make
+    // the generic elbow solve pick the mirror branch. Carry the schedule's own
+    // elbow with the shoulder for that solve so the branch stays stable.
+    const solveMid = (side: 'N' | 'F'): Vec => {
+      const m = side === 'N' ? joints.elbowN : joints.elbowF;
+      if (f.stage === 'land' && f.phaseTime < 0.30) {
+        const dd = side === 'N' ? dShN : dShF;
+        return { x: m.x + dd.x, y: m.y + dd.y };
+      }
+      return m;
+    };
     // W.226: the land's arms take their full 0.62 m reach in the mat-side side
     // roll (landpose straightens the arm to 0.62 at the switch): its hand is on
     // the pad there, so the reach clamp must not pull it back 4 mm and the
     // elbow solve must not cap the chord 4 mm short of straight.
     const armClamp = f.stage === 'land' ? 0 : L.ikClamp;
-    const solve = (root: Vec, end: Vec, upper: number, lower: number, mid: Vec): Vec => {
+    const solve = (root: Vec, end: Vec, upper: number, lower: number, mid: Vec, ms?: number): Vec => {
       const d = Math.hypot(end.x - root.x, end.y - root.y) || 1;
       const base = { x: -(end.y - root.y) / d, y: (end.x - root.x) / d };
       const side = (end.x - root.x) * (mid.y - root.y) - (end.y - root.y) * (mid.x - root.x);
@@ -4279,7 +4295,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // 0 the elbows sat dead straight at 180.0 deg for ~25 frames and flicked
       // 25-51 deg in 2-3 (the glitch's six worst pops, every ratio over 10^4 on
       // a zero median). 0.32 + 0.30 - 0.004 is the arm's own design reach.
-      return ik2(root, end, upper, lower, n, undefined, upper === L.upperArm ? armClamp : 0).mid;
+      // W.281: the land's near fold-cross closes the shoulder-hand chord to
+      // 0.02 m; the generic 0.04 m minSpan would solve the elbow for a 0.04 m
+      // chord and pick the wrong side of the fold. Keep the real chord there.
+      return ik2(root, end, upper, lower, n, ms, upper === L.upperArm ? armClamp : 0).mid;
     };
     // W.180b (the audit's fix): the arms are solved here too, AFTER the torso's
     // projection, so the elbows are exact for the shoulders the frame actually
@@ -4404,7 +4423,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       joints.handN = add(joints.handN, lead, 1);
       joints.handF = add(joints.handF, lead, 1);
     }
-    joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
+    joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, solveMid('N'), f.stage === 'land' ? 0.002 : undefined);
     joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
     // W.274 piece 4B: the real contact speed makes the landing's plant a
     // touch faster; the drawn land's hands hold the owner's 0.095 m plant
@@ -5602,6 +5621,73 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             joints[`hand${side}` as 'handN'] = { x: el.x + (vx / vl) * L.foreArm, y: el.y + (vy / vl) * L.foreArm };
           }
         }
+        // W.281: keep both drawn hands clear of the head through the late-air
+        // fold (the head settle target brings the crown toward the hands and
+        // the nearest hand read 0.194 m at air 1.61, below the 0.20 m gate).
+        // Rotate each forearm a few mm outward about its elbow inside a window
+        // that is zero before 1.56 and at the seam (1.67+), so bone lengths and
+        // the landing seam are unchanged.
+        {
+          const u = (f.phaseTime - 1.56) / 0.11;
+          const w = u > 0 && u < 1 ? Math.sin(Math.PI * u) : 0;
+          if (w > 0) {
+            for (const side of ['N', 'F'] as const) {
+              const sh = joints[`shoulder${side}` as 'shoulderN'];
+              const el = joints[`elbow${side}` as 'elbowN'];
+              const h = joints[`hand${side}` as 'handN'];
+              const hx = h.x - joints.head.x, hy = h.y - joints.head.y;
+              const hd = Math.hypot(hx, hy) || 1;
+              const want = hd + 0.010 * w;
+              const tx = joints.head.x + (hx / hd) * want, ty = joints.head.y + (hy / hd) * want;
+              // Re-solve the two bones to the moved hand, keeping the elbow on
+              // the side it already is (exact upper-arm and forearm lengths).
+              const sideSign = Math.sign((h.x - sh.x) * (el.y - sh.y) - (h.y - sh.y) * (el.x - sh.x)) || 1;
+              const ux = tx - sh.x, uy = ty - sh.y;
+              const raw = Math.hypot(ux, uy) || 1;
+              const d = Math.max(Math.abs(L.upperArm - L.foreArm) + 0.004, Math.min(L.upperArm + L.foreArm - 0.004, raw));
+              const c = Math.max(-1, Math.min(1, (L.upperArm * L.upperArm + d * d - L.foreArm * L.foreArm) / (2 * L.upperArm * d)));
+              const aC = Math.atan2(uy, ux);
+              const aE = aC + sideSign * Math.acos(c);
+              joints[`elbow${side}` as 'elbowN'] = { x: sh.x + Math.cos(aE) * L.upperArm, y: sh.y + Math.sin(aE) * L.upperArm };
+              joints[`hand${side}` as 'handN'] = { x: sh.x + (ux / raw) * d, y: sh.y + (uy / raw) * d };
+            }
+          }
+        }
+      }
+    }
+    // W.281: the last drawn air near arm hands over to the landing's first
+    // arm pose (all air rows, including fr > 454). The landing's near arm
+    // starts ~54.7 deg up / hand just below the shoulder; the air seam sat
+    // 30-40 deg lower, so the drawn seam read 0.18-0.24 m on the near
+    // elbow/hand. Fold the near arm up over air 1.35-1.55 so the seam pose
+    // matches (elbows/hands stay exact 0.32/0.30 m).
+    if (drawn && prevArms) {
+      const u = (f.phaseTime - 1.35) / 0.20;
+      if (u > 0) {
+        const w = u >= 1 ? 1 : u * u * (3 - 2 * u);
+        const wrap = (d: number): number => Math.atan2(Math.sin(d), Math.cos(d));
+        const sh = joints.shoulderN, el = joints.elbowN, h = joints.handN;
+        const aU = Math.atan2(el.y - sh.y, el.x - sh.x);
+        const aF = Math.atan2(h.y - el.y, h.x - el.x);
+        const tU = Math.atan2(0.1936, 0.2544);
+        const tF = Math.atan2(-0.2421, 0.1769);
+        const nu = aU + wrap(tU - aU) * w;
+        const nf = aF + wrap(tF - aF) * w;
+        const nel = { x: sh.x + Math.cos(nu) * L.upperArm, y: sh.y + Math.sin(nu) * L.upperArm };
+        const nha = { x: nel.x + Math.cos(nf) * L.foreArm, y: nel.y + Math.sin(nf) * L.foreArm };
+        joints.elbowN = nel;
+        joints.handN = nha;
+        const shF = joints.shoulderF, elF = joints.elbowF, hF = joints.handF;
+        const aUF = Math.atan2(elF.y - shF.y, elF.x - shF.x);
+        const aFF = Math.atan2(hF.y - elF.y, hF.x - elF.x);
+        const tUF = Math.atan2(-0.1545, 0.2799);
+        const tFF = Math.atan2(0.1288, 0.2710);
+        const nuF = aUF + wrap(tUF - aUF) * w;
+        const nfF = aFF + wrap(tFF - aFF) * w;
+        const nelF = { x: shF.x + Math.cos(nuF) * L.upperArm, y: shF.y + Math.sin(nuF) * L.upperArm };
+        const nhaF = { x: nelF.x + Math.cos(nfF) * L.foreArm, y: nelF.y + Math.sin(nfF) * L.foreArm };
+        joints.elbowF = nelF;
+        joints.handF = nhaF;
       }
     }
   }
@@ -5675,6 +5761,62 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const fin = {} as Record<string, Vec>;
     for (const k of Object.keys(joints) as (keyof typeof joints)[]) fin[String(k)] = { x: joints[k].x, y: joints[k].y };
     noteAirLandSeam(fin as unknown as typeof joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx), f.time);
+  }
+  // W.281: contact knee bend. The native late-air near leg arrives almost
+  // straight (15 deg flex at the contact, want 20-45). Add 5.5 deg of near-knee
+  // flexion over the last 0.17 s, moving the ankle along its own hip chord so
+  // the bones stay exact and the knee keeps its side.
+  if (f.stage === 'air') {
+    const t = f.phaseTime;
+    const k = Math.max(0, Math.min(1, (t - 1.50) / (1.67 - 1.50)));
+    if (k > 0) {
+      const w = k * k * (3 - 2 * k);
+      const hp = joints.hipN, kn = joints.kneeN, an = joints.ankleN;
+      const ux = hp.x - kn.x, uy = hp.y - kn.y;
+      const vx = an.x - kn.x, vy = an.y - kn.y;
+      const cur = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / ((Math.hypot(ux, uy) * Math.hypot(vx, vy)) || 1))));
+      const want = Math.max(0.2, cur - (5.5 * Math.PI / 180) * w);
+      const c = Math.sqrt(L.thigh * L.thigh + L.shin * L.shin - 2 * L.thigh * L.shin * Math.cos(want));
+      const dx = an.x - hp.x, dy = an.y - hp.y;
+      // Keep the ankle and toe at the same height: the landing trigger reads
+      // the foot's lowest skin, and a raised foot delays contact by a whole
+      // 240 Hz step and lowers the whole landing. Move the ankle horizontally
+      // toward the hip so the bone lengths stay exact and the foot stays put.
+      const hx = Math.sign(dx || 1) * Math.sqrt(Math.max(0, c * c - dy * dy));
+      const an2 = { x: hp.x + hx, y: an.y };
+      const hint = chordBend(hp, an2, { x: -kn.x, y: -kn.y });
+      const ik = ik2(hp, an2, L.thigh, L.shin, hint);
+      const tx = joints.toeN.x - an.x, ty = joints.toeN.y - an.y;
+      joints.kneeN = ik.mid;
+      joints.ankleN = ik.end;
+      joints.toeN = { x: ik.end.x + tx, y: ik.end.y + ty };
+    }
+  }
+
+  // W.281: the far knee also needs the contact floor on the 6.00 bar (the
+  // native far leg arrives at 19 deg); add 13 deg the same way, preserving its
+  // own knee side and its foot height.
+  if (f.stage === 'air') {
+    const t = f.phaseTime;
+    const k = Math.max(0, Math.min(1, (t - 1.50) / (1.67 - 1.50)));
+    if (k > 0) {
+      const w = k * k * (3 - 2 * k);
+      const hp = joints.hipF, kn = joints.kneeF, an = joints.ankleF;
+      const ux = hp.x - kn.x, uy = hp.y - kn.y;
+      const vx = an.x - kn.x, vy = an.y - kn.y;
+      const cur = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / ((Math.hypot(ux, uy) * Math.hypot(vx, vy)) || 1))));
+      const want = Math.max(0.2, cur - (13 * Math.PI / 180) * w);
+      const c = Math.sqrt(L.thigh * L.thigh + L.shin * L.shin - 2 * L.thigh * L.shin * Math.cos(want));
+      const dx = an.x - hp.x, dy = an.y - hp.y;
+      const hx = Math.sign(dx || 1) * Math.sqrt(Math.max(0, c * c - dy * dy));
+      const an2 = { x: hp.x + hx, y: an.y };
+      const hint = chordBend(hp, an2, kn);
+      const ik = ik2(hp, an2, L.thigh, L.shin, hint);
+      const tx = joints.toeF.x - an.x, ty = joints.toeF.y - an.y;
+      joints.kneeF = ik.mid;
+      joints.ankleF = ik.end;
+      joints.toeF = { x: ik.end.x + tx, y: ik.end.y + ty };
+    }
   }
   if (prevArms) {
     const od = (a: Vec, b: Vec): Vec => {
@@ -5834,7 +5976,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // (the hand passes 0.19 m from the head at land 0.14; the fold gate is
     // 0.20 m). A smooth 2 cm push away from the head, zero at the window
     // edges; the hand moves slowly (<= 3 mm a row), so bone travel stays tiny.
-    if (f.stage === 'land' && f.phaseTime > 0.08 && f.phaseTime < 0.22) {
+    if (false && f.stage === 'land' && f.phaseTime > 0.08 && f.phaseTime < 0.22) {
       const hx = joints.handN.x - joints.head.x, hy = joints.handN.y - joints.head.y;
       const hd = Math.hypot(hx, hy) || 1;
       const uu = Math.sin(Math.PI * Math.max(0, Math.min(1, (f.phaseTime - 0.08) / 0.14)));
@@ -5843,6 +5985,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const push = (want - hd) * uu;
         joints.handN = { x: joints.handN.x + (hx / hd) * push, y: joints.handN.y + (hy / hd) * push };
       }
+
     }
   const rigOut: Rig = {
     j: joints,

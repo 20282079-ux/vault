@@ -979,3 +979,8 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 - W.281 join item 2 (w281-join, base 9abb7e0): src/sim.ts drawn air hip lift 4.5 cm across the crossing (air 0.14..0.395) on the final air root; ladder FAIL worst 5.60 +0.053 -> PASS worst 5.90 +0.095 (all rungs >= .095; part torso), ceiling 6.31 -0.010 / 6.40 -0.124 / 6.50 -0.101 / 6.80 -0.102 / 7.00 -0.097 all miss; tsc/motioncheck/posecheck/turncheck/matcheck/headhop/armswing/runarm/play/arm/polearm/letgo/seamarm/chain/invert/pike green; airshape/airlegcheck/crosscheck/flightcheck red unchanged from base.
 
 - W.281 join item 3 report (w281-join): seamwalk 10 facts over 4 bars (base 11) not chased; w178glitch 1751 over 4 bars (4.60 438, 4.90 429, 5.50 443, 6.00 441; base 9abb7e0 1759); no code change.
+
+## W.281 landing/flight items (2026-12-23) — branch w281-land3
+- Landed: contact pose (af7dc59, e66a130), rest cubes/head/kneeF/arm caps (577b069), catchshape head clearance (bd459f7), landing seam + land done (6e12c50).
+- Checked: tsc clean; settlecheck/landelbow/flightpathcheck/airarmcheck/headhop/armswingcheck/runarmcheck/turncheck/formcheck PASS; seamwalk landing seam + land done + plant + landing knee PASS all bars, remaining 3 pole facts (bar 5.50/6.00 everywhere, bar 6.00 release seam) are baseline-class; posecheck 2, matcheck 1, catchshape hold .167, fallarmcheck 4 still baseline red.
+- Commits: af7dc59, e66a130, 577b069, bd459f7, 6e12c50.

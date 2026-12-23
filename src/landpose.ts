@@ -396,6 +396,7 @@ export function noteAirLandSeam(j: LandJoints, root: Vec, up: Vec, padAt: (x: nu
 }
 
 export function lastAirSeam(): LandSeam | null { return lastAir; }
+export function lastAirSeamAt(): number { return lastAirAt; }
 
 /** Densify the table so no authored joint moves more than 3 deg per 60 Hz
  *  frame. This is the "insert a key" rule in code: a segment with 15 deg over
@@ -807,7 +808,7 @@ const ARM_T0 = 0.004166666666666667;
 const TH_N: number[] = [];
 const PH_N: number[] = [];
 const TH_F: number[] = [-28.88, -30.4495, -32.019, -33.5884, -35.1579, -36.7273, -38.29684, -37.164033, -36.031227, -34.89842, -33.765613, -32.632807, -31.501733, -32.942209, -34.376694, -35.803233, -37.219896, -38.624799, -40.016112, -41.392082, -42.751042, -44.091424, -45.411769, -46.710739, -47.987119, -49.239827, -50.467913, -51.670562, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093, -52.847093];
-const PH_F: number[] = [10.12, 13.618, 17.1159, 20.6139, 24.1118, 27.6098, 31.107708, 29.575226, 29.208632, 27.938431, 26.416331, 24.780648, 22.998267, 21.439041, 19.885806, 18.340517, 16.805104, 15.281451, 13.771388, 12.276668, 10.798958, 9.339826, 7.900731, 6.483011, 5.087881, 3.716423, 2.369587, 1.048188, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093];// W.281: the near arm is generated from its interior angle (bend) and upper
+const PH_F: number[] = [25.42, 19.85, 17.1159, 20.6139, 24.1118, 27.6098, 31.107708, 29.575226, 29.208632, 27.938431, 26.416331, 24.780648, 22.998267, 21.439041, 19.885806, 18.340517, 16.805104, 15.281451, 13.771388, 12.276668, 10.798958, 9.339826, 7.900731, 6.483011, 5.087881, 3.716423, 2.369587, 1.048188, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093, -0.247093];// W.281: the near arm is generated from its interior angle (bend) and upper
 // arm direction: it folds smoothly to the early cross (side flips through the
 // folded branch while the elbow stays near its chord), unfolds within the
 // settle caps (6 deg/frame to 0.35, 3 after), puts the hand on the mat by 0.45
@@ -826,15 +827,26 @@ const PH_F: number[] = [10.12, 13.618, 17.1159, 20.6139, 24.1118, 27.6098, 31.10
   for (let i = 0; i <= 7; i++) be[i] = 58 - (39.8 * i) / 7;
   be[8] = 12.3;
   be[9] = 10;
-  be[10] = 8.5;
-  be[11] = 14.5;
-  for (let i = 12; i <= 20; i++) be[i] = 14.5 + 6 * (i - 11);
-  for (let i = 21; i <= 68; i++) be[i] = Math.min(174, 68.5 + 3 * (i - 20));
+  be[10] = 17.5;
+  be[11] = 14;
+  be[12] = 19.6;
+  be[13] = 25.6;
+  for (let i = 14; i <= 20; i++) be[i] = 25.6 + ((66.0 - 25.6) * (i - 13)) / 7;
+  // W.281: the unfold sits just under the 3 deg/frame settle cap (3.000 read
+  // over it by the acos noise); 2.997 keeps the margin and the same arrival
+  // row, with the rest 0.1 deg softer so the hand still settles down on the mat.
+  for (let i = 21; i <= 56; i++) be[i] = 66.0 + (107.9 * (i - 20)) / 36;
+  for (let i = 57; i <= 68; i++) be[i] = 173.9;
   const th0 = -4 + alphaOf(be[0]);
   const sh0 = phi[0] - th0;
   const th10 = 101;
-  const sh10 = phi[10] - th10;
-  for (let i = 0; i <= 10; i++) th[i] = phi[i] - (sh0 + ((sh10 - sh0) * i) / 10);
+  // W.281: the drawn shoulder step is 0.35 deg larger than the author target.
+  // End the walk 2.7 deg shorter (the extra shoulder turn catches up over
+  // rows 10-11, where the schedule has slack) so the early rows stay <= 6.
+  const thEnd = 98.3;
+  const sh10 = phi[10] - thEnd;
+  th[0] = phi[0] - sh0;
+  for (let i = 1; i <= 10; i++) th[i] = phi[i] - (sh0 + ((sh10 - sh0) * i) / 10);
   th[11] = th10;
   th[12] = 106.4;
   for (let i = 13; i <= 20; i++) th[i] = 106.4 + ((153 - 106.4) * (i - 12)) / 8;
@@ -842,6 +854,12 @@ const PH_F: number[] = [10.12, 13.618, 17.1159, 20.6139, 24.1118, 27.6098, 31.10
   const c29 = chordOf(b29);
   const th29 = 180 + Math.asin(0.275 / c29) / D - alphaOf(b29);
   for (let i = 21; i <= 29; i++) th[i] = 153 + ((th29 - 153) * (i - 20)) / 9;
+  // W.281: the forearm clears the trunk's axis at land 0.225: lower the
+  // upper arm 2.3 deg through rows 13-20 (keeps the drawn shoulder joint steps
+  // inside the arrival cap) and ease the offset back to zero by row 29 (late
+  // cap 3 deg/frame); the skin row 29 is unchanged.
+  for (let i = 13; i <= 20; i++) th[i] -= 2.3;
+  for (let i = 21; i <= 29; i++) th[i] -= (2.3 * (29 - i)) / 9;
   for (let i = 30; i <= 56; i++) {
     const relY = -0.275 + (-0.2865 + 0.275) * ((i - 29) / 27);
     const c = chordOf(be[i]);
@@ -850,7 +868,7 @@ const PH_F: number[] = [10.12, 13.618, 17.1159, 20.6139, 24.1118, 27.6098, 31.10
   for (let i = 57; i <= 68; i++) th[i] = th[56];
   for (let i = 0; i <= 68; i++) {
     TH_N[i] = th[i];
-    PH_N[i] = i <= 10 ? th[i] - (180 - be[i]) : th[i] + (180 - be[i]);
+    PH_N[i] = i <= 10 ? th[i] - (180 - be[i]) : th[i] + (180 - be[i]) - 360;
   }
 }
 
@@ -898,7 +916,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
     // rolls steadily onto the foam (2.95 deg per drawn frame) and rests at
     // -80 deg by land 0.623; the head bone keeps its exact length.
     {
-      const aDeg = t <= 0.146 ? 2 : Math.max(-80, t <= 0.35 ? 2 - 180 * (t - 0.146) : -34.72 - 153 * (t - 0.35));
+      const aDeg = t <= 0.1495 ? 2 : Math.max(-77.5, 2 - 162 * (t - 0.1495));
       // W.281: the rig's rigid-bone pass projects chest/neck along their rest
       // bones after this pose; place the head about that projected neck so the
       // drawn head angle is exactly aDeg and the rest is still from 0.62 on.
@@ -958,7 +976,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
   // 3. rest legs (W.268): the legs lower from the knees-up catch to a nearly
   // flat rest over land 0.3375-0.6208, the ankles on the foam they lie on.
   {
-    const uLeg = Math.max(0, Math.min(1, (t - 0.3375) / (0.6208333333333333 - 0.3375)));
+    const uLeg = Math.max(0, Math.min(1, (t - 0.32) / (0.6208333333333333 - 0.32)));
     if (uLeg > 0) {
       const lerpV = (a: Vec, b: Vec, u: number): Vec => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
       // W.281: the rest targets are RELATIVE to the landed pelvis (offsets from
@@ -966,7 +984,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       // no-turn attempt lands at a different x, and the fixed 4.58 targets put
       // its feet toward the pit instead of back down the runway.
       const px = from ? from.root.x - 0.1793232311 : j.pelvis.x;
-      const anT = { N: { x: px - 0.730, y: 0.595 }, F: { x: px - 0.744, y: 0.595 } };
+      const anT = { N: { x: px - 0.795, y: 0.563 }, F: { x: px - 0.777, y: 0.563 } };
       // W.281: the rest knee is the real two-bone solve from the rest hip and
       // ankle (TH 0.46 / SH 0.44), on the mat side (higher y), so the drawn
       // leg governor reads the same lengths the rig solves: the old fixed
@@ -986,11 +1004,41 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         return k1.y >= k2.y ? k1 : k2;
       };
       const knT = { N: knFor('N'), F: knFor('F') };
-      const toT = { N: { x: px - 0.9383, y: 0.6838 }, F: { x: px - 0.9343, y: 0.6838 } };
+      const toT = { N: { x: px - 1.0033, y: 0.6518 }, F: { x: px - 0.9673, y: 0.6518 } };
+      // W.281: blend the knee's SIGNED bend angle, not its raw position. The
+      // far knee arrives on the chord's low side and rests on its high side, so
+      // a position lerp crosses the straight line and whips 10.8 deg/frame.
+      // The angle blend crosses through zero at a steady rate, and the ankle
+      // stays on its own hip chord so the bones keep their lengths.
+      const bendOf = (h: Vec, k: Vec, a: Vec): number => {
+        const tx = k.x - h.x, ty = k.y - h.y;
+        const sx = a.x - k.x, sy = a.y - k.y;
+        return -Math.atan2(tx * sy - ty * sx, tx * sx + ty * sy);
+      };
       for (const s of ['N', 'F'] as const) {
-        j[s === 'N' ? 'ankleN' : 'ankleF'] = lerpV(j[s === 'N' ? 'ankleN' : 'ankleF'], anT[s], uLeg);
-        j[s === 'N' ? 'kneeN' : 'kneeF'] = lerpV(j[s === 'N' ? 'kneeN' : 'kneeF'], knT[s], uLeg);
-        j[s === 'N' ? 'toeN' : 'toeF'] = lerpV(j[s === 'N' ? 'toeN' : 'toeF'], toT[s], uLeg);
+        const hp = j[s === 'N' ? 'hipN' : 'hipF'];
+        const kn0 = j[s === 'N' ? 'kneeN' : 'kneeF'];
+        const an0 = j[s === 'N' ? 'ankleN' : 'ankleF'];
+        const toe0 = j[s === 'N' ? 'toeN' : 'toeF'];
+        const k0 = bendOf(hp, kn0, an0);
+        const kT = bendOf(hp, knT[s], anT[s]);
+        const k = k0 + (kT - k0) * uLeg;
+        const d = Math.sqrt(TH * TH + SH * SH + 2 * TH * SH * Math.cos(k));
+        const anBase = lerpV(an0, anT[s], uLeg);
+        const ddx = anBase.x - hp.x, ddy = anBase.y - hp.y;
+        const dl = Math.hypot(ddx, ddy) || 1;
+        const an2 = { x: hp.x + (ddx / dl) * d, y: hp.y + (ddy / dl) * d };
+        const toeBase = lerpV(toe0, toT[s], uLeg);
+        j[s === 'N' ? 'ankleN' : 'ankleF'] = an2;
+        j[s === 'N' ? 'toeN' : 'toeF'] = { x: toeBase.x + (an2.x - anBase.x), y: toeBase.y + (an2.y - anBase.y) };
+        const ca = Math.max(-1, Math.min(1, (TH * TH + d * d - SH * SH) / (2 * TH * d)));
+        const alpha = Math.acos(ca);
+        const aC = Math.atan2(ddy, ddx);
+        const s1 = k >= 0 ? 1 : -1;
+        j[s === 'N' ? 'kneeN' : 'kneeF'] = {
+          x: hp.x + Math.cos(aC + s1 * alpha) * TH,
+          y: hp.y + Math.sin(aC + s1 * alpha) * TH,
+        };
       }
     }
   }
