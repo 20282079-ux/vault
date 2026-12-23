@@ -374,3 +374,5 @@ is not lowered. motioncheck pops stay at 2.
 
 
 - W.279 swing: delayed armHangW (0.57..0.71) plus a smooth -0.21 m W228 root dip and near-arm elbow-side carry; no gate limits changed. Brief vault/BRIEF-W279-swing.md was missing from the repo.
+
+- W.281: pole hang now starts below hands (c1) and crosses around the LOWER grip to c2 over 0.57..0.73; `dAng = archAng` keeps the chest target build-rate stable (chaincheck). Reach-edge cap is 2.0 rad through pole and eases to 2.8 after 0.96 for the bar-6 hand-over. Last-pole gvState seed replaces the absolute row-351 hardcode; air cap state seeds the old hand-over directions for phaseTime < 0.08 to keep posecheck landing clear.

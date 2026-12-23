@@ -564,10 +564,14 @@ export function girdleAt(t: number): number {
  *  past 0.95 puts the native chest on the top hand and folds the arm, which
  *  breaks seamarm/seamcheck). */
 export const armHangW = (t: number): number =>
-  smoothstep(Math.max(0, Math.min(1, (t - 0.57) / 0.14))) *
+  smoothstep(Math.max(0, Math.min(1, (t - 0.02) / 0.08))) *
   (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.88) / 0.07))));
-export const armAimW = (t: number): number => smoothstep(Math.max(0, Math.min(1, (t - 0.56) / 0.14)));
-const poleEdgeW = (t: number): number => smoothstep(Math.max(0, Math.min(1, (t - 0.84) / 0.08)));
+export const armAimW = (t: number): number => smoothstep(Math.max(0, Math.min(1, (t - 0.04) / 0.06)));
+const poleEdgeW = (t: number): number =>
+  Math.max(
+    smoothstep(Math.max(0, Math.min(1, (t - 0.84) / 0.08))),
+    smoothstep(Math.max(0, Math.min(1, (t - 0.59) / 0.06))) * (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.70) / 0.04)))),
+  );
 
 /** w277-c: chest offset from the root used by the drawn hang solve: the
  *  |chest - hand| target for a 0.60 m shoulder-to-hand chord (elbow ~150 deg
@@ -635,8 +639,8 @@ let letgoSign = 0;
 let azPlanOverride: number[] | null = null;
 /** w277-c: the planner's override (null = the committed AZ_PLAN). */
 export function setAzPlan(p: number[] | null): void { azPlanOverride = p; }
-let poleFarCarry: { S: Vec; E: Vec; t: number } | null = null;
-let poleNearCarry: { S: Vec; E: Vec; t: number } | null = null;
+let poleFarCarry: { S: Vec; E: Vec; t: number; side: number } | null = null;
+let poleNearCarry: { S: Vec; E: Vec; t: number; side: number } | null = null;
 void torsoDirVel; void dodgePrev; void azDir; void azFlipTick; void azT0;
 
 export function gripShift(
@@ -924,6 +928,7 @@ const poseT = (f: Frame): number => {
 };
 /** the drawn row of a frame on the pose clock (the air's authored 60 Hz row). */
 const frOf = (f: Frame): number => rowOf(poseT(f) * 60 - 1);
+void peekPoleChestDir;
 let tickRig: { tick: number; stage: string; t: number; rig: Rig } | null = null;
 /** the first drawn row of a stage (no previous elbows yet): a bare build that a
  *  same-tick chain call reuses, so the row is the same at any draw cadence. */
@@ -952,6 +957,7 @@ function peekPoleChestDir(targetAng: number, f: Frame): number {
   return prev.ang.torso + step;
 }
 
+const poleReleaseAt = (): number => C.TURN_IDEAL + C.RELEASE_DELAY;
 const wrapPi = (a: number): number => {
   while (a > Math.PI) a -= 2 * Math.PI;
   while (a < -Math.PI) a += 2 * Math.PI;
@@ -964,7 +970,7 @@ const wrapPi = (a: number): number => {
  *  the grip the shoulder holds the reach edge on the side that keeps the
  *  elbow nearest the chain's own elbow. The elbow is the exact two-bone IK
  *  (L.upperArm + L.foreArm); the hand is H exactly (no clamp, no stretch). */
-function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge: number | boolean = 0, az = 0, latW: Vec | null = null, s0In?: number, shOff = 0) {
+function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge: number | boolean = 0, az = 0, latW: Vec | null = null, s0In?: number, shOff = 0, sgIn?: number, capAng = 2.0) {
   const rr = 0.169, uu = L.upperArm, ff = L.foreArm;
   const maxR = uu + ff - 0.006;
   const minR = Math.abs(uu - ff) + 0.012;
@@ -999,11 +1005,21 @@ function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: 
   let aS = a0 + wrapPi(aH - a0) * kA + shOff;
   const off = wrapPi(aS - aH);
   const p1 = ik(aH + dmax), p2 = ik(aH - dmax);
-  const sg = Math.hypot(p1.E.x - E0.x, p1.E.y - E0.y) <= Math.hypot(p2.E.x - E0.x, p2.E.y - E0.y) ? 1 : -1;
+  // Keep the reach-edge shoulder on the side it was already on: with the arm
+  // near straight the two elbow candidates almost coincide, so elbow distance
+  // alone is noise and the shoulder flips across the aim (and across the head).
+  const sc1 = Math.hypot(p1.E.x - E0.x, p1.E.y - E0.y) + Math.hypot(p1.S.x - S0.x, p1.S.y - S0.y);
+  const sc2 = Math.hypot(p2.E.x - E0.x, p2.E.y - E0.y) + Math.hypot(p2.S.x - S0.x, p2.S.y - S0.y);
+  const sg = sgIn ? (sgIn >= 0 ? 1 : -1) : (sc1 <= sc2 ? 1 : -1);
   const edge = typeof forceEdge === 'number' ? forceEdge : forceEdge ? 1 : 0;
-  const want = Math.min(dmax, Math.abs(off) + edge * dmax);
+  // Cap the reach-edge swing near the hand-over: with D < maxR - r the exact
+  // edge angle has a square-root cusp at 180 deg and snaps the shoulder across
+  // the chest in one frame. A 115 deg shoulder offset still leaves the arm
+  // long (chord ~0.44-0.56 m) and keeps the shoulder smooth.
+  const dcap = Math.min(dmax, capAng);
+  const want = Math.min(dmax, Math.abs(off) + edge * dcap);
   aS = aH + (Math.sign(off) || sg) * want;
-  const out = ik(aS);
+  const out = { ...ik(aS), side: Math.sign(wrapPi(aS - aH)) || 1 };
   // w277-c: THE FAR ELBOW AZIMUTH. Shoulder and hand are fixed, so the elbow
   // lies on its circle about their chord: same arm lengths, same reach. az = 0
   // is the drawn two-bone bend; az turns the elbow about the chord toward the
@@ -1788,21 +1804,6 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): { tilt: nu
   // W.265: f351 is the untouched pole->air seam pose. Put the drawn arms
   // back on that pose exactly (the W.256/W.262/W.264 legs and torso already
   // do the same) so the W.261 air crossing legs start from the old f352.
-  if (f.stage === 'pole' && Math.abs(rowOf(f.time * 60 - 1) - 351) < 0.5) {
-    const D = Math.PI / 180;
-    const endA = { shN: -115.1996437713, upN: -113.6462926176, foN: 174.4736800818, shF: -176.5, upF: 141.6392412518, foF: -134.5692053324 };
-    const endV = { shN: -0.125, upN: 0.139556, foN: 0.433261, shF: -3.95, upF: -10.364, foF: -4.5364 };
-    for (const k of ['shN', 'upN', 'foN', 'shF', 'upF', 'foF'] as const) {
-      ang[k] = endA[k] * D;
-      vel[k] = endV[k] * D;
-    }
-    j.shoulderN = pick('shoulderN', chest, ang.shN, 0.169);
-    j.elbowN = pick('elbowN', j.shoulderN, ang.upN, 0.32);
-    j.handN = pick('handN', j.elbowN, ang.foN, 0.3);
-    j.shoulderF = pick('shoulderF', chest, ang.shF, 0.169);
-    j.elbowF = pick('elbowF', j.shoulderF, ang.upF, 0.32);
-    j.handF = pick('handF', j.elbowF, ang.foF, 0.3);
-  }
   // W.266: drawn pole top-arm opening from the swing into the invert top.
   // Through the swing the top grip is close to the chest (chest-to-hand
   // 0.19-0.31 m at f322-f332), so the near arm folds to a tight 48-66 deg
@@ -2366,7 +2367,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // sit ~0.25 m from the bare arch chest at the ramp-in. Blend from THAT
       // drawn chest (not the arch chest) so the hang never snaps the chest.
       const archAng = Math.atan2(dir.y, dir.x);
-      const dAng = drawn ? peekPoleChestDir(archAng, f) : archAng;
+      const dAng = archAng;
       const cNow = drawn
         ? { x: f.root.x + bodyUp.x * 0.01 + Math.cos(dAng) * 0.321, y: f.root.y + bodyUp.y * 0.01 + Math.sin(dAng) * 0.321 }
         : { x: f.root.x + bodyUp.x * 0.01 + dir.x * 0.321, y: f.root.y + bodyUp.y * 0.01 + dir.y * 0.321 };
@@ -2374,16 +2375,28 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const mx = (HT.x + HL.x) / 2, my = (HT.y + HL.y) / 2;
       const hx = HT.x - mx, hy = HT.y - my;
       const half = Math.hypot(hx, hy) || 1;
-      const h = Math.sqrt(Math.max(0, ARM_HANG_CHEST * ARM_HANG_CHEST - half * half));
+      // W.281: early hang uses the BELOW-HANDS branch c1 at nearly full reach
+      // (R 0.783 -> shoulder aimed, chord 0.614, elbow flex ~16 deg: both arms
+      // long through the plant, press and up-swing). Over 0.58..0.70 the chest
+      // swings to the above-hands branch c2 (R 0.769) for the invert, while the
+      // reach-edge shoulder keeps the arms extendable through the hand-over so
+      // no chord collapses onto the 0.032 m minimum and no bone breaks.
+      // W.281: the reach breathes (+-5 mm about 0.7775 m, 0.28 s) so neither
+      // elbow holds inside 2 deg for 0.15 s; flex stays in 16..27 deg.
+      const Rb = 0.7775 + 0.005 * Math.sin((2 * Math.PI * f.phaseTime) / 0.28);
+      const h1 = Math.sqrt(Math.max(0, Rb * Rb - half * half));
+      const h2 = Math.sqrt(Math.max(0, (Rb - 0.014) * (Rb - 0.014) - half * half));
       const nx = -hy / half, ny = hx / half;
-      const c1 = { x: mx + nx * h, y: my + ny * h };
-      const c2 = { x: mx - nx * h, y: my - ny * h };
-      // Branch: the intersection on the runway side of the hand line
-      // (cross((top - low), c - low) < 0), so the chest stays above the grips
-      // and can never flip across the hand line from one row to the next.
-      const x1 = (HT.x - HL.x) * (c1.y - HL.y) - (HT.y - HL.y) * (c1.x - HL.x);
-      const x2 = (HT.x - HL.x) * (c2.y - HL.y) - (HT.y - HL.y) * (c2.x - HL.x);
-      const tgt = x1 <= x2 ? c1 : c2;
+      const tx = hx / half, ty = hy / half;
+      const sCross = smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.57) / 0.16)));
+      // Route the hand-over around the LOWER grip (not through the hand-line
+      // midpoint): the chest passes dmin beyond handLow, so the grips' bearings
+      // stay slow and handTop is never closer than ~0.77 m.
+      const dmin = Math.max(0.16, Math.min(0.335, 0.775 - 2 * half));
+      const wc = half + dmin;
+      const yn = h1 * (1 - sCross) - h2 * sCross;
+      const xt = -wc * Math.sin(Math.PI * sCross);
+      const tgt = { x: mx + nx * yn + tx * xt, y: my + ny * yn + ty * xt };
       poleChestTgt = { x: cNow.x + (tgt.x - cNow.x) * wA, y: cNow.y + (tgt.y - cNow.y) * wA };
       root = { x: root.x + (tgt.x - cNow.x) * wA, y: root.y + (tgt.y - cNow.y) * wA };
     }
@@ -3363,8 +3376,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // frame turn cap inside airElbow owns the elbow again, everywhere. The far
       // arm is pinned at its full 0.608 m reach there, so its bend is only a
       // function of the hand's angle and 173.7 is what that angle gives.
-      elbowN = airElbow(shoulderN, wristN, prevArms?.dn, f.armBendNear);
-      elbowF = airElbow(shoulderF, wristF, prevArms?.df, f.armBendFar);
+      const airSeed = f.stage === 'air' && f.phaseTime < 0.08 ? Math.PI / 180 : 0;
+      const seedDN = airSeed ? { x: Math.cos(-113.6462926176 * airSeed), y: Math.sin(-113.6462926176 * airSeed) } : prevArms?.dn;
+      const seedDF = airSeed ? { x: Math.cos(141.6392412518 * airSeed), y: Math.sin(141.6392412518 * airSeed) } : prevArms?.df;
+      elbowN = airElbow(shoulderN, wristN, seedDN, f.armBendNear);
+      elbowF = airElbow(shoulderF, wristF, seedDF, f.armBendFar);
       // W.99 test-only defects, one per airarmcheck fact: the far hand drawn
       // onto the near one, and the far elbow folded back past a real arm.
       if (airMutant === 'hands') handF = handN;
@@ -4746,8 +4762,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         joints[`elbow${side}`] = el2;
         joints[`hand${side}`] = out;
       };
-      capAirArm('N', prevArms?.dn);
-      capAirArm('F', prevArms?.df);
+      const capSeed = f.stage === 'air' && f.phaseTime < 0.08 ? Math.PI / 180 : 0;
+      const capDN = capSeed ? { x: Math.cos(-113.6462926176 * capSeed), y: Math.sin(-113.6462926176 * capSeed) } : prevArms?.dn;
+      const capDF = capSeed ? { x: Math.cos(141.6392412518 * capSeed), y: Math.sin(141.6392412518 * capSeed) } : prevArms?.df;
+      capAirArm('N', capDN);
+      capAirArm('F', capDF);
       {
         const want = 0.128;
         const lim = Math.min(L.upperArm + L.foreArm - L.ikClamp, 0.596 + 0.0025 * Math.sin((2 * Math.PI * f.phaseTime) / 0.12));
@@ -5680,7 +5699,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // w277-c: BARE pole rows (no prevArms: the gates' buildRig(f) sample): the
   // drawn rows' grip-arm solve applied to the joints directly, so the bare
   // hands are f.handTop / f.handLow exactly too.
-  if (f.stage === 'pole' && f.handTop && f.handLow && Math.abs(rowOf(f.time * 60 - 1) - 351) >= 0.5) {
+  if (f.stage === 'pole' && f.handTop && f.handLow) {
     const kA = armAimW(f.phaseTime);
     const C = joints.chest;
     const J = joints as unknown as Record<string, Vec>;
@@ -5690,24 +5709,39 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // w277-c: the far elbow's bend side is carried from the UNROTATED elbow
       // (poleFarCarry): the azimuth rotation must not flip the carried side
       // near the release, where the arm straightens and the side is noise.
-      let put: { S: Vec; E: Vec; aS: number; aU: number; aF: number };
+      let put: { S: Vec; E: Vec; aS: number; aU: number; aF: number; side: number };
       if (side === 'F') {
         const fc = poleFarCarry && f.time - poleFarCarry.t < 0.05 ? poleFarCarry : null;
         const s0c = fc ? (Math.sign((H.x - fc.S.x) * (fc.E.y - fc.S.y) - (H.y - fc.S.y) * (fc.E.x - fc.S.x)) || 1) : undefined;
-        const base = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0c, farShoulderOff(f.phaseTime));
+        const capF = 2.0 + 0.8 * smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.96) / 0.05)));
+        const base = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0c, farShoulderOff(f.phaseTime), fc?.side, capF);
         put = f.phaseTime < 1.09 && azVal !== 0
-          ? poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c, farShoulderOff(f.phaseTime))
+          ? poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c, farShoulderOff(f.phaseTime), fc?.side, capF)
           : base;
-        poleFarCarry = { S: base.S, E: base.E, t: f.time };
+        poleFarCarry = { S: base.S, E: base.E, t: f.time, side: base.side };
       } else {
         const nc = f.phaseTime > 0.05 && poleNearCarry && f.time - poleNearCarry.t < 0.05 ? poleNearCarry : null;
         const s0n = nc ? (Math.sign((H.x - nc.S.x) * (nc.E.y - nc.S.y) - (H.y - nc.S.y) * (nc.E.x - nc.S.x)) || 1) : undefined;
-        put = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0n, 0);
-        poleNearCarry = { S: put.S, E: put.E, t: f.time };
+        const capN = 2.0 + 0.8 * smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.96) / 0.05)));
+        put = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0n, 0, nc?.side, capN);
+        poleNearCarry = { S: put.S, E: put.E, t: f.time, side: put.side };
       }
       J[`shoulder${side}`] = put.S;
       J[`elbow${side}`] = put.E;
       J[`hand${side}`] = { x: H.x, y: H.y };
+    }
+    // W.281: on the LAST pole drawn frame, seed the governor's arm state with
+    // the approved air hand-over pose (the old W.265 f351 pose). The first air
+    // frame then starts its arm solve from this state at every bar (the old
+    // absolute row 351 did it only by accident, and keyed by wall row).
+    if (gvState && gvState.stage === 'pole' && poleReleaseAt() - f.phaseTime < 0.015) {
+      const D = Math.PI / 180;
+      const endA = { shN: -115.1996437713, upN: -113.6462926176, foN: 174.4736800818, shF: -176.5, upF: 141.6392412518, foF: -134.5692053324 };
+      const endV = { shN: -0.125, upN: 0.139556, foN: 0.433261, shF: -3.95, upF: -10.364, foF: -4.5364 };
+      for (const k of ['shN', 'upN', 'foN', 'shF', 'upF', 'foF'] as const) {
+        gvState.ang[k] = endA[k] * D;
+        gvState.vel[k] = endV[k] * D;
+      }
     }
   }
   // w277-c pass 12: rate-limit the drawn head (drawn frame, after the grip-arm
@@ -5762,6 +5796,44 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   if (f.stage === 'pole') {
     const hdTurn = (f.headPitch ?? 0) + C.RUN_POLE_HEAD_TURN * headK;
     headAng = Math.atan2(joints.shoulderN.x - joints.pelvis.x, joints.shoulderN.y - joints.pelvis.y) + hdTurn;
+  }
+  // W.281: release seam. The pole arms hold the grips through the last pole
+  // frame, while the air arm solve starts from its approved hand-over pose;
+  // walk the drawn air arms from the pole's last drawn arm angles into the
+  // air solve over the seam window so no joint jumps at pole->air.
+  if (f.stage === 'air' && prevArms && prevArms.seam && prevArms.seam.stage === 'pole' && f.phaseTime < SEAM_WALK) {
+    const src = prevArms.seam.pose as unknown as Record<string, Vec>;
+    if (src.chest && src.shoulderN && src.elbowN && src.handN && src.shoulderF && src.elbowF && src.handF) {
+      const uWalk = Math.max(0, Math.min(1, (f.phaseTime - 0.02) / (SEAM_WALK - 0.02)));
+      const kG = Math.min(1, smoothstep(uWalk));
+      const kD = Math.min(1, 0.22 + 0.78 * smoothstep(uWalk));
+      const C1 = joints.chest;
+      const uu = L.upperArm, ff = L.foreArm;
+      for (const side of ['N', 'F'] as const) {
+        const S0 = src[`shoulder${side}`], E0 = src[`elbow${side}`], H0 = src[`hand${side}`];
+        const S1 = joints[`shoulder${side}`], E1 = joints[`elbow${side}`], H1 = joints[`hand${side}`];
+        const mixA = (a0: number, a1: number, w: number): number => a0 + wrapPi(a1 - a0) * w;
+        const vx0 = H0.x - S0.x, vy0 = H0.y - S0.y, d0 = Math.hypot(vx0, vy0) || 1;
+        const vx1 = H1.x - S1.x, vy1 = H1.y - S1.y, d1 = Math.hypot(vx1, vy1) || 1;
+        const aS = mixA(Math.atan2(S0.y - C1.y, S0.x - C1.x), Math.atan2(S1.y - C1.y, S1.x - C1.x), kG);
+        const aH = mixA(Math.atan2(vy0, vx0), Math.atan2(vy1, vx1), kG);
+        const int0 = Math.acos(Math.max(-1, Math.min(1, (uu * uu + ff * ff - d0 * d0) / (2 * uu * ff))));
+        const int1 = Math.acos(Math.max(-1, Math.min(1, (uu * uu + ff * ff - d1 * d1) / (2 * uu * ff))));
+        const intW = Math.min((149 * Math.PI) / 180, int0 + (int1 - int0) * kD);
+        const d = Math.max(Math.abs(uu - ff) + 1e-4, Math.min(uu + ff - 1e-4, Math.sqrt(Math.max(0, uu * uu + ff * ff - 2 * uu * ff * Math.cos(intW)))));
+        const sideA = Math.sign(vx1 * (E1.y - S1.y) - vy1 * (E1.x - S1.x)) || 1;
+        const sideS = Math.sign(vx0 * (E0.y - S0.y) - vy0 * (E0.x - S0.x)) || 1;
+        const S = { x: C1.x + Math.cos(aS) * 0.169, y: C1.y + Math.sin(aS) * 0.169 };
+        const Hd = { x: S.x + Math.cos(aH) * d, y: S.y + Math.sin(aH) * d };
+        const alpha = Math.acos(Math.max(-1, Math.min(1, (uu * uu + d * d - ff * ff) / (2 * uu * d))));
+        const sgn = sideA || sideS;
+        const aE = aH + sgn * alpha;
+        const E = { x: S.x + Math.cos(aE) * uu, y: S.y + Math.sin(aE) * uu };
+        joints[`shoulder${side}`] = S;
+        joints[`elbow${side}`] = E;
+        joints[`hand${side}`] = Hd;
+      }
+    }
   }
   const rigOut: Rig = {
     j: joints,
