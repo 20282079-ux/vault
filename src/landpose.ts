@@ -693,8 +693,13 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // hip->ankle chord lets the calf lie at <= 0.09 m on the foam (it was 0.11).
   // W.223: the rest ankles sit 1 cm / 2 cm further toward the runway so the
   // calves lie flat on the foam with the ankle's own 0.050 m foot radius clear.
-  const ankleXN = c.nearAnkleX - 0.06;
-  const ankleXF = c.farAnkleX - 0.08;
+  // W.281: the rest ankles sit 0.72/0.74 m back down the runway from the REST
+  // pelvis, not relative to the seam's ankles. A no-swing or no-turn attempt
+  // lands with its air seam ankles still toward the pit, so the old seam-based
+  // x left the feet toward the pit at rest; the normal landing differs by < 5 mm.
+  const restPelvisX = restRootX + restUp.x * 0.01;
+  const ankleXN = restPelvisX - 0.72;
+  const ankleXF = restPelvisX - 0.74;
   const ankleYN = padAt(ankleXN, p.root.x) + c.footSkin - 0.012;
   const ankleYF = padAt(ankleXF, p.root.x) + c.footSkin - 0.012;
   const leg = (h: 'N' | 'F'): { knee: Vec; ankle: Vec; toe: Vec } => {
@@ -913,9 +918,14 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
     const uLeg = Math.max(0, Math.min(1, (t - 0.3375) / (0.6208333333333333 - 0.3375)));
     if (uLeg > 0) {
       const lerpV = (a: Vec, b: Vec, u: number): Vec => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
-      const anT = { N: { x: 4.580, y: 0.595 }, F: { x: 4.566, y: 0.595 } };
-      const knT = { N: { x: 4.994, y: 0.745 }, F: { x: 4.974, y: 0.760 } };
-      const toT = { N: { x: 4.3717, y: 0.6838 }, F: { x: 4.3757, y: 0.6838 } };
+      // W.281: the rest targets are RELATIVE to the landed pelvis (offsets from
+      // the normal landing's pelvis x 5.31), not fixed world x. A no-swing or
+      // no-turn attempt lands at a different x, and the fixed 4.58 targets put
+      // its feet toward the pit instead of back down the runway.
+      const px = j.pelvis.x;
+      const anT = { N: { x: px - 0.730, y: 0.595 }, F: { x: px - 0.744, y: 0.595 } };
+      const knT = { N: { x: px - 0.316, y: 0.745 }, F: { x: px - 0.336, y: 0.760 } };
+      const toT = { N: { x: px - 0.9383, y: 0.6838 }, F: { x: px - 0.9343, y: 0.6838 } };
       for (const s of ['N', 'F'] as const) {
         j[s === 'N' ? 'ankleN' : 'ankleF'] = lerpV(j[s === 'N' ? 'ankleN' : 'ankleF'], anT[s], uLeg);
         j[s === 'N' ? 'kneeN' : 'kneeF'] = lerpV(j[s === 'N' ? 'kneeN' : 'kneeF'], knT[s], uLeg);
