@@ -1155,7 +1155,7 @@ export const SUPINE_ANGLE = FLYAWAY_ANGLE - LAND_SETTLE;
 // wall clock, so every table and window still sees the same progress and only
 // the wall speed changes. Frame.time stays the wall clock.
 export const AIR_DRAW = 1;
-export const AIR_POSE_K = 1.5;
+export const AIR_POSE_K = 1.6;
 /** Pass K, measured and NOT used: how fast the drawn clock would settle into the flight's slow motion. The
  *  release is a change of constraint, not a change of speed: the first frames
  *  of the flight are drawn at the pole's own rate and the 1.6x dilation eases
