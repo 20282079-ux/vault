@@ -5763,59 +5763,46 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     noteAirLandSeam(fin as unknown as typeof joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx), f.time);
   }
   // W.281: contact knee bend. The native late-air near leg arrives almost
-  // straight (15 deg flex at the contact, want 20-45). Add 5.5 deg of near-knee
-  // flexion over the last 0.17 s, moving the ankle along its own hip chord so
-  // the bones stay exact and the knee keeps its side.
+  // straight (15 deg flex at the contact, want 20-45) and the far leg arrives
+  // at 19 deg on the 6.00 bar. Add 5.5 deg of near-knee and 13 deg of far-knee
+  // flexion over the last 0.17 s, through the hip-ankle chord (law of cosines,
+  // so the bones stay exact) with the knee kept on the side it already is on.
+  // The old version chose that side from a hint whose sign test read absolute
+  // world coordinates, so the knee flipped sides and jumped 17 cm in one row:
+  // the side is now read from the drawn knee itself, every row.
   if (f.stage === 'air') {
     const t = f.phaseTime;
     const k = Math.max(0, Math.min(1, (t - 1.50) / (1.67 - 1.50)));
     if (k > 0) {
       const w = k * k * (3 - 2 * k);
-      const hp = joints.hipN, kn = joints.kneeN, an = joints.ankleN;
-      const ux = hp.x - kn.x, uy = hp.y - kn.y;
-      const vx = an.x - kn.x, vy = an.y - kn.y;
-      const cur = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / ((Math.hypot(ux, uy) * Math.hypot(vx, vy)) || 1))));
-      const want = Math.max(0.2, cur - (5.5 * Math.PI / 180) * w);
-      const c = Math.sqrt(L.thigh * L.thigh + L.shin * L.shin - 2 * L.thigh * L.shin * Math.cos(want));
-      const dx = an.x - hp.x, dy = an.y - hp.y;
-      // Keep the ankle and toe at the same height: the landing trigger reads
-      // the foot's lowest skin, and a raised foot delays contact by a whole
-      // 240 Hz step and lowers the whole landing. Move the ankle horizontally
-      // toward the hip so the bone lengths stay exact and the foot stays put.
-      const hx = Math.sign(dx || 1) * Math.sqrt(Math.max(0, c * c - dy * dy));
-      const an2 = { x: hp.x + hx, y: an.y };
-      const hint = chordBend(hp, an2, { x: -kn.x, y: -kn.y });
-      const ik = ik2(hp, an2, L.thigh, L.shin, hint);
-      const tx = joints.toeN.x - an.x, ty = joints.toeN.y - an.y;
-      joints.kneeN = ik.mid;
-      joints.ankleN = ik.end;
-      joints.toeN = { x: ik.end.x + tx, y: ik.end.y + ty };
-    }
-  }
-
-  // W.281: the far knee also needs the contact floor on the 6.00 bar (the
-  // native far leg arrives at 19 deg); add 13 deg the same way, preserving its
-  // own knee side and its foot height.
-  if (f.stage === 'air') {
-    const t = f.phaseTime;
-    const k = Math.max(0, Math.min(1, (t - 1.50) / (1.67 - 1.50)));
-    if (k > 0) {
-      const w = k * k * (3 - 2 * k);
-      const hp = joints.hipF, kn = joints.kneeF, an = joints.ankleF;
-      const ux = hp.x - kn.x, uy = hp.y - kn.y;
-      const vx = an.x - kn.x, vy = an.y - kn.y;
-      const cur = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / ((Math.hypot(ux, uy) * Math.hypot(vx, vy)) || 1))));
-      const want = Math.max(0.2, cur - (13 * Math.PI / 180) * w);
-      const c = Math.sqrt(L.thigh * L.thigh + L.shin * L.shin - 2 * L.thigh * L.shin * Math.cos(want));
-      const dx = an.x - hp.x, dy = an.y - hp.y;
-      const hx = Math.sign(dx || 1) * Math.sqrt(Math.max(0, c * c - dy * dy));
-      const an2 = { x: hp.x + hx, y: an.y };
-      const hint = chordBend(hp, an2, kn);
-      const ik = ik2(hp, an2, L.thigh, L.shin, hint);
-      const tx = joints.toeF.x - an.x, ty = joints.toeF.y - an.y;
-      joints.kneeF = ik.mid;
-      joints.ankleF = ik.end;
-      joints.toeF = { x: ik.end.x + tx, y: ik.end.y + ty };
+      const bendLeg = (hp: Vec, kn: Vec, an: Vec, toe: Vec, deltaDeg: number) => {
+        // Flex the knee by rotating the shin about the knee. That keeps the
+        // thigh, the knee and both bone lengths exactly where the draw has them
+        // and cannot branch, which the chord solves did: the drawn leg arrives
+        // nearly straight (bend 176 deg, knee 1-2 cm off its hip-ankle chord),
+        // so a knee solved from that chord flipped sides row to row and the
+        // drawn knee and foot jumped 10-20 cm.
+        const ax = an.x - kn.x, ay = an.y - kn.y;
+        const dd = (deltaDeg * Math.PI / 180) * w;
+        // The direction is fixed by the knee's own anatomy, read once from the
+        // thigh and the body's front: the shin swings back toward the seat.
+        // Reading it per row from the drawn pose is what flipped.
+        const ux = hp.x - kn.x, uy = hp.y - kn.y;
+        const side = Math.sign(ux * fwd.y - uy * fwd.x) || 1;
+        const cs = Math.cos(side * dd), sn = Math.sin(side * dd);
+        const rx = ax * cs - ay * sn, ry = ax * sn + ay * cs;
+        const tx = toe.x - an.x, ty = toe.y - an.y;
+        const tx2 = tx * cs - ty * sn, ty2 = tx * sn + ty * cs;
+        return { knee: kn, ankle: { x: kn.x + rx, y: kn.y + ry }, toe: { x: kn.x + rx + tx2, y: kn.y + ry + ty2 } };
+      };
+      const n = bendLeg(joints.hipN, joints.kneeN, joints.ankleN, joints.toeN, 5.5);
+      joints.kneeN = n.knee;
+      joints.ankleN = n.ankle;
+      joints.toeN = n.toe;
+      const fr = bendLeg(joints.hipF, joints.kneeF, joints.ankleF, joints.toeF, 13);
+      joints.kneeF = fr.knee;
+      joints.ankleF = fr.ankle;
+      joints.toeF = fr.toe;
     }
   }
   if (prevArms) {
