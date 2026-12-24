@@ -74,6 +74,7 @@ export type LandPose = {
 const KEY_LOCAL_X = 0.780;
 const ROOT_SKIN = 0.08;
 const HAND_R = 0.048;
+const HEAD_R = 0.112;
 const HAND_SKIN = 0.016;
 /** the ankle centre sits the drawn calf's radius above the pad, so the calf
  *  rests ON the foam instead of 2.6 cm through it */
@@ -802,6 +803,7 @@ export function airSeamAtTick(t: number): boolean {
 // landing pose and rig.ts only consumes f.landPose.joints.
 const ARM_UP = 0.32;
 const ARM_LO = 0.30;
+const LIMB_ELBOW_R = 0.048;
 const ARM_T0 = 0.004166666666666667;
 /** arm schedule rows: elbow angle then forearm angle (deg, world, about the
  *  drawn shoulder), 60 Hz rows from ARM_T0 to 0.9375 s, then held to 1.2 s. */
@@ -872,7 +874,7 @@ const PH_F: number[] = [25.42, 19.85, 17.1159, 20.6139, 24.1118, 27.6098, 31.107
   }
 }
 
-function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAngles): void {
+function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAngles, pad?: (x: number, cx: number) => number, rootX?: number): void {
   // 1. arms: the dense per-frame angle schedule (moved from rig.ts W.268 pass 2)
   {
     const k = Math.max(0, Math.min(68, (t - ARM_T0) * 60));
@@ -926,7 +928,27 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       const dCN = sub(j.neck, chestN);
       const lCN = Math.hypot(dCN.x, dCN.y) || 1;
       const neckN = { x: chestN.x + (dCN.x / lCN) * 0.169, y: chestN.y + (dCN.y / lCN) * 0.169 };
-      const a = (aDeg * Math.PI) / 180;
+      // W.282: THE REST SEAT. The 240 Hz chain (no drawn 60 Hz tick) roots the
+      // land pose at its contact frame, 7 cm below the 60 Hz drawn chain, so
+      // the trunk-relative rest head would lie inside the foam there. When the
+      // head would dip under the pad it tilts up about the neck (the 0.232 m
+      // head bone stays exact) until it rests on the foam. Zero in the 60 Hz
+      // chain, where the rest head already lies on the mat.
+      let lift = 0;
+      if (pad && rootX !== undefined) {
+        const u = smooth(clamp((t - 0.30) / (0.56 - 0.30), 0, 1));
+        if (u > 0) {
+          const a0 = (aDeg * Math.PI) / 180;
+          const hx = neckN.x + Math.cos(a0) * 0.232;
+          const hy = neckN.y + Math.sin(a0) * 0.232;
+          const surfH = pad(hx, rootX);
+          if (hy - HEAD_R - surfH < 0.004) {
+            const aT = (Math.asin(clamp((surfH + HEAD_R + 0.008 - neckN.y) / 0.232, -1, 1)) * 180) / Math.PI;
+            if (aT > aDeg) lift = (aT - aDeg) * u;
+          }
+        }
+      }
+      const a = ((aDeg + lift) * Math.PI) / 180;
       j.head = { x: neckN.x + Math.cos(a) * 0.232, y: neckN.y + Math.sin(a) * 0.232 };
     }
   }
@@ -1042,6 +1064,58 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       }
     }
   }
+  // 4. W.282: THE ARM REST SEAT (see the head seat in step 2). A rest arm that
+  // would dip inside the foam in the 240 Hz chain rotates up about its drawn
+  // shoulder until the hand (and the far elbow) rest on the pad. A rigid
+  // rotation: the 0.32 m upper arm, the 0.30 m forearm, the chord and the elbow
+  // bend stay exact. Zero in the 60 Hz drawn chain, where the rest arms already
+  // lie on the foam.
+  if (pad && rootX !== undefined) {
+    for (const side of ['N', 'F'] as const) {
+      // the near hand reaches the foam later (the arm unfolds until 0.93): its
+      // lift starts at 0.40; the far arm lies on the foam from the catch on
+      const u = side === 'N' ? smooth(clamp((t - 0.40) / 0.07, 0, 1)) : smooth(clamp((t - 0.33) / 0.12, 0, 1));
+      if (u > 0) {
+        const sh = side === 'N' ? j.shoulderN : j.shoulderF;
+        const el = side === 'N' ? j.elbowN : j.elbowF;
+        const ha = side === 'N' ? j.handN : j.handF;
+        // only the rest branch: the near hand rests behind its shoulder, the
+        // far arm forward; a catch pose still unfolding is left to its schedule
+        const branch = side === 'N' ? ha.x - sh.x <= -0.05 : ha.x - sh.x >= 0.05 && el.x - sh.x >= 0.05;
+        // the lift weight grows with the depth the limb would sink (0 when it
+        // sits on the foam, 1 from 2 cm inside): the seat fades in, never pops
+        const depth = (skin: number): number => clamp((0.004 - skin) / 0.02, 0, 1);
+        let d = 0;
+        let w = 0;
+        const skinH = ha.y - HAND_R - pad(ha.x, rootX);
+        if (branch && skinH < 0.004) {
+          const r = Math.hypot(ha.x - sh.x, ha.y - sh.y) || 1;
+          const aNow = Math.atan2(ha.y - sh.y, ha.x - sh.x);
+          const s = clamp((pad(ha.x, rootX) + HAND_R + 0.010 - sh.y) / r, -1, 1);
+          const aT = Math.cos(aNow) >= 0 ? Math.asin(s) : Math.PI - Math.asin(s);
+          d = Math.atan2(Math.sin(aT - aNow), Math.cos(aT - aNow));
+          w = depth(skinH);
+        }
+        const skinE = el.y - LIMB_ELBOW_R - pad(el.x, rootX);
+        if (branch && skinE < 0.004) {
+          const r = Math.hypot(el.x - sh.x, el.y - sh.y) || 1;
+          const aNow = Math.atan2(el.y - sh.y, el.x - sh.x);
+          const s = clamp((pad(el.x, rootX) + LIMB_ELBOW_R + 0.008 - sh.y) / r, -1, 1);
+          const aT = Math.cos(aNow) >= 0 ? Math.asin(s) : Math.PI - Math.asin(s);
+          const de = Math.atan2(Math.sin(aT - aNow), Math.cos(aT - aNow));
+          if (Math.abs(de) > Math.abs(d) && (d === 0 || de * d > 0)) d = de;
+          w = Math.max(w, depth(skinE));
+        }
+        if (d !== 0) {
+          const a = clamp(d, -0.25, 0.25) * u * w;
+          const cs = Math.cos(a), sn = Math.sin(a);
+          const turn = (p: Vec): Vec => ({ x: sh.x + (p.x - sh.x) * cs - (p.y - sh.y) * sn, y: sh.y + (p.x - sh.x) * sn + (p.y - sh.y) * cs });
+          j[side === 'N' ? 'elbowN' : 'elbowF'] = turn(el);
+          j[side === 'N' ? 'handN' : 'handF'] = turn(ha);
+        }
+      }
+    }
+  }
 }
 
 export function landPose(
@@ -1069,7 +1143,7 @@ export function landPose(
       const sideN = sgn(sub(j0.handN, j0.shoulderN), chNorm) || 1;
       j0.elbowN = solve2(j0.shoulderN, j0.handN, from.bones['shoulderN-elbowN'], from.bones['elbowN-handN'], sideN);
     }
-    refineLand(0, j0, from, from.angles);
+    refineLand(0, j0, from, from.angles, pad, from.root.x);
     return { t: 0, angles: { ...from.angles }, root: { ...from.root }, up: { ...from.up }, seamFrame: true, seam: from, joints: j0, contacts: from.contacts };
   }
   const keys = denseKeys(from);
@@ -1133,7 +1207,7 @@ export function landPose(
       j.elbowN = solve2(j.shoulderN, j.handN, from.bones['shoulderN-elbowN'], from.bones['elbowN-handN'], sideN);
     }
   }
-  if (joints) refineLand(time, joints, from, c.a);
+  if (joints) refineLand(time, joints, from, c.a, pad, rootX);
   return { t: time, angles: c.a, root, up: c.up, seamFrame: false, seam: from ?? null, joints, contacts: from?.contacts ?? null };
 }
 

@@ -1,5 +1,10 @@
 # progress (append only)
 
+## W.282 (2026-12-24) — branch w282-land, base 247ac4c
+- Done: target 2 matcheck FAIL 1 -> PASS (src/landpose.ts rest seat: head tilt about the neck + rigid arm rest lift, 240 Hz chain only). tsc clean; all other green gates rc 0 (motioncheck 0, flightpathcheck, settlecheck, landelbow, turncheck, headhop, armswingcheck, runarmcheck, ladder, formcheck, playcheck, contactcheck).
+- Not done: posecheck 2, catchshape 1, landsteps (far toe 0.121 at 0.008; near hand 0.145 at 0.192), landknee 4 — all unchanged from base. landknee: a rig attempt (patch saved in audit/logs/w282_rig_attempt.patch) reached 1 FAIL (seam knee step 0.031 vs cap 0.03) but broke the absorb when the far bend was raised to match; reverted. posecheck target 1 analysed as a limits conflict (see decisions).
+- Commits: see the W.282 commit on w282-land (state + landpose).
+
 ## W.281 (2026-12-23) — branch w281-release
 - Done: plant seam facts gone (seamwalk 4.60/5.50/6.00 plant seam ok), turncheck 0, motioncheck 0, tsc clean, stills rendered.
 - Open: posecheck 7 red (crossing attitude/knee, settle knees, air/land hands), seamwalk release+landing seam red (handN 0.40-0.47, everywhere hand 0.49-1.08), npm run checks fails at posecheck. Audit baseline reds unchanged.
