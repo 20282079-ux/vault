@@ -1131,8 +1131,11 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
         const thK = side === 'N' ? 'thN' : 'thF';
         const shK = side === 'N' ? 'shinN' : 'shinF';
         const footK = side === 'N' ? 'footN' : 'footF';
-        const clampInt = (par: string, child: string): void => {
-          // W.283: a bone pair's joint angle is the DIFFERENCE of its two world
+        const clampKnee = (par: string, child: string): void => {
+          // W.283: the knee pair (thigh->shin) tracks the angle difference;
+          // hip->thigh and shin->foot keep the old interior rule (using the
+          // difference rule there stretched hipF-kneeF at early air).
+          // a bone pair's joint angle is the DIFFERENCE of its two world
           // angles (the pick chain draws thigh and shin along their own world
           // angles; 0 = aligned). Step that difference toward the raw target's
           // difference at the joint's own cap. The old code compared two
@@ -1160,6 +1163,16 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           const dI = Math.max(-capA, Math.min(capA, tFlex - pFlex));
           ang[child] = ang[par] + sgn * (pFlex + dI);
         };
+        const clampOther = (par: string, child: string): void => {
+          const pInt = Math.abs(wrapPi(prev.ang[child] - (prev.ang[par] + Math.PI)));
+          const pSgn = Math.sign(wrapPi(prev.ang[child] - (prev.ang[par] + Math.PI))) || 1;
+          const dW = wrapPi(ang[child] - (ang[par] + Math.PI));
+          const curInt = Math.abs(dW);
+          const sgn = Math.sign(dW) || pSgn;
+          let dI = Math.max(-capA, Math.min(capA, curInt - pInt));
+          ang[child] = ang[par] + Math.PI + sgn * (pInt + dI);
+        };
+        const clampInt = (par: string, child: string): void => { if (par === thK) clampKnee(par, child); else clampOther(par, child); };
         clampInt(hipK, thK);
         // W.281: world-angle caps move thigh and shin in lockstep when both
         // saturate, which froze the knee fold at its release value (7 deg).
