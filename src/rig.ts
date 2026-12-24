@@ -1098,7 +1098,38 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
         // gait's far-leg swing stepped the drawn ankle 18 cm in one frame
         // (motioncheck); the arms/trunk/head stay on the raw gait.
         const legB = b.key === 'hipN' || b.key === 'thN' || b.key === 'shinN' || b.key === 'footN' || b.key === 'hipF' || b.key === 'thF' || b.key === 'shinF' || b.key === 'footF';
-        if (legB) {
+        if (b.key === 'thN' || b.key === 'thF') {
+          // W.284: the run legs used to cap each bone separately at 6.5 deg a
+          // frame, so the knee held still while thigh and shin turned together
+          // and then snapped 13 deg a frame when they turned opposite ways.
+          // The raw gait asks for 20-30 deg a frame; the drawn leg is the
+          // follower. Keep the 6.5 deg world cap on every bone (the ankle joint
+          // step stays inside motioncheck's 12 cm) and cap the knee and ankle
+          // JOINT angles at 12 deg (knee) and 5.9 deg (ankle) a frame: the knee keeps
+          // its full tuck amplitude and the ankle stays under the 6 deg gate floor.
+          const sd = b.key === 'thN' ? 'N' : 'F';
+          const kth = 'th' + sd, ksh = 'shin' + sd, kft = 'foot' + sd;
+          const capR = (6.5 * Math.PI) / 180;
+          const capK = (12 * Math.PI) / 180;
+          const capA = (5.9 * Math.PI) / 180;
+          const cl = (v: number): number => Math.max(-capR, Math.min(capR, v));
+          let dth = cl(wrapPi(targetAng[kth] - prev.ang[kth]));
+          let dsh = cl(wrapPi(targetAng[ksh] - prev.ang[ksh]));
+          let dft = cl(wrapPi(targetAng[kft] - prev.ang[kft]));
+          for (let it = 0; it < 4; it++) {
+            const dk = dsh - dth;
+            if (dk > capK) { const e = (dk - capK) / 2; dth += e; dsh -= e; }
+            else if (dk < -capK) { const e = (-capK - dk) / 2; dth -= e; dsh += e; }
+            const da = dft - dsh;
+            if (da > capA) { const e = (da - capA) / 2; dsh += e; dft -= e; }
+            else if (da < -capA) { const e = (-capA - da) / 2; dsh -= e; dft += e; }
+          }
+          ang[kth] = prev.ang[kth] + dth; vel[kth] = dth;
+          ang[ksh] = prev.ang[ksh] + dsh; vel[ksh] = dsh;
+          ang[kft] = prev.ang[kft] + dft; vel[kft] = dft;
+        } else if (b.key === 'shinN' || b.key === 'shinF' || b.key === 'footN' || b.key === 'footF') {
+          // set with the thigh above
+        } else if (legB) {
           const wantR = wrapPi(targetAng[b.key] - prev.ang[b.key]);
           const capR = (6.5 * Math.PI) / 180;
           const stR = Math.max(-capR, Math.min(capR, wantR));
@@ -5967,16 +5998,53 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const hp0 = op.hipN && op.hipF ? { x: (op.hipN.x + op.hipF.x) / 2, y: (op.hipN.y + op.hipF.y) / 2 } : null;
         const hp1 = js.hipN && js.hipF ? { x: (js.hipN.x + js.hipF.x) / 2, y: (js.hipN.y + js.hipF.y) / 2 } : null;
         if (hp0 && hp1) {
-          for (const k of ['handN', 'handF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF'] as readonly string[]) {
-            const a = js[k];
-            const b = op[k];
-            if (!a || !b) continue;
-            const rx = (a.x - hp1.x) - (b.x - hp0.x);
-            const ry = (a.y - hp1.y) - (b.y - hp0.y);
-            const d = Math.hypot(rx, ry);
-            if (d > 0.112) {
-              const kk = 0.112 / d;
-              js[k] = { x: hp1.x + (b.x - hp0.x) + rx * kk, y: hp1.y + (b.y - hp0.y) + ry * kk };
+          // W.284: the 0.112 m hips-relative guard keeps every bone rigid. The
+          // old per-joint scale moved knee, ankle and toe independently (and the
+          // hand off its forearm), breaking 0.19-0.21 m ankle-toe bones at the
+          // drawn air rows where the guard bit. Each leg now turns rigidly about
+          // its hip by the smallest angle that brings all three joints inside the
+          // cap; each hand turns rigidly about its elbow.
+          const cap = 0.112;
+          const swingTo = (ax: number, ay: number, bx: number, by: number): number => {
+            const ra = Math.hypot(ax, ay), rb = Math.hypot(bx, by);
+            if (ra < 1e-6 || rb < 1e-6) return 0;
+            if (Math.hypot(ax - bx, ay - by) <= cap) return 0;
+            const C = Math.max(-1, Math.min(1, (ra * ra + rb * rb - cap * cap) / (2 * ra * rb)));
+            const phi = Math.acos(C);
+            const psi = Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+            return (Math.sign(psi) || 1) * Math.max(0, Math.abs(psi) - phi);
+          };
+          for (const side of ['N', 'F'] as const) {
+            const keys = [`knee${side}`, `ankle${side}`, `toe${side}`] as const;
+            const hip = js[`hip${side}`] as Vec;
+            if (!hip) continue;
+            let th = 0;
+            for (const k of keys) {
+              const a = js[k as string] as Vec;
+              const b = op[k as string] as Vec;
+              if (!a || !b) continue;
+              const t = swingTo(a.x - hip.x, a.y - hip.y, (b.x - hp0.x) - (hip.x - hp1.x), (b.y - hp0.y) - (hip.y - hp1.y));
+              if (Math.abs(t) > Math.abs(th)) th = t;
+            }
+            if (th !== 0) {
+              const c = Math.cos(th), s = Math.sin(th);
+              for (const k of keys) {
+                const a = js[k as string] as Vec;
+                if (!a) continue;
+                const ax = a.x - hip.x, ay = a.y - hip.y;
+                js[k as string] = { x: hip.x + ax * c - ay * s, y: hip.y + ax * s + ay * c };
+              }
+            }
+            const hand = js[`hand${side}`] as Vec;
+            const elbow = js[`elbow${side}`] as Vec;
+            const ph = op[`hand${side}`] as Vec;
+            if (hand && elbow && ph) {
+              const t = swingTo(hand.x - elbow.x, hand.y - elbow.y, (ph.x - hp0.x) - (elbow.x - hp1.x), (ph.y - hp0.y) - (elbow.y - hp1.y));
+              if (t !== 0) {
+                const c = Math.cos(t), s = Math.sin(t);
+                const ax = hand.x - elbow.x, ay = hand.y - elbow.y;
+                js[`hand${side}`] = { x: elbow.x + ax * c - ay * s, y: elbow.y + ax * s + ay * c };
+              }
             }
           }
         }

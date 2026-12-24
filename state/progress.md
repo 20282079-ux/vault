@@ -1003,3 +1003,10 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.283 air pass (2026-12-24) — branch w283-air, base 25170eec
 - Done: bills 1-3 cleared and committed (21c46d9, 77fe9e1, dbbd837); cause 2 committed 552f925 (trunk W.270 + deterministic open arm pose + handover seam, stateless contact arms kept native); cause 3 committed 846c832 (pole far elbow exact after azimuth projection; near seam pulled to landing first arm .32/-.05 over air 1.48-1.689).
 - Final: airlegcheck PASS (knee hold 0.080 / step 5.45 / fold 9), airstepcheck PASS, motioncheck 0, w178glitch 1406, airshape 4, landsteps PASS (0.084), settlecheck/landelbow/landknee/matcheck/ladder/flightpathcheck/formcheck/letgoarm/gripcheck/seamarm PASS, tsc clean. Stills viewed; bundle uploaded.
+
+## W.284 glitch pass (branch freebuff/9e91c62561aa135949cd78d8, base eaa45f0f)
+- Baseline measured first: w178glitch 1428 (bars 328/336/358/406; run 686, pole 344, air 348, land 50). Fix 1 rigid air 0.112 guard: air bone length 148 -> 0. Fix 2 run leg joint caps (knee 12, ankle 5.9 deg/frame, world 6.5): run 686 -> 141. Total 1428 -> 748 (bars 146/151/216/235).
+- All required gates green: airlegcheck, airstepcheck, motioncheck 0, airshape 4 (ceiling), landsteps, settlecheck, landelbow, landknee, matcheck, flightpathcheck, formcheck 0, ladder, tsc clean; runarmcheck PASS.
+- runcheck regressed 9 -> 10 facts (accepted trade for the run knee/ankle pop cut; drawn hip flexion 72.6-102.5 vs 73.1-102.5 base, heel knee 55.0 vs 51.1).
+- Stills rendered and viewed: shots/pass-w.23/21-run-q100-4.14.png, 21-run-q045-4.16.png, 20-fly-040.png, 16-run-arm.png.
+- Remaining big buckets: pole arm swing at the hand-over (far chest passes 0.335 m from handLow; body sweeps 1.47 m in 12 frames), run elbowN at the plant hand-over (solveRunArm 13.8 deg/frame), air knee 13.9 (fold after cap), land joint pops.

@@ -422,3 +422,9 @@ is not lowered. motioncheck pops stay at 2.
 - Near seam hand goes straight to the landing first near-arm pose (0.32 m forward / 0.05 m below the shoulder) over air 1.48-1.689, staying open through W.273 f406/f410; this keeps landsteps 0.084 m and the no-turn motioncheck elbow seam clean.
 - poleArmIK's far-elbow azimuth projection must re-solve the exact two-bone elbow on the same side; the raw 2-D lateral projection stretched the arm at f322-326.
 - No gate limits or tools/*check.ts changed; landpose/landing rows untouched.
+
+## W.284 glitch decisions (2026-12-24)
+- The 0.112 m hips-relative guard stays 0.112; it is now rigid (rotate the leg about the hip, the hand about the elbow) instead of scaling joints independently, which is what broke the air toe bones.
+- Run leg pop fix: paired interior caps in drawGovern (knee 12 deg/frame, ankle 5.9 deg/frame) with the 6.5 deg/frame world cap. A 5.9 knee cap killed all run knee pops but flattened the drawn tuck (runcheck hip flexion 58-74, heel recovery knee 76) and broke runarmcheck; 12 keeps the gait (runarmcheck PASS, hip flexion 72.6-102.5) and leaves only the plant-stride kneeN 34.
+- No gate, tool, threshold, cap or window changed; landpose untouched.
+- Rejected: poleEdgeW widened to 0.44 (shoulder flips, torso crossing); air knee signed-bend/re-cap (more 8 deg steps).
