@@ -992,3 +992,7 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 - Commits: af7dc59, e66a130, 577b069, bd459f7, 6e12c50.
 
 - W.281 landing seam merged into w281L (436d22c8) + Buffy's contact-knee fix (73a39a07): motioncheck 0, flightpath/landelbow/settle PASS, catchshape 4->1, seamwalk 10->3 then 4 after the knee fix (land->done at 5.50/6.00). posecheck 2, matcheck 1, catchshape hold 1, seaborn baselines; w178glitch 1646. Not published.
+
+## W.282-land pass 2 (2026-12-24) — no src change kept
+- Tried and measured, then reverted: knee-about-ankle contact bend + seam note after the bend + landpose rest bones + patchSeamLegs (drawn legs into the stateless seam). landknee 4 -> 1 (seam step 0.052 left), landsteps feet 0.049/0.121 -> 0.034/0.044 + near hand 0.128 RED (left), but matcheck/landelbow/settlecheck/motioncheck regress because the land curve is tuned to the old seam (flex0 6.7/8.2, 4101 angles). Numbers in state/now.md.
+- posecheck DP: no feasible setting for chest clear at D3/D4/D5 under the fixed caps; blockers and budget numbers in state/now.md.
