@@ -713,8 +713,13 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
     const sKnee = h === 'N' ? s.kneeN : s.kneeF;
     const sAnkle = h === 'N' ? s.ankleN : s.ankleF;
     const sToe = h === 'N' ? s.toeN : s.toeF;
-    const boneHip = h === 'N' ? seam.bones['hipN-kneeN'] : seam.bones['hipF-kneeF'];
-    const boneShin = h === 'N' ? seam.bones['kneeN-ankleN'] : seam.bones['kneeF-ankleF'];
+    // W.282: the leg is solved on the rig's rest bones (L.thigh 0.46, L.shin
+    // 0.44), the same bones the rig's own land knee solve uses after the seam
+    // walk. The seam bend now rotates the knee about the ankle (hip and ankle
+    // fixed), so the seam's thigh bone differs from rest; solving the walk on
+    // the seam's bones made the knee jump when the rig took over at 0.14 s.
+    const boneHip = 0.46;
+    const boneShin = 0.44;
     const boneFoot = h === 'N' ? seam.bones['ankleN-toeN'] : seam.bones['ankleF-toeF'];
     // the rest: the sole on the foam, the toe toward the runway, the shoe
     // pointed 18 deg down (W.223: old 8.5 deg left the calves high; the flatter

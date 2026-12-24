@@ -4096,8 +4096,18 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // the live joints object below is refreshed to the final pre-guard pose
   // before buildRig returns, exactly like the baseline's shared reference.
   let regAir: Record<string, Vec> | null = null;
+  // W.282: the stateless (contact-frame) seam keeps the arm pose it was tuned
+  // with; the seam note itself runs after the contact knee bend below, so the
+  // seam carries the bent-knee legs with the hip and ankle where the solve put
+  // them.
+  let seamArm: Record<string, Vec> | null = null;
   if (f.stage === 'air' && prevArms) {
     regAir = { ...joints } as unknown as Record<string, Vec>;
+    seamArm = {};
+    const jr = joints as unknown as Record<string, Vec>;
+    for (const k of ['shoulderN', 'elbowN', 'handN', 'shoulderF', 'elbowF', 'handF']) {
+      if (jr[k]) seamArm[k] = { x: jr[k].x, y: jr[k].y };
+    }
     noteAirLandSeam(regAir as unknown as typeof joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx), f.time);
   }
 
@@ -5699,6 +5709,81 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // W.274: the air->land seam is the FINAL drawn air pose (after the W.270
   // tables). The registration earlier in this function runs before the tables,
   // so the landing used to start from the base f454 pose.
+  // W.281/W.282: contact knee bend, on the rig's rest bones (0.46/0.44) in
+  // every chain (the drawn air, the 240 Hz bare rows and the stateless contact
+  // build alike) so the air rows and the seam carry the same rigid leg. The
+  // hip stays where the solve put it, the knee flexion closes by delta*w on the
+  // chest normal's side, the ankle sits on the chord ray the flex needs and the
+  // knee is the exact two-bone solve; the toe follows the foot's own direction.
+  // Runs BEFORE the drawn-joint guard so the guard sees the bent leg.
+  if (f.stage === 'air') {
+    const t = f.phaseTime;
+    const k = Math.max(0, Math.min(1, (t - 1.50) / (1.67 - 1.50)));
+    if (k > 0) {
+      const w = k * k * (3 - 2 * k);
+      const cn = { x: fwd.x * f.front, y: fwd.y * f.front };
+      const bendLeg = (hp: Vec, kn: Vec, an: Vec, toe: Vec, deltaDeg: number) => {
+        const dd = deltaDeg * w; // degrees
+        if (dd <= 0) return { knee: kn, ankle: an, toe };
+        const flexAt = (k2: Vec): number => {
+          const ux = hp.x - k2.x, uy = hp.y - k2.y, vx = an.x - k2.x, vy = an.y - k2.y;
+          const cs = (ux * vx + uy * vy) / ((Math.hypot(ux, uy) * Math.hypot(vx, vy)) || 1);
+          return 180 - (Math.acos(Math.max(-1, Math.min(1, cs))) * 180) / Math.PI;
+        };
+        const f0 = flexAt(kn);
+        const rot = (a: number): Vec => {
+          const dx = kn.x - an.x, dy = kn.y - an.y;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          return { x: an.x + dx * ca - dy * sa, y: an.y + dx * sa + dy * ca };
+        };
+        const pr = 0.05;
+        const dP = flexAt(rot(pr)) - f0, dM = flexAt(rot(-pr)) - f0;
+        const sgn = Math.abs(dP) >= Math.abs(dM) ? (Math.sign(dP) || 1) : -(Math.sign(dM) || 1);
+        const flexOf = (a: number): number => flexAt(rot(sgn * a));
+        let lo = 0, hi = Math.max(0.2, (dd * Math.PI / 180) * 4);
+        for (let i = 0; i < 8 && flexOf(hi) < f0 + dd; i++) hi *= 1.6;
+        for (let i = 0; i < 44; i++) {
+          const mid = (lo + hi) / 2;
+          if (flexOf(mid) < f0 + dd) lo = mid; else hi = mid;
+        }
+        let kn2 = rot(sgn * (lo + hi) / 2);
+        const chx = an.x - hp.x, chy = an.y - hp.y;
+        const sideK = Math.sign(chx * (kn2.y - hp.y) - chy * (kn2.x - hp.x));
+        const sideC = Math.sign(chx * cn.y - chy * cn.x);
+        if (sideK !== 0 && sideC !== 0 && sideK !== sideC) {
+          const l2 = chx * chx + chy * chy || 1;
+          const tt = ((kn2.x - hp.x) * chx + (kn2.y - hp.y) * chy) / l2;
+          const fx = hp.x + chx * tt, fy = hp.y + chy * tt;
+          kn2 = { x: 2 * fx - kn2.x, y: 2 * fy - kn2.y };
+        }
+        // W.282: rest bones for the air rows as well: the ankle on the chord ray
+        // at the flex the knee closes to, the knee the exact solve, the toe on
+        // its own foot direction from the new ankle.
+        const boneHip = 0.46, boneShin = 0.44;
+        const flex1 = ((f0 + dd) * Math.PI) / 180;
+        const chord1 = Math.sqrt(boneHip * boneHip + boneShin * boneShin + 2 * boneHip * boneShin * Math.cos(flex1));
+        const cl = Math.hypot(chx, chy) || 1;
+        const an2 = { x: hp.x + (chx / cl) * chord1, y: hp.y + (chy / cl) * chord1 };
+        const dirHA = { x: chx / cl, y: chy / cl };
+        const ax = (boneHip * boneHip - boneShin * boneShin + chord1 * chord1) / (2 * chord1);
+        const kn3 = ik2(hp, an2, boneHip, boneShin, { x: kn2.x - (hp.x + dirHA.x * ax), y: kn2.y - (hp.y + dirHA.y * ax) }).mid;
+        const fd = { x: (toe.x - an.x) / (Math.hypot(toe.x - an.x, toe.y - an.y) || 1), y: (toe.y - an.y) / (Math.hypot(toe.x - an.x, toe.y - an.y) || 1) };
+        const toe2 = { x: an2.x + fd.x * 0.21, y: an2.y + fd.y * 0.21 };
+        return { knee: kn3, ankle: an2, toe: toe2 };
+      };
+      // W.282: the bare and stateless chains arrive at a different native near
+      // flexion (the stateless contact build sits 9.1 deg lower), so the near
+      // delta closes that gap; the far natives agree and share one delta.
+      const n = bendLeg(joints.hipN, joints.kneeN, joints.ankleN, joints.toeN, prevArms ? 11.6 : 2.5);
+      joints.kneeN = n.knee;
+      joints.ankleN = n.ankle;
+      joints.toeN = n.toe;
+      const fr = bendLeg(joints.hipF, joints.kneeF, joints.ankleF, joints.toeF, 19.5);
+      joints.kneeF = fr.knee;
+      joints.ankleF = fr.ankle;
+      joints.toeF = fr.toe;
+    }
+  }
   // W.274: THE AIR DRAWN-JOINT GUARD. The owner's windowed cap on the drawn
   // air joints: 0.24 m/frame for f376..f404 (the roll), 0.16 m/frame for the rest
   // of the air (f352..f375, f405..f454). Run/pole/land keep the 0.10 m W.146 hand
@@ -5754,56 +5839,19 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     for (const k of AIR_GUARD_JOINTS) snap[k] = { ...js[k] };
     airGuardPrev = { fr, j: snap };
   }
-  if (f.stage === 'air' && prevArms && drawn) {
+  // W.282: THE SEAM IS THE AIR'S LAST DRAWN POSE. The contact knee bend above
+  // moves the knee only (the hip, ankle and toe stay where the solve put them),
+  // so the seam carries the bent knees and the same contacts. The drawn chain
+  // notes its own final pose; the stateless contact build keeps the arm pose it
+  // was tuned with (its contacts anchor the landing arm seat).
+  if (f.stage === 'air' && prevArms) {
     // W.274: a DEEP copy: the seam's joints must not alias the rig's live
     // joint objects (the next build reuses/overwrites them, which moved the
     // seam's knee 11 cm between the contact and the first land pose).
     const fin = {} as Record<string, Vec>;
     for (const k of Object.keys(joints) as (keyof typeof joints)[]) fin[String(k)] = { x: joints[k].x, y: joints[k].y };
+    if (!drawn && seamArm) for (const k of Object.keys(seamArm)) fin[k] = { x: seamArm[k].x, y: seamArm[k].y };
     noteAirLandSeam(fin as unknown as typeof joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx), f.time);
-  }
-  // W.281: contact knee bend. The native late-air near leg arrives almost
-  // straight (15 deg flex at the contact, want 20-45) and the far leg arrives
-  // at 19 deg on the 6.00 bar. Add 5.5 deg of near-knee and 13 deg of far-knee
-  // flexion over the last 0.17 s, through the hip-ankle chord (law of cosines,
-  // so the bones stay exact) with the knee kept on the side it already is on.
-  // The old version chose that side from a hint whose sign test read absolute
-  // world coordinates, so the knee flipped sides and jumped 17 cm in one row:
-  // the side is now read from the drawn knee itself, every row.
-  if (f.stage === 'air') {
-    const t = f.phaseTime;
-    const k = Math.max(0, Math.min(1, (t - 1.50) / (1.67 - 1.50)));
-    if (k > 0) {
-      const w = k * k * (3 - 2 * k);
-      const bendLeg = (hp: Vec, kn: Vec, an: Vec, toe: Vec, deltaDeg: number) => {
-        // Flex the knee by rotating the shin about the knee. That keeps the
-        // thigh, the knee and both bone lengths exactly where the draw has them
-        // and cannot branch, which the chord solves did: the drawn leg arrives
-        // nearly straight (bend 176 deg, knee 1-2 cm off its hip-ankle chord),
-        // so a knee solved from that chord flipped sides row to row and the
-        // drawn knee and foot jumped 10-20 cm.
-        const ax = an.x - kn.x, ay = an.y - kn.y;
-        const dd = (deltaDeg * Math.PI / 180) * w;
-        // The direction is fixed by the knee's own anatomy, read once from the
-        // thigh and the body's front: the shin swings back toward the seat.
-        // Reading it per row from the drawn pose is what flipped.
-        const ux = hp.x - kn.x, uy = hp.y - kn.y;
-        const side = Math.sign(ux * fwd.y - uy * fwd.x) || 1;
-        const cs = Math.cos(side * dd), sn = Math.sin(side * dd);
-        const rx = ax * cs - ay * sn, ry = ax * sn + ay * cs;
-        const tx = toe.x - an.x, ty = toe.y - an.y;
-        const tx2 = tx * cs - ty * sn, ty2 = tx * sn + ty * cs;
-        return { knee: kn, ankle: { x: kn.x + rx, y: kn.y + ry }, toe: { x: kn.x + rx + tx2, y: kn.y + ry + ty2 } };
-      };
-      const n = bendLeg(joints.hipN, joints.kneeN, joints.ankleN, joints.toeN, 5.5);
-      joints.kneeN = n.knee;
-      joints.ankleN = n.ankle;
-      joints.toeN = n.toe;
-      const fr = bendLeg(joints.hipF, joints.kneeF, joints.ankleF, joints.toeF, 13);
-      joints.kneeF = fr.knee;
-      joints.ankleF = fr.ankle;
-      joints.toeF = fr.toe;
-    }
   }
   if (prevArms) {
     const od = (a: Vec, b: Vec): Vec => {

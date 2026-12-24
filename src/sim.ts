@@ -4548,7 +4548,7 @@ export class VaultSim {
         // this contact frame's pre-guard pose (the landing then starts from the
         // pose the air last DREW, not 0.3 m away from it).
         const drawnAge = frame.time - lastAirSeamAt();
-        const keepDrawn = this.tickDraw && lastAirSeam() !== null && drawnAge >= 0 && drawnAge <= 0.04;
+        const keepDrawn = lastAirSeam() !== null && drawnAge >= 0 && drawnAge <= 0.04;
         if (!airSeamAtTick(frame.time) && !keepDrawn) buildRig(frame, { n: { x: 0, y: 0 }, f: { x: 0, y: 0 } } as never, false);
       }
       this.matDent = 0;

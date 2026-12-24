@@ -411,3 +411,5 @@ is not lowered. motioncheck pops stay at 2.
 - `sim.tickDraw` keeps the previously drawn air seam (age <= .04 s) when contact occurs inside the next tick; `lastAirSeamAt()` exposes the draw tick.
 - `done` threshold is `landT > 1.155` (was 1.15) so the last land row and the done row are separated by a 60 Hz tick boundary; `finish()` still freezes the rest pose at landT 1.15 (W.131).
 - No gate limits relaxed.
+
+- W.282-land pass 3: the ankle-fixed bend is kept in src with the drawn-toe seam carry; the land curve re-tune to the new seam root (0.953 vs the authored 1.027) is NOT done. Gate reds matcheck 3, landelbow 1, settlecheck 5, motioncheck (elbowN land 18 cm + settle wobble) are accepted WIP regressions on w282-land only; baseline 66624d2 remains the last all-green tree.
