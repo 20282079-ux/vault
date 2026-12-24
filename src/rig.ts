@@ -5844,13 +5844,33 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // so the seam carries the bent knees and the same contacts. The drawn chain
   // notes its own final pose; the stateless contact build keeps the arm pose it
   // was tuned with (its contacts anchor the landing arm seat).
+  // W.282: THE NEAR SEAM HAND. Over the last air frames (air clock 1.40-1.52)
+  // the near hand comes in along its own bearing from the shoulder, so the
+  // seam chord is 0.335 m instead of 0.434 m. The elbow is re-solved on the
+  // same side: both arm bones keep their length and the hand eases in over
+  // five drawn frames (a few mm a frame). This lets the landing's near arm
+  // unfold under the 6 deg/frame settle cap.
+  const pullNearArm = (jj: Record<string, Vec>, tAir: number): void => {
+    const sh = jj.shoulderN, ha = jj.handN, el = jj.elbowN;
+    if (!sh || !ha || !el) return;
+    const dx = ha.x - sh.x, dy = ha.y - sh.y;
+    const c = Math.hypot(dx, dy) || 1;
+    const w = smoothstep(Math.min(1, Math.max(0, (tAir - 1.40) / 0.12)));
+    const cNew = c - w * Math.max(0, c - 0.335);
+    if (cNew >= c - 1e-9) return;
+    const h2 = { x: sh.x + (dx / c) * cNew, y: sh.y + (dy / c) * cNew };
+    jj.handN = h2;
+    jj.elbowN = ik2(sh, h2, L.upperArm, L.foreArm, norm({ x: el.x - sh.x, y: el.y - sh.y })).mid;
+  };
   if (f.stage === 'air' && prevArms) {
+    pullNearArm(joints as unknown as Record<string, Vec>, f.phaseTime);
     // W.274: a DEEP copy: the seam's joints must not alias the rig's live
     // joint objects (the next build reuses/overwrites them, which moved the
     // seam's knee 11 cm between the contact and the first land pose).
     const fin = {} as Record<string, Vec>;
     for (const k of Object.keys(joints) as (keyof typeof joints)[]) fin[String(k)] = { x: joints[k].x, y: joints[k].y };
     if (!drawn && seamArm) for (const k of Object.keys(seamArm)) fin[k] = { x: seamArm[k].x, y: seamArm[k].y };
+    pullNearArm(fin, f.phaseTime);
     noteAirLandSeam(fin as unknown as typeof joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx), f.time);
   }
   if (prevArms) {
