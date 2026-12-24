@@ -1233,6 +1233,10 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           ang[thK] -= half;
           ang[shK] += half;
           ang[footK] += half * 0.5;
+          // W.287: re-apply the knee cap after the fold so the fold does not
+          // add its own 4 deg/frame on top of the cap (10-14 deg/frame at
+          // f356-f368).
+          clampInt(thK, shK);
           clampInt(shK, footK);
         }
         vel[thK] = 0; vel[shK] = 0; vel[footK] = 0;
@@ -1312,8 +1316,16 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
       } else if (f.stage === 'land' || f.stage === 'done') {
         // W.274: the landing's first drawn frame takes the drawn seam's trunk,
         // not the late-air W.263 native trunk reference held in prev.
-        ang[b.key] = targetAng[b.key];
-        vel[b.key] = 0;
+        // W.287: the neck and head hold the air's drawn direction and turn at
+        // the land's own 2.8 deg/frame cap. Snapping them to the raw landing
+        // neck read 18-34 deg on the landing frame at every bar.
+        if (b.key === 'neck' || b.key === 'head') {
+          ang[b.key] = prev.ang[b.key];
+          vel[b.key] = 0;
+        } else {
+          ang[b.key] = targetAng[b.key];
+          vel[b.key] = 0;
+        }
       } else {
         ang[b.key] = prev.ang[b.key];
         vel[b.key] = 0;
@@ -6240,7 +6252,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     if (src.chest && src.shoulderN && src.elbowN && src.handN && src.shoulderF && src.elbowF && src.handF) {
       const uWalk = Math.max(0, Math.min(1, (f.phaseTime - 0.02) / (SEAM_WALK - 0.02)));
       const kG = Math.min(1, smoothstep(uWalk));
-      const kD = Math.min(1, 0.22 + 0.78 * smoothstep(uWalk));
+      // W.287: kD used to start at 0.22, which applied 22% of the elbow-
+      // interior change on the first air frame (a 15 deg elbow step at every
+      // pole->air seam). Start it at 0 like the shoulder/hand walk.
+      const kD = Math.min(1, smoothstep(uWalk));
       const C1 = joints.chest;
       const uu = L.upperArm, ff = L.foreArm;
       for (const side of ['N', 'F'] as const) {
@@ -6253,7 +6268,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const aH = mixA(Math.atan2(vy0, vx0), Math.atan2(vy1, vx1), kG);
         const int0 = Math.acos(Math.max(-1, Math.min(1, (uu * uu + ff * ff - d0 * d0) / (2 * uu * ff))));
         const int1 = Math.acos(Math.max(-1, Math.min(1, (uu * uu + ff * ff - d1 * d1) / (2 * uu * ff))));
-        const intW = Math.min((149 * Math.PI) / 180, int0 + (int1 - int0) * kD);
+        // W.287: interpolate from the pole's own elbow interior to the capped
+        // target instead of clamping int0 at once (the pole ends at 164 deg,
+        // so the 149 deg cap stepped the elbow 15 deg on the first air frame).
+        const intEnd = Math.min((149 * Math.PI) / 180, int1);
+        const intW = int0 + (intEnd - int0) * kD;
         const d = Math.max(Math.abs(uu - ff) + 1e-4, Math.min(uu + ff - 1e-4, Math.sqrt(Math.max(0, uu * uu + ff * ff - 2 * uu * ff * Math.cos(intW)))));
         const sideA = Math.sign(vx1 * (E1.y - S1.y) - vy1 * (E1.x - S1.x)) || 1;
         const sideS = Math.sign(vx0 * (E0.y - S0.y) - vy0 * (E0.x - S0.x)) || 1;
