@@ -1,5 +1,10 @@
 # decisions
 
+## W.289 (2026-12-24) — base 4bcf195
+- Hair: anchor on drawn head + back*out (out 0.11, mat squash 0.060); drawHair pure translate onto drawn nape; gaps run/pole/air 0.110, land 0.060 at all four bars.
+- Pole far arm: renderer-only far-arm-over-torso draw in pole 0.48..0.82; no rig/joint change, no cap/limit moved. Air arms: experiments reverted (motioncheck 16 problems / w178 726 worst); base pose kept; un-fixed with proof.
+- Gates: tsc 0; w178glitch 644 (base 645; 130/140/185/189); motioncheck 0; posecheck unchanged; airarmcheck same base fails, gap 0.154; airshape 4; airstep/polearmcheck PASS.
+
 ## W.282 session 2 (2026-12-24) — rulings applied; measurements only, no code change kept
 - Target 1 (posecheck 2): NOT closable with the limits fixed (elbow/shoulder step 6/3 deg, hand step 0.095/0.05 m, gap 0.10 m, seam hand step 0.095 m, chest 0.30 m, matArms 0.20 m). No limit moved; tools/posecheck.ts untouched. Measured on the validated offline evaluator (audit/w282_fold.mjs + audit/w282_profile2.json, reproduces posecheck's 0.294/0.2095 chords and the 0.0123 matArms at D2):
   - Seam + matArms + far-hand gap put the D0 hand on the arc air + 0.095*(cos p, sin p), p in [-116.9, -54.8] deg: chord 0.409..0.501, be 77.3..107.8, th0 21..28, shoulder joint s0 161..173.

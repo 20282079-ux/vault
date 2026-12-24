@@ -1,5 +1,7 @@
 # context
 
+- W.289 (2026-12-24, base 4bcf195): ponytail anchored on drawn head (src/sim.ts updateHair, src/render.ts drawHair); far pole arm drawn over torso (src/render.ts drawAthlete); air arm pose unchanged (W.259/W.270 caps make early open break motioncheck/w178glitch).
+
 - VAULTR: a 2-D browser pole-vault game (TypeScript + Vite), one canvas.
 - `src/sim.ts` owns the vault: the run's gait (`gaitFoot`, `SWING_THIGH`,
   `SWING_KNEE`, `HIP_BOB`, `STANCE_Y`, `STANCE_PITCH`), the carry

@@ -1,5 +1,12 @@
 # now
 
+## 2026-12-24 W.289 — ponytail anchor fixed; pole far arm draw order; air unchanged
+- Base `origin/main` = 4bcf195. Ponytail: `updateHair` anchors on the drawn `buildRig(f).j.head + back*out` every stage (out 0.11, 0.060 at mat squash), `drawHair` translates the chain once onto the drawn nape (no airTilt rotation). Anchor-to-drawn-head gap at 4.60/4.90/5.50/6.00: run 0.110, pole 0.110, air 0.110, land 0.060 (base stateless head gaps 0.203 / 0.580-1.110 / 0.209 / 0.060). Verlet follow-through and mat squash kept.
+- Pole far arm: no rig/pose change (base arm geometry and caps untouched). Renderer now draws the camera-far arm over the torso (still under head/hair) through pole 0.48..0.82 when the pole order hid it; stills 4.90 t0.55 far arm reads down the shaft; 4.90 t0.65 and 5.50 t0.75 still pass under the head/chest (el 164/147, elbow-chest 0.29/0.49).
+- Air arms: NOT changed. W.259/W.270 cap experiments (target angle/bend blends) broke `motioncheck` (handF 15-42 cm/frame at air 0.116-0.676) and inflated `w178glitch` to 680-726; reverted to base pose. Base 0.02-0.30 bunching remains.
+- Gates on final tree: tsc 0; `w178glitch` 644 (130/140/185/189; base 645 = 130/140/185/190); `motioncheck` 0; `airarmcheck` same 3 fails as base (gap 0.154); `airshape` 4 parked; `airstepcheck` PASS; `polearmcheck` PASS; `posecheck` identical base (4 facts, 0.03 m hand-head unchanged).
+- Stills `shots/w289/`: pole 4.90 t0.55/0.65, 5.50 t0.75; air 4.90 t0.009/0.036/0.089/0.142/0.302; land rest (tail lies on foam behind the head).
+
 ## 2026-12-24 W.282 session 2 — rulings applied; measurements only (no code kept)
 - Targets still red on the final tree (same as 66624d2): posecheck 2, landsteps (far toe 0.121 at 0.008; near hand 0.145 at 0.192), catchshape 1 (hold 0.17 s at pole 0.92), landknee 4 (far knee 8.0; knee 8.0 in first 0.15 s; air last 100 ms 0/16 chest side; seam knee step 0.106). Green: tsc, matcheck, landelbow, settlecheck, motioncheck, flightpathcheck, turncheck, headhop, armswingcheck, runarmcheck, ladder, formcheck, contactcheck (logs audit/logs/w282_v4.log).
 - posecheck: infeasible with the limits fixed: see state/decisions.md for the measured conflict (fold: be(D3) >= 85 from the s budgets vs <= 68 from the bend budget; straight: nearHigh/elbow-above hand the hand at (0.62, 0.03) at D27, gap >= 0.15).

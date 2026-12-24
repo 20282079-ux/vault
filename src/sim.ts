@@ -8515,14 +8515,14 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // tail (anchor and links) against the skull while the nape faces down; in
     // the air and on the pole it hangs free exactly as before.
     const squash = smooth(clamp((-back.y - 0.3) / 0.5, 0, 1));
-    // on the mat the anchor holds to the DRAWN skull (arch and curl included),
-    // not to the spine's axis, or the tucked tail would be centred a hand's
-    // width off the head it is supposed to lie on
-    const skull = squash > 0 ? buildRig(f).j.head : { x: f.root.x + up.x * L.headUp, y: f.root.y + up.y * L.headUp };
+    // Anchor the tie on the DRAWN skull every stage (arch, curl, head solve and
+    // mat squash included), not on the sim's spine axis: the sim head and the
+    // drawn head drift more than half a metre apart on the pole.
+    const skull = buildRig(f).j.head;
     const out = 0.11 - 0.05 * squash;
     const anchor = {
-      x: lerp(f.root.x + up.x * L.headUp, skull.x, squash) + back.x * out,
-      y: lerp(f.root.y + up.y * L.headUp, skull.y, squash) + back.y * out,
+      x: skull.x + back.x * out,
+      y: skull.y + back.y * out,
     };
     const SEG = 0.075;
     const N = 4;
