@@ -1233,10 +1233,6 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           ang[thK] -= half;
           ang[shK] += half;
           ang[footK] += half * 0.5;
-          // W.287: re-apply the knee cap after the fold so the fold does not
-          // add its own 4 deg/frame on top of the cap (10-14 deg/frame at
-          // f356-f368).
-          clampInt(thK, shK);
           clampInt(shK, footK);
         }
         vel[thK] = 0; vel[shK] = 0; vel[footK] = 0;
@@ -1316,16 +1312,8 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
       } else if (f.stage === 'land' || f.stage === 'done') {
         // W.274: the landing's first drawn frame takes the drawn seam's trunk,
         // not the late-air W.263 native trunk reference held in prev.
-        // W.287: the neck and head hold the air's drawn direction and turn at
-        // the land's own 2.8 deg/frame cap. Snapping them to the raw landing
-        // neck read 18-34 deg on the landing frame at every bar.
-        if (b.key === 'neck' || b.key === 'head') {
-          ang[b.key] = prev.ang[b.key];
-          vel[b.key] = 0;
-        } else {
-          ang[b.key] = targetAng[b.key];
-          vel[b.key] = 0;
-        }
+        ang[b.key] = targetAng[b.key];
+        vel[b.key] = 0;
       } else {
         ang[b.key] = prev.ang[b.key];
         vel[b.key] = 0;

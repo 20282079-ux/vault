@@ -1024,3 +1024,9 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 - Gates: tsc 0; airlegcheck PASS; airstepcheck PASS; motioncheck 0; airshape 4 (same); landsteps same; settlecheck/landelbow/landknee/matcheck/flightpathcheck/formcheck/runarmcheck/ladder PASS; letgoarm/gripcheck/polearmcheck/seamarm/carrycheck/swinglegscheck/invertcheck 0; runcheck 10 (same set); seamwalk 10 facts (base in this worktree 11); airarmcheck 3 (same on base).
 - Not met: air 139 (>100), land 46 (>25), total 613 (>400). total < 400 needs run+pole (428) cut too. Remaining air pops: pole->air seam shoulder walk at 5.5/6.0, W.270 tail-blend shoulder rotation (fr clock) overlapping the W.281 fold at bar 6 f405-f419.
 - Stills rendered and viewed: stills/w287-air-6.0-f344-354.png, w287-land-6.0-f430.png, w287-run-4.6-f49-53.png, w287-cross-4.9-f386-390.png.
+
+## W.288 rework of W.287 (branch freebuff/9e91c62561aa135949cd78d8, base da07765 = W.286)
+- Kept only W.287 change 1 (pole->air seam walk kD start 0 and elbow interior int0 + (min(149,int1)-int0)*kD). Reverted change 2 (air knee re-cap: airfootcheck mid-fall ankle step 0.120 -> 0.159) and change 3 (land neck/head hold: posecheck hand-head 0.03 -> 0.00 at land@0.03).
+- w178glitch 651 -> 645: bars 130/140/185/190; run 136, pole 292, air 168, land 49. This is above the W.287 613 (which needed the two reverted changes) and below base 651; no bar/stage is above base.
+- posecheck hand-face fix (land >= 0.20 every frame; air >= 0.20) is blocked by landelbow nearHigh 0.04 + contact chord 0.30 + neck length 0.20: no valid near-arm pose. Ask: allow nearHigh 0.04 -> ~0.24 (hand arcs over the head), or another owner limit.
+- Gates identical to base in this worktree. Stills: stills/w288-land-5.5-fold.png, stills/w288-air-5.5-f356-368.png.
