@@ -5974,8 +5974,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             const rx = (a.x - hp1.x) - (b.x - hp0.x);
             const ry = (a.y - hp1.y) - (b.y - hp0.y);
             const d = Math.hypot(rx, ry);
-            if (d > 0.118) {
-              const kk = 0.118 / d;
+            if (d > 0.112) {
+              const kk = 0.112 / d;
               js[k] = { x: hp1.x + (b.x - hp0.x) + rx * kk, y: hp1.y + (b.y - hp0.y) + ry * kk };
             }
           }
