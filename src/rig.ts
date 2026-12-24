@@ -5833,6 +5833,20 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const frPose = frOf(f);
     const cap = frPose >= 376 && frPose <= 404 ? 0.38 : 0.26;
     const js = joints as unknown as Record<string, Vec>;
+    // W.283: the late-air head's own world step came to 0.263 m at f411
+    // (cap 0.26) on the fast fall; ease it back toward its previous spot on
+    // the neck-head circle before the guard measures the raw pose.
+    if (airGuardPrev && airGuardPrev.fr === fr - 1 && js.head && js.neck && airGuardPrev.j.head) {
+      const ph = airGuardPrev.j.head, h = js.head, nk = js.neck;
+      const d = Math.hypot(h.x - ph.x, h.y - ph.y);
+      if (d > 0.252) {
+        const wx = h.x - ((h.x - ph.x) / d) * (d - 0.252);
+        const wy = h.y - ((h.y - ph.y) / d) * (d - 0.252);
+        const r = Math.hypot(h.x - nk.x, h.y - nk.y);
+        const vx = wx - nk.x, vy = wy - nk.y, vl = Math.hypot(vx, vy) || 1;
+        js.head = { x: nk.x + (vx / vl) * r, y: nk.y + (vy / vl) * r };
+      }
+    }
     const rawSnap: Record<string, Vec> = {};
     for (const k of AIR_GUARD_JOINTS) rawSnap[k] = { ...js[k] };
     if (airGuardPrev && airGuardPrev.fr === fr - 1) {
