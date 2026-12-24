@@ -428,3 +428,10 @@ is not lowered. motioncheck pops stay at 2.
 - Run leg pop fix: paired interior caps in drawGovern (knee 12 deg/frame, ankle 5.9 deg/frame) with the 6.5 deg/frame world cap. A 5.9 knee cap killed all run knee pops but flattened the drawn tuck (runcheck hip flexion 58-74, heel recovery knee 76) and broke runarmcheck; 12 keeps the gait (runarmcheck PASS, hip flexion 72.6-102.5) and leaves only the plant-stride kneeN 34.
 - No gate, tool, threshold, cap or window changed; landpose untouched.
 - Rejected: poleEdgeW widened to 0.44 (shoulder flips, torso crossing); air knee signed-bend/re-cap (more 8 deg steps).
+
+## W.286 glitch decisions (2026-12-24)
+- Took the owner's RIG ROUTE ruling for the drawn chest/far arm during pole 0.50-0.70: far hand stays on handLow until pole 0.73, far shoulder offset starts at 0.42, poleEdgeW mid window starts at 0.46; far arm kept long (chord 0.456-0.614 m, elbow 90-165 deg). The 0.335 m chest-handLow gap is a geometric maximum while the top hand holds the grip (reach 0.783 - gap 0.44 = 0.343); no further reduction is possible without changing grip/reach, which is forbidden. Sim timing, arc table, grip and ladder untouched.
+- Air knee: drawGovern air interior cap 8 -> 5.7 deg/frame drawn. 5.5 fails airlegcheck's hold clause (0.107 s in a 2 deg band, max 0.1 s); 5.7 keeps hold at 0.080 s and airshape at 4.
+- Run leg: world cap 6.5 -> 7.8, knee interior 12 -> 12.3 deg/frame; trailing ankle 0.162 -> 0.198 m, gait amplitude restored (hip flexion 79.4-106.6). Any higher cap fails motioncheck's 0.12 m drawn-joint line at toeF, so runcheck stays at 10 facts.
+- No gate, tool, threshold or scored window changed; land pose/landing caps untouched (land capA kept at 5.5).
+- Rejected: air capA 5.5; separate foot cap with world 8.0; run capK 12.35+.

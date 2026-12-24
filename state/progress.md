@@ -1010,3 +1010,9 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 - runcheck regressed 9 -> 10 facts (accepted trade for the run knee/ankle pop cut; drawn hip flexion 72.6-102.5 vs 73.1-102.5 base, heel knee 55.0 vs 51.1).
 - Stills rendered and viewed: shots/pass-w.23/21-run-q100-4.14.png, 21-run-q045-4.16.png, 20-fly-040.png, 16-run-arm.png.
 - Remaining big buckets: pole arm swing at the hand-over (far chest passes 0.335 m from handLow; body sweeps 1.47 m in 12 frames), run elbowN at the plant hand-over (solveRunArm 13.8 deg/frame), air knee 13.9 (fold after cap), land joint pops.
+
+## W.286 glitch pass (branch freebuff/9e91c62561aa135949cd78d8, base main 1a783891)
+- Before: w178glitch 748 over 4 bars (bars 146/151/216/235; run 141, pole 335, air 222, land 50). After: 651 (bars 133/140/185/193; run 136, pole 294, air 172, land 49).
+- Kept fixes: pole rig route (poleEdgeW mid window 0.46..0.70, farShoulderOff 0.42..0.75, poleArmIK sgnOff/out.side); air knee interior cap 8 -> 5.7 deg/frame drawn; run leg caps world 6.5 -> 7.8, knee interior 12 -> 12.3.
+- All required gates green: tsc, airlegcheck, airstepcheck, motioncheck 0, airshape 4 (ceiling), landsteps, settlecheck, landelbow, landknee, matcheck, flightpathcheck 0, formcheck 0, ladder, letgoarm, gripcheck, polearmcheck, seamarm, carrycheck, swinglegscheck, invertcheck; runarmcheck PASS. runcheck 10 facts (trailing ankle 0.198 vs want 0.20; motioncheck line blocks the last 0.002 m).
+- Stills rendered and viewed: stills/w289-pole-handover-4.6.png, stills/w289-pole-handover-6.0.png (pole 0.55-0.75), shots/pass-w.23/21-run-q100-4.14.png, 21-run-q045-4.16.png.

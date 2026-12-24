@@ -570,7 +570,7 @@ export const armAimW = (t: number): number => smoothstep(Math.max(0, Math.min(1,
 const poleEdgeW = (t: number): number =>
   Math.max(
     smoothstep(Math.max(0, Math.min(1, (t - 0.84) / 0.08))),
-    smoothstep(Math.max(0, Math.min(1, (t - 0.59) / 0.06))) * (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.70) / 0.04)))),
+    smoothstep(Math.max(0, Math.min(1, (t - 0.46) / 0.14))) * (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.70) / 0.04)))),
   );
 
 /** w277-c: chest offset from the root used by the drawn hang solve: the
@@ -1018,8 +1018,9 @@ function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: 
   // long (chord ~0.44-0.56 m) and keeps the shoulder smooth.
   const dcap = Math.min(dmax, capAng);
   const want = Math.min(dmax, Math.abs(off) + edge * dcap);
-  aS = aH + (Math.sign(off) || sg) * want;
-  const out = { ...ik(aS), side: Math.sign(wrapPi(aS - aH)) || 1 };
+  const sgnOff = Math.abs(off) > 1e-4 ? Math.sign(off) : sg;
+  aS = aH + sgnOff * want;
+  const out = { ...ik(aS), side: Math.sign(wrapPi(aS - aH)) || sg };
   // w277-c: THE FAR ELBOW AZIMUTH. Shoulder and hand are fixed, so the elbow
   // lies on its circle about their chord: same arm lengths, same reach. az = 0
   // is the drawn two-bone bend; az turns the elbow about the chord toward the
@@ -1109,8 +1110,8 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           // its full tuck amplitude and the ankle stays under the 6 deg gate floor.
           const sd = b.key === 'thN' ? 'N' : 'F';
           const kth = 'th' + sd, ksh = 'shin' + sd, kft = 'foot' + sd;
-          const capR = (6.5 * Math.PI) / 180;
-          const capK = (12 * Math.PI) / 180;
+          const capR = (7.8 * Math.PI) / 180;
+          const capK = (12.3 * Math.PI) / 180;
           const capA = (5.9 * Math.PI) / 180;
           const cl = (v: number): number => Math.max(-capR, Math.min(capR, v));
           let dth = cl(wrapPi(targetAng[kth] - prev.ang[kth]));
@@ -1131,7 +1132,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           // set with the thigh above
         } else if (legB) {
           const wantR = wrapPi(targetAng[b.key] - prev.ang[b.key]);
-          const capR = (6.5 * Math.PI) / 180;
+          const capR = (7.8 * Math.PI) / 180;
           const stR = Math.max(-capR, Math.min(capR, wantR));
           ang[b.key] = prev.ang[b.key] + stR;
           vel[b.key] = stR;
@@ -1159,7 +1160,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
       vel[b.key] = step;
     }
     if (f.stage === 'air') {
-      const capA = ((5 * AIR_POSE_K) * Math.PI) / 180;
+      const capA = (5.7 * Math.PI) / 180;
       for (const side of ['N', 'F'] as const) {
         const hipK = side === 'N' ? 'hipN' : 'hipF';
         const thK = side === 'N' ? 'thN' : 'thF';
@@ -2034,7 +2035,7 @@ export const HEAD_TUNE = { anch: 0.2, far: 300, auth: true, cap: 0, cont: 0 };
 // head; it is zero outside that window.
 const farShoulderOff = (tp: number): number => {
   const sm = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v); };
-  const w = sm((tp - 0.55) / 0.03) * (1 - sm((tp - 0.75) / 0.03));
+  const w = sm((tp - 0.42) / 0.04) * (1 - sm((tp - 0.75) / 0.03));
   return ((-12 * Math.PI) / 180) * w;
 };
 export function setHeadKeys(k: [number, number, number][]) { HEAD_KEYS.length = 0; for (const e of k) HEAD_KEYS.push(e); }
