@@ -984,3 +984,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 - Landed: contact pose (af7dc59, e66a130), rest cubes/head/kneeF/arm caps (577b069), catchshape head clearance (bd459f7), landing seam + land done (6e12c50).
 - Checked: tsc clean; settlecheck/landelbow/flightpathcheck/airarmcheck/headhop/armswingcheck/runarmcheck/turncheck/formcheck PASS; seamwalk landing seam + land done + plant + landing knee PASS all bars, remaining 3 pole facts (bar 5.50/6.00 everywhere, bar 6.00 release seam) are baseline-class; posecheck 2, matcheck 1, catchshape hold .167, fallarmcheck 4 still baseline red.
 - Commits: af7dc59, e66a130, 577b069, bd459f7, 6e12c50.
+
+- W.281 landing seam merged into w281L (436d22c8) + Buffy's contact-knee fix (73a39a07): motioncheck 0, flightpath/landelbow/settle PASS, catchshape 4->1, seamwalk 10->3 then 4 after the knee fix (land->done at 5.50/6.00). posecheck 2, matcheck 1, catchshape hold 1, seaborn baselines; w178glitch 1646. Not published.
