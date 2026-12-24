@@ -2197,6 +2197,10 @@ export class VaultSim {
   private airFromAng = 0;
   /** the drawn attitude's last emitted angle, for the fall's own rate guard */
   private attPrev: number | null = null;
+  /** W.282: the last air step's rotation step (deg), carried through the arrival step */
+  private attRatePrev = 0;
+  /** W.282: the previous air frame, the last pose the air drew (the seam) */
+  private prevAirFrame: Frame | null = null;
   /** the drawn root's x once both feet are down (W.145) */
   private landRootXFrozen: number | null = null;
   private releaseCurl = 0;
@@ -4462,8 +4466,18 @@ export class VaultSim {
       // W.281: the 6.75 deg ceiling is per WALL 60 Hz frame (the drawn turn the
       // player sees), not per pose frame: motioncheck read 10.8 deg/60 Hz.
       const maxStep = (6.75 * D2R) * (this.stepDt * 60);
-      const dA = upAng - this.attPrev;
-      if (Math.abs(dA) > maxStep) upAng = this.attPrev + Math.sign(dA) * maxStep;
+      let dA = upAng - this.attPrev;
+      if (Math.abs(dA) > maxStep) dA = Math.sign(dA) * maxStep;
+      // W.282: THE ARRIVAL STEP KEEPS ITS RATE. The attitude schedule reaches
+      // AIR_ARRIVE inside the contact step (airTime 1.7267 vs airTurnT 1.7253),
+      // so the last air step's rotation dropped (0.85 -> 0.68 deg) and the drawn
+      // root lost 0.058 m/s of fall there: matcheck read the speed rise 8.80 ->
+      // 8.90 and the sink hit the 0.30 cap. Carry the previous step's rate
+      // through the arrival step (one step, same direction, never over the cap).
+      const prevRate = this.attRatePrev;
+      if (this.airTime >= this.airTurnT && prevRate !== 0 && dA * prevRate > 0 && Math.abs(dA) < Math.abs(prevRate)) dA = prevRate;
+      upAng = this.attPrev + dA;
+      this.attRatePrev = dA;
     }
     const prevAtt = this.attPrev ?? (this.airFromAng + trimA);
     if (upAng > prevAtt) upAng = prevAtt;
@@ -4477,6 +4491,9 @@ export class VaultSim {
     const prevRoot = this.lastFrameRoot;
     const frame = this.buildFrame();
     this.checkBar(frame);
+    // W.282: the last air pose the air drew, for the contact's seam note
+    const prevAir = this.prevAirFrame;
+    this.prevAirFrame = frame;
 
     // ---- mat contact, measured on the drawn capsules (the same silhouette the
     // foam clamp uses, so a limb between joints cannot slip through the check)
@@ -4549,7 +4566,13 @@ export class VaultSim {
         // pose the air last DREW, not 0.3 m away from it).
         const drawnAge = frame.time - lastAirSeamAt();
         const keepDrawn = lastAirSeam() !== null && drawnAge >= 0 && drawnAge <= 0.04;
-        if (!airSeamAtTick(frame.time) && !keepDrawn) buildRig(frame, { n: { x: 0, y: 0 }, f: { x: 0, y: 0 } } as never, false);
+        // W.282: THE SEAM IS THE LAST AIR FRAME'S OWN POSE. The stateless chains
+        // (the 240 Hz tools) do not draw, so their seam sits one step below the
+        // last air row (phase 1.7090): that un-drawn step added a 0.036 m hip fall
+        // to the seam knee step. Note the previous air frame (same time, same
+        // phase, same root 0.990 as the drawn chain's last 60 Hz tick) instead.
+        const seed = prevAir && prevAir.stage === 'air' ? prevAir : frame;
+        if (!airSeamAtTick(frame.time) && !keepDrawn) buildRig(seed, { n: { x: 0, y: 0 }, f: { x: 0, y: 0 } } as never, false);
       }
       this.matDent = 0;
       this.flexAt = { n: -1, f: -1 };
@@ -4625,8 +4648,15 @@ export class VaultSim {
         f: { x: (af?.x ?? frame.root.x) - frame.root.x, y: (af?.y ?? frame.root.y) - frame.root.y },
       };
       this.stage = 'land';
-      this.stageTime = 0;
-      this.landT = 0;
+      // W.282: THE LAND'S CLOCK STARTS AT THE SEAM'S OWN TIMESTAMP. The seam is the
+      // last drawn air row's pose; the contact frame is one 240 Hz step later, so
+      // the land's t on the contact frame is the seam's age (1/240) instead of 0:
+      // no repeated seam frame and no 1-step hold of the drawn root (matcheck read
+      // the speed rise 0.00 -> 8.39 at land 6.9542, and the air's last drawn row
+      // to the contact row fell 8.80 -> 8.39 instead of rising).
+      const seamAge = lastAirSeam() !== null && lastAirSeamAt() >= 0 ? clamp(frame.time - lastAirSeamAt(), 0, 1 / 30) : 0;
+      this.stageTime = seamAge;
+      this.landT = seamAge;
       this.kneeAt = -1;
       this.drawFoot = null;
       this.cmVel.x *= 0.42;
