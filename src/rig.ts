@@ -1034,6 +1034,9 @@ function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: 
     const hh = Math.hypot(rx, ry);
     const ca = Math.cos(az), sa = Math.sin(az);
     out.E = { x: qx + rx * ca + latW.x * hh * sa, y: qy + ry * ca + latW.y * hh * sa };
+    // W.283: the 2-D projection of the elbow turn must not stretch the arm;
+    // keep the same bend side and solve the exact two-bone elbow on the chord.
+    out.E = ik2(out.S, H, uu, ff, { x: out.E.x - out.S.x, y: out.E.y - out.S.y }, minR, 0.006).mid;
   }
   return out;
 }
@@ -5784,9 +5787,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           a0 + wrap(mid - a0) * w + wrap(seam - mid) * wS;
         const tU = Math.atan2(0.1936, 0.2544);
         const tFmid = tU + (55 * Math.PI) / 180;
-        const tFseam = Math.atan2(-0.2421, 0.1769);
         const nu = mix3(aU, tU, tU);
-        const nf = mix3(aF, tFmid, tFseam);
+        // W.283: keep the near hand open through the W.273 window; pullNearArm
+        // below takes it from here straight to the landing seam pose.
+        const nf = aF + wrap(tFmid - aF) * w;
         const nel = { x: sh.x + Math.cos(nu) * L.upperArm, y: sh.y + Math.sin(nu) * L.upperArm };
         const nha = { x: nel.x + Math.cos(nf) * L.foreArm, y: nel.y + Math.sin(nf) * L.foreArm };
         joints.elbowN = nel;
@@ -6019,12 +6023,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   const pullNearArm = (jj: Record<string, Vec>, tAir: number): void => {
     const sh = jj.shoulderN, ha = jj.handN, el = jj.elbowN;
     if (!sh || !ha || !el) return;
-    const dx = ha.x - sh.x, dy = ha.y - sh.y;
-    const c = Math.hypot(dx, dy) || 1;
-    const w = Math.min(1, Math.max(0, (tAir - 1.56) / 0.10));
-    const cNew = c - w * Math.max(0, c - 0.335);
-    if (cNew >= c - 1e-9) return;
-    const h2 = { x: sh.x + (dx / c) * cNew, y: sh.y + (dy / c) * cNew };
+    const w = Math.min(1, Math.max(0, (tAir - 1.48) / 0.209));
+    // W.283: end the near seam on the landing's first near-arm pose
+    // (0.32 m forward / 0.05 m below the shoulder in the body frame) so the
+    // drawn air-to-land near hand stays under 0.095 m (landsteps) and the
+    // seam elbow matches the landing's first elbow (motioncheck).
+    const h2 = { x: ha.x + (sh.x + 0.32 - ha.x) * w, y: ha.y + (sh.y - 0.05 - ha.y) * w };
+    if (w <= 0) return;
     jj.handN = h2;
     jj.elbowN = ik2(sh, h2, L.upperArm, L.foreArm, norm({ x: el.x - sh.x, y: el.y - sh.y })).mid;
   };
