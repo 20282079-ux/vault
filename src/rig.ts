@@ -928,6 +928,13 @@ const poseT = (f: Frame): number => {
 };
 /** the drawn row of a frame on the pose clock (the air's authored 60 Hz row). */
 const frOf = (f: Frame): number => rowOf(poseT(f) * 60 - 1);
+/** W.289: the W.270 row on the air phase clock, the same base the W.281
+ *  fold/pull uses (row 454 = pt 1.733, 104/60), so every bar draws the W.270
+ *  arm layout, the trunk path and their tail at the same progress instead of
+ *  at a per-bar row. Base bar 4.6 was 349.66 + 60*pt,[fits within 0.34 row] so
+ *  4.6 moves by at most 0.34 row and the other bars by 2-6 rows. */
+const AIR_ROW_SEAM_T = 104 / 60;
+const airRowU = (f: Frame): number => 454 - 60 * (AIR_ROW_SEAM_T - f.phaseTime);
 void peekPoleChestDir;
 let tickRig: { tick: number; stage: string; t: number; rig: Rig } | null = null;
 /** the first drawn row of a stage (no previous elbows yet): a bare build that a
@@ -1936,8 +1943,12 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
   // back on the drawn air chain: the native trunk turned -10.4 deg/frame at
   // f383 and dropped 138 deg. Head follows the chest path.
   if (f.stage === 'air') {
-    const fr = frOf(f);
-    if (fr >= 354 && fr <= 454) {
+    const fr = airRowU(f);
+    // W.289: no upper bound: past row 454 (pt 1.733) the trunk path holds its
+    // last value (TOR[100] = +20.5 deg) to the contact instead of dropping to
+    // the native trunk in one frame (the +41 deg snap at bar 6 f419). The
+    // drawn land starts from the same held angle as before.
+    if (fr >= 354) {
       // W.274 piece 6 job 3: THE TRUNK PATH. One monotone pelvis->chest angle
       // from -104.5 deg at the release to +20.5 deg at the seam over pose rows
       // 354..454 (W270_TOR, 101 rows, 1.25 deg/row, no reversal, no hold).
@@ -1958,7 +1969,15 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
       const t1 = Math.min(100, t0 + 1);
       const tit = tf - t0;
       const torT = W270_TOR[t0] + (W270_TOR[t1] - W270_TOR[t0]) * tit;
-      const preW = 1;
+      // W.289: ease the trunk path in over its first 12 rows (0.20 s of phase
+      // time). With the unified phase clock every bar enters the path at the
+      // same pt (triangle 0.072), where the head lay-back is already 13 deg:
+      // a hard preW = 1 turned the head 0.12-0.20 m in the one tick the path
+      // switched on (motioncheck: drawn head jumps 20 cm in one frame at
+      // air->air #1423, 8 variants). The old per-bar clock entered each bar
+      // at a different pt (4.6 late, 5.5/6 at the first tick), so the step was
+      // small there. The window (f382+) is past the ramp: preW = 1 for fr >= 366.
+      const preW = smoothstep(Math.max(0, Math.min(1, (fr - 354) / 12)));
       let rawChest = (Math.atan2(j.chest.y - j.pelvis.y, j.chest.x - j.pelvis.x) * 180) / Math.PI;
       // W.283: choose the raw chest angle nearest the table target; rawChest
       // crosses the +-180 deg atan2 seam near f369 and an unwrapped difference
@@ -5441,7 +5460,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // phase time, and the pass hands over to the native seam pose as the root
   // nears the mat so weak/late/default plants meet the same seam.
   if (f.stage === 'air') {
-    const fr = frOf(f);
+    const fr = airRowU(f);
     if (fr >= 376 && fr <= 454) {
       if (f.phaseTime <= 0.50) airArmOpen = null;
       const uf = Math.max(0, Math.min(78, fr - 376));
@@ -5617,11 +5636,20 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             const nel = nativeAirJ[`elbow${side}`];
             const nha = nativeAirJ[`hand${side}`];
             if (nsh && nel && nha) {
-              shO = { x: shO.x + (nsh.x - shO.x) * wb, y: shO.y + (nsh.y - shO.y) * wb };
-              {
-                const bdx = shO.x - shC0.x, bdy = shO.y - shC0.y;
-                const bdl = Math.hypot(bdx, bdy) || 1;
-                shO = { x: shC0.x + (bdx * shR0) / bdl, y: shC0.y + (bdy * shR0) / bdl };
+              // W.289: blend the shoulder's angle about the drawn trunk to the
+              // native body-frame angle. The world-position blend carried the
+              // native shoulder (which sits on the native chest) into the drawn
+              // chest frame, so the shoulder swung 90-160 deg about the drawn
+              // chest in the tail (shoulderN/F pops at 30-50 deg/frame).
+              const nch = nativeAirJ.chest, npv = nativeAirJ.pelvis;
+              if (nch && npv) {
+                const aC = Math.atan2(joints.chest.y - joints.pelvis.y, joints.chest.x - joints.pelvis.x);
+                const aN = Math.atan2(nsh.y - nch.y, nsh.x - nch.x) - Math.atan2(nch.y - npv.y, nch.x - npv.x);
+                // the shoulder rides the drawn trunk at the native body-frame angle
+                // (the drawn shoulder table is the native rel + SHN, which is 0 here).
+                const aD = Math.atan2(shO.y - shC0.y, shO.x - shC0.x) - aC;
+                const aS2 = aC + aD + wrapPi(aN - aD) * wb;
+                shO = { x: shC0.x + Math.cos(aS2) * shR0, y: shC0.y + Math.sin(aS2) * shR0 };
               }
               if (side === 'N') {
                 // near tail: a world-space hand path solved by IK, no angle lerp
