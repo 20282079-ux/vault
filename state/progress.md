@@ -1030,3 +1030,8 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 - w178glitch 651 -> 645: bars 130/140/185/190; run 136, pole 292, air 168, land 49. This is above the W.287 613 (which needed the two reverted changes) and below base 651; no bar/stage is above base.
 - posecheck hand-face fix (land >= 0.20 every frame; air >= 0.20) is blocked by landelbow nearHigh 0.04 + contact chord 0.30 + neck length 0.20: no valid near-arm pose. Ask: allow nearHigh 0.04 -> ~0.24 (hand arcs over the head), or another owner limit.
 - Gates identical to base in this worktree. Stills: stills/w288-land-5.5-fold.png, stills/w288-air-5.5-f356-368.png.
+
+## W.289 air clock experiment (rejected) + land hand-face parked
+- Tried: W.270 tables/trunk path/tail on the air phase clock (airRowU = 454 - 60*(1.733 - pt)) + tail trunk/head fade to native + body-frame shoulder tail blend. w178glitch 645 -> 614 (bars 131/130/174/179; air 168 -> 136, land 49 -> 50) but airlegcheck FAIL (W.271(c) trunk reverses -3.67 deg/frame at f414; W.273(g) far forearm 0.101 m from head at f406) and posecheck handN/handF 0.269/0.219 -> 0.264/0.212. Clock alone = 648. Reverted src/rig.ts to 4bcf195; nothing delivered in the rig.
+- Parked: land hand-face (decisions.md, declared ceiling). Not touched: early-air arm pose/ponytail, pullNearArm, fold, W.270 open-arm targets, seam elbow walk, all gates/caps/windows/guard.
+- Stills rendered for the experiment (not a delivered change): stills/w289-air-6.0-f400-420.png, w289-air-6.0-f419-424.png, w289-seam-5.5-f350-365.png, w289-seam-6.0-f350-365.png.
