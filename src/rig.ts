@@ -1132,13 +1132,33 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
         const shK = side === 'N' ? 'shinN' : 'shinF';
         const footK = side === 'N' ? 'footN' : 'footF';
         const clampInt = (par: string, child: string): void => {
-          const pInt = Math.abs(wrapPi(prev.ang[child] - (prev.ang[par] + Math.PI)));
-          const pSgn = Math.sign(wrapPi(prev.ang[child] - (prev.ang[par] + Math.PI))) || 1;
-          const dW = wrapPi(ang[child] - (ang[par] + Math.PI));
-          const curInt = Math.abs(dW);
-          const sgn = Math.sign(dW) || pSgn;
-          let dI = Math.max(-capA, Math.min(capA, curInt - pInt));
-          ang[child] = ang[par] + Math.PI + sgn * (pInt + dI);
+          // W.283: a bone pair's joint angle is the DIFFERENCE of its two world
+          // angles (the pick chain draws thigh and shin along their own world
+          // angles; 0 = aligned). Step that difference toward the raw target's
+          // difference at the joint's own cap. The old code compared two
+          // already world-capped bones, so when the body turned fast enough
+          // for both to saturate their caps the knee froze (87 deg held 0.45 s).
+          if (f.phaseTime >= 1.45) {
+            const pInt = Math.abs(wrapPi(prev.ang[child] - (prev.ang[par] + Math.PI)));
+            const pSg = Math.sign(wrapPi(prev.ang[child] - (prev.ang[par] + Math.PI))) || 1;
+            const dW = wrapPi(ang[child] - (ang[par] + Math.PI));
+            const curInt = Math.abs(dW);
+            const sg = Math.sign(dW) || pSg;
+            const dI = Math.max(-capA, Math.min(capA, curInt - pInt));
+            ang[child] = ang[par] + Math.PI + sg * (pInt + dI);
+            return;
+          }
+          const dP = wrapPi(prev.ang[child] - prev.ang[par]);
+          const pFlex = Math.abs(dP);
+          const pSgn = Math.sign(dP);
+          const dT = wrapPi(targetAng[child] - targetAng[par]);
+          const tFlex = Math.abs(dT);
+          // Keep the hinge side from the target when it is clearly bent, and
+          // from the previous frame near straight (where the target's sign is
+          // noise and a flip would buckle the knee backwards).
+          const sgn = tFlex > 0.02 ? (Math.sign(dT) || pSgn || 1) : (pSgn || 1);
+          const dI = Math.max(-capA, Math.min(capA, tFlex - pFlex));
+          ang[child] = ang[par] + sgn * (pFlex + dI);
         };
         clampInt(hipK, thK);
         // W.281: world-angle caps move thigh and shin in lockstep when both
@@ -1158,7 +1178,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           const key = 'af' + shK;
           let sFold = (prev.runInt as unknown as Record<string, number>)[key];
           if (!sFold) {
-            sFold = Math.sign(wrapPi(prev.ang[shK] - prev.ang[thK]) - Math.PI) || 1;
+            sFold = Math.sign(wrapPi(prev.ang[shK] - prev.ang[thK])) || 1;
             (prev.runInt as unknown as Record<string, number>)[key] = sFold;
           }
           const half = sFold * extra * 0.5;
@@ -2118,10 +2138,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // entering land is a new row even inside the tick: a land frame must draw
     // the land pose, not the cached air row it swapped from (W.281).
     if (tickRig && tickRig.tick === fTick && fT >= tickRig.t - 1e-9 && !(f.stage === 'land' && tickRig.stage !== 'land')) return tickRig.rig;
-    if (!tickRig && bareTick && bareTick.tick === fTick && bareTick.t === fT) {
-      tickRig = bareTick;
-      return bareTick.rig;
-    }
+    // W.283: a drawn chain never adopts a stateless bare rig from the same
+    // tick. Doing so skipped drawGovern and the joint guard for that tick and
+    // left the next drawn frame comparing against an older pose (the drawn
+    // limbs alternated between governed and raw).
   }
   // W.263: the caller's prev arms come from the last DRAWN pose, where the
   // late-air change moved the shoulders/upper arms. If the caller's elbows
@@ -5718,7 +5738,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // Runs BEFORE the drawn-joint guard so the guard sees the bent leg.
   if (f.stage === 'air') {
     const t = f.phaseTime;
-    const k = Math.max(0, Math.min(1, (t - 1.50) / (1.67 - 1.50)));
+    const k = Math.max(0, Math.min(1, (t - 1.36) / (1.67 - 1.36)));
     if (k > 0) {
       const w = k * k * (3 - 2 * k);
       const cn = { x: fwd.x * f.front, y: fwd.y * f.front };
@@ -5766,7 +5786,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const an2 = { x: hp.x + (chx / cl) * chord1, y: hp.y + (chy / cl) * chord1 };
         const dirHA = { x: chx / cl, y: chy / cl };
         const ax = (boneHip * boneHip - boneShin * boneShin + chord1 * chord1) / (2 * chord1);
-        const kn3 = ik2(hp, an2, boneHip, boneShin, { x: kn2.x - (hp.x + dirHA.x * ax), y: kn2.y - (hp.y + dirHA.y * ax) }).mid;
+        // W.283: exact rest lengths here. ik2's default 4 mm reserve forced a
+        // 10.8 deg minimum knee flex, so the contact bend sat on that floor for
+        // the whole late-air window (a 0.16 s hold) instead of easing in.
+        const kn3 = ik2(hp, an2, boneHip, boneShin, { x: kn2.x - (hp.x + dirHA.x * ax), y: kn2.y - (hp.y + dirHA.y * ax) }, Math.abs(boneHip - boneShin) + 0.02, 0.0002).mid;
         const fd = { x: (toe.x - an.x) / (Math.hypot(toe.x - an.x, toe.y - an.y) || 1), y: (toe.y - an.y) / (Math.hypot(toe.x - an.x, toe.y - an.y) || 1) };
         const toe2 = { x: an2.x + fd.x * 0.21, y: an2.y + fd.y * 0.21 };
         return { knee: kn3, ankle: an2, toe: toe2 };
@@ -5778,7 +5801,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       joints.kneeN = n.knee;
       joints.ankleN = n.ankle;
       joints.toeN = n.toe;
-      const fr = bendLeg(joints.hipF, joints.kneeF, joints.ankleF, joints.toeF, 19.5);
+      const fr = bendLeg(joints.hipF, joints.kneeF, joints.ankleF, joints.toeF, 18.5);
       joints.kneeF = fr.knee;
       joints.ankleF = fr.ankle;
       joints.toeF = fr.toe;
@@ -5797,17 +5820,29 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const frPose = frOf(f);
     const cap = frPose >= 376 && frPose <= 404 ? 0.38 : 0.26;
     const js = joints as unknown as Record<string, Vec>;
+    const rawSnap: Record<string, Vec> = {};
+    for (const k of AIR_GUARD_JOINTS) rawSnap[k] = { ...js[k] };
     if (airGuardPrev && airGuardPrev.fr === fr - 1) {
-      // W.281: drawn leg joints stay inside the 12 cm joint-step guard relative
-      // to the hips in the air (the knee fold is added about the chord).
-      const hp0 = airGuardPrev.j.hipN && airGuardPrev.j.hipF
-        ? { x: (airGuardPrev.j.hipN.x + airGuardPrev.j.hipF.x) / 2, y: (airGuardPrev.j.hipN.y + airGuardPrev.j.hipF.y) / 2 }
-        : null;
-      const hp1 = js.hipN && js.hipF ? { x: (js.hipN.x + js.hipF.x) / 2, y: (js.hipN.y + js.hipF.y) / 2 } : null;
+      const pj = airGuardPrev.j;
+      // W.283: both caps compare the RAW pose against the prev RAW pose and
+      // write the clamped output. Storing the clamped pose made the next frame
+      // compare its smooth raw pose against a clamped one (drifting 0.8 m off
+      // the trajectory), so the guard dragged knees/ankles/toes every frame.
+      for (const k of AIR_GUARD_JOINTS) {
+        const a = rawSnap[k];
+        const b = pj[k];
+        if (!a || !b) continue;
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        const wk = `${k}|${cap === 0.38 ? 'roll' : 'rest'}`;
+        const w = airGuardWorst[wk];
+        if (!w || d > w.v) airGuardWorst[wk] = { v: d, fr, cap };
+      }
+      const hp0 = pj.hipN && pj.hipF ? { x: (pj.hipN.x + pj.hipF.x) / 2, y: (pj.hipN.y + pj.hipF.y) / 2 } : null;
+      const hp1 = rawSnap.hipN && rawSnap.hipF ? { x: (rawSnap.hipN.x + rawSnap.hipF.x) / 2, y: (rawSnap.hipN.y + rawSnap.hipF.y) / 2 } : null;
       if (hp0 && hp1) {
-        for (const k of (f.stage === 'air' ? ['handN', 'handF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF'] : ['kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF']) as readonly string[]) {
-          const a = js[k];
-          const b = airGuardPrev.j[k];
+        for (const k of ['handN', 'handF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF'] as readonly string[]) {
+          const a = rawSnap[k];
+          const b = pj[k];
           if (!a || !b) continue;
           const rx = (a.x - hp1.x) - (b.x - hp0.x);
           const ry = (a.y - hp1.y) - (b.y - hp0.y);
@@ -5819,14 +5854,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         }
       }
       for (const k of AIR_GUARD_JOINTS) {
-        const a = js[k];
-        const b = airGuardPrev.j[k];
+        const a = rawSnap[k];
+        const b = pj[k];
         if (!a || !b) continue;
         const dx = a.x - b.x, dy = a.y - b.y;
         const d = Math.hypot(dx, dy);
-        const wk = `${k}|${cap === 0.38 ? 'roll' : 'rest'}`;
-        const w = airGuardWorst[wk];
-        if (!w || d > w.v) airGuardWorst[wk] = { v: d, fr, cap };
         if (d > cap + 1e-9) {
           airGuardClamps++;
           airGuardClampLog.push({ k, fr, v: d });
@@ -5835,9 +5867,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         }
       }
     }
-    const snap: Record<string, Vec> = {};
-    for (const k of AIR_GUARD_JOINTS) snap[k] = { ...js[k] };
-    airGuardPrev = { fr, j: snap };
+    airGuardPrev = { fr, j: rawSnap };
   }
   // W.282: THE SEAM IS THE AIR'S LAST DRAWN POSE. The contact knee bend above
   // moves the knee only (the hip, ankle and toe stay where the solve put them),

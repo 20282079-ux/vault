@@ -6447,17 +6447,21 @@ export class VaultSim {
         // plane, so the crossing pose (toes 0.62 m over the bar) cannot move.
         // tuckcheck's "extended after the bar" and airlegcheck's "feet hang"
         // are re-derived from this shape in PINS (old -> new, named).
-        const breakK = smooth(clamp((t - 0.55) / 0.40, 0, 1)) * (1 - smooth(clamp((t - 1.30) / 0.25, 0, 1)));
-        if (breakK > 0) {
-          kneeNear = lerp(kneeNear, 72 * D2R, breakK);
-          kneeFar = lerp(kneeFar, 64 * D2R, breakK);
-        }
         const pump = KNEE_PUMP;
         const kneeWork = smooth(clamp((t - pump.from) / pump.ramp, 0, 1));
         const kneeWave = (lead: number): number =>
           Math.sin((2 * Math.PI * (t + lead)) / pump.cycle) + 0.35 * Math.sin((4 * Math.PI * (t + lead)) / pump.cycle);
         kneeNear += kneeWork * pump.swing * D2R * kneeWave(0);
         kneeFar += kneeWork * pump.swing * D2R * kneeWave(pump.lead);
+        // W.283: keep the knees off the straight singular through the late pump
+        // (the pump's negative half used to park the raw knee on 0 deg at
+        // 1.25-1.35 s, where the drawn guard read a flat 7.6 deg hold); the
+        // bias is zero again by 1.40 s so the seam legs are the native late line.
+        {
+          const kb = 16 * D2R * smooth(clamp((t - 1.05) / 0.08, 0, 1)) * (1 - smooth(clamp((t - 1.33) / 0.07, 0, 1)));
+          kneeNear += kb;
+          kneeFar += kb;
+        }
         // ---- the shoes: one flex offset from the DRAWN shin (FLIGHT_FLEX)
         // The foot points along the leg through the pike and the crossing, and
         // because the flyaway rolls the whole body the toes come round to the
@@ -6480,13 +6484,21 @@ export class VaultSim {
         // carries the near shoe's flex: the pair is one pose in the leg frame (a
         // constant world offset would bend the far ankle as soon as the two
         // shins split, which they do at the crossing)
-        const toeNear = lerp(this.releaseToe.n, shoe, shoeK);
-        const toeFar = lerp(this.releaseToe.f, shoe + (shinAngF - shinAngN), shoeK);
+        let toeNear = lerp(this.releaseToe.n, shoe, shoeK);
+        let toeFar = lerp(this.releaseToe.f, shoe + (shinAngF - shinAngN), shoeK);
         // PASS W.79: the drawn ankle keeps micro-moving (a breathing +-3.4 deg
         // at 4 Hz along the foot's world pitch), so even the full point at the
         // crossing and the re-point are never a 2 deg hold. The foot still
         // rides its shin; this is under a pixel and far under the flap cap.
         const breath = 0.06 * Math.sin((2 * Math.PI * t) / 0.25);
+        // W.283: ease the pointed shoes onto the late-air world pitch the
+        // landing's seam expects (the drawn foot at the seam was 13-15 deg off
+        // the native one, so the settle's first ankleF turn read 6.3 deg).
+        {
+          const fk = smooth(clamp((t - 1.50) / 0.19, 0, 1));
+          toeNear += (-13.2 * D2R) * fk;
+          toeFar += (-14.7 * D2R) * fk;
+        }
         ankleNear = toeNear + breath - Math.PI / 2 - shinAngN;
         ankleFar = toeFar + breath - Math.PI / 2 - shinAngF;
         // PASS W.100b: THE AIR'S KNEES ARRIVE ON THE MAT'S SIDE. The mat's
