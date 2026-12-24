@@ -1,5 +1,11 @@
 # now
 
+## 2026-12-24 W.282 session 2 — rulings applied; measurements only (no code kept)
+- Targets still red on the final tree (same as 66624d2): posecheck 2, landsteps (far toe 0.121 at 0.008; near hand 0.145 at 0.192), catchshape 1 (hold 0.17 s at pole 0.92), landknee 4 (far knee 8.0; knee 8.0 in first 0.15 s; air last 100 ms 0/16 chest side; seam knee step 0.106). Green: tsc, matcheck, landelbow, settlecheck, motioncheck, flightpathcheck, turncheck, headhop, armswingcheck, runarmcheck, ladder, formcheck, contactcheck (logs audit/logs/w282_v4.log).
+- posecheck: infeasible with the limits fixed: see state/decisions.md for the measured conflict (fold: be(D3) >= 85 from the s budgets vs <= 68 from the bend budget; straight: nearHigh/elbow-above hand the hand at (0.62, 0.03) at D27, gap >= 0.15).
+- catchshape: the hold is the reach (chord 0.614 = maxR, interior 15.96 from 0.92 to 1.05), not the aim term; aim weight 2.0 -> 0.3 changed nothing.
+- landknee: attempt saved at audit/w282_rig_knee_attempt.ts (landknee 4 -> 1, seam step 0.028) but the shin rotation at the seam moves the ankle 0.16-0.29 m and turns matcheck/landelbow/settlecheck/motioncheck red.
+
 ## 2026-12-24 W.282 landing contact seam — branch w282-land, base 247ac4c
 
 **Done (committed): target 2, matcheck.** `src/landpose.ts` gets the REST SEAT: `refineLand` now takes the pad and root x. (1) Head seat (step 2): when the rest head would dip under the foam (only in the 240 Hz chain, whose contact frame is rooted 7 cm lower than the 60 Hz drawn chain) it tilts up about the neck (smooth 0.30..0.56) until it rests on the pad (target skin 8 mm, never lowers). (2) Arm rest seat (step 4): a rest arm (near hand behind its shoulder, far hand forward) that sinks below the foam rotates rigidly about its shoulder (elbow + hand) until the hand and the far elbow rest on the pad; depth-weighted, clamped +-0.25 rad, ramps near 0.40..0.47 / far 0.33..0.45. Inactive in the 60 Hz drawn chain (the seat only engages when a limb is inside the foam).

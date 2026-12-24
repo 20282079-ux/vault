@@ -1,6 +1,7 @@
 # progress (append only)
 
 ## W.282 (2026-12-24) — branch w282-land, base 247ac4c
+- W.282 session 2: rulings applied; no code change kept. posecheck infeasible with fixed limits (measured: fold needs be(D3) >= 85 and <= 68); catchshape hold is the arm at maxR 0.614 (aim weight 2.0 -> 0.3 no change); landknee rig attempt (seam after bend, flex-increasing bend, chest-side knee, drawn/stateless deltas) got landknee 4 -> 1 (seam step 0.028) but moved the ankle at the seam 0.16-0.29 m and turned matcheck/landelbow/settlecheck/motioncheck red, not committed (audit/w282_rig_knee_attempt.ts); landsteps untouched. tsc clean; green gates unchanged.
 - Done: target 2 matcheck FAIL 1 -> PASS (src/landpose.ts rest seat: head tilt about the neck + rigid arm rest lift, 240 Hz chain only). tsc clean; all other green gates rc 0 (motioncheck 0, flightpathcheck, settlecheck, landelbow, turncheck, headhop, armswingcheck, runarmcheck, ladder, formcheck, playcheck, contactcheck).
 - Not done: posecheck 2, catchshape 1, landsteps (far toe 0.121 at 0.008; near hand 0.145 at 0.192), landknee 4 — all unchanged from base. landknee: a rig attempt (patch saved in audit/logs/w282_rig_attempt.patch) reached 1 FAIL (seam knee step 0.031 vs cap 0.03) but broke the absorb when the far bend was raised to match; reverted. posecheck target 1 analysed as a limits conflict (see decisions).
 - Commits: see the W.282 commit on w282-land (state + landpose).
