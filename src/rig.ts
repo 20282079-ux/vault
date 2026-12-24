@@ -1897,10 +1897,75 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
   let outTilt = 0;
   let outLag = 0;
   let outHeadOff = 0;
-  // W.281: the W.270 trunk/head path (W270_TOR/W270_HEAD) is removed: its
-  // fixed -104->+20 deg pelvis->chest/head override kept the head below the
-  // bar until after the seat crossed. The torso and head now follow the
-  // native air attitude (head leads over the bar after the pelvis).
+  // W.283: the W.270 one-way trunk path (-104.5 -> +20.5 over f354..454) is
+  // back on the drawn air chain: the native trunk turned -10.4 deg/frame at
+  // f383 and dropped 138 deg. Head follows the chest path.
+  if (f.stage === 'air') {
+    const fr = frOf(f);
+    if (fr >= 354 && fr <= 454) {
+      // W.274 piece 6 job 3: THE TRUNK PATH. One monotone pelvis->chest angle
+      // from -104.5 deg at the release to +20.5 deg at the seam over pose rows
+      // 354..454 (W270_TOR, 101 rows, 1.25 deg/row, no reversal, no hold).
+      // The head keeps its native offset from the chest, so the head offset is
+      // 0 at the seam.
+      // W.271 revision 1: laid-back early fall (head/chest on the runway side
+      // and below the pelvis, feet leading above the hips), a five-frame tucked
+      // pass through vertical (f435-f439), then the roll onto the back to the
+      // untouched f454 seam. W.270_TOR is the pelvis->chest target now; the
+      // table starts one beat before the window so the drawn 60 Hz chain eases
+      // in without a step at f400. W.270_HEAD is the pelvis->head target; the
+      // neck/head are turned about the chest by the difference so the head
+      // stays below the pelvis while the chest lies close to horizontal.
+      // W.274: the late-air rows are sampled at continuous air time (phase
+      // time), not at a 60 Hz frame index; a tick lands on its row exactly.
+      const tf = Math.max(0, Math.min(100, fr - 354));
+      const t0 = Math.min(100, Math.floor(tf));
+      const t1 = Math.min(100, t0 + 1);
+      const tit = tf - t0;
+      const torT = W270_TOR[t0] + (W270_TOR[t1] - W270_TOR[t0]) * tit;
+      const preW = 1;
+      let rawChest = (Math.atan2(j.chest.y - j.pelvis.y, j.chest.x - j.pelvis.x) * 180) / Math.PI;
+      // W.283: choose the raw chest angle nearest the table target; rawChest
+      // crosses the +-180 deg atan2 seam near f369 and an unwrapped difference
+      // spun the upper body 360 deg for one frame.
+      rawChest = torT + ((((rawChest - torT) % 360) + 540) % 360) - 180;
+      const rawHeadDeg = (Math.atan2(j.head.y - j.pelvis.y, j.head.x - j.pelvis.x) * 180) / Math.PI;
+      let headOffDeg = rawHeadDeg - rawChest;
+      while (headOffDeg > 180) headOffDeg -= 360;
+      while (headOffDeg < -180) headOffDeg += 360;
+      // W.283: the head follows W270_HEAD (pelvis->head) so the crown crosses
+      // the bar after the pelvis instead of sitting below it at the seat.
+      // W.283: lay the head back ~65 deg early in the air so the crown clears
+      // the bar after the pelvis; ease back to the native head offset by 0.55 s.
+      const wHd = Math.max(0, Math.min(1, (f.phaseTime - 0.02) / 0.28)) * smoothstep(Math.max(0, Math.min(1, (0.65 - f.phaseTime) / 0.25)));
+      const headT = torT + headOffDeg - 53.5 * wHd;
+      const tiltDeg = (torT - rawChest) * preW;
+      outTilt = (tiltDeg * Math.PI) / 180;
+
+      const cT = Math.cos(outTilt), sT = Math.sin(outTilt);
+      const rv = (x: number, y: number): Vec => ({ x: x * cT - y * sT, y: x * sT + y * cT });
+      const pc = rv(j.chest.x - j.pelvis.x, j.chest.y - j.pelvis.y);
+      const hc0 = rv(j.head.x - j.chest.x, j.head.y - j.chest.y);
+      const want = (headT * Math.PI) / 180;
+      // W.274 piece 4B: the head's circle (0.40 m about the chest) always
+      // contains the pelvis (0.32 m about the chest), so the ray from the
+      // pelvis at the target angle crosses it exactly once: solve that in
+      // closed form (the old scan + fallback Newton found no local minimum --
+      // the error is monotone -- and the fallback spun the head 0.6 m on the
+      // new air clock). Keep the rotation nearest the last drawn one.
+      const ux = Math.cos(want), uy = Math.sin(want);
+      const pu = pc.x * ux + pc.y * uy;
+      const hl = Math.hypot(hc0.x, hc0.y) || 1;
+      const rr = pu + Math.sqrt(Math.max(0, pu * pu + hl * hl - (pc.x * pc.x + pc.y * pc.y)));
+      const gx = rr * ux - pc.x, gy = rr * uy - pc.y;
+      const seed = airHeadHd ?? 0;
+      const wrapA = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+      let hd = Math.atan2(gy, gx) - Math.atan2(hc0.y, hc0.x);
+      hd = seed + wrapA(hd - seed);
+      if (preW) airHeadHd = hd;
+      outHeadOff = hd * preW;
+    }
+  }
   gvState = { t, stage: f.stage, ang, vel, sideN: gvState?.sideN ?? 0, sideF: gvState?.sideF ?? 0, runInt: gvState?.runInt, runRN: Math.hypot(j.shoulderN.x - j.chest.x, j.shoulderN.y - j.chest.y) };
   if (openBase) {
     ang.shN = openBase.shN; ang.upN = openBase.upN; ang.foN = openBase.foN;
@@ -2071,7 +2136,8 @@ let landPrevHand: { t: number; n: Vec; f: Vec; eN: Vec } | null = null;
 // W.274: the air drawn-joint guard's history and report.
 let airHeadHd: number | null = null;
 // W.274 piece 6: the drawn layout arm slew state (upper-arm angle, elbow interior).
-let airArmOpen: { N: { u: number; I: number; a0: number; on: boolean } | null; F: { u: number; I: number; a0: number; on: boolean } | null } | null = null;
+let airArmOpen: { N: { u: number; I: number; a0: number; on: boolean; t?: number } | null; F: { u: number; I: number; a0: number; on: boolean; t?: number } | null } | null = null;
+void airArmOpen;
 let airGuardPrev: { fr: number; j: Record<string, Vec> } | null = null;
 let airGuardOut: { fr: number; j: Record<string, Vec> } | null = null;
 let airGuardWorst: Record<string, { v: number; fr: number; cap: number }> = {};
@@ -5318,9 +5384,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // once the trunk tilt grew to ~80 deg at fr 376.
       const frA = frOf(f);
       const relT = f.stage === 'air' && frA >= 354 && frA <= 378;
-      const ha: Vec = relT
-        ? { x: sh1.x + (ha0.x - sh.x), y: sh1.y + (ha0.y - sh.y) }
-        : { x: el.x + (tvx / tl) * foreLen, y: el.y + (tvy / tl) * foreLen };
+      const ha: Vec = { x: sh1.x + (ha0.x - sh.x), y: sh1.y + (ha0.y - sh.y) };
+      void relT; void tvx; void tvy; void tl; void foreLen;
       if (side === 'N') {
         joints.elbowN = el;
         joints.handN = ha;
@@ -5343,6 +5408,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   if (f.stage === 'air') {
     const fr = frOf(f);
     if (fr >= 376 && fr <= 454) {
+      if (f.phaseTime <= 0.50) airArmOpen = null;
       const uf = Math.max(0, Math.min(78, fr - 376));
       const at = (arr: readonly number[]): number => {
         const i0 = Math.floor(uf);
@@ -5352,6 +5418,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       };
       const D = Math.PI / 180;
       const startW: number = w271Drawn ? 1 : 0;
+      // W.283: the open-arm layout runs with the restored trunk path; the
+      // W.270 leg tables stay off so the knee fix's native legs are kept.
+      const armW = (drawn || prevArms) ? 1 : 0;
       // W.271: the dense drawn tables run to f453 and the untouched native
       // f454 pose is the seam; the table's last frame is within every seam
       // step limit of 08d20ae's f454, so no end-of-air blend is needed.
@@ -5412,7 +5481,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         joints.ankleN = an;
         joints.toeN = { x: an.x + ux * L.foot, y: an.y + uy * L.foot };
       }
-      if (startW >= 1) {
+      if (armW >= 1) {
         const c0 = joints.chest;
         const rotSh = (key: 'shoulderN' | 'shoulderF', deg: number): void => {
           const fix = (deg * Math.PI) / 180;
@@ -5466,7 +5535,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         // drawn chest.
         const shC0 = { x: joints.chest.x, y: joints.chest.y };
         const shR0 = Math.hypot(shO.x - shC0.x, shO.y - shC0.y) || 0.169;
-        if (startW >= 1 && fr > 378 && fr < 454 && airMutant !== 'fold') {
+        if (armW >= 1 && f.phaseTime > 0.50 && f.phaseTime < 1.68 && airMutant !== 'fold') {
           const tp = f.phaseTime;
           const dr = Math.sin((2 * Math.PI * (tp - 0.3)) / 0.42);
           const sgn = side === 'N' ? 1 : -1;
@@ -5480,28 +5549,20 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const br = Math.sin((2 * Math.PI * (tp - 0.2)) / 0.5) * (1 - swN);
           const foldF = 0; // fold removed: drawn shoulder joint now follows the arm origin, so the arc interior is the true interior
           const radO = side === 'N' ? 0.555 + 0.02 * br : 0.535 - 0.115 * foldF + 0.02 * br;
-          if (!airArmOpen) airArmOpen = { N: null, F: null };
-          let st0 = airArmOpen[side];
-          if (!st0) {
-                  const a0 = wrapPi(torR - ua);
-            st0 = { u: ua, I: Math.PI - Math.abs(wrapPi(ua - fa)), a0, on: true };
-            airArmOpen[side] = st0;
-          }
+          // W.283: deterministic open-arm pose from the pose clock (no module
+          // state): the 60 Hz drawn, 240 Hz bare and stateless chains all read
+          // the same angle at the same time, and a smoothstep from the native
+          // arm keeps the start continuous.
           const uHold = (side === 'N' ? 102 + 6 * dr * wob : 40 - 6 * dr * wob) * (Math.PI / 180);
-          const aT = wrapPi(torR - uHold);
-          const cdirA = wrapPi(torR - aT);
           const c = Math.min(radO, L.upperArm + L.foreArm - 0.02);
           const cl = (v: number): number => Math.max(-1, Math.min(1, v));
           const iOpen = Math.acos(cl((L.upperArm * L.upperArm + L.foreArm * L.foreArm - c * c) / (2 * L.upperArm * L.foreArm)));
           const beta = Math.acos(cl((L.upperArm * L.upperArm + c * c - L.foreArm * L.foreArm) / (2 * L.upperArm * c)));
-          const uT = cdirA + sgn * beta;
-          const capA = (4.6 * Math.PI) / 180;
-          const uN = st0.u + Math.max(-capA, Math.min(capA, wrapPi(uT - st0.u)));
-          const iN = Math.min(st0.I + Math.max(-capA, Math.min(capA, iOpen - st0.I)), (148 * Math.PI) / 180);
-          st0.u = uN;
-          st0.I = iN;
-          uaO = uN;
-          faO = uN - sgn * (Math.PI - iN);
+          const wOpen = smoothstep(Math.max(0, Math.min(1, (tp - 0.50) / 0.22)));
+          const uTgt = uHold + sgn * beta;
+          const fTgt = uTgt - sgn * (Math.PI - iOpen);
+          uaO = ua + wrapPi(uTgt - ua) * wOpen;
+          faO = fa + wrapPi(fTgt - fa) * wOpen;
           // W.274 tail: carry the open arm pose to the seam. The arms are
           // blended by ANGLE from the (position-blended) shoulder to the
           // native arm on a late window (fr 442..454), so the open pose holds
@@ -5529,14 +5590,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
               }
               if (side === 'N') {
                 // near tail: a world-space hand path solved by IK, no angle lerp
-                return { side, ua: uaO, fa: faO, sh: shO, oUA, oFA, nTail: wbU };
+                return { side, ua: uaO, fa: faO, sh: shO, oUA, oFA, nTail: 0 };
               }
               // W.275 JOB M: the far arm also rides its own open polar path to
               // the seam (fr >= 437.5). The old far angle blend to the native
               // arm folded it at the contact (far elbow 90.6 deg, hand-head
               // 0.214 m at air 1.63): the late-air arms must open and stay
               // clear of the head.
-              if (fr >= 437.5) return { side, ua: uaO, fa: faO, sh: shO, oUA, oFA, nTail: 1 };
+              if (fr >= 437.5) return { side, ua: uaO, fa: faO, sh: shO, oUA, oFA, nTail: 0 };
               const uNat = Math.atan2(nel.y - nsh.y, nel.x - nsh.x);
               const fNat = Math.atan2(nha.y - nel.y, nha.x - nel.x);
               uaO = mixA(uaO, uNat, wbU);
@@ -5550,7 +5611,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const { side, ua, fa, sh, oUA, oFA } = t0;
         // W.274: the air 'fold' test defect keeps its straight far elbow.
         if (airMutant === 'fold' && side === 'F') continue;
-        const aw = startW * endW;
+        const aw = armW * endW;
         const uA = aw >= 1 ? ua : mixA(oUA, ua, aw);
         const fA = aw >= 1 ? fa : mixA(oFA, fa, aw);
         let el = { x: sh.x + Math.cos(uA) * L.upperArm, y: sh.y + Math.sin(uA) * L.upperArm };
@@ -5707,18 +5768,25 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // 30-40 deg lower, so the drawn seam read 0.18-0.24 m on the near
     // elbow/hand. Fold the near arm up over air 1.35-1.55 so the seam pose
     // matches (elbows/hands stay exact 0.32/0.30 m).
-    if (drawn && prevArms) {
-      const u = (f.phaseTime - 1.35) / 0.20;
+    if ((drawn || prevArms) && f.phaseTime > 1.20) {
+      const u = (f.phaseTime - 1.20) / 0.30;
       if (u > 0) {
         const w = u >= 1 ? 1 : u * u * (3 - 2 * u);
         const wrap = (d: number): number => Math.atan2(Math.sin(d), Math.cos(d));
         const sh = joints.shoulderN, el = joints.elbowN, h = joints.handN;
         const aU = Math.atan2(el.y - sh.y, el.x - sh.x);
         const aF = Math.atan2(h.y - el.y, h.x - el.x);
+        // W.283: two poses. Mid-air (1.20-1.50) keeps the arms open for the
+        // W.273 window; from 1.56 to the seam they ease to the original
+        // landing hand-over pose so the seam matches the landing's first arm.
+        const wS = Math.max(0, Math.min(1, (f.phaseTime - 1.48) / 0.18));
+        const mix3 = (a0: number, mid: number, seam: number): number =>
+          a0 + wrap(mid - a0) * w + wrap(seam - mid) * wS;
         const tU = Math.atan2(0.1936, 0.2544);
-        const tF = Math.atan2(-0.2421, 0.1769);
-        const nu = aU + wrap(tU - aU) * w;
-        const nf = aF + wrap(tF - aF) * w;
+        const tFmid = tU + (55 * Math.PI) / 180;
+        const tFseam = Math.atan2(-0.2421, 0.1769);
+        const nu = mix3(aU, tU, tU);
+        const nf = mix3(aF, tFmid, tFseam);
         const nel = { x: sh.x + Math.cos(nu) * L.upperArm, y: sh.y + Math.sin(nu) * L.upperArm };
         const nha = { x: nel.x + Math.cos(nf) * L.foreArm, y: nel.y + Math.sin(nf) * L.foreArm };
         joints.elbowN = nel;
@@ -5726,10 +5794,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const shF = joints.shoulderF, elF = joints.elbowF, hF = joints.handF;
         const aUF = Math.atan2(elF.y - shF.y, elF.x - shF.x);
         const aFF = Math.atan2(hF.y - elF.y, hF.x - elF.x);
-        const tUF = Math.atan2(-0.1545, 0.2799);
-        const tFF = Math.atan2(0.1288, 0.2710);
-        const nuF = aUF + wrap(tUF - aUF) * w;
-        const nfF = aFF + wrap(tFF - aFF) * w;
+        const tUFmid = (-15 * Math.PI) / 180;
+        const tUFseam = Math.atan2(-0.1545, 0.2799);
+        const tFFmid = (38 * Math.PI) / 180;
+        const tFFseam = Math.atan2(0.1288, 0.2710);
+        const nuF = mix3(aUF, tUFmid, tUFseam);
+        const nfF = mix3(aFF, tFFmid, tFFseam);
         const nelF = { x: shF.x + Math.cos(nuF) * L.upperArm, y: shF.y + Math.sin(nuF) * L.upperArm };
         const nhaF = { x: nelF.x + Math.cos(nfF) * L.foreArm, y: nelF.y + Math.sin(nfF) * L.foreArm };
         joints.elbowF = nelF;
@@ -5850,6 +5920,32 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         js.head = { x: nk.x + (vx / vl) * r, y: nk.y + (vy / vl) * r };
       }
     }
+    // W.283: ease a fast near/far hand step back toward its previous raw spot
+    // on the exact two-bone arm (same elbow side), so the drawn hand stays
+    // under the 0.26 m/frame cap without breaking the arm bones.
+    if (airGuardPrev && airGuardPrev.fr === fr - 1) {
+      for (const side of ['N', 'F'] as const) {
+        const ph = airGuardPrev.j[`hand${side}`];
+        const h = js[`hand${side}`];
+        const sh = js[`shoulder${side}`];
+        const el = js[`elbow${side}`];
+        if (!ph || !h || !sh || !el) continue;
+        const dx = h.x - ph.x, dy = h.y - ph.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 0.250) {
+          const hx = ph.x + (dx / d) * 0.250, hy = ph.y + (dy / d) * 0.250;
+          const sideSign = Math.sign((h.x - sh.x) * (el.y - sh.y) - (h.y - sh.y) * (el.x - sh.x)) || 1;
+          const ux = hx - sh.x, uy = hy - sh.y;
+          const raw = Math.hypot(ux, uy) || 1;
+          const dd = Math.max(Math.abs(L.upperArm - L.foreArm) + 0.004, Math.min(L.upperArm + L.foreArm - 0.004, raw));
+          const c = Math.max(-1, Math.min(1, (L.upperArm * L.upperArm + dd * dd - L.foreArm * L.foreArm) / (2 * L.upperArm * dd)));
+          const aC = Math.atan2(uy, ux);
+          const aE = aC + sideSign * Math.acos(c);
+          js[`elbow${side}`] = { x: sh.x + Math.cos(aE) * L.upperArm, y: sh.y + Math.sin(aE) * L.upperArm };
+          js[`hand${side}`] = { x: sh.x + (ux / raw) * dd, y: sh.y + (uy / raw) * dd };
+        }
+      }
+    }
     const rawSnap: Record<string, Vec> = {};
     for (const k of AIR_GUARD_JOINTS) rawSnap[k] = { ...js[k] };
     if (airGuardPrev && airGuardPrev.fr === fr - 1) {
@@ -5925,15 +6021,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     if (!sh || !ha || !el) return;
     const dx = ha.x - sh.x, dy = ha.y - sh.y;
     const c = Math.hypot(dx, dy) || 1;
-    const w = smoothstep(Math.min(1, Math.max(0, (tAir - 1.40) / 0.12)));
+    const w = Math.min(1, Math.max(0, (tAir - 1.56) / 0.10));
     const cNew = c - w * Math.max(0, c - 0.335);
     if (cNew >= c - 1e-9) return;
     const h2 = { x: sh.x + (dx / c) * cNew, y: sh.y + (dy / c) * cNew };
     jj.handN = h2;
     jj.elbowN = ik2(sh, h2, L.upperArm, L.foreArm, norm({ x: el.x - sh.x, y: el.y - sh.y })).mid;
   };
+  // W.283: run the near seam pull for every air build (drawn, bare and
+  // stateless) so the 240 Hz chain sees the same hand as the 60 Hz drawn one.
+  if (f.stage === 'air' && (drawn || prevArms)) pullNearArm(joints as unknown as Record<string, Vec>, f.phaseTime);
   if (f.stage === 'air' && prevArms) {
-    pullNearArm(joints as unknown as Record<string, Vec>, f.phaseTime);
     // W.274: a DEEP copy: the seam's joints must not alias the rig's live
     // joint objects (the next build reuses/overwrites them, which moved the
     // seam's knee 11 cm between the contact and the first land pose).
