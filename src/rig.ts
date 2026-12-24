@@ -1172,7 +1172,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           let dI = Math.max(-capA, Math.min(capA, curInt - pInt));
           ang[child] = ang[par] + Math.PI + sgn * (pInt + dI);
         };
-        const clampInt = (par: string, child: string): void => { if (par === thK) clampKnee(par, child); else clampOther(par, child); };
+        const clampInt = (par: string, child: string): void => { if (par === thK && f.phaseTime > 0.5) clampKnee(par, child); else clampOther(par, child); };
         clampInt(hipK, thK);
         // W.281: world-angle caps move thigh and shin in lockstep when both
         // saturate, which froze the knee fold at its release value (7 deg).
@@ -2060,6 +2060,7 @@ export function resetDrawLimit(): void {
   airArmOpen = null;
   landPrevHand = null;
   airGuardPrev = null;
+  airGuardOut = null;
   airGuardWorst = {};
   airGuardClamps = 0;
   airGuardClampLog = [];
@@ -2072,6 +2073,7 @@ let airHeadHd: number | null = null;
 // W.274 piece 6: the drawn layout arm slew state (upper-arm angle, elbow interior).
 let airArmOpen: { N: { u: number; I: number; a0: number; on: boolean } | null; F: { u: number; I: number; a0: number; on: boolean } | null } | null = null;
 let airGuardPrev: { fr: number; j: Record<string, Vec> } | null = null;
+let airGuardOut: { fr: number; j: Record<string, Vec> } | null = null;
 let airGuardWorst: Record<string, { v: number; fr: number; cap: number }> = {};
 let airGuardClamps = 0;
 let airGuardClampLog: { k: string; fr: number; v: number }[] = [];
@@ -2082,6 +2084,7 @@ export function airGuardReport(): { worst: Record<string, { v: number; fr: numbe
 }
 export function resetAirGuard(): void {
   airGuardPrev = null;
+  airGuardOut = null;
   airGuardWorst = {};
   airGuardClamps = 0;
   airGuardClampLog = [];
@@ -5855,6 +5858,29 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // write the clamped output. Storing the clamped pose made the next frame
       // compare its smooth raw pose against a clamped one (drifting 0.8 m off
       // the trajectory), so the guard dragged knees/ankles/toes every frame.
+      // W.283: the 12 cm hips-relative leg/hand cap compares the FINAL output
+      // with the previous EMITTED pose (the absolute caps above still measure
+      // raw against raw). Comparing raw to raw let the emitted eye see a toeF
+      // step over the cap when a clamp held the previous frame back.
+      if (airGuardOut && airGuardOut.fr === fr - 1) {
+        const op = airGuardOut.j;
+        const hp0 = op.hipN && op.hipF ? { x: (op.hipN.x + op.hipF.x) / 2, y: (op.hipN.y + op.hipF.y) / 2 } : null;
+        const hp1 = js.hipN && js.hipF ? { x: (js.hipN.x + js.hipF.x) / 2, y: (js.hipN.y + js.hipF.y) / 2 } : null;
+        if (hp0 && hp1) {
+          for (const k of ['handN', 'handF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF'] as readonly string[]) {
+            const a = js[k];
+            const b = op[k];
+            if (!a || !b) continue;
+            const rx = (a.x - hp1.x) - (b.x - hp0.x);
+            const ry = (a.y - hp1.y) - (b.y - hp0.y);
+            const d = Math.hypot(rx, ry);
+            if (d > 0.118) {
+              const kk = 0.118 / d;
+              js[k] = { x: hp1.x + (b.x - hp0.x) + rx * kk, y: hp1.y + (b.y - hp0.y) + ry * kk };
+            }
+          }
+        }
+      }
       for (const k of AIR_GUARD_JOINTS) {
         const a = rawSnap[k];
         const b = pj[k];
@@ -5863,22 +5889,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const wk = `${k}|${cap === 0.38 ? 'roll' : 'rest'}`;
         const w = airGuardWorst[wk];
         if (!w || d > w.v) airGuardWorst[wk] = { v: d, fr, cap };
-      }
-      const hp0 = pj.hipN && pj.hipF ? { x: (pj.hipN.x + pj.hipF.x) / 2, y: (pj.hipN.y + pj.hipF.y) / 2 } : null;
-      const hp1 = rawSnap.hipN && rawSnap.hipF ? { x: (rawSnap.hipN.x + rawSnap.hipF.x) / 2, y: (rawSnap.hipN.y + rawSnap.hipF.y) / 2 } : null;
-      if (hp0 && hp1) {
-        for (const k of ['handN', 'handF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF'] as readonly string[]) {
-          const a = rawSnap[k];
-          const b = pj[k];
-          if (!a || !b) continue;
-          const rx = (a.x - hp1.x) - (b.x - hp0.x);
-          const ry = (a.y - hp1.y) - (b.y - hp0.y);
-          const d = Math.hypot(rx, ry);
-          if (d > 0.112) {
-            const kk = 0.112 / d;
-            js[k] = { x: hp1.x + (b.x - hp0.x) + rx * kk, y: hp1.y + (b.y - hp0.y) + ry * kk };
-          }
-        }
       }
       for (const k of AIR_GUARD_JOINTS) {
         const a = rawSnap[k];
@@ -5895,6 +5905,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
     }
     airGuardPrev = { fr, j: rawSnap };
+    const outSnap: Record<string, Vec> = {};
+    for (const k of AIR_GUARD_JOINTS) outSnap[k] = { ...js[k] };
+    airGuardOut = { fr, j: outSnap };
   }
   // W.282: THE SEAM IS THE AIR'S LAST DRAWN POSE. The contact knee bend above
   // moves the knee only (the hip, ankle and toe stay where the solve put them),
