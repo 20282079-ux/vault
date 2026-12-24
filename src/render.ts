@@ -1205,6 +1205,11 @@ export class Renderer {
     this.drawLeg(f, rig, last);
     this.drawShorts(rig, last);
     if (f.stage === 'pole') {
+      // W.289: the far arm's late-swing forearm runs down the shaft across the
+      // torso; if the pole draw order hid it under the torso it read as a short
+      // stump. Draw it over the torso (still under the head/hair) through the
+      // late swing so the long shoulder-to-lower-hand arm stays visible.
+      if (!over(!last) && f.phaseTime > 0.48 && f.phaseTime < 0.82) this.drawArm(f, rig, !last);
       this.drawHair(f, rig);
       this.drawHead(f, rig, true);
       if (over(last)) this.drawArm(f, rig, last);
@@ -1403,17 +1408,16 @@ export class Renderer {
     const pts = f.hair;
     if (!pts || pts.length < 3) return;
     const ctx = this.ctx;
-    // W.263: when the drawn late-air torso turns about the pelvis, carry the
-    // ponytail anchor with the nape (translate the whole chain, keep its hang).
-    let hx = 0, hy = 0;
-    const tilt = rig.airTilt ?? 0;
-    if (tilt !== 0) {
-      const p = rig.j.pelvis;
-      const dx = pts[0].x - p.x, dy = pts[0].y - p.y;
-      const ca = Math.cos(tilt), sa = Math.sin(tilt);
-      hx = p.x + dx * ca - dy * sa - pts[0].x;
-      hy = p.y + dx * sa + dy * ca - pts[0].y;
-    }
+    // W.289: the tie sits on the DRAWN head's nape. The sim anchors the chain on
+    // the stateless drawn head; the render chain can tilt the head about the
+    // pelvis (airTilt), so translate the whole chain once onto the drawn nape.
+    const back = { x: -rig.front * rig.fwd.x, y: -rig.front * rig.fwd.y };
+    const sm = (v: number): number => { const q = Math.max(0, Math.min(1, v)); return q * q * (3 - 2 * q); };
+    const squash = sm((-back.y - 0.3) / 0.5);
+    const out = 0.11 - 0.05 * squash;
+    const ax = rig.j.head.x + back.x * out;
+    const ay = rig.j.head.y + back.y * out;
+    const hx = ax - pts[0].x, hy = ay - pts[0].y;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';

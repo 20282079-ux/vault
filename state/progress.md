@@ -1,5 +1,10 @@
 # progress (append only)
 
+## W.289 (2026-12-24) — base 4bcf195
+- Hair: anchor on drawn head + back*out (out 0.11, mat squash 0.060); drawHair pure translate onto drawn nape; gaps run/pole/air 0.110, land 0.060 at all four bars.
+- Pole far arm: renderer-only far-arm-over-torso draw in pole 0.48..0.82; no rig/joint change, no cap/limit moved. Air arms: experiments reverted (motioncheck 16 problems / w178 726 worst); base pose kept; un-fixed with proof.
+- Gates: tsc 0; w178glitch 644 (base 645; 130/140/185/189); motioncheck 0; posecheck unchanged; airarmcheck same base fails, gap 0.154; airshape 4; airstep/polearmcheck PASS.
+
 ## W.282 (2026-12-24) — branch w282-land, base 247ac4c
 - W.282 session 2: rulings applied; no code change kept. posecheck infeasible with fixed limits (measured: fold needs be(D3) >= 85 and <= 68); catchshape hold is the arm at maxR 0.614 (aim weight 2.0 -> 0.3 no change); landknee rig attempt (seam after bend, flex-increasing bend, chest-side knee, drawn/stateless deltas) got landknee 4 -> 1 (seam step 0.028) but moved the ankle at the seam 0.16-0.29 m and turned matcheck/landelbow/settlecheck/motioncheck red, not committed (audit/w282_rig_knee_attempt.ts); landsteps untouched. tsc clean; green gates unchanged.
 - Done: target 2 matcheck FAIL 1 -> PASS (src/landpose.ts rest seat: head tilt about the neck + rigid arm rest lift, 240 Hz chain only). tsc clean; all other green gates rc 0 (motioncheck 0, flightpathcheck, settlecheck, landelbow, turncheck, headhop, armswingcheck, runarmcheck, ladder, formcheck, playcheck, contactcheck).
