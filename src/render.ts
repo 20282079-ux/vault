@@ -1207,13 +1207,15 @@ export class Renderer {
     if (f.stage === 'pole') {
       // W.289: the far arm's late-swing forearm runs down the shaft across the
       // torso; if the pole draw order hid it under the torso it read as a short
-      // stump. Draw it over the torso (still under the head/hair) through the
-      // late swing so the long shoulder-to-lower-hand arm stays visible.
-      if (!over(!last) && f.phaseTime > 0.48 && f.phaseTime < 0.82) this.drawArm(f, rig, !last);
+      // stump. W.291: the upper far arm also crosses the head at the top of the
+      // swing (pole 4.90 t 0.65, 5.50 t 0.75; elbow 0.29 / 0.49 m from the
+      // chest, already outside the torso outline), so the late-swing redraw
+      // goes over the head and hair too and the whole arm reads outside.
+      const lateFar = f.phaseTime > 0.48 && f.phaseTime < 0.82;
       this.drawHair(f, rig);
       this.drawHead(f, rig, true);
       if (over(last)) this.drawArm(f, rig, last);
-      if (over(!last)) this.drawArm(f, rig, !last);
+      if (over(!last) || lateFar) this.drawArm(f, rig, !last);
     } else {
       seedPoleOrder(this.poleOrd, -1, rig.front);
       this.drawHair(f, rig);
