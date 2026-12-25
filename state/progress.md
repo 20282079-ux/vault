@@ -1,5 +1,12 @@
 # progress (append only)
 
+## W.291 (2026-12-24) — drawn air arms opened; far pole arm over head (base 869982e37)
+- `src/rig.ts` W.291 drawn-air arm table (64 rows, kf from phaseTime): release->crossing two hands 0.366-0.436 m apart, each >= 0.32 m from head; elbows 125.1-149.4 deg; near upper arm <= 11.2 deg/frame, far <= 9.2 (k0-11). Near sweep from k12 eases 11.0 (k12-21) / 9.32 (k22-29) deg/frame; near chord shortened 0.052 over k12-26 (eased back k30-40) so the hips-pinned drawn hand turns a shorter radius; far chord +0.008 k13-19 (restores formcheck's 5 mm plane ladder); near fold k40-54 to 56 deg, k>54 to seamN; far fold to seamF. Bare chain (!prevArms) folds near hand 56->214 deg, chord 0.48 over k54-63 so tuckcheck's face gate passes; drawn seam unchanged.
+- `src/render.ts` pole: far arm late-swing redraw (phaseTime 0.48..0.82) now drawn after hair and head, over torso+head; geometry untouched (elbow-chest 0.288 at 4.90 t0.654, 0.473/0.489 at 5.50 t0.746; before = after).
+- Gates: tsc 0; airarmcheck PASS; airlegcheck PASS (gap 0.322 f410, far forearm-head 0.168 f406, near bend 112.3 f406); airstepcheck PASS 0 clamps; motioncheck PASS 0; formcheck PASS 0; polearmcheck PASS; posecheck 3 (base 4; handN 0.250 at 1.58, handF 0.244 at 1.53, still > 0.10); w178glitch 120/126/163/172 = 581 (base 120/128/171/176 = 595); tuckcheck 2 (= base), airshape 4 (= base; hold 0.39 vs 0.31, hand-head 0.09 vs 0.10), seamwalk 8 (base 9), seamcheck/chaincheck/headcheck/flightcheck/airfootcheck/landsteps/armcheck identical base verdicts; tuckcheck bare face fixed.
+- Stills `shots/w291/`: fly 0.63/0.95 show both arms extended and wide; crossing shows open arms; landing unchanged. Pole crops: far upper arm drawn over bib/chest at 4.90 t0.65 and 5.50 t0.75.
+- Known infeasible: literal 0.10 m/frame world hand cap (root step itself 0.205 m at f411); airstepcheck hand figures above base reference at f411 (near hand 0.250, far hand 0.240) with 0 clamps.
+
 ## W.289 (2026-12-24) — base 4bcf195
 - Hair: anchor on drawn head + back*out (out 0.11, mat squash 0.060); drawHair pure translate onto drawn nape; gaps run/pole/air 0.110, land 0.060 at all four bars.
 - Pole far arm: renderer-only far-arm-over-torso draw in pole 0.48..0.82; no rig/joint change, no cap/limit moved. Air arms: experiments reverted (motioncheck 16 problems / w178 726 worst); base pose kept; un-fixed with proof.

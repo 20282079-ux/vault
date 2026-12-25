@@ -1,5 +1,7 @@
 # context
 
+- W.291 (2026-12-24, base 869982e37): drawn air arms open from release (src/rig.ts w291PoseRow/w291AirArmPose, bare fold bypass k>54); far pole arm late-swing redraw over head+hair (src/render.ts drawAthlete).
+
 - W.289 (2026-12-24, base 4bcf195): ponytail anchored on drawn head (src/sim.ts updateHair, src/render.ts drawHair); far pole arm drawn over torso (src/render.ts drawAthlete); air arm pose unchanged (W.259/W.270 caps make early open break motioncheck/w178glitch).
 
 - VAULTR: a 2-D browser pole-vault game (TypeScript + Vite), one canvas.
