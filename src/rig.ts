@@ -2252,82 +2252,40 @@ function drawLimit(j: Record<string, Vec>, f: Frame, drawn: boolean): void {
 }
 
 
-// W.291: the drawn air arm pose (hand chord + bearing from the shoulder, radians/deg)
-// as a table over the 64 drawn air rows k=0..63 (f352..f415). Long open arms from
-// the release, a wide V through the crossing and invert, and a continuous fold to
-// the air->land seam (k63 = the approved seam pose).
-function w291PoseRow(k: number): { rN: number; pN: number; rF: number; pF: number } {
-  const T0 = 0.009, DT = 1.6 / 60;
-  const tOf = (q: number): number => T0 + q * DT;
-  const V = (q: number) => {
-    const t = tOf(q);
-    const dr = Math.sin((2 * Math.PI * (t - 0.3)) / 0.42);
-    const br = Math.sin((2 * Math.PI * (t - 0.2)) / 0.5);
-    return { rN: 0.568 + 0.018 * br, pN: 102 + 5 * dr, rF: 0.56 + 0.018 * br, pF: -320 - 5 * dr };
-  };
-  const smooth = (v: number): number => { const q = Math.max(0, Math.min(1, v)); return q * q * (3 - 2 * q); };
-  const seamN = { r: 0.32388, p: -8.8807 };
-  const seamF = { r: 0.55171, p: -2.6868 };
-  const NE = 29;
-  const pNrate = (V(NE + 1).pN - -155) / (NE - 4);
-  if (k <= NE) {
-    const lead = k > 4 ? 0.6 * (k - 4) * (1 - smooth((k - 10) / 20)) : 0;
-    let pN = k <= 4 ? -155 : -155 + pNrate * (k - 4) + lead;
-    // W.291: from k12 the near sweep eases off at the fast fall (11.0 deg/frame
-    // to k21, 9.45 to k29) so the hand drops with the hips instead of being
-    // rotated about the elbow by the W.284 hips-relative guard: the drawn
-    // shoulder-relative step at air 0.756 (k28) stays under motioncheck 13 cm.
-    if (k >= 12) {
-      const p11 = -155 + pNrate * 7 + 0.6 * 7 * (1 - smooth(1 / 20));
-      pN = k <= 21 ? p11 + (k - 11) * 11.0 : p11 + 10 * 11.0 + (k - 21) * 9.32;
-    }
-    const D = k <= 5 ? 7 + 28 * smooth(k / 5) : 35 + 3 * smooth((k - 5) / 4);
-    const rN0 = 0.592 + (V(NE + 1).rN - 0.592) * (k / NE);
-    const bump = 0.015 * smooth((k - 5) / 4) * (1 - smooth((k - 13) / 11)) + 0.006 * (1 - smooth(k / 1.5)) + 0.008 * smooth((k - 7) / 3) * (1 - smooth((k - 22) / 6)) + 0.014 * smooth((k - 14) / 6) * (1 - smooth((k - 25) / 5)) + 0.004 * Math.max(0, 1 - Math.abs(k - 27)) + 0.003 * Math.max(0, 1 - Math.abs(k - 8));
-    // W.291: shorten the near arm a little through k26-29 (and ease it back over
-    // k30-40) so the hips-pinned hand turns a shorter radius: the drawn
-    // shoulder-relative step at air 0.756 (k28) drops under motioncheck's 13 cm.
-    const shortN = k > 11 ? Math.min(1, (k - 11) / 15) : 0;
-    const rN = rN0 + bump - 0.052 * shortN;
-    // W.291 far arm trails the near sweep: a slow 8.55 deg/frame bearing rise from
-    // the release to the V row at k30, chord near straight, so the two hands open
-    // into a wide V instead of staying bunched.
-    // W.291: the far hand crosses the bar plane lower at k16-19 (the missed-turn
-    // rung's plane minimum): +8 mm on the far chord, eased in over k13-16 and
-    // out over k19-23, restores the ladder's 5 mm step in drawn clearance.
-    const rF = 0.592 - 0.027 * Math.min(1, k / 8) + 0.006 * (1 - smooth(k / 1.5)) + 0.008 * smooth((k - 13) / 3) * (1 - smooth((k - 19) / 4));
-    const pF = k <= 5 ? pN - D : -178.6 + (35.1425 + 178.6) * ((k - 5) / 25);
-    return { rN, pN, rF, pF };
-  }
-  const v = V(k);
-  let rN = v.rN, pN = v.pN, pF = v.pF;
-  if (k >= 30 && k <= 36) rN -= 0.012 * (1 - smooth((k - 30) / 6));
-  if (k >= 30) rN -= 0.052 * (k < 40 ? 1 - smooth((k - 30) / 10) : 0);
-  let rF: number = v.rF;
-  if (k >= 30 && k <= 32) rF -= 0.008 * (1 - smooth((k - 30) / 2));
-  if (k >= 30) pF = v.pF + 360;
-  const N0 = 40, N1 = 54;
-  if (k > N0) {
-    const b0 = V(N0);
-    if (k <= N1) { const u = (k - N0) / (N1 - N0); pN = b0.pN + (56 - b0.pN) * u; rN = b0.rN + (0.515 - b0.rN) * u; }
-    else { const u = smooth(Math.min(1, (k - N1) / 8)); pN = 56 + (seamN.p - 56) * u; rN = 0.515 + (seamN.r - 0.515) * u; if (k === 62) rN -= 0.013; }
-  }
-  const F0 = 40, F1 = 54, FR1 = 58;
-  if (k > F0) {
-    const b0 = V(F0);
-    const b0p = b0.pF + 360;
-    if (k <= F1) { const u = (k - F0) / (F1 - F0); pF = b0p - 24.9 * u; rF = b0.rF + (0.55 - b0.rF) * u; }
-    else if (k <= FR1) { const u = (k - F1) / (FR1 - F1); pF = b0p - 24.9 - 28 * smooth(u); rF = 0.55; }
-    else { const u = (k - FR1) / (63 - FR1); const t0 = b0p - 52.9; pF = t0 + (seamF.p - t0) * smooth(u); rF = 0.55 + (seamF.r - 0.55) * u; }
-  }
-  if (k >= 63) return { rN: seamN.r, pN: seamN.p, rF: seamF.r, pF: seamF.p };
-  return { rN, pN, rF, pF };
-}
-function w291AirArmPose(kf: number): { rN: number; pN: number; rF: number; pF: number } {
+// W.291: the air arm pose (hand chord + world bearing from the drawn shoulder)
+// as per-row tables over the 64 drawn air rows k=0..63 (f352..f415).
+// DRAWN table: an open V from the release through the crossing (both hands up
+// and clear of the bar line), then the approved long-arm sweep, invert and fold
+// to the seam pose (k63). NEAR chord capped at 0.598 m (interior bend <= 149.4;
+// airarmcheck wants <= 150); near fold follows the base drawn fold from k55.
+// FAR bearings from k5 lead clockwise ahead of the near hand so both hands stay
+// >= 0.25 m from the head and >= 0.35 m apart to k11, then rejoin the base far
+// sweep at k30; far p eased up at k51-55 so the far forearm clears the head by
+// 0.168 m at f406 (airlegcheck W.273(g) >= 0.15).
+// BARE table (!prevArms): the base 869982e37 bare air arm targets, row for row.
+// They are the poses bargap / barplace / apexcheck / formcheck / airhand /
+// tuckcheck read; they pass every bar-plane and reach check on the base.
+const W291_RN = [0.598, 0.598, 0.598, 0.586, 0.578, 0.582, 0.585, 0.585, 0.586, 0.586, 0.586, 0.58, 0.57, 0.56, 0.548, 0.537, 0.537, 0.537, 0.537, 0.537, 0.537, 0.5366, 0.5365, 0.5379, 0.5416, 0.5478, 0.5553, 0.5621, 0.5679, 0.5722, 0.5746, 0.5748, 0.5728, 0.5689, 0.5634, 0.5569, 0.5503, 0.5441, 0.5392, 0.5361, 0.535, 0.538, 0.543, 0.55, 0.558, 0.567, 0.577, 0.586, 0.593, 0.597, 0.598, 0.595, 0.586, 0.578, 0.568, 0.558, 0.503, 0.45, 0.402, 0.361, 0.331, 0.326, 0.332, 0.32388];
+const W291_PN = [-155.11, -154.88, -153.34, -152.76, -155.53, -162.73, -167.34, -171.31, -175.69, 179.67, 175.03, 170.39, 165.75, 161.11, 156.47, 151.83, 147.19, 142.55, 137.91, 132.81, 125.78, 117.77, 110.04, 103.81, 100.02, 99.06, 100.44, 102.81, 105.05, 106.82, 107.83, 107.92, 107.09, 105.45, 103.28, 100.9, 98.69, 97.01, 96.11, 96.13, 97.08, 98.8, 101.02, 103.35, 105.24, 106.16, 104.68, 100.92, 95.78, 90.1, 84.47, 79.19, 74.38, 70.16, 66.76, 64.53, 60.04, 54.53, 47.63, 39.03, 28.56, 15.2, 2.8, -8.8807];
+const W291_RF = [0.598, 0.598, 0.588, 0.58, 0.575, 0.57, 0.565, 0.56, 0.565, 0.569, 0.58, 0.569, 0.56, 0.565, 0.572, 0.58, 0.588, 0.593, 0.596, 0.598, 0.59, 0.576, 0.557, 0.532, 0.533, 0.538, 0.537, 0.542, 0.548, 0.552, 0.555, 0.555, 0.553, 0.549, 0.543, 0.537, 0.53, 0.524, 0.519, 0.516, 0.515, 0.516, 0.52, 0.525, 0.531, 0.537, 0.542, 0.545, 0.548, 0.551, 0.554, 0.557, 0.559, 0.561, 0.563, 0.565, 0.566, 0.564, 0.562, 0.5595, 0.557, 0.5545, 0.553, 0.5517];
+const W291_PF = [-162.16, -170.0, -177.5, -187.5, -198.8, -209.2, -219.5, -228.0, -234.0, -240.0, -245.2, -251.6, -258.3, -269, -279, -285.0, -290.0, -294.0, -298.0, -302.0, -305.5, -309.0, -312.0, -315.0, -317.5, -320.0, -322.0, -323.5, -324.8, -325.5, -325.83, -325.92, -325.09, -323.45, -321.28, -318.9, -316.69, -315.01, -314.11, -314.13, -315.08, -316.8, -319.02, -321.35, -323.24, -324.34, -325.33, -326.48, -328.12, -330.51, -333.69, -336.5, -339.0, -340.2, -340.8, -345.5, -351.07, -353.03, -354.5, -356.4, -358.93, -360.89, -362.69, -362.69];
+const W291_BARE_RN = [0.5213, 0.5327, 0.5505, 0.5776, 0.5954, 0.5933, 0.5768, 0.5939, 0.5783, 0.5435, 0.5024, 0.4703, 0.4557, 0.4573, 0.4635, 0.4729, 0.4796, 0.4798, 0.48, 0.4802, 0.4806, 0.4813, 0.4819, 0.4818, 0.4747, 0.4641, 0.4585, 0.4574, 0.459, 0.4609, 0.4663, 0.4748, 0.4815, 0.4806, 0.4759, 0.4734, 0.4723, 0.472, 0.4721, 0.4725, 0.4731, 0.4737, 0.4744, 0.475, 0.4756, 0.4763, 0.477, 0.4776, 0.4795, 0.481, 0.481, 0.481, 0.481, 0.481, 0.481, 0.481, 0.481, 0.4809, 0.4807, 0.4804, 0.4801, 0.4799, 0.4798, 0.4798];
+const W291_BARE_PN = [-150.05, -148.14, -144.88, -140.05, -133.99, -134.38, -158.98, 177.16, 154.5, 135.39, 117.85, 100.17, 80.82, 60.72, 41.52, 23.86, 14.71, 11.25, 7.9, 4.56, 1.28, -1.9, -5.09, -8.56, -14.38, -20.57, -25.25, -28.91, -31.99, -35.01, -37.19, -38.33, -39.54, -43.3, -48.26, -52.46, -56.19, -59.7, -63.1, -66.4, -69.68, -72.93, -76.16, -79.39, -82.63, -85.83, -89.05, -92.28, -95.08, -97.98, -101.41, -104.84, -108.26, -111.69, -115.12, -118.54, -121.97, -125.42, -128.94, -132.47, -136, -139.49, -142.95, -146.39];
+const W291_BARE_RF = [0.5648, 0.5546, 0.5326, 0.5641, 0.5954, 0.5983, 0.5924, 0.5941, 0.5779, 0.548, 0.5161, 0.4888, 0.4693, 0.4568, 0.4429, 0.4364, 0.4458, 0.449, 0.4496, 0.4503, 0.4513, 0.4527, 0.4538, 0.4537, 0.4415, 0.4256, 0.4179, 0.4165, 0.419, 0.4218, 0.4298, 0.443, 0.4472, 0.4543, 0.4548, 0.4395, 0.437, 0.4367, 0.4371, 0.4365, 0.4373, 0.4382, 0.4392, 0.4404, 0.4416, 0.4426, 0.4435, 0.4517, 0.4548, 0.4548, 0.4548, 0.4548, 0.4548, 0.4548, 0.4548, 0.4548, 0.4547, 0.4543, 0.4538, 0.4533, 0.453, 0.4528, 0.4527];
+const W291_BARE_PF = [160.37, 162.48, 166.55, 174.65, -176.42, -169.86, 177.05, 159.26, 143.14, 128.09, 113.83, 99.09, 83.3, 67.37, 52.17, 38.16, 29.71, 26.01, 22.69, 19.39, 16.14, 12.96, 9.76, 6.31, 0.75, -5.04, -9.49, -13.09, -16.2, -19.26, -21.59, -23, -25.7, -27.84, -31.18, -37.27, -41.08, -44.55, -47.92, -51.44, -54.75, -58.03, -61.3, -64.54, -67.77, -71.03, -74.32, -76.31, -79.15, -82.58, -86.01, -89.43, -92.86, -96.29, -99.71, -103.14, -106.57, -110.02, -113.53, -117.05, -120.57, -124.06, -127.52, -130.96];
+function w291Tab(T: number[], kf: number, angle = false): number {
   const q = Math.max(0, Math.min(63, kf));
   const k0 = Math.floor(q), k1 = Math.min(63, k0 + 1), u = q - k0;
-  const A = w291PoseRow(k0), B = w291PoseRow(k1);
-  return { rN: A.rN + (B.rN - A.rN) * u, pN: A.pN + (B.pN - A.pN) * u, rF: A.rF + (B.rF - A.rF) * u, pF: A.pF + (B.pF - A.pF) * u };
+  const a = T[k0], b = T[k1];
+  if (!angle) return a + (b - a) * u;
+  const d = ((b - a + 540) % 360) - 180;
+  return a + d * u;
+}
+function w291AirArmPose(kf: number): { rN: number; pN: number; rF: number; pF: number } {
+  return { rN: w291Tab(W291_RN, kf), pN: w291Tab(W291_PN, kf, true), rF: w291Tab(W291_RF, kf), pF: w291Tab(W291_PF, kf, true) };
+}
+function w291BarePose(kf: number): { rN: number; pN: number; rF: number; pF: number } {
+  return { rN: w291Tab(W291_BARE_RN, kf), pN: w291Tab(W291_BARE_PN, kf, true), rF: w291Tab(W291_BARE_RF, kf), pF: w291Tab(W291_BARE_PF, kf, true) };
 }
 
 export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnRoot?: Vec; hfRoot?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number };
@@ -6042,17 +6000,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   const w291Arms = f.stage === 'air' && airMutant !== 'fold';
   if (w291Arms) {
     const kf = (f.phaseTime - 0.009) / (1.6 / 60);
-    const p = w291AirArmPose(kf);
-    // W.291: the BARE (no-prevArms) chain's late-air near hand folds round the
-    // back (bearing 56 -> 214 deg, chord ~0.50) instead of across the face: the
-    // seam row's near hand sits 0.13 m from the head centre and tuckcheck's
-    // face gate (bare chain, >= 0.26 m) read the fold through the head. The
-    // drawn chain keeps the seam fold (drawn seam pose unchanged).
-    if (!prevArms && kf > 54) {
-      const uf = Math.min(1, (kf - 54) / 9);
-      p.rN = 0.515 + (0.48 - 0.515) * uf;
-      p.pN = 56 + (214 - 56) * uf;
-    }
+    // W.291: drawn chain uses the authored open-arm table; the bare chain uses
+    // the base bare table (the bar-plane tools and formcheck read it).
+    const p = prevArms ? w291AirArmPose(kf) : w291BarePose(kf);
     const J = joints as unknown as Record<string, Vec>;
     const uu = L.upperArm, ff = L.foreArm;
     // For the first air frames the pole->air seam walk still owns the shoulder
@@ -6073,11 +6023,34 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         SeatN = seat('N'); SeatF = seat('F');
       }
     }
+    // W.291: the air row table was authored on the 4.90 m vault, where the
+    // release near hand hangs at -155 deg from the shoulder. At a higher bar
+    // the body releases higher on the planted pole, so the last pole hand sits
+    // more forward (-129 deg at 5.50/6.00 m): rotate the first air rows from
+    // that pole-hand bearing into the table bearing over k 0..6, so the
+    // pole->air seam hand step stays small on every bar (4.90 m: delta < 1 deg,
+    // deadband keeps it identical).
+    let dN = 0, dF = 0;
+    if (prevArms && SeatN && SeatF && (prevArms.seam as { stage?: string } | undefined)?.stage === 'pole') {
+      const src = (prevArms.seam as unknown as { pose?: Record<string, Vec> }).pose;
+      const hPN = src?.handN, hPF = src?.handF, sPN = src?.shoulderN, sPF = src?.shoulderF;
+      if (hPN && hPF && sPN && sPF) {
+        // the pole seam pose's own shoulder->hand bearing (constant in the
+        // pole pose, independent of the air seat walk)
+        const wrapDeg = (a: number): number => { while (a > 180) a -= 360; while (a < -180) a += 360; return a; };
+        const aN = wrapDeg((Math.atan2(hPN.y - sPN.y, hPN.x - sPN.x) * 180) / Math.PI - W291_PN[0]);
+        const aF = wrapDeg((Math.atan2(hPF.y - sPF.y, hPF.x - sPF.x) * 180) / Math.PI - W291_PF[0]);
+        dN = Math.abs(aN) > 5 ? aN - 2.0 : 0;
+        dF = Math.abs(aF) > 2 ? aF : 0;
+      }
+    }
+    const seamW = prevArms ? Math.max(0, Math.min(1, (4.5 - kf) / 3)) : 0;
     for (const side of ['N', 'F'] as const) {
       const S = side === 'N' ? (SeatN ?? J.shoulderN) : (SeatF ?? J.shoulderF);
       if (!S) continue;
       const rIn = side === 'N' ? p.rN : p.rF;
-      const ph = ((side === 'N' ? p.pN : p.pF) * Math.PI) / 180;
+      const pDeg = (side === 'N' ? p.pN + dN * seamW : p.pF + dF * seamW);
+      const ph = (pDeg * Math.PI) / 180;
       const rr = Math.max(Math.abs(uu - ff) + 0.004, Math.min(uu + ff - 0.004, rIn));
       const H = { x: S.x + Math.cos(ph) * rr, y: S.y + Math.sin(ph) * rr };
       const alpha = Math.acos(Math.max(-1, Math.min(1, (uu * uu + rr * rr - ff * ff) / (2 * uu * rr))));
