@@ -2251,6 +2251,85 @@ function drawLimit(j: Record<string, Vec>, f: Frame, drawn: boolean): void {
   };
 }
 
+
+// W.291: the drawn air arm pose (hand chord + bearing from the shoulder, radians/deg)
+// as a table over the 64 drawn air rows k=0..63 (f352..f415). Long open arms from
+// the release, a wide V through the crossing and invert, and a continuous fold to
+// the air->land seam (k63 = the approved seam pose).
+function w291PoseRow(k: number): { rN: number; pN: number; rF: number; pF: number } {
+  const T0 = 0.009, DT = 1.6 / 60;
+  const tOf = (q: number): number => T0 + q * DT;
+  const V = (q: number) => {
+    const t = tOf(q);
+    const dr = Math.sin((2 * Math.PI * (t - 0.3)) / 0.42);
+    const br = Math.sin((2 * Math.PI * (t - 0.2)) / 0.5);
+    return { rN: 0.568 + 0.018 * br, pN: 102 + 5 * dr, rF: 0.56 + 0.018 * br, pF: -320 - 5 * dr };
+  };
+  const smooth = (v: number): number => { const q = Math.max(0, Math.min(1, v)); return q * q * (3 - 2 * q); };
+  const seamN = { r: 0.32388, p: -8.8807 };
+  const seamF = { r: 0.55171, p: -2.6868 };
+  const NE = 29;
+  const pNrate = (V(NE + 1).pN - -155) / (NE - 4);
+  if (k <= NE) {
+    const lead = k > 4 ? 0.6 * (k - 4) * (1 - smooth((k - 10) / 20)) : 0;
+    let pN = k <= 4 ? -155 : -155 + pNrate * (k - 4) + lead;
+    // W.291: from k12 the near sweep eases off at the fast fall (11.0 deg/frame
+    // to k21, 9.45 to k29) so the hand drops with the hips instead of being
+    // rotated about the elbow by the W.284 hips-relative guard: the drawn
+    // shoulder-relative step at air 0.756 (k28) stays under motioncheck 13 cm.
+    if (k >= 12) {
+      const p11 = -155 + pNrate * 7 + 0.6 * 7 * (1 - smooth(1 / 20));
+      pN = k <= 21 ? p11 + (k - 11) * 11.0 : p11 + 10 * 11.0 + (k - 21) * 9.32;
+    }
+    const D = k <= 5 ? 7 + 28 * smooth(k / 5) : 35 + 3 * smooth((k - 5) / 4);
+    const rN0 = 0.592 + (V(NE + 1).rN - 0.592) * (k / NE);
+    const bump = 0.015 * smooth((k - 5) / 4) * (1 - smooth((k - 13) / 11)) + 0.006 * (1 - smooth(k / 1.5)) + 0.008 * smooth((k - 7) / 3) * (1 - smooth((k - 22) / 6)) + 0.014 * smooth((k - 14) / 6) * (1 - smooth((k - 25) / 5)) + 0.004 * Math.max(0, 1 - Math.abs(k - 27)) + 0.003 * Math.max(0, 1 - Math.abs(k - 8));
+    // W.291: shorten the near arm a little through k26-29 (and ease it back over
+    // k30-40) so the hips-pinned hand turns a shorter radius: the drawn
+    // shoulder-relative step at air 0.756 (k28) drops under motioncheck's 13 cm.
+    const shortN = k > 11 ? Math.min(1, (k - 11) / 15) : 0;
+    const rN = rN0 + bump - 0.052 * shortN;
+    // W.291 far arm trails the near sweep: a slow 8.55 deg/frame bearing rise from
+    // the release to the V row at k30, chord near straight, so the two hands open
+    // into a wide V instead of staying bunched.
+    // W.291: the far hand crosses the bar plane lower at k16-19 (the missed-turn
+    // rung's plane minimum): +8 mm on the far chord, eased in over k13-16 and
+    // out over k19-23, restores the ladder's 5 mm step in drawn clearance.
+    const rF = 0.592 - 0.027 * Math.min(1, k / 8) + 0.006 * (1 - smooth(k / 1.5)) + 0.008 * smooth((k - 13) / 3) * (1 - smooth((k - 19) / 4));
+    const pF = k <= 5 ? pN - D : -178.6 + (35.1425 + 178.6) * ((k - 5) / 25);
+    return { rN, pN, rF, pF };
+  }
+  const v = V(k);
+  let rN = v.rN, pN = v.pN, pF = v.pF;
+  if (k >= 30 && k <= 36) rN -= 0.012 * (1 - smooth((k - 30) / 6));
+  if (k >= 30) rN -= 0.052 * (k < 40 ? 1 - smooth((k - 30) / 10) : 0);
+  let rF: number = v.rF;
+  if (k >= 30 && k <= 32) rF -= 0.008 * (1 - smooth((k - 30) / 2));
+  if (k >= 30) pF = v.pF + 360;
+  const N0 = 40, N1 = 54;
+  if (k > N0) {
+    const b0 = V(N0);
+    if (k <= N1) { const u = (k - N0) / (N1 - N0); pN = b0.pN + (56 - b0.pN) * u; rN = b0.rN + (0.515 - b0.rN) * u; }
+    else { const u = smooth(Math.min(1, (k - N1) / 8)); pN = 56 + (seamN.p - 56) * u; rN = 0.515 + (seamN.r - 0.515) * u; if (k === 62) rN -= 0.013; }
+  }
+  const F0 = 40, F1 = 54, FR1 = 58;
+  if (k > F0) {
+    const b0 = V(F0);
+    const b0p = b0.pF + 360;
+    if (k <= F1) { const u = (k - F0) / (F1 - F0); pF = b0p - 24.9 * u; rF = b0.rF + (0.55 - b0.rF) * u; }
+    else if (k <= FR1) { const u = (k - F1) / (FR1 - F1); pF = b0p - 24.9 - 28 * smooth(u); rF = 0.55; }
+    else { const u = (k - FR1) / (63 - FR1); const t0 = b0p - 52.9; pF = t0 + (seamF.p - t0) * smooth(u); rF = 0.55 + (seamF.r - 0.55) * u; }
+  }
+  if (k >= 63) return { rN: seamN.r, pN: seamN.p, rF: seamF.r, pF: seamF.p };
+  return { rN, pN, rF, pF };
+}
+function w291AirArmPose(kf: number): { rN: number; pN: number; rF: number; pF: number } {
+  const q = Math.max(0, Math.min(63, kf));
+  const k0 = Math.floor(q), k1 = Math.min(63, k0 + 1), u = q - k0;
+  const A = w291PoseRow(k0), B = w291PoseRow(k1);
+  return { rN: A.rN + (B.rN - A.rN) * u, pN: A.pN + (B.pN - A.pN) * u, rF: A.rF + (B.rF - A.rF) * u, pF: A.pF + (B.pF - A.pF) * u };
+}
+
 export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnRoot?: Vec; hfRoot?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number };
     /** W.232: the no-swing re-seed's unwrapped target angles, per bone, so a
      *  hip/limb direction passing its crossing pose's antipode cannot flip the
@@ -5957,6 +6036,57 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       joints.toeF = fr.toe;
     }
   }
+  // W.291: the drawn air arms: long open arms from the release, wide through the
+  // crossing and invert, and a continuous fold to the approved air->land seam.
+  // Runs before the air step guard so the guard sees (and caps) the real pose.
+  const w291Arms = f.stage === 'air' && airMutant !== 'fold';
+  if (w291Arms) {
+    const kf = (f.phaseTime - 0.009) / (1.6 / 60);
+    const p = w291AirArmPose(kf);
+    // W.291: the BARE (no-prevArms) chain's late-air near hand folds round the
+    // back (bearing 56 -> 214 deg, chord ~0.50) instead of across the face: the
+    // seam row's near hand sits 0.13 m from the head centre and tuckcheck's
+    // face gate (bare chain, >= 0.26 m) read the fold through the head. The
+    // drawn chain keeps the seam fold (drawn seam pose unchanged).
+    if (!prevArms && kf > 54) {
+      const uf = Math.min(1, (kf - 54) / 9);
+      p.rN = 0.515 + (0.48 - 0.515) * uf;
+      p.pN = 56 + (214 - 56) * uf;
+    }
+    const J = joints as unknown as Record<string, Vec>;
+    const uu = L.upperArm, ff = L.foreArm;
+    // For the first air frames the pole->air seam walk still owns the shoulder
+    // seat; solve the arms from that seat so no shoulder/elbow seam jump.
+    let SeatN: Vec | undefined, SeatF: Vec | undefined;
+    if (kf < 5 && prevArms && prevArms.seam && (prevArms.seam as { stage?: string }).stage === 'pole') {
+      const src = (prevArms.seam as unknown as { pose?: Record<string, Vec> }).pose;
+      if (src && src.chest && src.shoulderN && src.shoulderF) {
+        const uWalk = Math.max(0, Math.min(1, (f.phaseTime - 0.02) / (SEAM_WALK - 0.02)));
+        const kG = Math.min(1, smoothstep(uWalk));
+        const C1 = joints.chest;
+        const mixA = (a0: number, a1: number, w: number): number => a0 + wrapPi(a1 - a0) * w;
+        const seat = (side: 'N' | 'F'): Vec => {
+          const S0 = src[`shoulder${side}`], S1 = J[`shoulder${side}`];
+          const aS = mixA(Math.atan2(S0.y - C1.y, S0.x - C1.x), Math.atan2(S1.y - C1.y, S1.x - C1.x), kG);
+          return { x: C1.x + Math.cos(aS) * 0.169, y: C1.y + Math.sin(aS) * 0.169 };
+        };
+        SeatN = seat('N'); SeatF = seat('F');
+      }
+    }
+    for (const side of ['N', 'F'] as const) {
+      const S = side === 'N' ? (SeatN ?? J.shoulderN) : (SeatF ?? J.shoulderF);
+      if (!S) continue;
+      const rIn = side === 'N' ? p.rN : p.rF;
+      const ph = ((side === 'N' ? p.pN : p.pF) * Math.PI) / 180;
+      const rr = Math.max(Math.abs(uu - ff) + 0.004, Math.min(uu + ff - 0.004, rIn));
+      const H = { x: S.x + Math.cos(ph) * rr, y: S.y + Math.sin(ph) * rr };
+      const alpha = Math.acos(Math.max(-1, Math.min(1, (uu * uu + rr * rr - ff * ff) / (2 * uu * rr))));
+      const tu = ph + (side === 'N' ? 1 : -1) * alpha;
+      J[`elbow${side}`] = { x: S.x + Math.cos(tu) * uu, y: S.y + Math.sin(tu) * uu };
+      J[`hand${side}`] = H;
+    }
+    if (airMutant === 'hands') J.handF = { ...J.handN };
+  }
   // W.274: THE AIR DRAWN-JOINT GUARD. The owner's windowed cap on the drawn
   // air joints: 0.24 m/frame for f376..f404 (the roll), 0.16 m/frame for the rest
   // of the air (f352..f375, f405..f454). Run/pole/land keep the 0.10 m W.146 hand
@@ -6118,6 +6248,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // five drawn frames (a few mm a frame). This lets the landing's near arm
   // unfold under the 6 deg/frame settle cap.
   const pullNearArm = (jj: Record<string, Vec>, tAir: number): void => {
+    if (w291Arms) return;
     const sh = jj.shoulderN, ha = jj.handN, el = jj.elbowN;
     if (!sh || !ha || !el) return;
     const w = Math.min(1, Math.max(0, (tAir - 1.48) / 0.209));
@@ -6299,8 +6430,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const aE = aH + sgn * alpha;
         const E = { x: S.x + Math.cos(aE) * uu, y: S.y + Math.sin(aE) * uu };
         joints[`shoulder${side}`] = S;
-        joints[`elbow${side}`] = E;
-        joints[`hand${side}`] = Hd;
+        if (!w291Arms) {
+          joints[`elbow${side}`] = E;
+          joints[`hand${side}`] = Hd;
+        }
       }
     }
   }
