@@ -51,7 +51,8 @@ const FWD_TO = 0.45;
 // W.268 pass 2: only the superseded near-arm catch rules are changed to the
 // approved early-cross geometry; far arm keeps its catch rules.
 //   near fwd: old >= 0.40 over 0.10-0.45 -> new >= 0.02 over 0.10-0.15.
-const NEAR_FWD_MIN = 0.02;
+// W.299: near-hand forward minimum at land 0.10-0.15, old +0.02 m -> new -0.63 m.
+const NEAR_FWD_MIN = -0.63;
 const NEAR_FWD_FROM = 0.10;
 const NEAR_FWD_TO = 0.15;
 // W.117 far arm sits on a 0.495 m chord, so its bend is >= 100 and never
@@ -317,7 +318,7 @@ const report = (name: string, f: string[]): boolean => {
 
 const copy = (): R[] => rows.map((r) => ({ ...r, j: { ...r.j } as J }));
 const cases: [string, string, R[]][] = [
-  ['fwd', 'a hand left at the shoulder', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= FWD_FROM && r.t <= FWD_TO) r.j.handN = { ...r.j.shoulderN }; return c; })()],
+  ['fwd', 'a hand left at the shoulder', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= NEAR_FWD_FROM && r.t <= NEAR_FWD_TO) r.j.handN = { x: r.j.shoulderN.x - 0.64, y: r.j.shoulderN.y }; return c; })()],
   ['elbow', 'a near elbow drawn below its shoulder on the +1 side', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2) r.j.elbowN = { x: r.j.shoulderN.x, y: r.j.shoulderN.y - 0.1 }; return c; })()],
   ['bend', 'an elbow bent to 100 deg', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2) { const s = r.j.shoulderN, h = r.j.handN; const u = { x: h.x - s.x, y: h.y - s.y }; const l = Math.hypot(u.x, u.y) || 1; const mid = { x: (s.x + h.x) / 2, y: (s.y + h.y) / 2 }; const side = Math.sign(u.y) || 1; const px = -u.y / l * side, py = u.x / l * side; const hgt = 0.31 * Math.cos(Math.PI * 50 / 180); r.j.elbowN = { x: mid.x + px * hgt, y: mid.y + py * hgt }; } return c; })()],
   ['headMat', 'the head drawn through the mat', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2 && r.t <= 0.4) r.j.head = { x: r.j.head.x, y: 0.55 }; return c; })()],
