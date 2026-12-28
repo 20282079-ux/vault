@@ -2319,12 +2319,17 @@ function w291Tab(T: number[], kf: number, angle = false): number {
   const d = ((b - a + 540) % 360) - 180;
   return a + d * u;
 }
-/** W.303: the drawn far air arm passes the chest end at the crossing rows
- *  (kf 9..16) by a smooth shoulder turn about the chest circle with a small
- *  chord open and arm turn; the three key curves are zero at both ends.  The
- *  hand motion stays close to its own path (the air guard's 0.112 m hips cap
- *  sees nearly the baseline step), while the far upper arm and forearm clear
- *  the trunk on every bar. */
+/** W.303/W.304: the drawn far air arm passes the chest end at the crossing rows
+ *  (kf 9..13) by a smooth shoulder turn about the chest circle with a chord
+ *  open and arm turn; the key curves are zero at both ends.  W.303 authored the
+ *  bar-6 table (AIR_FAR_*): its chord opened fast to 0.0476 m, which cleared
+ *  bar 6 but let the elbow angle swing 15 deg per frame and left the lower
+ *  bars on the baseline crossing.  W.304 adds the low-bar table (AIR_FAR_*_LOW):
+ *  the chord target is a smooth curve (dr = target - W291_RF(kf) at the 0.5 kf
+ *  keys) from kf 8 to 19.5, the arm turn holds the bearing through kf 12.5 and
+ *  returns slowly, and a -1.5 deg shoulder curve keeps the shoulder angle
+ *  steps continuous.  The three key curves stay zero at both ends, and the
+ *  hand motion stays inside the air guard's 0.112 m hips cap. */
 const AIR_FAR_PHI: readonly [number, number][] = [
   [7.5, 0], [8.0, -1.6], [8.5, -2.5], [9.0, -2.5], [9.5, -1.8], [10.0, -0.7],
   [10.5, 0.7], [11.0, 2.3], [11.5, 3.1], [12.0, 3.0], [12.5, 5.0], [13.0, 3.0],
@@ -2344,11 +2349,39 @@ const AIR_FAR_TURN: readonly [number, number][] = [
   [13.0, 1.50], [13.5, 3.75], [14.0, 5.26], [14.5, 5.49], [15.0, 5.06],
   [15.5, 3.74], [16.0, 2.16], [16.5, 0],
 ];
-const airFarTrunkW = (): number =>
+const AIR_FAR_PHI_LOW: readonly [number, number][] = [
+  [8, -0.0367], [8.5, -0.1432], [9, -0.3092], [9.5, -0.5182], [10, -0.75],
+  [10.5, -0.9818], [11, -1.1908], [11.5, -1.3568], [12, -1.4633],
+  [12.5, -1.5], [13, -1.4633], [13.5, -1.3568], [14, -1.1908],
+  [14.5, -0.9818], [15, -0.75], [15.5, -0.5182], [16, -0.3092],
+  [16.5, -0.1432], [17, -0.0367], [17.5, 0], [18, 0], [18.5, 0],
+  [19, 0], [19.5, 0],
+];
+const AIR_FAR_DR_LOW: readonly [number, number][] = [
+  [8, 0], [8.5, 0], [9, 0], [9.5, 0.0005], [10, 0.003], [10.5, 0.0065],
+  [11, 0.0201], [11.5, 0.0235], [12, 0.035], [12.5, 0.0325],
+  [13, 0.0295], [13.5, 0.0245], [14, 0.025], [14.5, 0.019],
+  [15, 0.0135], [15.5, 0.0075], [16, 0.002], [16.5, 0], [17, 0.00185],
+  [17.5, 0], [18, 0], [18.5, 0], [19, 0], [19.5, 0],
+];
+const AIR_FAR_TURN_LOW: readonly [number, number][] = [
+  [8, 0], [8.5, 0], [9, 0], [9.5, 0], [10, 0], [10.5, 0], [11, 0.7],
+  [11.5, 1.5], [12, 3.5], [12.5, 8], [13, 4.1], [13.5, 8.6], [14, 4],
+  [14.5, 8], [15, 4.5], [15.5, 6], [16, 2.5], [16.5, 5], [17, 1.5],
+  [17.5, 3.5], [18, 0.7], [18.5, 2], [19, 0], [19.5, 0],
+];
+/** W.304: cross-fade weight from the low-bar table (0 at 5.50 m and below) to
+ *  the W.303 bar-6 table (1 at 6.00 m); the old bar weight multiplied the one
+ *  table, the new one blends the two complete tables. */
+const airFarHighW = (): number =>
   smoothstep(Math.max(0, Math.min(1, (C.BAR_H - 5.5) / 0.5)));
-const airFarTrunkPhi = (kf: number): number => (airFarTrunkW() * keyCurve(AIR_FAR_PHI, kf) * Math.PI) / 180;
-const airFarTrunkDr = (kf: number): number => airFarTrunkW() * keyCurve(AIR_FAR_DR, kf);
-const airFarTrunkTurn = (kf: number): number => (airFarTrunkW() * keyCurve(AIR_FAR_TURN, kf) * Math.PI) / 180;
+const airFarCurve = (lo: readonly [number, number][], hi: readonly [number, number][], kf: number): number => {
+  const w = airFarHighW();
+  return (1 - w) * keyCurve(lo, kf) + w * keyCurve(hi, kf);
+};
+const airFarTrunkPhi = (kf: number): number => (airFarCurve(AIR_FAR_PHI_LOW, AIR_FAR_PHI, kf) * Math.PI) / 180;
+const airFarTrunkDr = (kf: number): number => airFarCurve(AIR_FAR_DR_LOW, AIR_FAR_DR, kf);
+const airFarTrunkTurn = (kf: number): number => (airFarCurve(AIR_FAR_TURN_LOW, AIR_FAR_TURN, kf) * Math.PI) / 180;
 function w291AirArmPose(kf: number): { rN: number; pN: number; rF: number; pF: number } {
   return { rN: w291Tab(W291_RN, kf), pN: w291Tab(W291_PN, kf, true), rF: w291Tab(W291_RF, kf), pF: w291Tab(W291_PF, kf, true) };
 }

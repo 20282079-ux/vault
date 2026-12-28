@@ -1,5 +1,7 @@
 # context
 
+- W.304 (2026-12-28, base 9828369): far air arm low-bar table `AIR_FAR_PHI/DR/TURN_LOW` in src/rig.ts selected by `airFarHighW` cross-fade (0 at <=5.50, 1 at 6.00); W.303 bar-6 table held exact. Far upper arm/forearm clear the trunk at 4.60/4.90/5.50/6.00; w178glitch 557 (118/123/156/160); no gate regressions. Near-arm f421 @5.50 and persistent pole-swing overlap f318..324 (drawn over torso at every bar including unchanged bar 6) remain.
+
 - W.291 (2026-12-24, base 869982e37): drawn air arms open from release (src/rig.ts w291PoseRow/w291AirArmPose, bare fold bypass k>54); far pole arm late-swing redraw over head+hair (src/render.ts drawAthlete).
 
 - W.289 (2026-12-24, base 4bcf195): ponytail anchored on drawn head (src/sim.ts updateHair, src/render.ts drawHair); far pole arm drawn over torso (src/render.ts drawAthlete); air arm pose unchanged (W.259/W.270 caps make early open break motioncheck/w178glitch).
