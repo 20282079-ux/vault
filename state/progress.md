@@ -1071,3 +1071,8 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 - Approved single cap move: tools/catchshape.ts NEAR_FWD_MIN 0.02 -> -0.63 with old/new comment; fwd mutant shifted to shoulder.x-0.64 so it stays red.
 - src/rig.ts air near rows k46-63 and src/landpose.ts land near rows k0-55 rebuilt; far arm/body/pole unchanged. Chords: air seam .596/177, opens .6192, sweep; land .596->.6192->.61285 hold through .45 -> rest .6178 by k30, side flip k9=.1667.
 - Gates: tsc 0, build PASS, airshape PASS, landelbow PASS, settlecheck PASS, landsteps PASS, catchshape baseline hold only FAIL (.167), posecheck 2 (base 4), seamwalk 6 (base 8; landing seams .103/.078/.087/.097 PASS), w178glitch 570=base 570, motioncheck 0; remaining named gates equal base red counts.
+
+## W.300 — near-arm landing read on W.299 (base db8952def, branch w300-nearland)
+- src/landpose.ts near HXN/HYN only: early bend rises to 177.1 deg by land 0.10 (chord .6198) with elbow 1.5 mm above shoulder and hand 18 mm above it; at 0.05 hand 15 mm below shoulder; k9 side flip .1667 to 172.5 deg elbow within 14 mm through 0.40; settle to foam by 0.50; rest 175.6 deg. No caps/windows/side/seam/far/pole moved.
+- Gates base vs new: all same PASS/FAIL counts except fallarm give 7.8 -> 3.1 (same 4 FAIL) and w178glitch 570 -> 634 (still FAIL; extra near-hand settling joint pops + torso crossings at land .40-.45). catchshape only baseline hold FAIL both (pole 0.92, 0.167 s; left as pole-stage).
+- Full gate list in final report; tsc 0, build PASS, camcheck PASS, settlecheck/landelbow/landsteps/motioncheck PASS.

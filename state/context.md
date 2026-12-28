@@ -59,3 +59,8 @@
 
 ## W.299 near-arm state (base c3765196a)
 - Near air table W291_RN/PN rows k46-63: chords .577,.584,.588,.586,.579,.569,.558,.55,.548,.552,.56,.568,.576,.582,.587,.591,.594,.596; bearings 111,118,126,135,135,143,151,158,164,169,174.2,175,175.6,176,176.4,176.7,176.9,177. Land near HXN/HYN rows k0-55 rebuilt (chord .596 -> .6192 -> .61285 hold .45 -> rest .6178 by k30); side rule k<=8 +1, k>=9 -1. tools/catchshape.ts near forward cap -0.63; fwd mutant shoulder.x-0.64.
+
+## W.300 near-arm landing (base db8952def, branch w300-nearland)
+- src/landpose.ts HXN/HYN k0-55: bends 153.4/158.8/164.2/169.6/175.0/177.1 (k5-8)/172.5 (k9-26, flip .1667)/173.2/173.9/174.6/175.2/175.6 rest; HYN .018,.002,-.015,.005,.018x4,-.012,-.016..-.034,-.038,-.0697,-.1013,-.133,-.1458,-.1565,-.1702,-.172858. Side k<=8 +1 else -1; seam .596/177/+1 untouched; catchshape NEAR_FWD_MIN -0.63 untouched.
+- Near-arm joints: land .05 hand (5.413,.900), elbow (5.711,.867), shoulder (6.029,.910); land .10 hand (5.413,.793), elbow (5.712,.777), shoulder (6.032,.775); land .2 hand (5.362,.720), elbow (5.660,.750); land .45 tail hand settles to foam (see probe_strip). Stills shots/w299/*.png, zooms shots/w300/zoom_*.png; annotated cann_*.png.
+- Gate table base db8952def vs new: all pass/fail counts identical except w178glitch 570 vs 634 (both FAIL) and fallarm give 7.8 vs 3.1 (4 FAIL both). catchshape hold baseline FAIL .167 s at pole .92 untouched (pole stage). settlecheck PASS 5.80 deg, landsteps PASS near .092, landelbow PASS, motioncheck 0, camcheck PASS, seamwalk 6, flightpath/collcheck/bargap/drivecheck/runloop/gradecheck/playcheck PASS.
