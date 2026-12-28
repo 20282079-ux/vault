@@ -497,3 +497,8 @@ is not lowered. motioncheck pops stay at 2.
 - At land 0.05 the near hand is 0.015 m below its shoulder (landsteps hand step .092 vs cap .095); the 6 deg/frame arrival cap keeps bend at 164.2 there, so this is the flattest allowed without a cap move. No cap moved.
 - Tail: after the k9 flip bend 172.5 through 0.45 keeps the elbow within 14 mm of shoulder through 0.40 and hand settles to foam at .45; rest bend 175.6 by .533 gives fallarm give 3.1 deg (>=3). w178glitch rises 570 -> 634 (extra near-hand settling joint pops/torso crossings) but was already FAIL and no baseline PASS turned red.
 - catchshape hold (near elbow 0.167 s in a 2 deg band at pole 0.92) left alone: pole-stage pose, would need a pole-arm change and cap move; out of scope for the near land arm.
+
+## W.301 (2026-12-28): near-arm tail allowed to move through land .20-.35
+- Option 1 approved: hand and bend move every 60 Hz frame from .20; W.300 look .05-.15 kept flat. Exact trade: at .05 bend 163.2 instead of 164.2 to keep the early arrival steps under w178's 6 deg angle-pop test while preserving hand .015 below shoulder; elbow is 45 mm off the shoulder-hand line instead of 43 mm. At .067/.083 bend is 168.8/174.7 vs 169.6/175.0.
+- Tail: .20-.40 bend 166.25->166.40 with hand dropping 5.9 mm/frame; elbow 0.2 mm above shoulder at .40; after .40 hand drops 0.0203/0.0184/0.0231/0.013 m frames to -.132 at .45 and settles to 170.25 at .55. The two crossing frames around .417/.433 keep the arm through the torso contiguous, removing the single-frame torso pops; .0235 hand step stays under the .030 settle step and under the w178 joint-pop ratio.
+- Frozen values not moved: NEAR_FWD_MIN -0.63, arrival 6 deg/frame, hand cap .095, settlecheck 3 deg/frame >.35; k9 flip .1667; seam .596/177/+1.
