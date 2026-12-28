@@ -572,6 +572,16 @@ const poleEdgeW = (t: number): number =>
     smoothstep(Math.max(0, Math.min(1, (t - 0.84) / 0.08))),
     smoothstep(Math.max(0, Math.min(1, (t - 0.46) / 0.14))) * (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.70) / 0.04)))),
   );
+/** W.302: the reach-edge chord opens through the last 0.20 s of the pole
+ *  (pole 0.88 to release). With the shoulder on the 0.169 m circle the arm is
+ *  pinned at the 0.614 m edge (elbow 164.04 deg) from pole 0.92 to release;
+ *  opening the edge to 0.6188 m (near, the top arm) / 0.6169 m (far) extends
+ *  both elbows smoothly as the body rises, so neither elbow freezes: near
+ *  164.0 -> 172.8 deg, far 164.0 -> 168.5 deg (letgoarm keeps far <= 170). */
+const poleReachExtra = (t: number, side: 'N' | 'F'): number => {
+  const u = Math.max(0, Math.min(1, (t - 0.88) / 0.20));
+  return u * (side === 'N' ? 0.0048 : 0.00288);
+};
 
 /** w277-c: chest offset from the root used by the drawn hang solve: the
  *  |chest - hand| target for a 0.60 m shoulder-to-hand chord (elbow ~150 deg
@@ -977,9 +987,9 @@ const wrapPi = (a: number): number => {
  *  the grip the shoulder holds the reach edge on the side that keeps the
  *  elbow nearest the chain's own elbow. The elbow is the exact two-bone IK
  *  (L.upperArm + L.foreArm); the hand is H exactly (no clamp, no stretch). */
-function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge: number | boolean = 0, az = 0, latW: Vec | null = null, s0In?: number, shOff = 0, sgIn?: number, capAng = 2.0) {
+function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge: number | boolean = 0, az = 0, latW: Vec | null = null, s0In?: number, shOff = 0, sgIn?: number, capAng = 2.0, reachExtra = 0) {
   const rr = 0.169, uu = L.upperArm, ff = L.foreArm;
-  const maxR = uu + ff - 0.006;
+  const maxR = uu + ff - 0.006 + reachExtra;
   const minR = Math.abs(uu - ff) + 0.012;
   const S0 = J[`shoulder${side}`];
   const E0 = J[`elbow${side}`];
@@ -1044,7 +1054,7 @@ function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: 
     out.E = { x: qx + rx * ca + latW.x * hh * sa, y: qy + ry * ca + latW.y * hh * sa };
     // W.283: the 2-D projection of the elbow turn must not stretch the arm;
     // keep the same bend side and solve the exact two-bone elbow on the chord.
-    out.E = ik2(out.S, H, uu, ff, { x: out.E.x - out.S.x, y: out.E.y - out.S.y }, minR, 0.006).mid;
+    out.E = ik2(out.S, H, uu, ff, { x: out.E.x - out.S.x, y: out.E.y - out.S.y }, minR, 0.006 - reachExtra).mid;
   }
   return out;
 }
@@ -6280,16 +6290,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const fc = poleFarCarry && f.time - poleFarCarry.t < 0.05 ? poleFarCarry : null;
         const s0c = fc ? (Math.sign((H.x - fc.S.x) * (fc.E.y - fc.S.y) - (H.y - fc.S.y) * (fc.E.x - fc.S.x)) || 1) : undefined;
         const capF = 2.0 + 0.8 * smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.96) / 0.05)));
-        const base = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0c, farShoulderOff(f.phaseTime), fc?.side, capF);
+        const rxF = poleReachExtra(f.phaseTime, 'F');
+        const base = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0c, farShoulderOff(f.phaseTime), fc?.side, capF, rxF);
         put = f.phaseTime < 1.09 && azVal !== 0
-          ? poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c, farShoulderOff(f.phaseTime), fc?.side, capF)
+          ? poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c, farShoulderOff(f.phaseTime), fc?.side, capF, rxF)
           : base;
         poleFarCarry = { S: base.S, E: base.E, t: f.time, side: base.side };
       } else {
         const nc = f.phaseTime > 0.05 && poleNearCarry && f.time - poleNearCarry.t < 0.05 ? poleNearCarry : null;
         const s0n = nc ? (Math.sign((H.x - nc.S.x) * (nc.E.y - nc.S.y) - (H.y - nc.S.y) * (nc.E.x - nc.S.x)) || 1) : undefined;
         const capN = 2.0 + 0.8 * smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.96) / 0.05)));
-        put = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0n, 0, nc?.side, capN);
+        put = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0n, 0, nc?.side, capN, poleReachExtra(f.phaseTime, 'N'));
         poleNearCarry = { S: put.S, E: put.E, t: f.time, side: put.side };
       }
       J[`shoulder${side}`] = put.S;

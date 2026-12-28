@@ -1,5 +1,10 @@
 # now
 
+## W.302 (2026-12-28) — pole release elbows keep working (base 87ebb0472, branch w302-pole-elbow)
+- `src/rig.ts`: new `poleReachExtra(t, side)` opens the drawn reach-edge chord from pole 0.88 to release: near (top) 0.614 -> 0.6188 m (elbow interior 164.04 -> 172.87 deg), far 0.614 -> 0.61688 m (164.04 -> 168.49 deg, under letgoarm's 170 cap). `poleArmIK` takes `reachExtra`; far az branch's `ik2` reserve is `0.006 - reachExtra` so the far elbow straightens too and the bones stay exact. No cap, band, window, seam, landing, air or body value moved; no fake jitter.
+- catchshape FAIL -> PASS: longest pole 2 deg hold near 0.167 -> 0.117 s, far 0.167 -> 0.083 s. armswingcheck FAIL 1 -> PASS (far hold 0.171 -> 0.104 s). w178glitch 570 -> 569 (bars 119/124/159/167 vs 119/125/159/167). letgoarm PASS (far interior 144.0..164.0 -> 144.0..168.5 < 170). All 69 gate outputs compared fresh base 87ebb0472: 0 regressions; heavy 5 byte-identical; catchshape and armswingcheck improved; w178 improved.
+- tsc 0; vite build PASS. Stills `shots/w302/pole_0.88..1.09.png` (`tools/strip302.ts`) viewed .92/.02/.09: top arm straightens and far arm opens as body rises.
+
 ## W.291 (2026-12-24) — drawn air arms opened; far pole arm over head (base 869982e37)
 - `src/rig.ts` W.291 drawn-air arm table (64 rows, kf from phaseTime): release->crossing two hands 0.366-0.436 m apart, each >= 0.32 m from head; elbows 125.1-149.4 deg; near upper arm <= 11.2 deg/frame, far <= 9.2 (k0-11). Near sweep from k12 eases 11.0 (k12-21) / 9.32 (k22-29) deg/frame; near chord shortened 0.052 over k12-26 (eased back k30-40) so the hips-pinned drawn hand turns a shorter radius; far chord +0.008 k13-19 (restores formcheck's 5 mm plane ladder); near fold k40-54 to 56 deg, k>54 to seamN; far fold to seamF. Bare chain (!prevArms) folds near hand 56->214 deg, chord 0.48 over k54-63 so tuckcheck's face gate passes; drawn seam unchanged.
 - `src/render.ts` pole: far arm late-swing redraw (phaseTime 0.48..0.82) now drawn after hair and head, over torso+head; geometry untouched (elbow-chest 0.288 at 4.90 t0.654, 0.473/0.489 at 5.50 t0.746; before = after).

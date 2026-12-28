@@ -68,3 +68,7 @@
 ## W.301 near-arm landing tail (base f1735dc74, branch w300-tail)
 - src/landpose.ts HXN/HYN k0-55: bends 153.4/158.1/163.2/168.8/174.7/177.1 (k5-8)/171.65/166.2/166.25 (k11=.20)/linear to166.4 at k23/k24,k25 166.4/k26 166.65/k27 167.3/k28 168.0/k29 168.7/k30 169.4/k31 170.0/k32+ 170.25. HYN .018,.002,-.015,.005,.018x4, linear to -.0702 at k23, then -.0905,-.1089,-.132,-.145,-.156,-.166,-.170,-.172858 rest. Side k<=8 +1 else -1; seam .596/177/+1 untouched.
 - Gate summary: w178glitch 570 = base (119/125/159/167 vs 120/124/159/167); settlecheck/landelbow/landsteps/motioncheck/formcheck/airshape PASS; catchshape baseline hold only; fallarmcheck 4 = base; tsc 0; vite build PASS. All other gate outputs checked same verdicts as base.
+
+## W.302 pole release elbows (base 87ebb0472, branch w302-pole-elbow)
+- src/rig.ts: poleReachExtra(t, side) = clamp((t-0.88)/0.20) * (near 0.0048 | far 0.00288); poleArmIK extra param raises maxR (uu+ff-0.006+extra) and ik2 reserve (0.006-extra). Near chord 0.614->0.6188, interior 164.04->172.87; far 0.614->0.61688, interior 164.04->168.49 (<170). Landing/air/body untouched; no cap/window/seam moved.
+- Results vs fresh 87ebb0472: catchshape PASS (.117/.083 vs .167/.167), armswingcheck PASS (was 1 fail .171), w178 569 vs 570 (119/124/159/167), letgoarm PASS max 168.5, all 69 gates same or better; tsc 0, vite build PASS. Stills shots/w302/pole_0.88..1.09.png; tool tools/strip302.ts.
