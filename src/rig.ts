@@ -583,6 +583,33 @@ const poleReachExtra = (t: number, side: 'N' | 'F'): number => {
   return u * (side === 'N' ? 0.0048 : 0.00288);
 };
 
+/** W.303: smooth key curve on the drawn clock (smoothstep between keys). */
+const keyCurve = (K: readonly [number, number][], t: number): number => {
+  if (t <= K[0][0] || t >= K[K.length - 1][0]) return 0;
+  for (let i = 0; i < K.length - 1; i++) {
+    const [t0, v0] = K[i], [t1, v1] = K[i + 1];
+    if (t >= t0 && t <= t1) return v0 + (v1 - v0) * smoothstep((t - t0) / (t1 - t0));
+  }
+  return 0;
+};
+/** W.303: the far pole shoulder turns about the chest through the release fold
+ *  at the high bars: the chest-to-grip distance is small there (bar 6: 0.31-
+ *  0.43 m at pole 0.94..1.04) and the far upper arm crosses the trunk on one
+ *  drawn frame (f351, pole 1.042).  The turn walks the shoulder around the
+ *  0.169 m chest circle over the drawn pole rows (zero at 0.892 and 1.158) so
+ *  the upper arm goes round the chest end with no one-frame flip.  The bar
+ *  weight is zero at 5.50 m and below (the lower bars do not fold this far). */
+const POLE_FAR_TURN: readonly [number, number][] = [
+  [0.892, 0], [0.908, 0], [0.925, 20], [0.942, 40], [0.958, 58], [0.975, 74],
+  [0.992, 88], [1.008, 101], [1.025, 112], [1.042, 116], [1.058, 112],
+  [1.075, 95], [1.092, 75], [1.108, 53], [1.125, 33], [1.142, 14], [1.158, 0],
+];
+const poleFarReleaseTurn = (t: number): number => {
+  const bw = smoothstep(Math.max(0, Math.min(1, (C.BAR_H - 5.5) / 0.5)));
+  if (bw <= 0) return 0;
+  return ((Math.PI / 180) * bw) * keyCurve(POLE_FAR_TURN, t);
+};
+
 /** w277-c: chest offset from the root used by the drawn hang solve: the
  *  |chest - hand| target for a 0.60 m shoulder-to-hand chord (elbow ~150 deg
  *  on 0.32 + 0.30 bones) on the 0.169 m shoulder circle. */
@@ -987,7 +1014,7 @@ const wrapPi = (a: number): number => {
  *  the grip the shoulder holds the reach edge on the side that keeps the
  *  elbow nearest the chain's own elbow. The elbow is the exact two-bone IK
  *  (L.upperArm + L.foreArm); the hand is H exactly (no clamp, no stretch). */
-function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge: number | boolean = 0, az = 0, latW: Vec | null = null, s0In?: number, shOff = 0, sgIn?: number, capAng = 2.0, reachExtra = 0) {
+function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge: number | boolean = 0, az = 0, latW: Vec | null = null, s0In?: number, shOff = 0, sgIn?: number, capAng = 2.0, reachExtra = 0, edgeTurn = 0) {
   const rr = 0.169, uu = L.upperArm, ff = L.foreArm;
   const maxR = uu + ff - 0.006 + reachExtra;
   const minR = Math.abs(uu - ff) + 0.012;
@@ -1036,8 +1063,9 @@ function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: 
   const dcap = Math.min(dmax, capAng);
   const want = Math.min(dmax, Math.abs(off) + edge * dcap);
   const sgnOff = Math.abs(off) > 1e-4 ? Math.sign(off) : sg;
-  aS = aH + sgnOff * want;
-  const out = { ...ik(aS), side: Math.sign(wrapPi(aS - aH)) || sg };
+  const aEdge = aH + sgnOff * want;
+  aS = aEdge + edgeTurn;
+  const out = { ...ik(aS), side: Math.sign(wrapPi(aEdge - aH)) || sg };
   // w277-c: THE FAR ELBOW AZIMUTH. Shoulder and hand are fixed, so the elbow
   // lies on its circle about their chord: same arm lengths, same reach. az = 0
   // is the drawn two-bone bend; az turns the elbow about the chord toward the
@@ -2291,6 +2319,36 @@ function w291Tab(T: number[], kf: number, angle = false): number {
   const d = ((b - a + 540) % 360) - 180;
   return a + d * u;
 }
+/** W.303: the drawn far air arm passes the chest end at the crossing rows
+ *  (kf 9..16) by a smooth shoulder turn about the chest circle with a small
+ *  chord open and arm turn; the three key curves are zero at both ends.  The
+ *  hand motion stays close to its own path (the air guard's 0.112 m hips cap
+ *  sees nearly the baseline step), while the far upper arm and forearm clear
+ *  the trunk on every bar. */
+const AIR_FAR_PHI: readonly [number, number][] = [
+  [7.5, 0], [8.0, -1.6], [8.5, -2.5], [9.0, -2.5], [9.5, -1.8], [10.0, -0.7],
+  [10.5, 0.7], [11.0, 2.3], [11.5, 3.1], [12.0, 3.0], [12.5, 5.0], [13.0, 3.0],
+  [13.5, 1.2], [14.0, -0.1], [14.5, -1.0], [15.0, -1.4], [15.5, -1.2],
+  [16.0, -0.5], [16.5, 0],
+];
+const AIR_FAR_DR: readonly [number, number][] = [
+  [7.5, 0], [8.0, 0.0027], [8.5, 0.0059], [9.0, 0.0082], [9.5, 0.0088],
+  [10.0, 0.0115], [10.5, 0.0188], [11.0, 0.0279], [11.5, 0.0373],
+  [12.0, 0.0476], [12.5, 0.0275], [13.0, 0.0232], [13.5, 0.0209],
+  [14.0, 0.0181], [14.5, 0.0133], [15.0, 0.0081], [15.5, 0.0041],
+  [16.0, 0.0014], [16.5, 0],
+];
+const AIR_FAR_TURN: readonly [number, number][] = [
+  [7.5, 0], [8.0, 1.3], [8.5, 2.28], [9.0, 2.44], [9.5, 2.42], [10.0, 2.84],
+  [10.5, 3.03], [11.0, 2.88], [11.5, 2.41], [12.0, 1.52], [12.5, -1.52],
+  [13.0, 1.50], [13.5, 3.75], [14.0, 5.26], [14.5, 5.49], [15.0, 5.06],
+  [15.5, 3.74], [16.0, 2.16], [16.5, 0],
+];
+const airFarTrunkW = (): number =>
+  smoothstep(Math.max(0, Math.min(1, (C.BAR_H - 5.5) / 0.5)));
+const airFarTrunkPhi = (kf: number): number => (airFarTrunkW() * keyCurve(AIR_FAR_PHI, kf) * Math.PI) / 180;
+const airFarTrunkDr = (kf: number): number => airFarTrunkW() * keyCurve(AIR_FAR_DR, kf);
+const airFarTrunkTurn = (kf: number): number => (airFarTrunkW() * keyCurve(AIR_FAR_TURN, kf) * Math.PI) / 180;
 function w291AirArmPose(kf: number): { rN: number; pN: number; rF: number; pF: number } {
   return { rN: w291Tab(W291_RN, kf), pN: w291Tab(W291_PN, kf, true), rF: w291Tab(W291_RF, kf), pF: w291Tab(W291_PF, kf, true) };
 }
@@ -6056,11 +6114,21 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     }
     const seamW = prevArms ? Math.max(0, Math.min(1, (4.5 - kf) / 3)) : 0;
     for (const side of ['N', 'F'] as const) {
-      const S = side === 'N' ? (SeatN ?? J.shoulderN) : (SeatF ?? J.shoulderF);
+      let S = side === 'N' ? (SeatN ?? J.shoulderN) : (SeatF ?? J.shoulderF);
       if (!S) continue;
-      const rIn = side === 'N' ? p.rN : p.rF;
+      if (side === 'F' && prevArms && J.chest) {
+        const Cc = J.chest, phT = airFarTrunkPhi(kf);
+        if (phT !== 0) {
+          const vx = S.x - Cc.x, vy = S.y - Cc.y;
+          const co = Math.cos(phT), si = Math.sin(phT);
+          S = { x: Cc.x + vx * co - vy * si, y: Cc.y + vx * si + vy * co };
+          J.shoulderF = S;
+        }
+      }
+      const rIn = side === 'N' ? p.rN : side === 'F' && prevArms ? p.rF + airFarTrunkDr(kf) : p.rF;
       const pDeg = (side === 'N' ? p.pN + dN * seamW : p.pF + dF * seamW);
-      const ph = (pDeg * Math.PI) / 180;
+      const trunkTurn = side === 'F' && prevArms ? airFarTrunkTurn(kf) : 0;
+      const ph = (pDeg * Math.PI) / 180 + trunkTurn;
       const rr = Math.max(Math.abs(uu - ff) + 0.004, Math.min(uu + ff - 0.004, rIn));
       const H = { x: S.x + Math.cos(ph) * rr, y: S.y + Math.sin(ph) * rr };
       const alpha = Math.acos(Math.max(-1, Math.min(1, (uu * uu + rr * rr - ff * ff) / (2 * uu * rr))));
@@ -6291,9 +6359,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const s0c = fc ? (Math.sign((H.x - fc.S.x) * (fc.E.y - fc.S.y) - (H.y - fc.S.y) * (fc.E.x - fc.S.x)) || 1) : undefined;
         const capF = 2.0 + 0.8 * smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.96) / 0.05)));
         const rxF = poleReachExtra(f.phaseTime, 'F');
-        const base = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0c, farShoulderOff(f.phaseTime), fc?.side, capF, rxF);
+        const turnF = poleFarReleaseTurn(f.phaseTime);
+        const base = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0c, farShoulderOff(f.phaseTime), fc?.side, capF, rxF, turnF);
         put = f.phaseTime < 1.09 && azVal !== 0
-          ? poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c, farShoulderOff(f.phaseTime), fc?.side, capF, rxF)
+          ? poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c, farShoulderOff(f.phaseTime), fc?.side, capF, rxF, turnF)
           : base;
         poleFarCarry = { S: base.S, E: base.E, t: f.time, side: base.side };
       } else {
