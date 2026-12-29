@@ -10,7 +10,10 @@
 //   above  the far ankle is drawn more than 0.12 m above the near one in the
 //          fall (air <= 1.9 s);
 //   step   a drawn ankle moves more than 0.40 m in one 60 Hz drawn frame of
-//          the air (the release row from the pole included).
+//          the air (the release row from the pole included);
+//   snap   the ankle separation closes by more than 0.10 m in one drawn row
+//          (W.310: a scissor that snaps shut between two rows; base 4.60 reads
+//          0.096 m a row at air 1.529).
 //
 // It also prints the closing rate of the separation (metres per row) so a
 // scissor that snaps shut between two rows is visible.
@@ -25,6 +28,7 @@ const BARS = [4.6, 4.9, 5.5, 6.0];
 const SEP_MAX = 0.3;
 const STEP_MAX = 0.4;
 const FAR_MAX = 0.12;
+const SNAP_MAX = 0.1;
 const FALL_END = 1.9;
 
 const W = 840, H = 760;
@@ -106,14 +110,17 @@ for (const bar of BARS) {
   for (const r of rows) {
     if (r.step > STEP_MAX + 1e-9) problems.push(`bar ${bar.toFixed(2)} air ${r.t.toFixed(3)}: a drawn ankle steps ${r.step.toFixed(3)} m in one row (limit ${STEP_MAX})`);
   }
+  for (const r of rows) {
+    if (r.close > SNAP_MAX + 1e-9) problems.push(`bar ${bar.toFixed(2)} air ${r.t.toFixed(3)}: the ankles close ${r.close.toFixed(3)} m in one row (limit ${SNAP_MAX})`);
+  }
 }
 const byKind = (s: string): number => problems.filter((p) => p.includes(s)).length;
-console.log(`\n apart ${byKind('m apart')}  above ${byKind('m above the near')}  step ${byKind('in one row')}`);
+console.log(`\n apart ${byKind('m apart')}  above ${byKind('m above the near')}  step ${byKind('step ')}  snap ${byKind('close ')}`);
 if (problems.length) {
   console.log(`\n=== DRAWN AIR FEET FAIL (${problems.length} problem(s)) ===`);
   const shown: Record<string, number> = {};
   for (const p of problems) {
-    const k = p.replace(/bar [\d.]+ air [\d.]+: /, '').split(' ')[0] + (p.includes('m apart') ? '-apart' : p.includes('above the near') ? '-above' : '-step');
+    const k = p.includes('m apart') ? 'apart' : p.includes('above the near') ? 'above' : p.includes('steps ') ? 'step' : 'snap';
     shown[k] = (shown[k] ?? 0) + 1;
     if (shown[k] <= 6) console.log(` - ${p}`);
   }

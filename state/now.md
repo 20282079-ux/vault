@@ -1,5 +1,23 @@
 # now
 
+## W.310 (2026-12-29) — option 1 taken: air legs (fault #4). 7 re-times tested, none holds; `src/` unchanged (branch w308-drawn-audit)
+- Tested via temporary `globalThis.W310` override in the air leg block (removed; `git diff HEAD -- src` empty). Each candidate is FLIGHT_HIP/FLIGHT_KNEE keys and/or the legClock give-up only; no cap, throttle, band or seam moved.
+- Results on the renderer chain (sep max @t / far-above max @t, metres; limit 0.30 / 0.12):
+  - base: 4.60 0.451@1.342 / 0.357@1.422; 4.90 0.446@1.342 / 0.311@1.342; 5.50 0.261@0.129 / 0.084@1.356; 6.00 0.250@0.382 / 0.085@1.342.
+  - C1 hip sweep 0.14->0.40, give 0: 4.60 0.451/0.311; 5.50 0.261/0.081. FAIL apart+above on 4.60.
+  - C2 hip sweep 0.08->0.40, give 0: same as C1 (4.60 0.451/0.311).
+  - C3 base table, legClock give 0.10 over 0.17-0.30: 4.60 0.474@1.422 / 0.404@1.449; 5.50 0.261/0.089. Worse.
+  - D0 flat tables (hip 4, knee 4, no sweep): 4.60 0.416@0.916 / 0.124@1.422; 5.50 0.292@1.062 / 0.079@1.489. FAIL apart on 4.60 (0.416) and 5.50 at 0.292 (inside by 8 mm).
+  - D1 hip -72 constant, knee 11: 4.60 0.468@1.396 / 0.411@1.556; 5.50 0.261@0.129 / 0.135@1.676. FAIL.
+  - E1 sweep complete by 0.05 (hip -72 at 0.05): 4.60 0.451/0.311; 4.90 0.432@1.316 / 0.275@1.316. FAIL.
+  - E2 sweep complete by 0.10: same as E1 (4.60 0.451/0.311; 4.90 0.432/0.275).
+- Why the tables do not reach the legs: the drawn near thigh is anchored to the drawn near hip-stub bone ('hipN', GOV_BONES pelvis->hipN, 0.085 m). At the last pole row (4.60 pole 1.054) the drawn near stub is 115.4 deg against FK 143.9 deg = 28.5 deg behind (the pole leg cap is 2.9 deg/row and the FK stub holds 143.6-143.9); the far stub is exact (7.1/7.1). In the air the FK near stub rolls -7 deg/row while the drawn stub turns 5.6-7.2 deg/row, so the gap holds (air 0.009 27.0 deg, 0.116 23.8 deg). The near thigh is set from that stub (ang[thN] = ang[hipN] + pi +- (pInt + dI), |dI| <= 5.7 deg/row), so the drawn near thigh rises 87.7 -> 92.1 while the far thigh falls 85.9 -> 68.3 by air 0.116; dTh -24.2 deg. The drawn thighs sit at the 5.7 deg/row interior cap (world 5.6 deg/row) and the guard reads 0.112 m/row (at its cap) through the air. With E1/E2 the drawn thigh at air 0.16 stays 90 deg for a target of -41 deg: the drawn legs never see the table.
+- 5.50 passes (dTh -9.3..6.8, sep 0.261, above 0.084) because its pole seam leaves the near stub only 20.2 deg behind (pole 1.146: drawn 123.7 vs FK 143.9).
+- Next lever for #4 (needs the owner's call, not taken): seed the drawn air hip stub ('hipN'/'hipF') from the FK at the pole->air seam, or let the 0.085 m stub follow at the air cap already in the pole. Both change a seam or the pole leg cap.
+- `tools/drawnairfeet.ts`: added the stricter `snap` fact (separation closes > 0.10 m in one row; base max 0.096 @4.60 1.529, now 0 snaps).
+- Checks: tsc 0; vite build ok; w178glitch 556 = 118/122/156/160 identical; drawnlandarm PASS; airfootcheck FAIL 2 unchanged; drawnheadarm FAIL 391; drawnairfeet FAIL 105 (apart 81, above 24, step 0, snap 0). Option 2 (landing far arm) not taken because #4 is not green.
+- Stills: `shots/w310/{before,after}/f{354,366,390,400,402,407}.png` (4.60; f400 = air 1.342, f402 = 1.396; before and after byte-identical, `cmp` same). Bundle `vault-w310.bundle` (462118f..w308-drawn-audit). Not pushed.
+
 ## W.309 (2026-12-29) — fault #3 (drawn head through arm) and fault #4 (drawn air feet): no fix landed; `src/` unchanged (branch w308-drawn-audit, head 04c8440)
 - New drawn-chain gates (renderer chain `rend.prevJoints`, 60 Hz, 4.60/4.90/5.50/6.00), `npm run drawnheadarm` / `npm run drawnairfeet`:
   - `tools/drawnheadarm.ts`: head-through-arm (drawnaudit measure), limit 0.03 m outside the parked landing slice; parked slice (land 0-0.1334, far upper arm only, <= 0.045) reported separately. BEFORE/AFTER = FAIL 391 frames (95/99/95/102); worst 0.162 @4.60 f431 land 0.317 upperF, 0.161 @4.90 f434 land 0.317 upperF, 0.164 @5.50 f361 air 0.129 upperN, 0.162 @6.00 f428 air 1.849 upperF. Parked: 8 frames/bar, max 0.044/0.038/0.043/0.043.
