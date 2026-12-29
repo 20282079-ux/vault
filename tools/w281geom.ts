@@ -1,12 +1,43 @@
+import { createCanvas } from '@napi-rs/canvas';
 import { VaultSim, C } from '../src/sim';
 import { buildRig, resetDrawLimit, HEAD_TUNE } from '../src/rig';
+import { Renderer, type SceneExtras } from '../src/render';
 import { polePath, poleTop } from '../src/pole';
 const DT=1/240;
 export type V={x:number,y:number};
 export type GeoRow={
   t:number; chest:V; pelvis:V; midS:V; shN:V; shF:V; elN:V; elF:V; haN:V; haF:V;
   hipN:V; hipF:V; knN:V; knF:V; pole:V[]|null; handX:number; trunk:number;
-  solverOx:number; solverOy:number; bar:number;
+  solverOx:number; solverOy:number; bar:number; stage:string;
+};
+// W.316: the DRAWN chain rows (renderer prevJoints, 60 Hz): the chest is the
+// drawn pole chest (poleChestTgt) and the arms are the drawn arms, so the
+// head plan's clearance is measured where the head and the arm really are.
+export const collectGeoDrawn=(bar=4.9):GeoRow[]=>{
+  const W=840,H=760;
+  (globalThis as any).window={devicePixelRatio:1,innerWidth:W,innerHeight:H,addEventListener(){},removeEventListener(){}};
+  C.BAR_H=bar; HEAD_TUNE.auth=false; HEAD_TUNE.cap=0; resetDrawLimit();
+  const canvas=createCanvas(W,H); const rend=new Renderer(canvas as any); rend.W=W; rend.H=H; rend.dpr=1;
+  const extras:SceneExtras={rings:[],trail:[],flash:0,resultFade:0,intro:0,slow:0};
+  const sim=new VaultSim() as any; sim.reset(); sim.runQ=1; sim.plantQ=1;
+  let swung=false,turned=false,k=0; const rows:GeoRow[]=[];
+  while(sim.time<18){
+    if(sim.stage==='pole'){
+      if(!swung&&sim.stageTime>=C.SWING_IDEAL){swung=true;sim.swing();}
+      if(!turned&&sim.stageTime>=C.TURN_IDEAL){turned=true;sim.turn();}
+    }
+    sim.step(DT); k++;
+    if(sim.stage==='air'||sim.stage==='done'||sim.stage==='land') break;
+    if(k%4!==0) continue;
+    const f=sim.frame();
+    const pg={x:f.root.x,y:f.root.y+0.25};
+    rend.draw(f,{x:pg.x-0.02,y:pg.y+0.05,scale:H/2.05,shake:0},extras);
+    const j=(rend as any).prevJoints;
+    if(f.stage!=='pole'&&f.stage!=='run') continue;
+    const pole=(()=>{ if(!f.tip||!f.poleHand) return null; const top=poleTop(f.tip,f.poleHand,f.bend,C.POLE_ABOVE,8).filter((pp:any)=>pp.y>=f.poleHand!.y-1e-9); const arc=polePath(f.tip,f.poleHand,f.bend,48).pts; return [...arc,...(top.length?top.slice(1):[])]; })();
+    rows.push({t:f.phaseTime,stage:f.stage,chest:j.chest,pelvis:j.pelvis,midS:{x:(j.shoulderN.x+j.shoulderF.x)/2,y:(j.shoulderN.y+j.shoulderF.y)/2},shN:j.shoulderN,shF:j.shoulderF,elN:j.elbowN,elF:j.elbowF,haN:j.handN,haF:j.handF,hipN:j.hipN,hipF:j.hipF,knN:j.kneeN,knF:j.kneeF,pole,handX:f.poleHand?.x??0,trunk:Math.atan2(j.chest.y-j.pelvis.y,j.chest.x-j.pelvis.x),solverOx:j.head.x-j.chest.x,solverOy:j.head.y-j.chest.y,bar});
+  }
+  return rows;
 };
 export const collectGeo=(bar=4.9):GeoRow[]=>{
   C.BAR_H=bar; HEAD_TUNE.auth=false; HEAD_TUNE.cap=0; resetDrawLimit();
@@ -22,7 +53,7 @@ export const collectGeo=(bar=4.9):GeoRow[]=>{
     if(sim.stage!=='pole') continue;
     const rig=buildRig(f); const j=rig.j as any;
     const pole=(()=>{ if(!f.tip||!f.poleHand) return null; const top=poleTop(f.tip,f.poleHand,f.bend,C.POLE_ABOVE,8).filter((pp:any)=>pp.y>=f.poleHand!.y-1e-9); const arc=polePath(f.tip,f.poleHand,f.bend,48).pts; return [...arc,...(top.length?top.slice(1):[])]; })();
-    rows.push({t:f.phaseTime,chest:j.chest,pelvis:j.pelvis,midS:{x:(j.shoulderN.x+j.shoulderF.x)/2,y:(j.shoulderN.y+j.shoulderF.y)/2},shN:j.shoulderN,shF:j.shoulderF,elN:j.elbowN,elF:j.elbowF,haN:j.handN,haF:j.handF,hipN:j.hipN,hipF:j.hipF,knN:j.kneeN,knF:j.kneeF,pole,handX:f.poleHand?.x??0,trunk:Math.atan2(j.chest.y-j.pelvis.y,j.chest.x-j.pelvis.x),solverOx:j.head.x-j.chest.x,solverOy:j.head.y-j.chest.y,bar});
+    rows.push({t:f.phaseTime,stage:'pole',chest:j.chest,pelvis:j.pelvis,midS:{x:(j.shoulderN.x+j.shoulderF.x)/2,y:(j.shoulderN.y+j.shoulderF.y)/2},shN:j.shoulderN,shF:j.shoulderF,elN:j.elbowN,elF:j.elbowF,haN:j.handN,haF:j.handF,hipN:j.hipN,hipF:j.hipF,knN:j.kneeN,knF:j.kneeF,pole,handX:f.poleHand?.x??0,trunk:Math.atan2(j.chest.y-j.pelvis.y,j.chest.x-j.pelvis.x),solverOx:j.head.x-j.chest.x,solverOy:j.head.y-j.chest.y,bar});
   }
   return rows;
 };
@@ -33,23 +64,28 @@ export const FOAM=C.MAT_TOP;
 export const smc=(u:number)=>{const v=Math.max(0,Math.min(1,u));return v*v*(3-2*v)};
 export const CAP=(tp:number)=>0.05+0.10*(smc((tp-0.86)/0.06)-smc((tp-0.98)/0.02));
 // hard clearances; returns null if ok else reason string
-export const checkOffset=(g:GeoRow,ox:number,oy:number,margin=1):{ok:boolean,reason?:string,pen?:number}=>{
+export const checkOffset=(g:GeoRow,ox:number,oy:number,margin=1,armMin=0.116):{ok:boolean,reason?:string,pen?:number}=>{
   const head={x:g.chest.x+ox,y:g.chest.y+oy};
   const tp=g.t;
   const d=Math.hypot(ox,oy);
-  if(d>0.4005||d<0.064) return {ok:false,reason:'reach'};
+  if(d>0.401||d<0.064) return {ok:false,reason:'reach'};
   const hh=Math.min(Math.hypot(head.x-g.haN.x,head.y-g.haN.y),Math.hypot(head.x-g.haF.x,head.y-g.haF.y));
-  let hhFloor=0.262;
-  if(tp>=0.62-1e-9&&tp<=0.90+1e-9) hhFloor=0.082;
-  if(tp>=0.90-1e-9&&tp<=1.05+1e-9) hhFloor=0.252;
-  if(hh<0.164) return {ok:false,reason:'capsule'};
+  let hhFloor=0.26;
+  if(tp>=0.62-1e-9&&tp<=0.90+1e-9) hhFloor=0.08;
+  if(tp>=0.90-1e-9&&tp<=1.05+1e-9) hhFloor=0.25;
+  if(hh<0.16) return {ok:false,reason:'capsule'};
   if(hh<hhFloor) return {ok:false,reason:'hand'};
   const torso=Math.min(segD(head,g.pelvis,g.chest),segD(head,g.chest,g.midS));
   if(torso<0.14+0.003*margin) return {ok:false,reason:'torso'};
   const sho=Math.min(Math.hypot(head.x-g.shN.x,head.y-g.shN.y),Math.hypot(head.x-g.shF.x,head.y-g.shF.y));
   if(sho<0.06+0.003*margin) return {ok:false,reason:'shoulder'};
-  const arm=Math.min(segD(head,g.shN,g.elN),segD(head,g.elN,g.haN),segD(head,g.shF,g.elF),segD(head,g.elF,g.haF));
-  if(arm<0.01+0.003*margin) return {ok:false,reason:'arm'};
+  // W.316: the NEAR arm floor is the drawnheadarm clearance: pen <= 0.03 m
+  // with the head radius 0.112 and the arm capsule radius 0.034 -> the head
+  // centre to the near-arm bone chord must be >= 0.116 m (was 0.013).
+  const armN=Math.min(segD(head,g.shN,g.elN),segD(head,g.elN,g.haN));
+  if(armN<armMin) return {ok:false,reason:'armN'};
+  const armF=Math.min(segD(head,g.shF,g.elF),segD(head,g.elF,g.haF));
+  if(armF<0.01+0.003*margin) return {ok:false,reason:'armF'};
   // invert crown: head below pelvis >=0.62 + margin in 0.6286..0.8082 (CLK=.898)
   if(tp>=0.70*0.898-1e-9&&tp<=0.90*0.898+1e-9){
     const hipMid={x:(g.hipN.x+g.hipF.x)/2,y:(g.hipN.y+g.hipF.y)/2};
