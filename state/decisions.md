@@ -1,5 +1,9 @@
 # decisions
 
+## W.307 (2026-12-29) — drawn near landing arm reaches its pose by land 0.20 (base 4c11a33 = W.306, branch w307-drawn-land-arm)
+- The lag was the W.171 guard state, not the pose: `prevArms.hn/hf` was never written in the air stage, so the first land frame compared the hand against the pole's last hand. Fixed in `src/rig.ts` by writing the air's drawn hand/root every air frame. Named cap: OLD 0.10 m per drawn frame against the stale pole hand -> NEW 0.10 m per drawn frame against the air's last drawn hand (the seam pose). Safe: the cap still limits land hand motion to 0.10 m/frame; only the stale reference is replaced; run and pole are untouched.
+- `src/landpose.ts` not edited (the pose table already holds on 0.15-0.40; the drawn chain now matches it from land frame 1). New gate `tools/drawnlandarm.ts` reads the Renderer chain; gate rule is the W.306 pose rule on the screen: elbow at/below shoulder 0.20-0.40, near bearing step <= 5 deg 0.15-0.40.
+
 ## W.306 (2026-12-29) — landing near arm at or below its shoulder (base 8889aa2 = W.304, branch w306-land-near)
 - `src/landpose.ts` near `HXN/HYN` rows k = 5..42: dip on the +1 side k = 5..8 then straighten; side flip at k 9->10 (land 0.1833) instead of 8->9 so the flip forearm step stays 3.45 deg (limit 5) with the bend dip before it. Rows k = 0..4 (parked hand near the head) unchanged.
 - Owner's near-arm rule moved in the two gate tools (named): landelbow + catchshape near elbow OLD at/above shoulder 0.10-0.40 -> NEW at/below shoulder 0.15-0.40; catchshape elbow mutant moved to elbow above at 0.2-0.4. Nothing else moved.

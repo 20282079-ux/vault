@@ -6538,6 +6538,21 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
 
     }
+  // W.307: the W.171 guard's last-hand state (`hn/hf`) must follow the DRAWN
+  // air hand. The guard skips the air stage (the air arm cap owns the hand),
+  // so its state stayed at the last pole frame: the first land frame measured
+  // the land hand against the pole hand (~1 m ahead of the body) and the 0.10 m
+  // cap dragged the drawn near hand from there to the land pose over ~0.30 s,
+  // different at each bar. Store the air's own drawn hand and root every air
+  // frame, so the first land frame compares with the air's last drawn hand (the
+  // seam pose). The cap itself is unchanged: 0.10 m per drawn frame, in the
+  // body's frame. Run and pole stay as they were.
+  if (prevArms && f.stage === 'air') {
+    prevArms.hn = { x: joints.handN.x, y: joints.handN.y };
+    prevArms.hf = { x: joints.handF.x, y: joints.handF.y };
+    prevArms.hnRoot = { x: f.root.x, y: f.root.y };
+    prevArms.hfRoot = { x: f.root.x, y: f.root.y };
+  }
   const rigOut: Rig = {
     j: joints,
     up: trunkUp,

@@ -1,5 +1,10 @@
 # progress (append only)
 
+## W.307 (2026-12-29) — drawn near landing arm reaches its pose by land 0.20 (base 4c11a33 = W.306, branch w307-drawn-land-arm)
+- `src/rig.ts` end of buildRig: the air stage now stores its drawn hand and root in the W.171 guard state (`prevArms.hn/hf/hnRoot/hfRoot`). Before, that state stayed at the last pole frame, so the first land frame's 0.10 m cap dragged the drawn near hand ~1 m from the pole hand to the land pose over ~0.30 s, differently at each bar. Cap value unchanged (OLD 0.10 m -> NEW 0.10 m per drawn frame, body frame); only the compared hand changed (pole hand -> air seam hand). No other cap/window/seam/budget/throttle/bar weight moved; `src/landpose.ts` untouched; parked land 0.05 hand stays.
+- New gate `tools/drawnlandarm.ts` (npm run drawnlandarm, Renderer chain `rend.prevJoints`): before FAIL 15, after PASS. Near elbow at/below its shoulder 0.183-0.400 cm after (all bars): -2.10 / -3.32 / -4.45 / -5.46 / -6.18 / -7.72 / -8.43 / -8.65; before at 4.90 +10.7 / +9.2 / +5.2 / +1.1 / -3.2 / -7.7 / -8.4 / -8.6. Worst 0.15-0.40 bearing step after: 2.18 / 3.45 / 2.04 deg (before up to 16.7 / 24.7 / 16.1).
+- 69 gates vs W.306: all rc equal, 68 texts identical, paintcheck timing only. w178glitch 556 identical (no new line). tsc 0; build PASS. Stills `shots/w307/` before/after 4.90 and 4.60 at 0.20 and 0.30.
+
 ## W.306 (2026-12-29) — landing near arm at or below its shoulder (base 8889aa2 = W.304, branch w306-land-near)
 - `src/landpose.ts` near `HXN/HYN` rows k = 5..42 rebuilt; side flip k 8->9 to 9->10 (land 0.1833); dip on the +1 side k = 5..8 (176.2/173.0/171.2/172.8 deg interior), straightening 174.8/177.4/178.7/179.0 at k = 8..11; rest 170.25 deg by k = 42. Chord 0.6188-0.6200 m.
 - Elbow above its shoulder, before -> after (all four bars): 0.15 +0.15 -> -2.04; 0.183 +4.04 -> -2.10; 0.20 +3.73 -> -3.32; 0.30 +1.88 -> -7.72; 0.40 +0.02 -> -8.65 cm. Bearing step max 0.15..0.40: shoulder 4.90 -> 2.18, elbow 6.35 -> 3.45, hand 0.55 -> 2.04 deg.
