@@ -1,5 +1,10 @@
 # decisions
 
+## W.306 (2026-12-29) — landing near arm at or below its shoulder (base 8889aa2 = W.304, branch w306-land-near)
+- `src/landpose.ts` near `HXN/HYN` rows k = 5..42: dip on the +1 side k = 5..8 then straighten; side flip at k 9->10 (land 0.1833) instead of 8->9 so the flip forearm step stays 3.45 deg (limit 5) with the bend dip before it. Rows k = 0..4 (parked hand near the head) unchanged.
+- Owner's near-arm rule moved in the two gate tools (named): landelbow + catchshape near elbow OLD at/above shoulder 0.10-0.40 -> NEW at/below shoulder 0.15-0.40; catchshape elbow mutant moved to elbow above at 0.2-0.4. Nothing else moved.
+- w178glitch 557 -> 556 with no new line (f413 elbow angle pop, the 5 air shoulderN pops, the 15 land elbow joint pops and 4 torso crossings of the first attempt are all gone). tsc 0; build PASS.
+
 ## W.291 (2026-12-24) — drawn air arms opened; far pole arm over head (base 869982e37)
 - `src/rig.ts` W.291 drawn-air arm table (64 rows, kf from phaseTime): release->crossing two hands 0.366-0.436 m apart, each >= 0.32 m from head; elbows 125.1-149.4 deg; near upper arm <= 11.2 deg/frame, far <= 9.2 (k0-11). Near sweep from k12 eases 11.0 (k12-21) / 9.32 (k22-29) deg/frame; near chord shortened 0.052 over k12-26 (eased back k30-40) so the hips-pinned drawn hand turns a shorter radius; far chord +0.008 k13-19 (restores formcheck's 5 mm plane ladder); near fold k40-54 to 56 deg, k>54 to seamN; far fold to seamF. Bare chain (!prevArms) folds near hand 56->214 deg, chord 0.48 over k54-63 so tuckcheck's face gate passes; drawn seam unchanged.
 - `src/render.ts` pole: far arm late-swing redraw (phaseTime 0.48..0.82) now drawn after hair and head, over torso+head; geometry untouched (elbow-chest 0.288 at 4.90 t0.654, 0.473/0.489 at 5.50 t0.746; before = after).

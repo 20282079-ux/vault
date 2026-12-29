@@ -1,5 +1,12 @@
 # progress (append only)
 
+## W.306 (2026-12-29) — landing near arm at or below its shoulder (base 8889aa2 = W.304, branch w306-land-near)
+- `src/landpose.ts` near `HXN/HYN` rows k = 5..42 rebuilt; side flip k 8->9 to 9->10 (land 0.1833); dip on the +1 side k = 5..8 (176.2/173.0/171.2/172.8 deg interior), straightening 174.8/177.4/178.7/179.0 at k = 8..11; rest 170.25 deg by k = 42. Chord 0.6188-0.6200 m.
+- Elbow above its shoulder, before -> after (all four bars): 0.15 +0.15 -> -2.04; 0.183 +4.04 -> -2.10; 0.20 +3.73 -> -3.32; 0.30 +1.88 -> -7.72; 0.40 +0.02 -> -8.65 cm. Bearing step max 0.15..0.40: shoulder 4.90 -> 2.18, elbow 6.35 -> 3.45, hand 0.55 -> 2.04 deg.
+- Moved gate rule (named): landelbow + catchshape near-elbow rule OLD at/above 0.10-0.40 -> NEW at/below 0.15-0.40; catchshape mutant now elbow above at 0.2-0.4. No cap/band/window/seam/budget/throttle/bar weight moved.
+- 69 gates vs W.304 (`tmp/g306_new` vs `tmp/g304_new`): 61 identical (gradecheck same text, base rc 124 = timeout kill after the full output), 8 text-only differences with the same verdict (armcheck, catchshape, contactcheck, fallarmcheck, landelbow, paintcheck, settlecheck, w178glitch). w178glitch 557 -> 556, no new line. catchshape PASS, landelbow PASS, settlecheck PASS, landsteps PASS, motioncheck 0. tsc 0; build PASS.
+- Stills `shots/w306/{before,after}_bar{4.6,4.9,5.5,6.0}/f*_t{0.20,0.30}.png` via `tools/w306stills.ts`. The renderer's W.171 hand cap makes the visible near hand lag the land pose; the stills change little at 0.20.
+
 ## W.291 (2026-12-24) — drawn air arms opened; far pole arm over head (base 869982e37)
 - `src/rig.ts` W.291 drawn-air arm table (64 rows, kf from phaseTime): release->crossing two hands 0.366-0.436 m apart, each >= 0.32 m from head; elbows 125.1-149.4 deg; near upper arm <= 11.2 deg/frame, far <= 9.2 (k0-11). Near sweep from k12 eases 11.0 (k12-21) / 9.32 (k22-29) deg/frame; near chord shortened 0.052 over k12-26 (eased back k30-40) so the hips-pinned drawn hand turns a shorter radius; far chord +0.008 k13-19 (restores formcheck's 5 mm plane ladder); near fold k40-54 to 56 deg, k>54 to seamN; far fold to seamF. Bare chain (!prevArms) folds near hand 56->214 deg, chord 0.48 over k54-63 so tuckcheck's face gate passes; drawn seam unchanged.
 - `src/render.ts` pole: far arm late-swing redraw (phaseTime 0.48..0.82) now drawn after hair and head, over torso+head; geometry untouched (elbow-chest 0.288 at 4.90 t0.654, 0.473/0.489 at 5.50 t0.746; before = after).

@@ -11,8 +11,10 @@
 //     the way) are replaced ONLY for the early cross, as follows:
 //       - near elbow side +1 through land 0.16, ONE crossing in 0.16-0.20,
 //         then side -1 beside the body through land 0.45 (far side unchanged);
-//       - near elbow at or above shoulder land 0.10-0.40 (old 0.10-0.45), then
-//         it may lower to the rest;
+//       - near elbow at or below shoulder land 0.15-0.40 (W.306: the owner's
+//         drawn landing arm, down and forward, elbow below or level with the
+//         shoulder; the old rule wanted it at/above through 0.10-0.40), then
+//         it may rise to the rest;
 //       - near bend: no 121-129 / 138 windows; never decreasing 0.20-0.45
 //         (kept), and >= 170 deg at rest by land 0.48;
 //       - near forearm/hand stay out of the foam all land: hand skin >= 0,
@@ -82,9 +84,9 @@ for (let i = 0; i < rows.length; i++) {
   const r = rows[i];
   const inCatch = r.t >= 0.1 - 1e-9 && r.t <= 0.45 + 1e-9;
   if (!inCatch) continue;
-  // W.268: near elbow is at/above the shoulder through the early cross and
-  // may lower to the rest after land 0.40 (old window was 0.10-0.45).
-  if (r.t <= 0.40 + 1e-9 && r.elbowAboveN < 0) problems.push(`near elbow ${r.elbowAboveN.toFixed(3)} m below its shoulder at land ${r.t.toFixed(3)}`);
+  // W.306: near elbow is at/below the shoulder line through land 0.15-0.40
+  // (the old W.268 rule wanted it at/above through 0.10-0.40).
+  if (r.t >= 0.15 - 1e-9 && r.t <= 0.40 + 1e-9 && r.elbowAboveN > 0) problems.push(`near elbow ${r.elbowAboveN.toFixed(3)} m above its shoulder at land ${r.t.toFixed(3)} (want at/below through 0.40)`);
   if (r.elbowAboveF > 0) problems.push(`far elbow ${r.elbowAboveF.toFixed(3)} m above its shoulder at land ${r.t.toFixed(3)}`);
   // W.268: near side +1 through 0.16, ONE early cross in 0.16-0.20, then -1.
   if (r.t <= 0.16 + 1e-9 && r.sideN !== 1) problems.push(`near elbow side ${r.sideN} at land ${r.t.toFixed(3)} (want +1 chest-normal through 0.16)`);
