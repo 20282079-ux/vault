@@ -1122,3 +1122,9 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 
 ## W.310 fault #4 air legs (option 1), base 462118f, branch w308-drawn-audit
 - No `src/` change. 7 candidates tested with a temporary W310 override (removed). All fail the airfootcheck limits on 4.60/4.90 (best was D0 flat tables: 4.60 sep 0.416, above 0.124; 5.50 sep 0.292). Root cause named: drawn near hip stub 28.5 deg behind at the release (pole cap 2.9 deg/row), air stub cap 7.2 deg/row vs FK roll 7 deg/row -> near thigh held up, dTh -24.2 deg; the air tables do not reach the drawn legs. `tools/drawnairfeet.ts` snap fact added. tsc 0, build ok, w178glitch 556 identical, drawnlandarm PASS, airfootcheck FAIL 2. Stills shots/w310/{before,after}.
+
+## W.311 drawn hip-stub pole rate + air leg re-time — no change kept (base 55f94c0 / 4ad3e4b)
+- Rate sweep for the drawn hip stub cap (hipN/hipF only): 3.1..3.6 -> 4.60 far-above 0.352/0.296/0.266/0.197/0.145/0.127 (limit 0.12); 3.65 -> 4.60 stub gap 2.3 deg; 3.70 -> gap 0.7/0.0/0.0/0.0, air feet within limits with the spread-sweep re-time.
+- Air leg re-times: spread FLIGHT_HIP/FLIGHT_KNEE + legClock give-up 0 (greens drawnairfeet/airfootcheck/anklecheck; airlegcheck needs the late thigh keys 0.82 +2 / 0.90 -12 / 0.96 0 / 1 -8). Stronger late thigh wiggle breaks anklecheck (7.4 deg/frame at 1.469).
+- Decision: revert. This is the stub rate 3.7 alone: w178glitch 578 (base 556). Fast 59 on the best candidate: only airfootcheck (splay mutant relocation mis-fire, reverted) and w178glitch differ from base; turncheck passes (text numbers drift 0.01).
+- Files: state/{decisions,now,progress}.md updated; no src change; no commit to src.
