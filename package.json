@@ -19,6 +19,8 @@
     "catchshape": "tsx tools/catchshape.ts",
     "landelbow": "tsx tools/landelbow.ts",
     "drawnlandarm": "tsx tools/drawnlandarm.ts",
+    "drawnheadarm": "tsx tools/drawnheadarm.ts",
+    "drawnairfeet": "tsx tools/drawnairfeet.ts",
     "airarmcheck": "tsx tools/airarmcheck.ts",
     "landknee": "tsx tools/landknee.ts",
     "anatomy": "tsx tools/anatomy.ts",
