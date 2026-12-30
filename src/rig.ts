@@ -580,6 +580,7 @@ export const armAimW = (t: number): number => smoothstep(Math.max(0, Math.min(1,
  *  (the arch chest cNow plus the hang's root offset (tgt - cNow) * armHangW)
  *  and the drawn root (pose root plus the same offset). ONE definition: the
  *  rig's hang block and the sim's let-go arc both read this. */
+export const ORBIT_R = 0.14; // W.372: min drawn hang chest to top hand, tall bars
 export function poleHang(f: Frame): { chest: Vec; root: Vec } | null {
   if (f.stage !== 'pole' || !f.handTop || !f.handLow) return null;
   const wA = armHangW(f.phaseTime);
@@ -590,7 +591,12 @@ export function poleHang(f: Frame): { chest: Vec; root: Vec } | null {
   const cl = Math.hypot(cx, cy) || 1;
   const dir = { x: cx / cl, y: cy / cl };
   const cNow = { x: f.root.x + up.x * 0.01 + dir.x * 0.321, y: f.root.y + up.y * 0.01 + dir.y * 0.321 };
-  if (wA <= 0) return { chest: cNow, root: { x: f.root.x, y: f.root.y } };
+  let chest: Vec;
+  let root: Vec;
+  if (wA <= 0) {
+    chest = cNow;
+    root = { x: f.root.x, y: f.root.y };
+  } else {
   const HT = f.handTop;
   const path = polePath(f.tip, f.handTop, f.bend, 4096);
   const HL = f.phaseTime > 0.85 ? polePointOn(path, 1 - C.GRIP_GAP / path.len) : f.handLow;
@@ -608,10 +614,24 @@ export function poleHang(f: Frame): { chest: Vec; root: Vec } | null {
   const yn = h1 * (1 - sCross) - h2 * sCross;
   const xt = -wc * Math.sin(Math.PI * sCross);
   const tgt = { x: mx + nx * yn + tx * xt, y: my + ny * yn + ty * xt };
-  return {
-    chest: { x: cNow.x + (tgt.x - cNow.x) * wA, y: cNow.y + (tgt.y - cNow.y) * wA },
-    root: { x: f.root.x + (tgt.x - cNow.x) * wA, y: f.root.y + (tgt.y - cNow.y) * wA },
-  };
+  chest = { x: cNow.x + (tgt.x - cNow.x) * wA, y: cNow.y + (tgt.y - cNow.y) * wA };
+  root = { x: f.root.x + (tgt.x - cNow.x) * wA, y: f.root.y + (tgt.y - cNow.y) * wA };
+  }
+  // W.372: tall bars only: keep the drawn hang chest >= ORBIT_R from the top hand
+  // through the invert, along the same chest->hand line (distance only, the chest
+  // keeps its direction relative to the grip). Ramped in 0.80..0.88, out 1.05..1.13.
+  const wOrb = C.BAR_H >= 5.2 ? smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.80) / 0.08))) * (1 - smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 1.00) / 0.12)))) : 0;
+  if (wOrb > 0) {
+    const HT2 = f.handTop;
+    const vx = chest.x - HT2.x, vy = chest.y - HT2.y;
+    const d2 = Math.hypot(vx, vy);
+    if (d2 > 1e-6 && d2 < ORBIT_R) {
+      const k = ((ORBIT_R - d2) / d2) * wOrb;
+      chest = { x: chest.x + vx * k, y: chest.y + vy * k };
+      root = { x: root.x + vx * k, y: root.y + vy * k };
+    }
+  }
+  return { chest, root };
 }
 /** W.334: the drawn far shoulder joint on the drawn torso: the hang chest plus
  *  the 0.169 m chest circle toward the torso's own far shoulder direction
