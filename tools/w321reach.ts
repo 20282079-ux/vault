@@ -16,7 +16,8 @@ for (let bi = 0; bi < NB; bi++) {
   }
 }
 const wrap = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
-const L0 = (3.5 * RAD) / 4;
+const RATE = Number(process.env.W322_RATE || 0.875);
+const L0 = RATE * RAD;
 const buf = readFileSync('tmp/w321_states.bin');
 const nRows = buf.readInt32LE(4), nBits = Math.ceil(NN / 8), rowBytes = NN + nBits;
 const geo = JSON.parse(readFileSync('tmp/w316_geo2.json', 'utf8')) as { bare: any[] };
@@ -39,7 +40,10 @@ const okRow = (r: number) => {
 // seed: the drawn plant pose
 const st = JSON.parse(readFileSync('tmp/w316_geo2.json', 'utf8')).start as { ox: number; oy: number }[];
 let sx = 0, sy = 0; for (const s of st) { sx += s.ox; sy += s.oy; } sx /= st.length; sy /= st.length;
-const dseed = Math.hypot(sx, sy);
+const dArg = Number(process.argv[4] || 0), psiArg = Number(process.argv[5] || 0);
+const psi0 = psiArg ? (psiArg * Math.PI) / 180 : Math.atan2(sy, sx);
+const dseed = dArg || Math.hypot(sx, sy);
+if (dArg) { sx = dseed * Math.cos(psi0); sy = dseed * Math.sin(psi0); }
 const beta = Math.acos(Math.max(-1, Math.min(1, (dseed * dseed - RN * RN - RH * RH) / (2 * RN * RH))));
 const al = Math.asin(Math.max(-1, Math.min(1, (RH * Math.sin(beta)) / dseed)));
 const tn0 = Math.atan2(sy, sx) + al, th0 = tn0 - beta;
@@ -56,9 +60,9 @@ for (let r = 0; r < nRows; r++) {
     for (let i = 0; i < NN; i++) {
       if (!cur[i]) continue;
       const bi = Math.floor(i / NP), pi = i % NP;
-      for (let db = -3; db <= 3; db++) {
+      for (let db = -4; db <= 4; db++) {
         const bj = bi + db; if (bj < 0 || bj >= NB) continue;
-        for (let dp = -3; dp <= 3; dp++) {
+        for (let dp = -4; dp <= 4; dp++) {
           const pj = ((pi + dp) % NP + NP) % NP, q = bj * NP + pj;
           if (!ok[q] || nxt[q]) continue;
           if (Math.abs(wrap(TND[q] - TND[i])) > L0 + 1e-9 || Math.abs(wrap(THD[q] - THD[i])) > L0 + 1e-9) continue;
@@ -76,7 +80,7 @@ for (let r = 0; r < nRows; r++) {
   if (inCrown) { const ok = okRow(r); const br = bareByK.get(k) || [];
     for (let i = 0; i < NN; i++) { if (!ok[i]) continue; let cm = 9; for (const g of br) cm = Math.min(cm, (g.hipN.y + g.hipF.y) / 2 - (g.chest.y + OY[i])); if (cm >= 0.62 + 0.004) crownOK++; }
     for (let i = 0; i < NN; i++) if (cur[i]) { let cm = 9; for (const g of br) cm = Math.min(cm, (g.hipN.y + g.hipF.y) / 2 - (g.chest.y + OY[i])); if (cm > maxCrownReach) maxCrownReach = cm; } }
-  if (r % 6 === 0 || (r >= 130 && r <= 160)) {
+  if (r % 6 === 0 || (r >= 140 && r <= 156)) {
     let n = 0, lo = 1e9, hi = -1, oylo = 1e9, oyhi = -1e9;
     for (let i = 0; i < NN; i++) if (cur[i]) { n++; const pi = i % NP; if (pi < lo) lo = pi; if (pi > hi) hi = pi; if (OY[i] < oylo) oylo = OY[i]; if (OY[i] > oyhi) oyhi = OY[i]; }
     console.log(`r ${r} k ${k} t ${tp.toFixed(3)} reach ${n} psi ${n ? (lo / 4).toFixed(1) + '..' + (hi / 4).toFixed(1) : '-'} oy ${n ? oylo.toFixed(2) + '..' + oyhi.toFixed(2) : '-'}${inCrown ? ` crownOK ${crownOK} maxCrownReach ${maxCrownReach.toFixed(3)}` : ''}`);
