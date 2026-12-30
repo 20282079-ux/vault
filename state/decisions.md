@@ -587,3 +587,9 @@ is not lowered. motioncheck pops stay at 2.
 - The air seam row at negative stageTime is drawn as the pole's last drawn pose translated with the pelvis (buildRig, after the seam leg walk): fixes the chest 39 deg and neck 59 deg one-frame step at 5.50 f356 without a limiter.
 - motioncheck's joint limit sees the tick-held 60 Hz drawn rig (240 Hz samples): a 60 Hz drawn head step over 12 cm relative to the hip midpoint fails it. The drawn air head step is already 10.9 cm at 4.90 f361, so the low-bar nod must be finished before the pike opening (0.20 s) to pass motioncheck.
 - w178glitch angle-pop rule: step > 6 deg AND > 4x the f-30..f+30 median (step excluded). The low-bar nod at 36 deg makes 7-9 deg neck steps at f354-f356 on 4.60 and lifts the f351 9.99 step over the ratio on 4.60.
+
+## W.381 decisions
+- Low-bar nod = pure function of the air frame index k (phaseTime*60/1.6), built as the integral of a bounded per-frame rate (<= 5 deg), not a time window: no state, same pose at 60/120/240 Hz builds, and w178 can never see a nod step over 5 deg.
+- 4.60 f351: the rate cap (5 deg) is the most a rate-bounded nod can cancel of the natural 9.99 deg step, leaving 4.99 (below w178's 6 deg floor); the neck angle at f351 lands 137.49 vs 135.50 at f350.
+- The nod profile was shaped so the nod is complete by k=7 (tp 0.196) before the drawn air's own head step peaks at f358/f361 (11.6/10.9 cm) so motioncheck stays under 12 cm; the fade is capped at 4 deg/frame for the same reason.
+- w178's angle-pop rule (step > 6 deg and > 4x the f-30..f+30 median) means the nod's extra steps can shift which natural ~6 deg steps are flagged: 4.90 swaps f361/f362 for f350 pole + f379 (net 0); 4.60 keeps identical.
