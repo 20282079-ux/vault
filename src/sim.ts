@@ -461,11 +461,13 @@ function poleFoldOffset(t: number): { x: number; y: number } {
 // W.252: the drawn lower-hand let-go eases its travel slower through the
 // middle of the release so the far hand and elbow stay within 0.06 m/frame of
 // the far shoulder; the derivative profile is normalized and zero at both ends.
+/** W.332: rate cap on the DRAWN let-go hand path: metres per 1/60 s. */
+const CAP_LET_GO = 0.195;
 const LET_GO_U = [0, 0.08, 0.25, 0.5, 0.65, 0.75, 0.82, 0.88, 0.92, 0.96, 1];
-// W.331: flatter profile (peak 1.0, was 1.65): with the unwrapped arc (no side
-// flip) the far hand no longer teleports; its largest step is 0.19 m a frame
-// on 5.5 and 0.24 m on 6.0 (base 0.87 and 0.39).
-const LET_GO_D = [0, 0.7, 0.95, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.7, 0];
+// W.332: slower in the middle of the turn, faster at the end (base's late
+// peak softened): with the unwrapped arc and the drawn-hand cap the far hand
+// stays at or near base on every bar.
+const LET_GO_D = [0, 0.7, 0.9, 0.85, 0.85, 1.0, 1.2, 1.5, 0.5, 0.25, 0];
 const LET_GO_TOTAL = (() => {
   let a = 0;
   for (let i = 0; i < LET_GO_U.length - 1; i++) a += ((LET_GO_D[i] + LET_GO_D[i + 1]) / 2) * (LET_GO_U[i + 1] - LET_GO_U[i]);
@@ -2426,6 +2428,12 @@ export class VaultSim {
    *  goes seat -> target without the old 0.60 m cap (the cap teleported the
    *  hand when the seat was further out than 0.60 m from the shoulder). */
   private lgDa: (number | null)[] = [null, null];
+  /** W.332: drawn let-go hand rate cap state (key 1): last output, the anchor
+   *  (the output at the previous distinct stageTime) and the two stage times. */
+  private lgOut: Vec | null = null;
+  private lgBase: Vec | null = null;
+  private lgTickT = 0;
+  private lgPrevT = 0;
   private letGoHand(seat: Vec, gf: Vec, fwd: Vec, up: Vec, stageTime: number, key: 0 | 1 = 0): Vec {
     const e = letGoEase(clamp((stageTime - 0.85) / 0.24, 0, 1));
     const R = 0.57;
@@ -6216,6 +6224,10 @@ export class VaultSim {
         } else {
           this.lgDa[0] = null;
           this.lgDa[1] = null;
+          this.lgOut = null;
+          this.lgBase = null;
+          this.lgTickT = 0;
+          this.lgPrevT = 0;
         }
         // W.229: THE RELEASED HAND STAYS CLEAR. The chest point is only 0.06 m
         // off the shaft while the body is still inverting, so the chest target
@@ -7969,7 +7981,34 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
           const g = gripShoulders(f.root, f.up, f.fwd, f.curl, twist, girdleAt(this.stageTime));
           const lo = letGoReleaseOffset(this.stageTime);
           const h = this.letGoHand(shaftLowPole, g.f, f.fwd, f.up, this.stageTime, 1);
-          f.handLow = { x: h.x + lo.x, y: h.y + lo.y };
+          const nx = h.x + lo.x;
+          const ny = h.y + lo.y;
+          // W.332: RATE CAP on the DRAWN let-go hand path only (this block feeds
+          // the drawn frame; the pose keeps its own uncapped handLow). The hand
+          // moves at most CAP_LET_GO (0.195 m) per 1/60 s toward its target (the
+          // arc plus the release offset).
+          // buildFrame runs several times at one stageTime, so the anchor is the
+          // last DISTINCT stageTime's output: repeated calls measure from it.
+          if (this.lgOut === null || this.stageTime < this.lgTickT - 1e-9) {
+            this.lgOut = { x: nx, y: ny };
+            this.lgBase = { x: nx, y: ny };
+            this.lgTickT = this.stageTime;
+            this.lgPrevT = this.stageTime;
+          } else {
+            if (this.stageTime > this.lgTickT + 1e-9) {
+              this.lgBase = { x: this.lgOut.x, y: this.lgOut.y };
+              this.lgPrevT = this.lgTickT;
+              this.lgTickT = this.stageTime;
+            }
+            const base = this.lgBase as Vec;
+            const dx = nx - base.x;
+            const dy = ny - base.y;
+            const L = Math.hypot(dx, dy);
+            const dtF = Math.min(8, Math.max(0.25, (this.lgTickT - this.lgPrevT) * 60));
+            const lim = CAP_LET_GO * dtF;
+            this.lgOut = L > lim ? { x: base.x + (dx / L) * lim, y: base.y + (dy / L) * lim } : { x: nx, y: ny };
+          }
+          f.handLow = { x: this.lgOut.x, y: this.lgOut.y };
         }
       }
     }

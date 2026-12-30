@@ -1161,3 +1161,9 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 - src/sim.ts: letGoHand helper (unwrapped sweep, first direction avoids the up/head direction, radius without cap), LET_GO_D flattened. src/rig.ts: hang (HL) uses the on-shaft seat after pole 0.85 (the released hand no longer drags the drawn body; motioncheck 0).
 - handF max pole step 4.6 0.134 / 4.9 0.118 / 5.5 0.194 / 6.0 0.241 (W.330 0.121/0.110/0.867/0.391). w178glitch 574. Gates pass; runcheck 10, airfootcheck 0.232, drawnairfeet 105; tsc clean; build OK (index-cVl2JgTE.js).
 - Open: elbowN f358 (near turn kf 2 + RN split), shoulderN f322-f334 (edge->aim blend + chest-grip dip at f325); not published.
+
+## W.332 (2026-12-30) far-hand target vs base; drawn-hand rate cap 0.195; w178glitch 582; not published
+- Base far-hand max step (pole): 4.6 0.121, 4.9 0.110, 5.5 0.867, 6.0 0.391. W.332: 4.6 0.130, 4.9 0.110, 5.5 0.195, 6.0 0.195.
+- src/sim.ts CAP_LET_GO 0.195 on the drawn let-go hand only; LET_GO_D = [0, 0.7, 0.9, 0.85, 0.85, 1.0, 1.2, 1.5, 0.5, 0.25, 0].
+- w178glitch 582 (36 new pops, 27 base pops gone); gates pass; drawnheadarm 258; runcheck 10; airfootcheck 0.232; drawnairfeet 105; tsc 0; build OK (index-DQCAFF2g.js).
+- Open: items 2-4 (pole shoulder steps, near turn kf 2 + RN split, shoulderN dip). Not published.
