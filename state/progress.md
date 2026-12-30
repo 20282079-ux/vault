@@ -1273,3 +1273,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.363 — far-arm branch continuity (P2W) is a no-op: base and hold stack unchanged. Arm pop probe: the pole pops are the near/top-grip arm (5.50 shoulderN 88.1 @f349, elbowN 67.8 @f343; 6.00 shoulderN 168.3 @f353, elbowN 67.1 @f352), far arm <= 30 deg. Nothing landed.
 
 ## W.364 — near-arm branch continuity (P2N) is a no-op too. Near-arm trace: hand target smooth (0.04-0.16 m/frame), shoulder fast (0.44 @f349 5.50, 0.63 @f353 6.00), chord collapses to 0.23-0.32 m -> elbow swings with the folding arm. Pops are the fast shoulder, not the arm IK. Nothing landed.
+
+## W.365 — chord floor 0.40 m (P3C, body shift + elbow re-solve): push up to 0.18 m/frame -> body pops and far-arm swing, w178 117/119/151/156. Not green. Floor needs the far-arm arc to follow the shifted body.
