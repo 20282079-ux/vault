@@ -1173,3 +1173,10 @@ Three levers on the full hold (P1F = armHangW fade removed) were built and measu
 - P1Z alone on the base (W362a): 15 gates green except w178 117/119/145/144 (5.50 140->145, 6.00 142->144, worse), drawnheadarm 266 (265); grip PASS, airarm PASS, motion 0, airfoot PASS, drawnairfeet 14. Not better than base -> not landed. Cause: in the pole the hand is pinned to the shaft, so capping the upper-arm step moves the hand off the shaft: POLECAP misses 0.012..0.44 m (5.50/6.00: arm 87 -> -181 deg, 14 -> 166 deg, 15 log lines) -> new arm pops instead.
 - P1Z + P1C + P1D4 (W362b): grip FAIL 1 (bottom hand 0.015 m from the shaft at 0.982 s), airarm PASS 12.72, motion 0, airfoot PASS, drawnairfeet 14, w178 115/121/145/143 (5.50 143->145, 6.00 138->143 with the cap), D 0.642 / 0.607 / 0.096 / 0.097. The cap does not absorb the pole pops, so P1X was not re-tried.
 - src left at c46931a; state notes pushed only.
+
+
+## W.363 (nothing landed; base c46931a, live index-CPgHOBPw.js, counts 117/119/140/142)
+- Branch-continuous far arm (piece P2W in tmp/pieces.py): in pole t > 0.85 the far elbow takes the IK solution nearest the previous frame's elbow (same bones as gripElbow, hand target untouched).
+- P2W alone on the base (W363a): all 15 gates identical to base (w178 117/119/140/142, drawnheadarm 265). P2W + P1C + P1D4 (W363b): identical to W360a on every bar (w178 115/121/143/138, grip FAIL 1, motion 0). P2W is a pure no-op: the far elbow never flips relative to the previous frame.
+- Arm pop probe tmp/armpop.ts (base, pole rows 0.80..1.12, worst per-frame step): 4.60 shoulderN 5.4, shoulderF 7.4, elbowN 6.7, elbowF 10.9; 4.90 6.7 / 8.0 / 7.8 / 11.3; 5.50 shoulderN 88.1 @f349 t1.046, shoulderF 14.8, elbowN 67.8 @f343 t0.946, elbowF 13.2; 6.00 shoulderN 168.3 @f353 t1.075, shoulderF 30.1 @f349, elbowN 67.1 @f352 t1.058, elbowF 10.5. The pops are the NEAR (top-hand) arm on the grip, not the far arm on the let-go arc: gripElbow's plant-side walk chasing the moving IK solution through the invert. Next: the same nearest-previous-elbow choice for elbowN/shoulderN in that window.
+- P1Z dropped (proven worse). src left at c46931a; state notes pushed only.

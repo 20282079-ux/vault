@@ -1269,3 +1269,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.361 — decouple tried two ways (P1X: base-fade arc -> grip PASS but pole arm pops f343-346 at 5.50/6.00, motion 8, w178 153/156; P1Y: longer drop -> no change). Best stack still P1C+P1D4 (grip FAIL 1, w178 115/121/143/138). Nothing landed.
 
 ## W.362 — pole-window arm cap P1Z: green alone but w178 117/119/145/144 (worse at 5.50/6.00; hand pulled off the shaft, misses up to 0.44 m). With P1C+d0.04: 115/121/145/143, grip still FAIL 1. Nothing landed.
+
+## W.363 — far-arm branch continuity (P2W) is a no-op: base and hold stack unchanged. Arm pop probe: the pole pops are the near/top-grip arm (5.50 shoulderN 88.1 @f349, elbowN 67.8 @f343; 6.00 shoulderN 168.3 @f353, elbowN 67.1 @f352), far arm <= 30 deg. Nothing landed.
