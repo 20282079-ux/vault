@@ -1060,6 +1060,10 @@ const frOf = (f: Frame): number => rowOf(poseT(f) * 60 - 1);
 const AIR_ROW_SEAM_T = 104 / 60;
 const airRowU = (f: Frame): number => 454 - 60 * (AIR_ROW_SEAM_T - f.phaseTime);
 void peekPoleChestDir;
+// W.383: the drawn air neck clamp's one carried value (see the air clamp block).
+let airTrunkLim: { tick: number; ang: number } | null = null;
+let airNeckLim: { tick: number; iL: number; clamped: number } | null = null;
+const AIR_NECK_RATE = (5.9 * Math.PI) / 180;
 let tickRig: { tick: number; stage: string; t: number; rig: Rig } | null = null;
 /** the first drawn row of a stage (no previous elbows yet): a bare build that a
  *  same-tick chain call reuses, so the row is the same at any draw cadence. */
@@ -2221,7 +2225,26 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
       // the bar after the pelvis; ease back to the native head offset by 0.55 s.
       const wHd = Math.max(0, Math.min(1, (f.phaseTime - 0.02) / 0.28)) * smoothstep(Math.max(0, Math.min(1, (0.65 - f.phaseTime) / 0.25)));
       const headT = torT + headOffDeg - 53.5 * wHd;
-      const tiltDeg = (torT - rawChest) * preW;
+      // W.383: THE DRAWN TRUNK TURNS AT MOST 6.0 DEG A 60 Hz FRAME. The blend
+      // of the native chest onto the W.270 trunk path (preW, 12 rows) peaks at
+      // 7.4 deg/frame at the crossing (4.60 f358, 4.90 f360, 5.50 f364, 6.00
+      // f367) because the native chest sits ~33-37 deg from the path there.
+      // Bound the drawn trunk angle (raw + tilt) to 6.0 deg/frame; the tilt
+      // then stays <= 1.5 deg behind the blend for a frame or two. The head is
+      // solved on the pelvis ray (unchanged); the chest/neck/shoulders follow
+      // the bounded tilt.
+      let tiltDeg = (torT - rawChest) * preW;
+      const trunkT = rawChest + tiltDeg;
+      const wTick = tickOf(f.time);
+      const pT = airTrunkLim && airTrunkLim.tick === wTick - 1 ? airTrunkLim : null;
+      if (!pT) airTrunkLim = { tick: wTick, ang: trunkT };
+      else {
+        let d = trunkT - pT.ang;
+        while (d > 180) d -= 360;
+        while (d < -180) d += 360;
+        airTrunkLim = { tick: wTick, ang: pT.ang + Math.max(-6, Math.min(6, d)) };
+      }
+      tiltDeg = airTrunkLim!.ang - rawChest;
       outTilt = (tiltDeg * Math.PI) / 180;
 
       const cT = Math.cos(outTilt), sT = Math.sin(outTilt);
@@ -2455,6 +2478,8 @@ export function resetDrawLimit(): void {
   azDir = 0;
   azFlipTick = -1e9;
   gvState = null;
+  airTrunkLim = null;
+  airNeckLim = null;
   airLateStart = null;
   airPrevChain = null;
   tickRig = null;
@@ -5796,7 +5821,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   const airTilt = airDraw.tilt;
   const airLag = airDraw.lag;
   const airHeadOff = airDraw.headOff;
-  if (f.stage !== 'air') airLateStart = null;
+  if (f.stage !== 'air') { airLateStart = null; airTrunkLim = null; }
   if (prevArms && f.stage === 'air') {
     const s = joints.shoulderN, e = joints.elbowN, h = joints.handN;
     const ux = s.x - e.x, uy = s.y - e.y;
@@ -7004,7 +7029,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // passes the bar's plane in the air (the head sphere passed 0.011 m on 5.50
   // and overlapped by 0.024 m on 6.00 at the crossing). The head follows the
   // trunk: it rotates about the neck (the neck-head bone length is kept).
-  if (f.stage === 'air' && C.BAR_H >= 5.2) {
+  // W.383: the drawn chain's air neck is ONE path now (see the clamp below);
+  // the bare (sim) pose keeps these two nod rotations unchanged.
+  const airNeckDrawn = !!prevArms && drawn && f.stage === 'air' && f.phaseTime >= -0.01;
+  if (f.stage === 'air' && C.BAR_H >= 5.2 && !airNeckDrawn) {
     const wN = smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.16) / 0.18))) *
       (1 - smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.46) / 0.28))));
     if (wN > 0) {
@@ -7030,7 +7058,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // neck step at f351 (the neck angle moves back toward f350's: step 10.0 ->
   // 5.0). The hold covers the crossing; the fade (k 18..27, 0.48..0.72 s) is
   // bounded at 4.0 deg a frame. The tall bars keep their W.378 nod above.
-  if (f.stage === 'air' && C.BAR_H < 5.2 && f.phaseTime >= -0.01) {
+  if (f.stage === 'air' && C.BAR_H < 5.2 && f.phaseTime >= -0.01 && !airNeckDrawn) {
     const k = Math.round((f.phaseTime * 60) / 1.6);
     const kIn = [3, 5, 5, 5, 5, 5, 4.5, 3.5];
     const kOut = [1, 3, 4, 4, 4, 4, 4, 4, 4, 4];
@@ -7045,6 +7073,57 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       joints.head = { x: nk.x + vx * c + vy * s, y: nk.y - vx * s + vy * c };
       headAng -= dN;
     }
+  }
+  // W.383: THE AIR NECK CLAMP. The drawn air neck interior turns up to 11.2
+  // deg in one 60 Hz frame on the tall bars (the nod + the W.270 head ramp)
+  // and 6.5 on the low bars. Same rule as the pole (W.382): the nod is folded
+  // into the plan (one neck path: the plan's head world direction and interior
+  // are the natural pose's minus the nod), then the interior is rate-bounded
+  // to 5.9 deg a frame (ease-in = half cap on the first clamped frame after a
+  // release), the head keeps the plan's world direction on its 0.232 m bone,
+  // and the neck sits on the 0.169 m arm of the chest->neck->head chain:
+  // neck = chest + 0.169*dir(th - pi - iL), head = neck + 0.232*dir(th).
+  // No look-ahead: each drawn row only uses the plan at its own time. The air
+  // plan is generated tick by tick (not a key table), so the limiter keeps one
+  // value (the last clamped interior, cleared at the air start and by
+  // resetDrawLimit); the same rows built in draw order give the same pose.
+  if (airNeckDrawn) {
+    const tp = f.phaseTime;
+    let nod = 0;
+    if (C.BAR_H >= 5.2) {
+      const wN = smoothstep(Math.max(0, Math.min(1, (tp - 0.16) / 0.18))) *
+        (1 - smoothstep(Math.max(0, Math.min(1, (tp - 0.46) / 0.28))));
+      const dMax = 27 + 3 * Math.max(0, Math.min(1, (C.BAR_H - 5.5) / 0.5));
+      nod = ((dMax * wN) * Math.PI) / 180;
+    } else {
+      const k = Math.round((tp * 60) / 1.6);
+      const kIn = [3, 5, 5, 5, 5, 5, 4.5, 3.5];
+      const kOut = [1, 3, 4, 4, 4, 4, 4, 4, 4, 4];
+      let n = 0;
+      for (let i = 0; i < kIn.length; i++) if (k >= i) n += kIn[i];
+      for (let i = 0; i < kOut.length; i++) if (k >= 18 + i) n -= kOut[i];
+      nod = (Math.max(0, n) * Math.PI) / 180;
+    }
+    const ch = joints.chest, nk0 = joints.neck, hd0 = joints.head;
+    const tnNat = Math.atan2(nk0.y - ch.y, nk0.x - ch.x); // chest->neck
+    const thNat = Math.atan2(hd0.y - nk0.y, hd0.x - nk0.x); // neck->head
+    const thP = thNat - nod;
+    const iP = wrapPi(thNat - tnNat - Math.PI) - nod;
+    let iL: number, cl: number;
+    if (!airNeckLim || airNeckLim.tick !== fTick - 1) { iL = iP; cl = 0; }
+    else {
+      cl = airNeckLim.clamped;
+      iL = airNeckLim.iL;
+      const err = iP - iL;
+      const cap = AIR_NECK_RATE * Math.min(1, (cl + 1) / 2);
+      if (Math.abs(err) > cap) cl++; else cl = 0;
+      iL += Math.max(-cap, Math.min(cap, err));
+    }
+    airNeckLim = { tick: fTick, iL, clamped: cl };
+    const tnL = thP - Math.PI - iL;
+    joints.neck = { x: ch.x + Math.cos(tnL) * 0.169, y: ch.y + Math.sin(tnL) * 0.169 };
+    joints.head = { x: joints.neck.x + Math.cos(thP) * 0.232, y: joints.neck.y + Math.sin(thP) * 0.232 };
+    headAng -= nod;
   }
   const rigOut: Rig = {
     j: joints,
