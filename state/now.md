@@ -1054,3 +1054,29 @@ Tools: tmp/probdiff.py (per-bar added/removed w178 problems, multiplicity-aware)
 - The remaining 4.60 +1: the seam speed/position is a fixed 1 problem at the pole->air seam; the extra comes from air angle pops in f350-360 (kneeN +3, shoulderF +1, ankleF +1). Try D2: apply the root walk to the drawn pelvis/chest but keep the legs on the base path (walk out of the legs) - the kneeN/ankleF pops are the legs following the walked pelvis; or start the root walk from the pose's own first air row with a smaller gain (walk 0.05 m instead of 0.033 over 0.50 s is the base's jump; the goal is to remove the 0.033 jump without moving the legs as far).
 - motioncheck poor plant: the head crossing fails because the drawn head's first air rows sit 3 cm lower. With the walk 0.14/0.30 (P2A 0.30) motioncheck was 0 problems and counts 126/125/141/150 - so 4.60 was +4 there. The trade is between the bar 4.60 count and motioncheck.
 - P1: on the walked base the failures are now small and specific: gripcheck 0.094 at 0.975 (mid-arc) -> raise the hold share of the let-go (LET_GO_D / letGoEase) to push the mid-arc out; upper arm 13.72 at the seam (0.7 deg over); hands 0.051 at air 0.06 -> the near hand needs the dip (piece 8, dropped for counts) or a bearing change on the first rows.
+
+## W.350 (2026-12-30) air-only root walk 0.50 s: NOT GREEN; nothing landed (base c56c7d0 unchanged)
+Best is still P2 P2A RD=0.50 (tmp/gres/W350a): w178 123/124/141/150, motioncheck 1, airfootcheck PASS 0.243, drawnairfeet 74; rest PASS (grip 0.121, airarm 12.72/hands 0.127, run 10, drawnheadarm 268, carry 7 PASS, body 0).
+### STEP 1: bar 4.60 +1 — none of (a)-(c) moved it; (d) not solved
+| build (all P2 P2A, RD 0.50 unless noted) | w178 4.6/4.9/5.5/6.0 | motioncheck |
+|---|---|---|
+| base c56c7d0 | 122/125/148/152 | 0 |
+| P2A RD=0.50 (W2a/W350a) | 123/124/141/150 | 1 |
+| E0 P2K smooth (root walk own curve, hands kBody 0.14) | 123/124/141/151 | 1 (5.98/6.10/-1) |
+| E1 P2K COS | 123/124/143/151 | 1 (6.00/6.10/-1) |
+| E2 P2K SH=-0.0333 (2 frames later) | 123/124/143/152 | 6 (also ideal fails) |
+| SE P2K SH=+0.0333 (2 frames earlier) | 124/126/144/151 | - |
+| S55 P2K RD=0.55 smooth | 123/124/143/151 | - |
+| S60 P2K RD=0.60 smooth | 123/124/143/151 | - |
+| P2L LEGW=0.20 (air leg joint walk 0.20 s) | 124/126/141/152 | - |
+| P2L LEGW=0.25 | 124/124/143/152 | - |
+| P2L LEGW=0.50 (all air legs walk 0.5 s) | 130/122/147/157 | 1 |
+| P2F (air foot targets walked with kRoot) | 123/124/141/151 | 1 |
+(d) bar 4.60 E0 minus base (tmp/bar60diff.py): +f320 pole shoulderF 4.1x (median shift from f350), +f357/358/359 air kneeN 13.9/13.6/12.2 (median 2.8), +f411 air ankleF 6.1x; -f350 shoulderN 30.7, -f357 hipF 9.2, -f363 upperF limb-through-torso, -f401 hipN 8.7.
+knee probe (tmp/kneeprobe.ts f349-363): the kneeN step sequence is the BASE's (d -10.2,-13.9,-13.6,-12.2,-10.2 at f356-360) just ~1 frame later and with f353/f354 at 0.0/-0.2 instead of -5.7/-5.7; the walk lowers the +-30-frame median from 3.5 to 2.8, so the same 13.9 step crosses 4x. Not a new limb step: a median artifact.
+### STEP 2: motioncheck poor plant 0.45 (toes 5.98 / pelvis 6.10 / head -1.00 in E0; W2a: 5.98/6.10/-1.00)
+Probe of the drawn points in that scenario (tmp/mc_base.txt / tmp/mc_walk.txt):
+- base: toes x>=1.85,y>4.9 at t0.089; pelvis 0.276; head 0.382 at (1.857,4.931) -> PASS;
+- walk: toes 0.116; pelvis 0.356; head never (at x>=1.85 head y ~4.82; at t0.409 head (1.862,4.895)).
+Cause: the root walk lags the drawn body behind f.root by (1-k)(f.root-root0): dPel -0.072 at t0.042, -0.269 at t0.25, -0.13 at t0.38, 0 at t0.50. The head arrives at the bar ~0.08 s late and has dropped below 4.9 (base clears by only 0.031 m). The walk exposes a 3 cm base clearance, it does not create the head's drop. Fix ideas (rate/front-loaded kRoot) not tried yet: need k(0.40) >= 0.93 so the lag at t<=0.398 is <= 0.07 m (smoothstep(0.796)=0.894, cosine 0.902).
+### STEP 3: not started (needs step 1 green). P1 numbers on the walked base (W2c): hands 0.051, upper arm 13.72, gripcheck 0.094 @0.975, airfootcheck 0.305 @0.089 + far ankle 0.181 @1.316.
