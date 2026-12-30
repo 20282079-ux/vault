@@ -1229,3 +1229,7 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 
 ## W.344 (2026-12-30) W.343 base + near chord dip 0.05 + gripcheck levers; did not hold; reverted; w178glitch 552
 - D 0.759/0.760/0.766/0.767 PASS; elbows 90.4-149.4 PASS; hands 0.109 PASS; upper arm 17.2 deg FAIL; motioncheck 15 cm #1419 FAIL. gripcheck 0.094: lever a (Rb +7 mm) 0.095, b (offset x0.9) 0.091 / (x1.08) 0.094 at 1.075, c (ease 0.84) 0.086. Binding point = the let-go arc end. The 0.30 s air body walk saturates the 0.112 m guard via the up/fwd blend. Next ideas in state/now.md W.344.
+
+## W.345 (2026-12-30) Gripcheck PASS (0.105 m: lgRa x0.97 + drop fade 0.22); air seam hop not solved; reverted; w178glitch 552
+- Gripcheck levers: drop 0.14 = 0.094; Sd +3 deg = 0.095; lgRa x1.03 = 0.077; lgRa x0.97 = 0.095 at 1.075; x0.97 + drop 0.16 = 0.098, 0.20 = 0.103 PASS, 0.22 = 0.105 PASS (0 problems). D 0.759/0.760/0.766/0.767 PASS.
+- Air: walk separation (root 0.30 s, up/fwd/curl 0.14 s): guard caps rows 353, 355..362 at 11.2 cm/frame; row 354 uncapped 14.2 cm; airarmcheck upper arm 17.2 deg (hands 0.109 PASS, elbows 90.4-149.4 PASS); motioncheck 14 cm #1419. kGN worse (gap 0.080). Per-row table and next idea in state/now.md W.345. Candidate base files: tmp/rig.w345.ts, tmp/sim.w345.ts.

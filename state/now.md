@@ -884,3 +884,36 @@ fine now, so not needed yet), JOB S, JOB T.
 - Next idea (gripcheck): the 0.094 m is the hand's distance to the shaft at the arc's END (1.075 s), where dropK has faded. Levers that act at the end: (1) keep a small -up drop there (dropK fade window 0.95..1.08 -> later, e.g. 1.00..1.25: measure which way -up moves relative to the shaft), (2) the drawn far shoulder's direction about the hang chest (gripShoulders azimuth: Sd), (3) the frozen arc start radius lgRa (r0) so the whole arc sits further out. Measure each on the shown distance at 1.075 s.
 - Next idea (air seam): with the air body walk at 0.30 s the drawn chest bone swings > 11.2 cm/frame relative to the hips at t 0.09..0.22 (the up/fwd blend between the pole's drawn up and the air's up), which alone saturates the W.284 guard; the near hand's rotation then cannot fit. Either shorten the up/fwd walk back toward 0.14 s while keeping the root walk long (the root shift is translation only and does not move the chest relative to the hips), or rotate the near hand only over the frames where the drawn chest's relative step is under 11.2 cm/frame. Test the separated walk (root 0.30 s, up/fwd/curl 0.14 s) first and print the chest-relative step per row.
 - Reverted both files; tree clean, tsc clean; w178glitch 552 (124/126/149/153).
+
+## W.345 (2026-12-30) GRIPCHECK SOLVED (PASS 0.105 m); air seam hop NOT solved; src reverted to 395a0f6; NOT pushed
+- Base: W.344 trial build (tmp/rig.w345.ts + tmp/sim.w345.ts = W.344 base + air walk separation, no levers). Re-apply from those two files.
+- BLOCKER 1 GRIPCHECK: PASS with two levers in src/sim.ts (let-go far end stays 0.57 m; threshold untouched):
+  (1) frozen arc start radius: `if (this.lgRa < 0) this.lgRa = (Math.hypot(v0.x, v0.y) || 1e-6) * 0.97;` (was * 1.0).
+  (2) drop fade window in letGoDrawn: `(1 - smooth(clamp((stageTime - 0.95) / 0.22, 0, 1)))` (was / 0.13).
+  Result: GRIPCHECK PASS, 0 problems; let-go starts at 0.862 s (want <= 0.88), clear from 0.982 s, worst 0.105 m at 1.075 s (want >= 0.10).
+  Lever values measured one at a time (all 0.094 baseline, worst at 0.975 unless noted):
+    - drop fade 0.13 -> 0.14: 0.094 at 0.975 (the 1.075 point improved a little, 0.975 still binds).
+    - drawn far shoulder Sd direction +3 deg about the hang chest: 0.095 (+1 mm; too weak, reverted).
+    - lgRa x1.03: 0.077 (worse: the radius runs toward the shaft side). lgRa x0.97: 0.095 and the worst moves to 1.075 s (the arc's end).
+    - lgRa x0.97 + drop fade 0.16: 0.098 at 1.075; + 0.20: 0.103 PASS; + 0.24: 0.107 PASS; chosen 0.22: 0.105 PASS.
+- BLOCKER 2 AIR SEAM: built the walk separation in src/rig.ts: root walk 0.30 s on the air, up/fwd/curl blend back to SEAM_WALK 0.14 s (mix() takes a weight w; kBody = smoothstep(min(1, phaseTime / SEAM_WALK))).
+  Per-row steps, bar 4.9, rows 351..362 (dChestRel = |handN - chest| change, dHipsRel = |handN - hipMid| change, dShoulderHipsRel = |shoulderN - hipMid| change, cm/frame):
+    the rows from the run with the walk separation only (no kGN):
+    352 air t0.009 ang 152.1 chord 0.598 (no step: first air row)
+    353 air t0.036 ang 159.6 chord 0.560 dChestRel 12.0 dHipsRel 11.2 dShoulderHipsRel 2.8
+    354 air t0.062 ang 163.2 chord 0.485 dChestRel 15.9 dHipsRel 14.2 dShoulderHipsRel 6.6
+    355 air t0.089 ang 174.0 chord 0.476 dChestRel 12.9 dHipsRel 11.2 dShoulderHipsRel 2.9
+    356 air t0.116 ang -173.7 chord 0.520 dChestRel 11.9 dHipsRel 11.2 dShoulderHipsRel 0.4
+    357 air t0.142 ang -163.6 chord 0.555 dChestRel 10.9 dHipsRel 11.2 dShoulderHipsRel 1.8
+    358 air t0.169 ang -154.1 chord 0.567 dChestRel 10.2 dHipsRel 11.2 dShoulderHipsRel 2.5
+    359 air t0.196 ang -147.4 chord 0.557 dChestRel 8.7 dHipsRel 11.2 dShoulderHipsRel 4.9
+    360 air t0.222 ang -142.7 chord 0.532 dChestRel 7.4 dHipsRel 11.2 dShoulderHipsRel 6.0
+    361 air t0.249 ang -135.0 chord 0.520 dChestRel 8.6 dHipsRel 11.2 dShoulderHipsRel 4.5
+    362 air t0.276 ang -123.3 chord 0.530 dChestRel 10.3 dHipsRel 11.2 dShoulderHipsRel 0.5
+  The 0.112 m hips-relative guard caps the near hand at exactly 11.2 cm/frame at rows 353 and 355..362; row 354 is the uncapped hop (14.2 cm, the guard's previous-emitted state is not set there yet).
+  airarmcheck: hands 0.109 m at air 0.06 PASS, elbows 90.4-149.4 PASS, upper arm 17.2 deg at air 0.036 FAIL (limit 13). motioncheck: handN 14 cm at air->air #1419 (row 354) FAIL (limit 12; it printed 16 cm with the 0.14 walk? no: 16 was before, 14 here).
+- Tried kGN (near seat angle walk 0.30 s too): worse - gap 0.080 m at air 0.06, elbow 161.4, upper arm 16.3, motioncheck 14. Reverted: the near seat must arrive at the air shoulder by ~0.12 s because the pole's hang shoulder aim (150 deg) and the air shoulder azimuth differ a lot.
+- D measured on this pass's build: 0.759 / 0.760 / 0.766 / 0.767 m (4.6 / 4.9 / 5.5 / 6.0; min 0.759 @f349) PASS.
+- Blockers left (exact): airarmcheck upper arm 17.2 deg at air 0.036 (limit 13); motioncheck handN 14 cm at air->air #1419 (limit 12). All other checks were not run because these two fail.
+- Next idea: the hop at row 354 = the rotation (10.3 deg/row at chord ~0.52 = 9.4 cm) + the seat angle walk 6.6 cm; the guard then caps rows 355..362 at 11.2. The rotation must be slower per row: spread it over rows 0..6.5 (8.7 deg/row = 7.9 cm) and DELAY the near table's own sweep start from kf 6 to kf 7.5 (hold the table rows 5..7 at about -156 deg, then let it sweep at up to 9.5 deg/row: the total sweep -156 -> -74 over 9 rows has slack of about 5 deg/row to give back over rows 7.5..14), so the rotation and the sweep do not add. And bend the chord at mid-swing to 0.52 over 2.5 rows (2-3 cm/row) for the far-hand gap at 0.06 and the 11.2 cm cap. Print the per-row dHipsRel with the probe tmp/w345.ts to confirm the cap stops biting.
+- Reverted both files; tree clean, tsc clean; w178glitch 552 (124/126/149/153).
