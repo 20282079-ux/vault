@@ -1563,7 +1563,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
     const tr2 = f.phaseTime;
     if (tr2 >= RUN_HEAD_KEYS[0][0] - 1e-5 && tr2 <= RUN_HEAD_KEYS[RUN_HEAD_KEYS.length - 1][0] + 1e-5) {
       const a3 = runHeadAuth(tr2);
-      const hp3 = headKeyPose(a3.x, a3.y);
+      const hp3 = runHeadPose(a3.x, a3.y);
       ang.neck = hp3.tn; ang.head = hp3.th;
       vel.neck = wrapPi(hp3.tn - prev.ang.neck) / scale; vel.head = wrapPi(hp3.th - prev.ang.head) / scale;
     }
@@ -2180,6 +2180,22 @@ export function headKeyPose(ox0: number, oy0: number): { tn: number; th: number;
   const al = Math.asin(Math.max(-1, Math.min(1, (RH * Math.sin(beta)) / d)));
   const tn = Math.atan2(oy, ox) + al;
   return { tn, th: tn - beta, ox, oy };
+}
+
+// W.325: the RUN-stage head pose for an offset. The drawn default run chain is
+// on the psi - al branch (neck 84.7 deg, head 86.5 deg, offset (0.030, 0.400) at
+// the reach circle d 0.401); headKeyPose (the pole plan) uses the other branch
+// (psi + al). Same two-link lengths; the run branch carried from key to key.
+export function runHeadPose(ox0: number, oy0: number): { tn: number; th: number; ox: number; oy: number } {
+  const RN = 0.169, RH = 0.232;
+  const d0 = Math.hypot(ox0, oy0) || 1;
+  const d = Math.max(Math.abs(RN - RH) + 1e-4, Math.min(RN + RH - 1e-4, d0));
+  const ox = (ox0 * d) / d0, oy = (oy0 * d) / d0;
+  const cb = Math.max(-1, Math.min(1, (d * d - RN * RN - RH * RH) / (2 * RN * RH)));
+  const beta = Math.acos(cb);
+  const al = Math.asin(Math.max(-1, Math.min(1, (RH * Math.sin(beta)) / d)));
+  const tn = Math.atan2(oy, ox) - al;
+  return { tn, th: tn + beta, ox, oy };
 }
 
 // w277-c pass 10: the pole-stage painter order comes from DEPTH, not from a
@@ -3228,7 +3244,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const tr3 = f.phaseTime;
     if (tr3 >= RUN_HEAD_KEYS[0][0] - 1e-5 && tr3 <= RUN_HEAD_KEYS[RUN_HEAD_KEYS.length - 1][0] + 1e-5) {
       const a4 = runHeadAuth(tr3);
-      const hp4 = headKeyPose(a4.x, a4.y);
+      const hp4 = runHeadPose(a4.x, a4.y);
       neck = { x: chest.x + Math.cos(hp4.tn) * 0.169, y: chest.y + Math.sin(hp4.tn) * 0.169 };
       head = { x: chest.x + hp4.ox, y: chest.y + hp4.oy };
     }
