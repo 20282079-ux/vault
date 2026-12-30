@@ -1263,3 +1263,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.358 — Hermite root landed with the air leg seam walk 0.26 s and knee cap 9.5: w178 117/119/140/142 (base 119/123/141/142), airfootcheck PASS 0.175/0.065, drawnairfeet 14 (base 71), 15 gates green. Scanner tmp/scan358.py added.
 
 ## W.359 — full hold P1F+P1C on c46931a: D closes on all four bars (0.759) but 4 gates fail (airarm hands 0.041@0.06, motion 8, airfoot 0.624@1.342, w178 129/127/138/136); a/b/c scans no green row; P1R 0.96,0.12 + P1C gives D 0.618/0.597/0.167/0.069 and fails grip/motion/airfoot. Nothing landed.
+
+## W.360 — lever d (hang release fade shifted later by d; P1C on): no green row. Best d:0.04: w178 115/121/143/138, airfoot PASS, drawnairfeet 14, airarm PASS 12.72, motion 0, grip FAIL 1 (bottom hand leaves at 0.862 s), D 0.642/0.607/0.080/0.097. Nothing landed.
