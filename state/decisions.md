@@ -593,3 +593,9 @@ is not lowered. motioncheck pops stay at 2.
 - 4.60 f351: the rate cap (5 deg) is the most a rate-bounded nod can cancel of the natural 9.99 deg step, leaving 4.99 (below w178's 6 deg floor); the neck angle at f351 lands 137.49 vs 135.50 at f350.
 - The nod profile was shaped so the nod is complete by k=7 (tp 0.196) before the drawn air's own head step peaks at f358/f361 (11.6/10.9 cm) so motioncheck stays under 12 cm; the fade is capped at 4 deg/frame for the same reason.
 - w178's angle-pop rule (step > 6 deg and > 4x the f-30..f+30 median) means the nod's extra steps can shift which natural ~6 deg steps are flagged: 4.90 swaps f361/f362 for f350 pole + f379 (net 0); 4.60 keeps identical.
+
+## W.382 decisions
+- The pole pole-drawn neck/head go through drawGovern (ang.neck/ang.head -> pick 0.169/0.232), not the rig's own head-key block: the limiter must live in drawGovern's pole plan block; the stateless plan block stays as authored so the sim's physics/bare builds do not move.
+- Neck turn is bounded in the neck INTERIOR angle (what w178 measures and what snaps), with the plan's head world direction kept; the neck bone's world angle follows from thL - pi - iL.
+- Cap 5.9 deg/frame: a 6.0 cap flags exactly-6.0000 steps under w178's >6 rule; 5.9 keeps every clamped step out of the pop list and the lag <= 0.2 deg.
+- No state: the limiter re-walks the plan from its first key each fresh build, so it is a pure function of phaseTime (same pose at 60/120/240 Hz).

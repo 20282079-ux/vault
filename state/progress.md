@@ -1,3 +1,5 @@
+## W.382 LANDED (300e55e, live index-D6x9VvRO.js) — pole neck snap bounded. Cause: the head-offset plan passes near the chain reach (0.385-0.400 of 0.401), neck interior swings 22-25 deg in one frame while trunk (<=7.05) and head direction (<=5.71) are smooth. Fix: drawGovern's pole head plan walks the plan's frames from the first key to tp2 and clamps the neck interior turn to 5.9 deg/frame (ease-in half cap), keeping the plan's head world direction. Pole max neck turn 5.90 on all four (was 22.59/22.59/22.39/25.45). Clearances 0.1000 @f364 / 0.1000 @f366 / 0.1200 @f370 / 0.0894 @f373. w178 117/118/130/141, motioncheck 0, drawnheadarm 256, drawnairfeet 14, crown >= 0.6592. Max air head-rel step 11.19/10.18/12.07/13.10 cm. D 0.623/0.613/0.539/0.585.
+
 # progress (append only)
 
 ## W.308 (2026-12-29) — drawn-animation audit (branch w308-drawn-audit, base 55f94c0)
