@@ -917,3 +917,47 @@ fine now, so not needed yet), JOB S, JOB T.
 - Blockers left (exact): airarmcheck upper arm 17.2 deg at air 0.036 (limit 13); motioncheck handN 14 cm at air->air #1419 (limit 12). All other checks were not run because these two fail.
 - Next idea: the hop at row 354 = the rotation (10.3 deg/row at chord ~0.52 = 9.4 cm) + the seat angle walk 6.6 cm; the guard then caps rows 355..362 at 11.2. The rotation must be slower per row: spread it over rows 0..6.5 (8.7 deg/row = 7.9 cm) and DELAY the near table's own sweep start from kf 6 to kf 7.5 (hold the table rows 5..7 at about -156 deg, then let it sweep at up to 9.5 deg/row: the total sweep -156 -> -74 over 9 rows has slack of about 5 deg/row to give back over rows 7.5..14), so the rotation and the sweep do not add. And bend the chord at mid-swing to 0.52 over 2.5 rows (2-3 cm/row) for the far-hand gap at 0.06 and the 11.2 cm cap. Print the per-row dHipsRel with the probe tmp/w345.ts to confirm the cap stops biting.
 - Reverted both files; tree clean, tsc clean; w178glitch 552 (124/126/149/153).
+
+## W.346 (2026-12-30) NOT HELD: reverted to 395a0f6; tree clean; NOT pushed. Trial files saved: tmp/rig.w346.ts, tmp/sim.w346.ts
+Trial build = tmp/rig.w345.ts + tmp/sim.w345.ts + gripcheck levers (lgRa x0.97, drop fade 0.22) + W.346 in src/rig.ts:
+  - seamWN = clamp((6.5 - kf)/6.5) (near rotation 8.7 deg/row over rows 0..6.5).
+  - near table sweep delayed: for kf > 5.5, pNear = W291_PN[5] + (p.pN - W291_PN[5]) * smoothstep((kf - 5.5)/2) (sweep starts at 7.5, zero lag from kf 9.5 on).
+  - near chord dip peak 0.078 (chord 0.52 at mid-swing, sin over the 6.5 rows).
+  - guard: on the first air row airGuardPrev/airGuardOut = the pole's last drawn pose, only handN, handF, hipN, hipF (the full-pose version pushed the far elbow to 161.4).
+- PER-ROW STEPS AFTER THE GUARD CHANGE (bar 4.9; dChestRel |handN-chest|, dHipsRel |handN-hipMid|, dShoulderHipsRel |shoulderN-hipMid|, cm/frame):
+  352 air t0.009 ang 152.1 chord 0.598 (first air row)
+  353 air t0.036 ang 159.5 chord 0.557 dChestRel 12.0 dHipsRel 11.2 dShoulderHipsRel 2.8
+  354 air t0.062 ang 163.1 chord 0.482 dChestRel 15.9 dHipsRel 14.2 dShoulderHipsRel 6.6
+  355 air t0.089 ang 174.1 chord 0.476 dChestRel 12.8 dHipsRel 11.2 dShoulderHipsRel 2.9
+  356 air t0.116 ang -175.8 chord 0.507 dChestRel 9.5 dHipsRel 8.8 dShoulderHipsRel 0.4
+  357 air t0.142 ang -168.3 chord 0.530 dChestRel 8.0 dHipsRel 8.3 dShoulderHipsRel 1.8
+  358 air t0.169 ang -158.4 chord 0.550 dChestRel 10.3 dHipsRel 11.2 dShoulderHipsRel 2.5
+  359 air t0.196 ang -151.0 chord 0.551 dChestRel 8.9 dHipsRel 11.2 dShoulderHipsRel 4.9
+  360 air t0.222 ang -148.1 chord 0.498 dChestRel 8.2 dHipsRel 11.8 dShoulderHipsRel 6.0
+  361 air t0.249 ang -139.6 chord 0.490 dChestRel 8.7 dHipsRel 11.2 dShoulderHipsRel 4.5
+  362 air t0.276 ang -127.2 chord 0.505 dChestRel 10.4 dHipsRel 11.2 dShoulderHipsRel 0.5
+  Row 354 is still 14.2 (the guard's hand cap rotates the hand about the elbow, |hand - elbow| fixed, so a step radial from the elbow cannot be reduced; the 14.2 = rotation ~7.5 + the seat angle walk 6.6). Row 360 = 11.8 (> 11.2).
+  kGN (near seat angle walk 0.30 s) again tried on top: row 354 12.6, but gap 0.082 m at air 0.06 and elbow 161.4 -> reverted.
+- ALL CHECKS ON THE W.346 TRIAL BUILD:
+  gripcheck         PASS  (worst 0.105 m at 1.075 s; let-go starts 0.862 s, clear from 0.982 s)
+  airarmcheck       FAIL  upper arm 17.7 deg at air 0.036 (limit 13); elbow bends 90.4..161.4 (limit 150); hands 0.103 m at air 0.06 PASS
+  motioncheck       FAIL  8 problems; handN 16 cm at air->air #1419 (limit 12; row 354)
+  w178glitch        FAIL counts 135 / 141 / 131 / 135 = 542 (caps 124 / 126 / 149 / 153: bars 4.6 and 4.9 over cap)
+  airstepcheck      FAIL  drawn far elbow 0.264 m at f356 (cap 0.26 m/frame), 1 breach, 1 clamp
+  airfootcheck      FAIL  ankles 0.408 m apart at air 1.316 (limit 0.3; HEAD 0.336 at 0.116), far ankle 0.282 above near at 1.342 (limit 0.12; HEAD 0.232)
+  drawnairfeet      FAIL  142 problems (HEAD 105)
+  drawnheadarm      FAIL  250 frames (HEAD 271)
+  runcheck          same lines as HEAD (foot slide 29.74 cm, hip flexion 76.2 deg, heel 0.407 m) -> unchanged
+  letgoarm          ok lines (worst far elbow step 0.140 m); 4 mutant frames listed
+  carrycheck        PASS  (trunk clearance 0.108 m, trunk last 0.40 s 0.181 m, 0 crossings, thighs 0.254/0.246 m)
+  bodycheck         0 problems PASS
+  armswingcheck     PASS
+  airshape          PASS
+  airlegcheck       PASS
+  D per bar (this pass, W.345 base + levers): 0.759 / 0.760 / 0.766 / 0.767 m (4.6 / 4.9 / 5.5 / 6.0), min 0.759 @f349 PASS
+- W178GLITCH SEPARATION (same pass): HEAD 124/126/149/153 = 552; W.345 base no levers 130/131/131/136 = 528; + gripcheck levers 135/141/131/134 = 541; W.346 trial 135/141/131/135 = 542.
+  So the base already exceeds 124/126 on bars 4.6 (130) and 4.9 (131), and the gripcheck levers add +5 on 4.6 and +10 on 4.9 (131 -> 141).
+- NEXT IDEA (in order):
+  1. Re-validate the base: the W.339..W.344 layer must be checked against HEAD per gate before more seam work (w178glitch 130/131 vs caps 124/126; airfootcheck 0.408/0.282 vs 0.336/0.232; drawnairfeet 142 vs 105). Find which of W.339..W.344 caused each and fix or drop it.
+  2. Row 354: the seat angle walk (6.6 cm at rows 353-355) is the fixable part. Slow it (kGN 0.30 s) AND keep the near hand clear of the far hand: bend the near seat direction outward (away from the far hand) during the walk, or dip the near chord first (rows 0..2) before the seat moves, so the gap stays > 0.10 m with kGN.
+  3. The gripcheck levers add w178glitch problems on bars 4.6/4.9: check whether the drop fade 0.22 (drawn bottom hand on pole rows) is the cause; if so try x0.97 with drop 0.20 (0.103 PASS) or move the drop direction so the arc end gains clearance with fewer changed pole frames.

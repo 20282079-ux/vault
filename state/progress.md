@@ -1233,3 +1233,9 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.345 (2026-12-30) Gripcheck PASS (0.105 m: lgRa x0.97 + drop fade 0.22); air seam hop not solved; reverted; w178glitch 552
 - Gripcheck levers: drop 0.14 = 0.094; Sd +3 deg = 0.095; lgRa x1.03 = 0.077; lgRa x0.97 = 0.095 at 1.075; x0.97 + drop 0.16 = 0.098, 0.20 = 0.103 PASS, 0.22 = 0.105 PASS (0 problems). D 0.759/0.760/0.766/0.767 PASS.
 - Air: walk separation (root 0.30 s, up/fwd/curl 0.14 s): guard caps rows 353, 355..362 at 11.2 cm/frame; row 354 uncapped 14.2 cm; airarmcheck upper arm 17.2 deg (hands 0.109 PASS, elbows 90.4-149.4 PASS); motioncheck 14 cm #1419. kGN worse (gap 0.080). Per-row table and next idea in state/now.md W.345. Candidate base files: tmp/rig.w345.ts, tmp/sim.w345.ts.
+
+## W.346 (2026-12-30) NOT HELD; reverted to 395a0f6; trial files tmp/rig.w346.ts + tmp/sim.w346.ts
+- W.346 build: near rotation 6.5 rows, near table sweep delayed to 7.5, dip 0.078 (chord 0.52), guard prev on first air row = pole's last drawn hands+hips.
+- Per-row steps bar 4.9: 353 12.0/11.2/2.8; 354 15.9/14.2/6.6; 355 12.8/11.2/2.9; 356 9.5/8.8/0.4; 357 8.0/8.3/1.8; 358 10.3/11.2/2.5; 359 8.9/11.2/4.9; 360 8.2/11.8/6.0; 361 8.7/11.2/4.5; 362 10.4/11.2/0.5 (dChestRel/dHipsRel/dShoulderHipsRel cm).
+- Checks: gripcheck PASS 0.105; airarmcheck FAIL 17.7 deg + elbow 161.4; motioncheck FAIL 16 cm #1419; w178glitch 135/141/131/135 = 542 (caps 124/126/149/153); airstepcheck FAIL far elbow 0.264 @f356; airfootcheck 0.408/0.282 FAIL; drawnairfeet 142 (HEAD 105); drawnheadarm 250 (HEAD 271); runcheck unchanged; letgoarm ok; carrycheck/bodycheck 0/armswingcheck/airshape/airlegcheck PASS. D 0.759/0.760/0.766/0.767.
+- w178glitch: HEAD 124/126/149/153; W.345 base 130/131/131/136; + levers 135/141/131/134. Next idea in state/now.md W.346.
