@@ -47,6 +47,9 @@ import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { collectGeoDrawn, collectGeo, checkOffset, CAP, type GeoRow, type V } from './w281geom';
 const BARS = [4.6, 4.9, 5.5, 6.0];
 const W317_BARE = Number(process.env.W317_BARE || 2);
+// W.320: the top hand above the head target (the higher hand y - head centre y) and its weight
+const W320_HAND = Number(process.env.W320_HAND || 4);
+const HAND_MIN = 0.25;
 const RN = 0.169, RH = 0.232;
 const STEP_DEG = 3.5; // the 60 Hz neck/head governor step cap (src/rig.ts drawGovern)
 // ---- geometry (cached: the drawn collection is ~4 min for four bars) ----
@@ -147,41 +150,52 @@ const SOFT_END = 0.12; // the plant window: the drawn head starts on the arm
 const L = (STEP_DEG * RAD) / 4; // per 240 Hz row
 const wrap = (a: number): number => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const seg = (p: V, a: V, b: V): number => { const vx = b.x - a.x, vy = b.y - a.y, L2 = vx * vx + vy * vy || 1; const u = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / L2)); return Math.hypot(p.x - (a.x + vx * u), p.y - (a.y + vy * u)); };
-type RowData = { k: number; soft: boolean; bad: Uint8Array; armBad: Uint8Array; cost: Float32Array; barePen: Float32Array; bare: CacheRow[]; drawn: CacheRow[] };
+type RowData = { k: number; soft: boolean; bareFeas: boolean; bad: Uint8Array; armBad: Uint8Array; hBad: Uint8Array; handFeas: boolean; cost: Float32Array; barePen: Float32Array; bare: CacheRow[]; drawn: CacheRow[] };
 const rows: RowData[] = [];
 let armAll = 0;
 for (let k = kStart; k <= kEnd; k++) {
   const bare = bareMap.get(k) || [], drawn = drawnMap.get(k) || [];
   const tp = k / 240;
-  const bad = new Uint8Array(NN), armBad = new Uint8Array(NN), armCnt = new Uint8Array(NN), cost = new Float32Array(NN);
+  const bad = new Uint8Array(NN), armBad = new Uint8Array(NN), armCnt = new Uint8Array(NN), hBad = new Uint8Array(NN), cost = new Float32Array(NN);
   let sx = 0, sy = 0, ns = 0;
   for (const g of drawn) { sx += g.solverOx; sy += g.solverOy; ns++; }
   if (ns) { sx /= ns; sy /= ns; }
   const bo = baseOffAt(tp);
   if (bo && baseOff.length && tp >= baseOff[0][0] - 1e-9) { sx = bo.x; sy = bo.y; }
   else if (!ns) { for (const g of bare) { sx += g.solverOx; sy += g.solverOy; ns++; } if (ns) { sx /= ns; sy /= ns; } }
-  let nArmOK = 0;
+  let nArmOK = 0, nHandOK = 0;
   for (let idx = 0; idx < NN; idx++) {
     const ox = OX[idx], oy = OY[idx];
-    let b = 0, arm = 0;
+    let b = 0, arm = 0, hmin = 9;
     for (const g of bare) if (!checkOffset(g, ox, oy, 0, 0.013).ok) b++;
     for (const g of drawn) {
       const head = { x: g.chest.x + ox, y: g.chest.y + oy };
       const dN = Math.min(seg(head, g.shN, g.elN), seg(head, g.elN, g.haN));
       if (dN < 0.116) arm++;
+      const hm = Math.max(g.haN.y, g.haF.y) - head.y;
+      if (hm < hmin) hmin = hm;
     }
     bad[idx] = b > 0 ? 1 : 0;
     armBad[idx] = arm > 0 ? 1 : 0;
+    hBad[idx] = drawn.length && hmin < HAND_MIN - 1e-6 ? 1 : 0;
     armCnt[idx] = arm;
     if (!bad[idx] && !armBad[idx]) nArmOK++;
+    if (!bad[idx] && !hBad[idx]) nHandOK++;
     const d = Math.hypot(ox, oy);
-    // the pull toward the reference pose (the base plan's offset)
-    cost[idx] = 0.3 * Math.hypot(ox - sx, oy - sy) + 0.002 * Math.max(0, 0.03 - 0.401 + d);
+    // the pull toward the reference pose (the base plan's offset); W.320: the
+    // shortfall of the top hand under the 0.25 m target at the poles where a
+    // state can meet it (metres, charged per drawn row)
+    const handShort = drawn.length && hmin < HAND_MIN ? (HAND_MIN - hmin) / drawn.length : 0;
+    cost[idx] = 0.3 * Math.hypot(ox - sx, oy - sy) + 0.002 * Math.max(0, 0.03 - 0.401 + d) + W320_HAND * handShort;
   }
   let nBareOK = 0;
   for (let i = 0; i < NN; i++) if (!bad[i]) nBareOK++;
   if (k >= 128 && k <= 172 && k % 2 === 0) console.log(`w281plan: row k ${k} t ${tp.toFixed(3)} bareOK ${nBareOK} armOK ${nArmOK}`);
-  const softRow = tp <= SOFT_END + 1e-9 || nArmOK === 0;
+  // W.320: the top-hand target is hard only on rows where a bare-ok state meets
+  // it (the invert rows cannot: the hand sits below the chest); elsewhere it is
+  // the graded shortfall cost above.
+  const handFeas = nHandOK > 0;
+  const softRow = tp <= SOFT_END + 1e-9 || nArmOK === 0 || !handFeas;
   if (softRow) {
     // soft rows only: the arm chord is a heavy penalty (8 per bad geo)
     armAll++;
@@ -190,7 +204,9 @@ for (let k = kStart; k <= kEnd; k++) {
   }
   const barePen = new Float32Array(NN);
   for (let i = 0; i < NN; i++) barePen[i] = bare.length ? (W317_BARE * (bad[i] ? 1 : 0)) / (bare.length + drawn.length) : 0;
-  rows.push({ k, soft: softRow, bad, armBad, cost, barePen, bare, drawn });
+  const bareFeas = nBareOK > 0;
+  if (tp >= 0.54 && tp <= 0.95 && k % 6 === 0) console.log(`w281plan: feas k ${k} t ${tp.toFixed(3)} bareOK ${nBareOK} armOK ${nArmOK} handOK ${nHandOK} all3 ${(() => { let c = 0; for (let i = 0; i < NN; i++) if (!bad[i] && !armBad[i] && !hBad[i]) c++; return c; })()}`);
+  rows.push({ k, soft: softRow, bareFeas, bad, armBad, hBad, handFeas, cost, barePen, bare, drawn });
   if (k === 30 || k === 60 || k === 120 || k === 240) {
     let cmin = 1e9, imin = -1, cbase = 1e9, nArm = 0;
     for (let i = 0; i < NN; i++) {
@@ -254,7 +270,10 @@ const evalAt = (rowIdx: number, tn: number, th: number, soft: Uint8Array): { bad
   if (bo && baseOff.length && rd.k / 240 >= baseOff[0][0] - 1e-9) { sx = bo.x; sy = bo.y; }
   const nGeo = rd.bare.length + rd.drawn.length;
   const pen = soft[rowIdx] ? 8 * (nGeo ? armB / nGeo : 0) : (armB > 0 ? 1e6 : 0);
-  return { bad: !soft[rowIdx] && armB > 0, cost: 0.3 * Math.hypot(ox - sx, oy - sy) + 0.002 * Math.max(0, 0.03 - 0.401 + Math.hypot(ox, oy)) + pen + W317_BARE * (nGeo ? bareB / nGeo : 0) };
+  let hmin = 9; for (const g of rd.drawn) { const hm2 = Math.max(g.haN.y, g.haF.y) - (g.chest.y + oy); if (hm2 < hmin) hmin = hm2; }
+  const handShort = rd.drawn.length && hmin < HAND_MIN ? (HAND_MIN - hmin) / rd.drawn.length : 0;
+  const hb = !soft[rowIdx] && rd.handFeas && rd.drawn.length ? hmin < HAND_MIN - 1e-6 : false;
+  return { bad: (!soft[rowIdx] && armB > 0) || hb || (rd.bareFeas && bareB > 0), cost: 0.3 * Math.hypot(ox - sx, oy - sy) + 0.002 * Math.max(0, 0.03 - 0.401 + Math.hypot(ox, oy)) + pen + W317_BARE * (nGeo ? bareB / nGeo : 0) + W320_HAND * handShort };
 };
 const INF = 1e9; // exact in float32; BIG = the 'no real cost' threshold
 const BIG = 1e8;
@@ -287,7 +306,7 @@ const seedAt: (Seed | undefined)[][] = rows.map(() => []);
   console.log(`w281plan: seed nodes ${nSeeds}`);
 }
 const soft = new Uint8Array(rows.length);
-if (process.env.W317_HARD) {
+{
 // forward reachability: the MINIMAL soft set. The arm chord (0.116 m) is a hard
 // constraint on every row where an arm-clean state is reachable from the
 // previous row at the rate cap; a row becomes soft (arm chord a heavy penalty)
@@ -317,6 +336,8 @@ if (process.env.W317_HARD) {
 }
 }
 for (let r = 0; r < rows.length; r++) soft[r] = (process.env.W317_ALLSOFT || soft[r] || softInit[r]) ? 1 : 0;
+// W.320: the top-hand target is hard by the same rule: soft only where no state meets it
+const handSoft = rows.map((rd) => !rd.handFeas);
 const runDP = (softArr: Uint8Array): DpRes => {
   let prev = new Float64Array(NN).fill(INF);
   const parents: Int32Array[] = [];
@@ -331,7 +352,7 @@ const runDP = (softArr: Uint8Array): DpRes => {
     }
     const nc = new Float32Array(NN);
     for (let i = 0; i < NN; i++) {
-      if (rd.armBad[i] && !softArr[r]) nc[i] = INF;
+      if ((rd.armBad[i] && !softArr[r]) || (rd.hBad[i] && rd.handFeas && !softArr[r]) || (rd.bad[i] && rd.bareFeas)) nc[i] = INF;
       else nc[i] = rd.cost[i] + rd.barePen[i];
     }
     if (!started) {
@@ -384,13 +405,14 @@ const runDP = (softArr: Uint8Array): DpRes => {
   return { ok: true, seqIdx, parents, prev };
 };
 let res: DpRes | null = null;
-for (let attempt = 0; attempt < 8 && !res; attempt++) {
+for (let attempt = 0; attempt < 40 && !res; attempt++) {
   const r2 = runDP(soft);
   if (r2.ok) { res = r2; break; }
   const d = r2.died;
   console.log(`w281plan: attempt ${attempt}: marking rows ${d - 1}..${d} soft and retrying`);
   if (d > 0) soft[d - 1] = 1;
   soft[d] = 1;
+  if (d + 1 < rows.length) soft[d + 1] = 1;
 }
 if (!res || !res.ok) { console.log('w281plan: NO PATH'); process.exit(1); }
 const { seqIdx, parents } = res;
@@ -422,6 +444,7 @@ for (let r = seedRow; r < rows.length; r++) {
 // and every drawn row (drawn head = drawn chest + offset), the rate cap on the
 // key angles, and the headhop cap (offset step <= 0.05 m per 60 Hz frame)
 let worstN = Infinity, worstAt = 0, badBare = 0, badArm = 0, maxDn = 0, maxDh = 0, maxStep = 0, stepAt = 0;
+let worstHand = Infinity, worstHandT = 0, crownMin = Infinity, crownAt = 0;
 const softKeys = new Uint8Array(rows.length);
 for (let r = 0; r < rows.length; r++) {
   const k = keys[r][1], l = keys[r][2];
@@ -434,6 +457,8 @@ for (let r = 0; r < rows.length; r++) {
     if (dN < 0.116) { badArm++; arm++; if (badArm <= 40) console.log(`w281plan: drawn armN t ${g.t.toFixed(3)} bar ${g.bar} chord ${dN.toFixed(3)}`); }
   }
   if (soft[r] || b > 0 || arm > 0) softKeys[r] = 1;
+  for (const g of rows[r].drawn) { const hm = Math.max(g.haN.y, g.haF.y) - (g.chest.y + l); if (hm < worstHand) { worstHand = hm; worstHandT = g.t; } }
+  if (rows[r].k / 240 >= 0.6286 && rows[r].k / 240 <= 0.8082) for (const g of rows[r].bare) { const c2 = (g.hipN.y + g.hipF.y) / 2 - (g.chest.y + l); if (c2 < crownMin) { crownMin = c2; crownAt = g.t; } }
 }
 for (let r = 1; r < keys.length; r++) {
   const a = offAng(keys[r - 1][1], keys[r - 1][2]), b = offAng(keys[r][1], keys[r][2]);
@@ -456,7 +481,9 @@ for (let r = 0; r < rows.length; r++) if (softKeys[r]) {
 console.log(`w281plan: keys ${keys.length}; max angle step per 240 Hz row: neck ${(maxDn / RAD).toFixed(3)} deg, head ${(maxDh / RAD).toFixed(3)} deg (cap 0.875)`);
 console.log(`w281plan: max offset step ${maxStep.toFixed(4)} m/row at ${stepAt.toFixed(3)}; per 60 Hz frame ${maxFrame.toFixed(4)} m at ${frameAt.toFixed(3)} (headhop cap 0.05)`);
 console.log(`w281plan: drawn near-arm chord min ${worstN.toFixed(3)} m at t ${worstAt.toFixed(3)}; armN rows ${badArm}; bare infeasible (row,bar) ${badBare}`);
+console.log(`w281plan: top hand above head: min ${worstHand.toFixed(3)} m at t ${worstHandT.toFixed(3)}; bare invert crown min ${crownMin.toFixed(3)} m at t ${crownAt.toFixed(3)}`);
 console.log(`w281plan: soft rows: ${softRanges.join(', ')}`);
+void handSoft;
 const keyStr = keys.map((k) => `  [${k[0].toFixed(6)}, ${k[1].toFixed(6)}, ${k[2].toFixed(6)}],`).join('\n');
 writeFileSync(
   'src/headkeys.ts',
