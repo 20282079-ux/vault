@@ -731,3 +731,14 @@ fine now, so not needed yet), JOB S, JOB T.
 - Other gates: bodycheck 0, headcheck PASS, invertcheck PASS, headhop PASS, motioncheck 0, armswing/carry/grip PASS, runcheck 10 (base), airfootcheck 0.232 (base), drawnairfeet 105 (base), tsc clean, npm run build OK.
 - Stills shots/w328/a (bar 4.9 f355-f368, f355/f361/f368 viewed) and shots/w328/b (f320-f345 invert sheet).
 - NOT PUBLISHED: w178glitch 587 > 556 (publish needs every other gate at base or better). Not pushed.
+
+## W.330 (2026-12-30) far-arm late-air shoulderF smoothed (w178glitch 555, airlegcheck PASS); NOT PUBLISHED (shoulderN/elbowN targets not met)
+- W.329 committed first as d3af1cb. On top: tools/w320airtable.ts W.330 override of the shared far-arm table PF for kf 41-63: d = upF - SEAT_table kept at the base values kf 41-54 (so the far forearm/head gap at f405-f406 stays 0.177), d(55) = 6.0 (fold), d(56) = -3.75, then -5.8/kf to d(60) = -26.95, d(61) = -32.25, d(62..) = -36.25. The late-air shoulderF step is then <= 5.8 deg on every bar (was 6.1-7.6 on bar 4.6, 6.5-7.7 at the last air frames on 4.9/5.5/6.0).
+- Note: the pole W.266 edit was tried and reverted: the drawn pole near arm is overwritten by poleArmIK (src/rig.ts ~6475); the pole sCross hand-over change (0.44..0.78) made the pole arm far worse (579) and was reverted. src/rig.ts now differs from d3af1cb only by the regenerated tables.
+- w178glitch 555 (base 556): bars 4.6: 118 (base 118), 4.9: 123 (123), 5.5: 154 (155), 6.0: 160 (160).
+- gone vs base (18): f354 shoulderF (4.6), f371-373 elbowF (4.6), f382 shoulderN (4.6), f373-375 elbowF + f384 shoulderN (4.9), f347/349 elbowN + f378/379 elbowF (4.9), f360 shoulderF (5.5), f381/382 elbowF + f391 shoulderN (5.5).
+- new vs base (10): 4.6 f326 shoulderN 11.4 (4.8x), f330 shoulderN 13.3 (4.4x), f358 elbowN 8.9 (7.1x); 4.9 f330 shoulderN 13.3 (5.0x), f360 elbowN 9.1 (8.4x); 5.5 f342 handF, f364 elbowN; 6.0 f356 elbowF, f362 shoulderN, f367 elbowN.
+- shoulderF f400-f414: bar 4.6 max step 5.8 (was 6.1-7.6, pops gone); still > 4 (target 4 not reached).
+- NOT DONE: shoulderN f322-f334 (f326 11.4, f330 13.3 = base values: the drawn pole near arm is poleArmIK's seat: sN = theta(D) - beta with D = chest-grip distance, which dips to 0.698 m at f325; poleEdgeW edge->aim transition at f329-f330 gives the 13.3 step); f358 elbowN (8.95, near hand cap clip, near turn still starts kf 4.5, RN not split); drawnheadarm 262.
+- Gates: airarmcheck/airshape/airstepcheck/airhand PASS, airlegcheck PASS (hands 0.394 f389, forearm-head 0.177 f406), motioncheck 0, headcheck PASS, bodycheck 0, invertcheck PASS, headhop PASS, runcheck 10 (base), airfootcheck 0.232 (base), drawnairfeet 105 (base), tsc clean, build OK.
+- NOT PUBLISHED: the shoulderN/elbowN targets are not met and 10 new pops replace 18 base ones. Not pushed.

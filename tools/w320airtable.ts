@@ -153,6 +153,29 @@ for (let i = 0; i < N; i++) {
   }
   PF.push(pF); PN.push(pN);
 }
+// W.330: the far arm's late-air shoulder angle (f400-f414). The drawn far upper
+// arm's absolute direction is upF = PF[i] - alpha(RF[i]); the drawn shoulder
+// angle is 180 - |upF - seat|, where seat is the drawn chest->shoulderF
+// direction (the same curve on all bars at these keys). The table's far is set
+// so d = upF - seat: +33.8 at kf 41 -> 0 at kf 50 (the shoulder angle rises at
+// 3.76 deg/kf to its 180 fold) -> -5 at kf 56 (the far forearm stays >= 0.15 m
+// from the head at f406) -> -38.65 at kf 62 (the W.291 seam value, upF =
+// -28.65: the air->land seam is unchanged). Every shoulder step f400-f414 is
+// then <= 5.6 deg (no pop at any median) and the far arm keeps its elbow bend.
+{
+  const U = 0.32, Fo = 0.30;
+  // chest->shoulderF direction per kf 41..63 (bar 4.6 probe; kf 46..58 equal on
+  // every bar, kf 59..62 differ by < 1.5 deg)
+  const SEAT = [-52.1, -49.6, -47.0, -44.4, -41.7, -39.2, -31.4, -28.9, -26.9, -24.9, -22.9, -20.9, -18.9, -16.9, -14.8, -12.0, -8.6, -4.7, 0.0, 4.5, 8.5, 10.0, 11.5];
+  for (let i = 41; i < N; i++) {
+    const rr = Math.max(Math.abs(U - Fo) + 0.004, Math.min(U + Fo - 0.004, RF[i]));
+    const al = (Math.acos(Math.max(-1, Math.min(1, (U * U + rr * rr - Fo * Fo) / (2 * U * rr)))) * 180) / Math.PI;
+    const k = Math.min(i, 62);
+    const DB = [33.8, 33.9, 34.4, 35.0, 35.5, 36.1, 31.1, 31.4, 27.7, 23.3, 19.5, 15.9, 13.6, 11.8];
+    const d = k <= 54 ? DB[k - 41] : k === 55 ? 6.0 : k === 61 ? -32.25 : k >= 62 ? -36.25 : -3.75 - 5.8 * (k - 56);
+    PF[i] = SEAT[i - 41] + d + al;
+  }
+}
 const fmt = (a: number[], d = 2) => `[${a.map((x) => x.toFixed(d)).join(', ')}]`;
 const norm = (a: number[]) => a.map((x) => ((x + 540) % 360) - 180);
 const maxStep = (a: number[]): number => { let m = 0; for (let i = 1; i < N; i++) { const d = Math.abs(wrap(((a[i] - a[i - 1]) * Math.PI) / 180)) * 180 / Math.PI; if (d > m) m = d; } return m; };
