@@ -1167,3 +1167,8 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 - src/sim.ts CAP_LET_GO 0.195 on the drawn let-go hand only; LET_GO_D = [0, 0.7, 0.9, 0.85, 0.85, 1.0, 1.2, 1.5, 0.5, 0.25, 0].
 - w178glitch 582 (36 new pops, 27 base pops gone); gates pass; drawnheadarm 258; runcheck 10; airfootcheck 0.232; drawnairfeet 105; tsc 0; build OK (index-DQCAFF2g.js).
 - Open: items 2-4 (pole shoulder steps, near turn kf 2 + RN split, shoulderN dip). Not published.
+
+## W.333 (2026-12-30) cap removed; far hand target limiter 0.12; w178glitch 596; not published
+- Far hand max: 4.6 0.120 (base 0.121), 4.9 0.110 (base 0.110), 5.5 0.185 (base 0.867), 6.0 0.257 (base 0.391; body-limited).
+- Drawn body = hung body; the arc is about the pose shoulder -> far arm folds on 5.5/6.0. Arc about the drawn chest tried and reverted (motioncheck 0 -> 8).
+- w178glitch 596 (139/140/154/163); 42 new pops, 30 base pops gone. Gates pass; runcheck 10; airfootcheck 0.232; drawnairfeet 105; drawnheadarm 258; tsc 0; build OK.
