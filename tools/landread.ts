@@ -241,7 +241,11 @@ export function readLand(every: number = DRAW_EVERY, includePole: boolean = fals
     const stage = f.stage === 'air' || f.stage === 'land' || (includePole && f.stage === 'pole') ? f.stage : undefined;
     if (!stage) continue;
     const t = stage === 'air' || stage === 'pole' ? f.phaseTime : sim.landT;
-    if (stage === 'air' && t < AIR_FROM - 1e-9) continue;
+    // W.357: the air's first drawn row is the 60 Hz grid row right after the
+    // pole's last drawn row. On bar 5.50 that row lands a few ms before air
+    // phase 0 (-0.0043), so the old t >= 0 filter dropped it and the drawn
+    // seam spanned two frames. Keep it: the seam is always one frame.
+    if (stage === 'air' && t < AIR_FROM - 0.03) continue;
     if (stage === 'land' && t > LAND_TO + 1e-9) continue;
     const j = rig.j;
     const surfN = foamTopAt(j.handN.x, f.matDent, f.root.x);

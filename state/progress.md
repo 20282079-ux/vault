@@ -1257,3 +1257,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.355 — seam slope match (P1M): 4.60/4.90/6.00 seam speed fixed (v1 = v0, min 0.035-0.048 m/frame) but the base then fails w178 125/119/143/144, airfootcheck (0.281 @0.116) and drawnairfeet (0.376 @0.116); 5.50 not fixed (0.0869). P1F+P1C+P1M worse. Not landed.
 
 ## W.356 — bar 5.50 seam step explained (drawn grid skips ~1.84 frames at the boundary; real root speed 0.046/frame). P1M now uses the gap frame count (nFr). No lever scan, no fallback build; nothing landed, src at 80d3aba.
+
+## W.357 — row grid landed (readLand keeps the 3rd-ms-negative first air row; 5.50 seam is one frame now; base green unchanged 119/123/141/142). Hermite root with the grid: seam speeds all four match v0; lever scan: guard cap 0.096 helps little, knee cap inert, air leg walk 0.20 gives airfoot worst 0.247 and drawnairfeet 14 but w178 122/126/145/146 and airfoot far-above 0.148 @1.449. Not green. Turn-knee measurement tool added (tmp/turnknee.ts).
