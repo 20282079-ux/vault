@@ -1544,6 +1544,18 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
       }
     }
   }
+  // W.317: the drawn head is the plan itself: the key's offset from the drawn
+  // chest (the hang target) applied directly, with the neck/head bone lengths
+  // RN and RH. No governor lag: the drawn head is exactly the planned state.
+  if (f.stage === 'pole' && HEAD_TUNE.auth && HEAD_KEYS.length >= 2) {
+    const tp2 = f.phaseTime;
+    if (tp2 >= HEAD_KEYS[0][0] - 1e-5 && tp2 <= HEAD_KEYS[HEAD_KEYS.length - 1][0] + 1e-5) {
+      const a2 = headAuth(tp2);
+      const hp2 = headKeyPose(a2.x, a2.y);
+      ang.neck = hp2.tn; ang.head = hp2.th;
+      vel.neck = wrapPi(hp2.tn - prev.ang.neck) / scale; vel.head = wrapPi(hp2.th - prev.ang.head) / scale;
+    }
+  }
   const handTargetN = { ...j.handN };
   const handTargetF = { ...j.handF };
   const targetElbowN = { ...j.elbowN };
@@ -2116,6 +2128,21 @@ function headPchip(ci: number, x: number): number {
 }
 export function headAuth(tp: number): { x: number; y: number } {
   return { x: headPchip(1, tp), y: headPchip(2, tp) };
+}
+// W.317: the plan keys are the head's offset from the chest (the DRAWN head
+// from the drawn chest = the hang target). The two-link pose for an offset:
+// d = |offset| clamped to the reach, beta = the bend between the neck and the
+// head bone, al = the offset's angle off the neck direction.
+export function headKeyPose(ox0: number, oy0: number): { tn: number; th: number; ox: number; oy: number } {
+  const RN = 0.169, RH = 0.232;
+  const d0 = Math.hypot(ox0, oy0) || 1;
+  const d = Math.max(Math.abs(RN - RH) + 1e-4, Math.min(RN + RH - 1e-4, d0));
+  const ox = (ox0 * d) / d0, oy = (oy0 * d) / d0;
+  const cb = Math.max(-1, Math.min(1, (d * d - RN * RN - RH * RH) / (2 * RN * RH)));
+  const beta = Math.acos(cb);
+  const al = Math.asin(Math.max(-1, Math.min(1, (RH * Math.sin(beta)) / d)));
+  const tn = Math.atan2(oy, ox) + al;
+  return { tn, th: tn - beta, ox, oy };
 }
 
 // w277-c pass 10: the pole-stage painter order comes from DEPTH, not from a
@@ -3133,17 +3160,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         // 1.158), so it owns the whole span with no blend to the hopping pocket
         // solve at either end. The 0.304 key sits on the plant head the
         // previous row draws; the table is generated to keep every floor.
-        const w = 1;
-        // w277-c pass 12: the plan is (neck angle, head angle), so the drawn neck
-        // and head keep the simulated bone lengths RN and RH exactly.
+        // W.317: the plan is the head's offset from the chest (the drawn head
+        // from the drawn chest); the neck and head keep the bone lengths RN
+        // and RH, so the offset fixes both angles.
         const a = headAuth(tp);
-        const tnS = Math.atan2(neck.y - chest.y, neck.x - chest.x);
-        const thS = Math.atan2(head.y - neck.y, head.x - neck.x);
-        let dtn = a.x - tnS; while (dtn > Math.PI) dtn -= 2 * Math.PI; while (dtn < -Math.PI) dtn += 2 * Math.PI;
-        let dth = a.y - thS; while (dth > Math.PI) dth -= 2 * Math.PI; while (dth < -Math.PI) dth += 2 * Math.PI;
-        const tn = tnS + dtn * w, th = thS + dth * w;
-        neck = { x: chest.x + Math.cos(tn) * RN, y: chest.y + Math.sin(tn) * RN };
-        head = { x: neck.x + Math.cos(th) * RH, y: neck.y + Math.sin(th) * RH };
+        const hp = headKeyPose(a.x, a.y);
+        neck = { x: chest.x + Math.cos(hp.tn) * RN, y: chest.y + Math.sin(hp.tn) * RN };
+        head = { x: chest.x + hp.ox, y: chest.y + hp.oy };
       }
       HEAD_SOLVE_TRACE.push({ tp, dl: fdl, ph: fph, ox: head.x - chest.x, oy: head.y - chest.y, nx: neck.x - chest.x, ny: neck.y - chest.y });
       dodgeCur = { t: f.time, hx: head.x, hy: head.y };

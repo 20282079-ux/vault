@@ -575,3 +575,8 @@ is not lowered. motioncheck pops stay at 2.
 - Planner state = the DRAWN head (angle pair psi,beta), plan key = the BARE head target: the state itself when the state is bare-feasible AND drawn-arm-clear (chord >= 0.116), else the nearest such node. Reason: the bare chain follows the keys exactly (headcheck/bodycheck/invertcheck read buildRig), the drawn chain follows them through the 3.5 deg/frame governor (drawnheadarm reads the renderer chain); one plan has to serve both.
 - Not adopted: keys that clear the drawn pole arm in the model (total 369) break 3 PASS gates (headhop, invertcheck, motioncheck). Kept the base plan; kept the fixed tool.
 - Next if W.316 is resumed: change the pole plant/carry near-arm geometry together with the far-shoulder anchor/reach (runarmcheck free-elbow 70-100, corr <= -0.1) first, then rerun tools/w281plan.ts.
+
+## W.317 decisions
+- Keys are the head's offset from the chest (drawn space), applied directly to the drawn chain (no governor lag) and to the bare chain from its own chest. The bare lead is gone.
+- The near-arm chord 0.116 m is a hard constraint only where an arm-clean state is rate-reachable (W317_HARD=1: rows 0.588..0.613 + plant t <= 0.121); the hard corridor ends the pole away from the air hand-over pose and breaks airF/w178glitch/invertcheck, so the shipped plan keeps the chord as a heavy soft penalty (8 per bad geo) and stays on the base pose. Reported as the open W.317 residual.
+- Reference pose = the base plan's offsets; the base plan's look/end pose are kept.
