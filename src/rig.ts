@@ -581,9 +581,14 @@ export const armAimW = (t: number): number => smoothstep(Math.max(0, Math.min(1,
  *  and the drawn root (pose root plus the same offset). ONE definition: the
  *  rig's hang block and the sim's let-go arc both read this. */
 export const ORBIT_R = 0.14; // W.372: min drawn hang chest to top hand, tall bars
-export function poleHang(f: Frame): { chest: Vec; root: Vec } | null {
+export function poleHang(f: Frame, plainFade = false): { chest: Vec; root: Vec } | null {
   if (f.stage !== 'pole' || !f.handTop || !f.handLow) return null;
-  const wA = armHangW(f.phaseTime);
+  // W.374/377: tall bars hold the hang to 1.06 and hand back to the pose chest
+  // over 1.03..1.10; 4.60/4.90 and the plainFade reference keep armHangW.
+  const wA = smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.02) / 0.08))) *
+    (1 - ((C.BAR_H >= 5.2 && !plainFade)
+      ? smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 1.03) / 0.07)))
+      : smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.88) / 0.12)))));
   const up = f.up, fwd = f.fwd;
   const bC = bendBy(f.curl, L.chestUp);
   const cx = up.x * L.chestUp + fwd.x * bC - up.x * 0.01;
@@ -2846,7 +2851,14 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // hand line. Ramps 0.30..0.70, holds to 0.95, gone by 1.07.
   if (f.stage === 'pole' && f.handTop && f.handLow) {
     poleChestTgt = null;
-    const wA = armHangW(f.phaseTime);
+    // W.377: tall bars: the drawn chest holds the hang to 1.06 and hands back to
+    // the pose chest over 1.06..1.14 (the same fade poleHang uses), so the drawn
+    // body holds the hang and the let-go arc (anchored on poleHang's chest) rides
+    // the drawn chest. 4.60/4.90 keep armHangW.
+    const wA = smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.02) / 0.08))) *
+      (1 - (C.BAR_H >= 5.2
+        ? smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 1.03) / 0.07)))
+        : smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.88) / 0.12)))));
     if (wA > 0) {
       // The chest target is the same point for the bare and the drawn path:
       // the arch chest (what the bare path draws) walked wA of the way to the
