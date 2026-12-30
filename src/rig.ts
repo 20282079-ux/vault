@@ -6986,6 +6986,33 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       headAng -= dN;
     }
   }
+  // W.381: THE TWO LOW BARS' NOD IS AN INTEGRATED RATE, NOT A WINDOW. The air
+  // frames are walked from the seam and each adds the nod angle by a bounded
+  // rate (<= 5.0 deg a 60 Hz frame), eased in at the start and out at the end;
+  // the sum stops at 36 deg (the angle that puts the closest frame at
+  // 0.09-0.10 m: 4.60 0.0988, 4.90 0.098). k is the air frame index from the
+  // seam row (the air clock runs 1.6x the wall clock: 0.026667 s a frame), so
+  // the pose is a pure function of the frame at any build rate. The first
+  // frames' 5.0 deg on 4.60 is also the direct cancel of the natural 9.99 deg
+  // neck step at f351 (the neck angle moves back toward f350's: step 10.0 ->
+  // 5.0). The hold covers the crossing; the fade (k 18..27, 0.48..0.72 s) is
+  // bounded at 4.0 deg a frame. The tall bars keep their W.378 nod above.
+  if (f.stage === 'air' && C.BAR_H < 5.2 && f.phaseTime >= -0.01) {
+    const k = Math.round((f.phaseTime * 60) / 1.6);
+    const kIn = [3, 5, 5, 5, 5, 5, 4.5, 3.5];
+    const kOut = [1, 3, 4, 4, 4, 4, 4, 4, 4, 4];
+    let n = 0;
+    for (let i = 0; i < kIn.length; i++) if (k >= i) n += kIn[i];
+    for (let i = 0; i < kOut.length; i++) if (k >= 18 + i) n -= kOut[i];
+    if (n > 0) {
+      const dN = (n * Math.PI) / 180;
+      const nk = joints.neck, hd = joints.head;
+      const vx = hd.x - nk.x, vy = hd.y - nk.y;
+      const c = Math.cos(dN), s = Math.sin(dN);
+      joints.head = { x: nk.x + vx * c + vy * s, y: nk.y - vx * s + vy * c };
+      headAng -= dN;
+    }
+  }
   const rigOut: Rig = {
     j: joints,
     up: trunkUp,
