@@ -1255,3 +1255,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.354 — three levers on the full hold (P1F): lever 1 green on airarm, lever 2 breaks w178, lever 3 partial holds still 1-3 w178 problems over. Not landed, base 80d3aba unchanged.
 
 ## W.355 — seam slope match (P1M): 4.60/4.90/6.00 seam speed fixed (v1 = v0, min 0.035-0.048 m/frame) but the base then fails w178 125/119/143/144, airfootcheck (0.281 @0.116) and drawnairfeet (0.376 @0.116); 5.50 not fixed (0.0869). P1F+P1C+P1M worse. Not landed.
+
+## W.356 — bar 5.50 seam step explained (drawn grid skips ~1.84 frames at the boundary; real root speed 0.046/frame). P1M now uses the gap frame count (nFr). No lever scan, no fallback build; nothing landed, src at 80d3aba.
