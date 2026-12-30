@@ -1311,3 +1311,16 @@ he binding blocker is not the size but the direction: the chord direction (handN
 - D (tmp/bar_D.ts min hand->chest over pole 0.90..1.14): base 4.60 0.623 / 4.90 0.613 / 5.50 0.602 / 6.00 0.581 -> W377e 0.623 / 0.613 / 0.539 / 0.585. 4.60/4.90 untouched; 6.00 slightly better; 5.50 0.063 lower (the hand rides the held drawn chest at t 1.06).
 - Published: gh-pages updated, live hash verified by curl: assets/index-Dsfjacb2.js (9 tries, 6 s apart). Pushed main + w120.
 - Next: nothing pending for W.377. P1C + d = 0.04 stack was not run (not asked in W.377).
+
+
+## W.378 LANDED (commit 0b49c83, live index-73OYibrU.js, w178 117/119/137/141, drawnheadarm 258, drawnairfeet 14)
+- Where the drawn head is closest to the crossbar: NOT in the pole stage. Head sphere (r 0.112) to the bar (BAR_X 1.85, BAR_H, r 0.03): pole min 0.544 (5.50 f355) / 0.665 (6.00 f358). Closest is just after the pole, in the air, when the head passes the bar plane on the way down: 5.50 f370 air 0.369: 0.0112 m; 6.00 f374 air 0.409: -0.0239 m (the head overlapped the bar top). 4.60 f365 air 0.409: -0.0341; 4.90 f366 air 0.382: -0.0347 (untouched, parked).
+- Baselines around the peak (clearance = dist(head, bar) - 0.142): 5.50 f360 0.408, f364 0.238, f366 0.156, f367 0.131, f368 0.104, f369 0.050, f370 0.011, f371 0.051, f372 0.121, f373 0.215, f374 0.339, f376 0.671; 6.00 f364 0.489, f366 0.399, f368 0.313, f369 0.265, f370 0.227, f371 0.164, f372 0.072, f373 -0.013, f374 -0.024, f375 0.019, f376 0.119, f377 0.261, f379 0.613.
+- Build (src/rig.ts, before rigOut): tall bars only (C.BAR_H >= 5.2), air stage only: the drawn head rotates about the neck (bone length 0.232 kept; headAng follows): 27 deg on 5.50, 30 deg on 6.00 (27 + 3*clamp((BAR_H-5.5)/0.5,0,1)); window rise air 0.16..0.34, hold to 0.46, fall 0.46..0.74 (rate <= 3.7 deg/frame). 4.60/4.90 and the pole untouched. No cap moved, no bar moved, head radius unchanged.
+- After: 5.50 min 0.1195 @f370; 6.00 min 0.0894 @f373. Both inside 0.08..0.12. Window table after: 5.50 f368 0.172, f369 0.144, f370 0.120, f371 0.148, f372 0.194, f374 0.331; 6.00 f371 0.203, f372 0.134, f373 0.089, f374 0.089 (approx, see c378e), f375 0.098, f376 0.142, f377 0.233.
+- Invert crown gate: invertcheck PASS (0 problems). crownUnderPelvis min: 5.50 0.6595 f334, 6.00 0.6607 f335 - identical before and after (the nod is air-only). headcheck PASS too (snap 3.7 deg, all clearances unchanged).
+- Gates (tmp/gres/W378b): grip/airarm 12.72/motion/airfoot/body/armswing/airshape/airstep/airleg PASS; runcheck 10, carrycheck base; drawnairfeet 14; drawnheadarm 258; w178 4.60 117, 4.90 119, 5.50 137, 6.00 141 (same totals as W.377e; no bone-length problems: 5.50 0, 6.00 2->0; joint pop 16->14; limb 2->0).
+- w178 diff vs W377e (W.378's own effect): neck angle pops swap: 5.50 +f351 pole neck 6.0, +f356 air neck 59.0, -f365 neck 6.3, -f366 neck 6.6; 6.00 +f383 7.9, +f384 6.1, -f361 9.1, -f369 6.5. No far-arm (shoulderF/elbowF) entries on 5.50.
+- Fade/nod trials: W378a (27 deg, rise 0.18..0.32, fall 0.45..0.60) -> 6.00 143 (>142) and 6.00 min 0.0797; W378b (longer window, 27/30 deg) -> green.
+- D (bar_D min hand->chest over pole 0.90..1.14) unchanged from W.377 (air-only change); see tmp/D_W378b.out.
+- Published: gh-pages updated, live hash verified by curl: assets/index-73OYibrU.js. Pushed main + w120.
