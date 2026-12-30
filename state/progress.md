@@ -1226,3 +1226,6 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 
 ## W.343 (2026-12-30) Near-arm rotation about the hang seat (no split) + far elbow cap + longer air body walk; did not hold; reverted; w178glitch 552
 - Elbows 90.4-149.4 PASS; upper arm 13.05 deg (limit 13); hands 0.062 m at air 0.06; motioncheck 13 cm #1423 (the W.284 0.112 m hips-relative guard cap bites); gripcheck 0.094 unchanged. Chord dip to clear the far hand: gap PASS but upper arm 27.5 deg. Details and next ideas in state/now.md W.343.
+
+## W.344 (2026-12-30) W.343 base + near chord dip 0.05 + gripcheck levers; did not hold; reverted; w178glitch 552
+- D 0.759/0.760/0.766/0.767 PASS; elbows 90.4-149.4 PASS; hands 0.109 PASS; upper arm 17.2 deg FAIL; motioncheck 15 cm #1419 FAIL. gripcheck 0.094: lever a (Rb +7 mm) 0.095, b (offset x0.9) 0.091 / (x1.08) 0.094 at 1.075, c (ease 0.84) 0.086. Binding point = the let-go arc end. The 0.30 s air body walk saturates the 0.112 m guard via the up/fwd blend. Next ideas in state/now.md W.344.
