@@ -1261,3 +1261,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.357 — row grid landed (readLand keeps the 3rd-ms-negative first air row; 5.50 seam is one frame now; base green unchanged 119/123/141/142). Hermite root with the grid: seam speeds all four match v0; lever scan: guard cap 0.096 helps little, knee cap inert, air leg walk 0.20 gives airfoot worst 0.247 and drawnairfeet 14 but w178 122/126/145/146 and airfoot far-above 0.148 @1.449. Not green. Turn-knee measurement tool added (tmp/turnknee.ts).
 
 ## W.358 — Hermite root landed with the air leg seam walk 0.26 s and knee cap 9.5: w178 117/119/140/142 (base 119/123/141/142), airfootcheck PASS 0.175/0.065, drawnairfeet 14 (base 71), 15 gates green. Scanner tmp/scan358.py added.
+
+## W.359 — full hold P1F+P1C on c46931a: D closes on all four bars (0.759) but 4 gates fail (airarm hands 0.041@0.06, motion 8, airfoot 0.624@1.342, w178 129/127/138/136); a/b/c scans no green row; P1R 0.96,0.12 + P1C gives D 0.618/0.597/0.167/0.069 and fails grip/motion/airfoot. Nothing landed.
