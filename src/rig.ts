@@ -568,6 +568,56 @@ export const armHangW = (t: number): number =>
   smoothstep(Math.max(0, Math.min(1, (t - 0.02) / 0.08))) *
   (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.88) / 0.07))));
 export const armAimW = (t: number): number => smoothstep(Math.max(0, Math.min(1, (t - 0.04) / 0.06)));
+/** W.334: the pole-stage hang point. Returns null outside the pole stage or
+ *  when the hang is off; otherwise the drawn chest the rig hangs the body to
+ *  (the arch chest cNow plus the hang's root offset (tgt - cNow) * armHangW)
+ *  and the drawn root (pose root plus the same offset). ONE definition: the
+ *  rig's hang block and the sim's let-go arc both read this. */
+export function poleHang(f: Frame): { chest: Vec; root: Vec } | null {
+  if (f.stage !== 'pole' || !f.handTop || !f.handLow) return null;
+  const wA = armHangW(f.phaseTime);
+  const up = f.up, fwd = f.fwd;
+  const bC = bendBy(f.curl, L.chestUp);
+  const cx = up.x * L.chestUp + fwd.x * bC - up.x * 0.01;
+  const cy = up.y * L.chestUp + fwd.y * bC - up.y * 0.01;
+  const cl = Math.hypot(cx, cy) || 1;
+  const dir = { x: cx / cl, y: cy / cl };
+  const cNow = { x: f.root.x + up.x * 0.01 + dir.x * 0.321, y: f.root.y + up.y * 0.01 + dir.y * 0.321 };
+  if (wA <= 0) return { chest: cNow, root: { x: f.root.x, y: f.root.y } };
+  const HT = f.handTop;
+  const path = polePath(f.tip, f.handTop, f.bend, 4096);
+  const HL = f.phaseTime > 0.85 ? polePointOn(path, 1 - C.GRIP_GAP / path.len) : f.handLow;
+  const mx = (HT.x + HL.x) / 2, my = (HT.y + HL.y) / 2;
+  const hx = HT.x - mx, hy = HT.y - my;
+  const half = Math.hypot(hx, hy) || 1;
+  const Rb = 0.7775 + 0.005 * Math.sin((2 * Math.PI * f.phaseTime) / 0.28);
+  const h1 = Math.sqrt(Math.max(0, Rb * Rb - half * half));
+  const h2 = Math.sqrt(Math.max(0, (Rb - 0.014) * (Rb - 0.014) - half * half));
+  const nx = -hy / half, ny = hx / half;
+  const tx = hx / half, ty = hy / half;
+  const sCross = smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.50) / 0.20)));
+  const dmin = Math.max(0.16, Math.min(0.335, 0.775 - 2 * half));
+  const wc = half + dmin;
+  const yn = h1 * (1 - sCross) - h2 * sCross;
+  const xt = -wc * Math.sin(Math.PI * sCross);
+  const tgt = { x: mx + nx * yn + tx * xt, y: my + ny * yn + ty * xt };
+  return {
+    chest: { x: cNow.x + (tgt.x - cNow.x) * wA, y: cNow.y + (tgt.y - cNow.y) * wA },
+    root: { x: f.root.x + (tgt.x - cNow.x) * wA, y: f.root.y + (tgt.y - cNow.y) * wA },
+  };
+}
+/** W.334: the drawn far shoulder joint on the drawn torso: the hang chest plus
+ *  the 0.169 m chest circle toward the torso's own far shoulder direction
+ *  (the rig's far shoulder joint before the grip-arm solve). The let-go arc
+ *  and the drawn far arm both hang from this one point. */
+export function poleDrawnShoulder(f: Frame): { chest: Vec; root: Vec; S: Vec } | null {
+  const h = poleHang(f);
+  if (!h) return null;
+  const g = gripShoulders(h.root, f.up, f.fwd, f.curl, f.twist ?? 0, girdleAt(f.phaseTime)).f;
+  const v = { x: g.x - h.chest.x, y: g.y - h.chest.y };
+  const d = Math.hypot(v.x, v.y) || 1;
+  return { chest: h.chest, root: h.root, S: { x: h.chest.x + (v.x / d) * 0.169, y: h.chest.y + (v.y / d) * 0.169 } };
+}
 const poleEdgeW = (t: number): number =>
   Math.max(
     smoothstep(Math.max(0, Math.min(1, (t - 0.84) / 0.08))),
@@ -6480,7 +6530,24 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // (poleFarCarry): the azimuth rotation must not flip the carried side
       // near the release, where the arm straightens and the side is noise.
       let put: { S: Vec; E: Vec; aS: number; aU: number; aF: number; side: number };
-      if (side === 'F') {
+      if (side === 'F' && f.phaseTime > 0.85) {
+        // W.334: THE DRAWN FAR ARM IS SOLVED ON THE DRAWN CHEST. The sim's let-go
+        // target is an arc about the drawn chest at the drawn shoulder's own
+        // radius (0.169 m shoulder circle + the constant arm chord), so the far
+        // shoulder is the aim shoulder on that circle (the joint the drawn torso
+        // uses) and the elbow is the exact two-link IK from it to the hand. No
+        // release-fold table turn and no fold edge: the chord stays ~0.61 m and
+        // the arm turns only with the hand's own sweep.
+        const fcF = poleFarCarry && f.time - poleFarCarry.t < 0.05 ? poleFarCarry : null;
+        const s0c = fcF ? (Math.sign((H.x - fcF.S.x) * (fcF.E.y - fcF.S.y) - (H.y - fcF.S.y) * (fcF.E.x - fcF.S.x)) || 1) : undefined;
+        const capF = 2.0 + 0.8 * smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.96) / 0.05)));
+        const rxF = poleReachExtra(f.phaseTime, 'F');
+        const base = poleArmIK(J, C, side, H, 1, poleEdgeW(f.phaseTime), 0, null, s0c, 0, fcF?.side, capF, rxF, 0);
+        put = f.phaseTime < 1.09 && azVal !== 0
+          ? poleArmIK(J, C, side, H, 1, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c, 0, fcF?.side, capF, rxF, 0)
+          : base;
+        poleFarCarry = { S: base.S, E: base.E, t: f.time, side: base.side };
+      } else if (side === 'F') {
         const fc = poleFarCarry && f.time - poleFarCarry.t < 0.05 ? poleFarCarry : null;
         const s0c = fc ? (Math.sign((H.x - fc.S.x) * (fc.E.y - fc.S.y) - (H.y - fc.S.y) * (fc.E.x - fc.S.x)) || 1) : undefined;
         const capF = 2.0 + 0.8 * smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.96) / 0.05)));

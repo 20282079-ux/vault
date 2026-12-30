@@ -1,4 +1,4 @@
-import { bendBy, buildRig, chordBend, girdleAt, GRIP_IK_CLAMP, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, PRESS_ANGLE_FROM, PRESS_ANGLE_STOP, shinDir, thighDir } from './rig';
+import { bendBy, buildRig, chordBend, girdleAt, GRIP_IK_CLAMP, gripShoulders, gripShift, ik2, L, legAnkle, legPose, LIMB, poleDrawnShoulder, PRESS_ANGLE_FROM, PRESS_ANGLE_STOP, shinDir, thighDir } from './rig';
 import { airSeamAtTick, lastAirSeam, lastAirSeamAt, landPose } from './landpose';
 
 /** W.151 probe only: name a pipeline stage to skip it (env W151_SKIP). */
@@ -461,10 +461,6 @@ function poleFoldOffset(t: number): { x: number; y: number } {
 // W.252: the drawn lower-hand let-go eases its travel slower through the
 // middle of the release so the far hand and elbow stay within 0.06 m/frame of
 // the far shoulder; the derivative profile is normalized and zero at both ends.
-/** W.333: rate limit on the far hand TARGET path in the let-go, metres per 1/60 s.
- *  The limit never goes below the far shoulder's own step: a bar whose body
- *  moves faster than this is limited by body speed, not by the turn. */
-const LET_GO_TGT_STEP = 0.12;
 const LET_GO_U = [0, 0.08, 0.25, 0.5, 0.65, 0.75, 0.82, 0.88, 0.92, 0.96, 1];
 // W.332: slower in the middle of the turn, faster at the end (base's late
 // peak softened): with the unwrapped arc and the drawn-hand cap the far hand
@@ -2430,11 +2426,58 @@ export class VaultSim {
    *  goes seat -> target without the old 0.60 m cap (the cap teleported the
    *  hand when the seat was further out than 0.60 m from the shoulder). */
   private lgDa: (number | null)[] = [null, null];
-  /** W.333: let-go target limiter state (key 1): the last output and the tick
-   *  and shoulder position of its frame. */
+  /** W.334: the drawn let-go arc's start radius about the drawn chest (m). */
+  private lgRa = -1;
+  /** W.334: let-go target limiter: last output, its tick, and the drawn chest
+   *  position of that tick. */
   private lgTgt: { x: number; y: number } | null = null;
   private lgTgtT = 0;
-  private lgTgtSh: Vec | null = null;
+  private lgTgtC: Vec | null = null;
+  /** W.334: the drawn chest moved faster than 0.18 m/frame in this let-go. */
+  private lgFast = false;
+  /** W.334: the drawn far-hand let-go arc, about the DRAWN chest (the hang
+   *  chest the drawn body uses): from the on-shaft seat (e = 0) to the release
+   *  hand-over point (e = 1). The radius is the chest-to-hand distance, so the
+   *  arm chord (radius minus the 0.169 m shoulder circle) stays constant. */
+  private letGoDrawn(seat: Vec, Cd: Vec, Tend: Vec, up: Vec, stageTime: number): Vec {
+    const e = letGoEase(clamp((stageTime - 0.85) / 0.24, 0, 1));
+    const dropK = smooth(clamp((stageTime - 0.72) / 0.12, 0, 1)) * (1 - smooth(clamp((stageTime - 0.95) / 0.13, 0, 1)));
+    const to = { x: Tend.x - up.x * 0.10 * dropK, y: Tend.y - up.y * 0.10 * dropK };
+    const v0 = { x: seat.x - Cd.x, y: seat.y - Cd.y };
+    const v1 = { x: to.x - Cd.x, y: to.y - Cd.y };
+    const r1 = Math.hypot(v1.x, v1.y) || 1e-6;
+    const a0 = Math.atan2(v0.y, v0.x);
+    // the start radius is frozen at the let-go's first frame: the seat's own
+    // distance to the chest dips and swells as the body swings over the shaft,
+    // and a live start radius would pull the hand into the chest.
+    if (this.lgRa < 0) this.lgRa = Math.hypot(v0.x, v0.y) || 1e-6;
+    const r0 = this.lgRa;
+    const a1 = Math.atan2(v1.y, v1.x);
+    let da = a1 - a0;
+    while (da > Math.PI) da -= 2 * Math.PI;
+    while (da < -Math.PI) da += 2 * Math.PI;
+    const prev = this.lgDa[1];
+    if (prev === null) {
+      const uAng = Math.atan2(up.y, up.x);
+      const passesUp = (d: number): boolean => {
+        let t = uAng - a0;
+        while (t > Math.PI) t -= 2 * Math.PI;
+        while (t < -Math.PI) t += 2 * Math.PI;
+        return d > 0 ? t > 0.35 && t < d - 0.35 : t < -0.35 && t > d + 0.35;
+      };
+      let d = da;
+      const alt = d > 0 ? d - 2 * Math.PI : d + 2 * Math.PI;
+      if (passesUp(d) && !passesUp(alt)) d = alt;
+      this.lgDa[1] = d;
+    } else {
+      while (da - prev > Math.PI) da -= 2 * Math.PI;
+      while (prev - da > Math.PI) da += 2 * Math.PI;
+      this.lgDa[1] = da;
+    }
+    const rr = lerp(r0, r1, e);
+    const aa = a0 + (this.lgDa[1] as number) * e;
+    return { x: Cd.x + Math.cos(aa) * rr, y: Cd.y + Math.sin(aa) * rr };
+  }
   private letGoHand(seat: Vec, gf: Vec, fwd: Vec, up: Vec, stageTime: number, key: 0 | 1 = 0): Vec {
     const e = letGoEase(clamp((stageTime - 0.85) / 0.24, 0, 1));
     const R = 0.57;
@@ -6225,8 +6268,12 @@ export class VaultSim {
         } else {
           this.lgDa[0] = null;
           this.lgDa[1] = null;
+          this.lgRa = -1;
+          this.lgTgt = null;
+          this.lgTgtT = 0;
+          this.lgTgtC = null;
+          this.lgFast = false;
         }
-        if (letGo <= 0) { this.lgTgt = null; this.lgTgtT = 0; this.lgTgtSh = null; }
         // W.229: THE RELEASED HAND STAYS CLEAR. The chest point is only 0.06 m
         // off the shaft while the body is still inverting, so the chest target
         // steps 6 cm further out as the let-go travel finishes and returns to
@@ -7971,35 +8018,65 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
           };
         }
       }
-      // W.241b: recompute the released far hand's arc around the shoulder the
-      // rig actually draws (after the pin lean and release root hand-over).
+      // W.334: THE DRAWN FAR HAND LETS GO IN THE DRAWN BODY'S FRAME. The arc is
+      // about the drawn far shoulder Sd (the joint the drawn torso uses: the
+      // hang chest + 0.169 m toward the torso's far shoulder, see
+      // poleDrawnShoulder), from the on-shaft grip seat (e = 0) to the release
+      // hand-over point (e = 1: the pose shoulder + 0.57 m forward, the same
+      // end every bar already used). Radius lerp, unwrapped sweep, first frame
+      // away from the up (head) direction.
       if (shaftLowPole && f.handLow) {
         const letGoNow = letGoEase(clamp((this.stageTime - 0.85) / 0.24, 0, 1));
         if (letGoNow > 0) {
           const g = gripShoulders(f.root, f.up, f.fwd, f.curl, twist, girdleAt(this.stageTime));
+          const pd = poleDrawnShoulder(f);
+          const Cd = pd ? pd.chest : g.f;
           const lo = letGoReleaseOffset(this.stageTime);
-          const h = this.letGoHand(shaftLowPole, g.f, f.fwd, f.up, this.stageTime, 1);
+          const Tend = { x: g.f.x + f.fwd.x * 0.57, y: g.f.y + f.fwd.y * 0.57 };
+          const h = this.letGoDrawn(shaftLowPole, Cd, Tend, f.up, this.stageTime);
           const rx = h.x + lo.x;
           const ry = h.y + lo.y;
-          // W.333: the far hand TARGET path is rate-limited (not the drawn hand:
-          // the drawn frame IS the target). buildFrame runs more than once at a
-          // stageTime, so the anchor is the last DISTINCT stageTime's output.
+          // W.334: the drawn hand rides the drawn body, and the drawn body
+          // hands over to the release root faster than a smooth hand wave on
+          // the low bars, so the TARGET is rate-limited in the world frame:
+          // at most max(0.11 m, drawn-chest step - 0.04) per 1/60 s. The floor
+          // follows the drawn chest, so the body's own speed is not clipped.
+          // The radius cap below keeps the drawn arm inside its reach.
           if (this.lgTgt === null || this.stageTime < this.lgTgtT - 1e-9) {
             this.lgTgt = { x: rx, y: ry };
             this.lgTgtT = this.stageTime;
-            this.lgTgtSh = { x: g.f.x, y: g.f.y };
+            this.lgTgtC = { x: Cd.x, y: Cd.y };
           } else if (this.stageTime > this.lgTgtT + 1e-9) {
             const dtF = Math.min(8, (this.stageTime - this.lgTgtT) * 60);
-            const sh = this.lgTgtSh as Vec;
-            const shStep = Math.hypot(g.f.x - sh.x, g.f.y - sh.y);
-            const lim = Math.max(LET_GO_TGT_STEP * dtF, shStep);
-            const base = this.lgTgt;
-            const dx = rx - base.x;
-            const dy = ry - base.y;
+            const c0 = this.lgTgtC as Vec;
+            const cStep = Math.hypot(Cd.x - c0.x, Cd.y - c0.y) / Math.max(1e-6, dtF);
+            const b0 = this.lgTgt;
+            const dx = rx - b0.x;
+            const dy = ry - b0.y;
             const L = Math.hypot(dx, dy);
-            this.lgTgt = L > lim ? { x: base.x + (dx / L) * lim, y: base.y + (dy / L) * lim } : { x: rx, y: ry };
+            // the floor follows the drawn chest, so the body's own speed is
+            // not clipped.
+            if (cStep > 0.18) this.lgFast = true;
+            // on the low bars the hand must go slower than the drawn body (the
+            // base hand wave is ~0.11 m/frame); on the high bars the body's own
+            // hand-over is faster, so the floor is its full step and the hand
+            // closes the remaining gap over the last part of the sweep.
+            const floor = this.lgFast ? Math.max(0.11, cStep) : Math.max(0.11, cStep - 0.04);
+            const lim = (floor + (this.lgFast ? 0.38 * L * smooth(clamp((letGoNow - 0.55) / 0.35, 0, 1)) : 0)) * dtF;
+            this.lgTgt = L > lim ? { x: b0.x + (dx / L) * lim, y: b0.y + (dy / L) * lim } : { x: rx, y: ry };
             this.lgTgtT = this.stageTime;
-            this.lgTgtSh = { x: g.f.x, y: g.f.y };
+            this.lgTgtC = { x: Cd.x, y: Cd.y };
+          }
+          // the hand never gets further from the drawn chest than the arc's
+          // start radius: beyond it the drawn arm would stretch past its reach.
+          {
+            const gx = this.lgTgt.x - Cd.x;
+            const gy = this.lgTgt.y - Cd.y;
+            const gD = Math.hypot(gx, gy);
+            const capD = 0.775;
+            if (gD > capD) {
+              this.lgTgt = { x: Cd.x + (gx / gD) * capD, y: Cd.y + (gy / gD) * capD };
+            }
           }
           f.handLow = { x: this.lgTgt.x, y: this.lgTgt.y };
         }
