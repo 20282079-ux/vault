@@ -78,52 +78,100 @@ for (let pass = 0; pass < 30; pass++) {
 // the W.281/W.283 hand-over block owns the arms from air 1.20 s (kf 44.66) on;
 // the table there only seeds the block's start pose, so the same body-line rule
 // runs to kf 63.
-// the arms run on their OWN sides of the body axis (the head sits on the axis):
-// the far arm PHI_F off the torso axis on the far (upper) side, the near arm
-// PHI_N off on the near side; the radius breathes so the elbow is never frozen
-// (airshape: no elbow hold > 0.15 s) and stays inside the arm's bend range.
-const argDeg = (name: string, dflt: number): number => { const a = process.argv.find((x) => x.startsWith(`--${name}=`)); return a ? Number(a.split('=')[1]) : dflt; };
-const PHI_F = argDeg('phif', -40), PHI_N = argDeg('phin', 40), RF0 = argDeg('rf', 0.555), RN0 = argDeg('rn', 0.555), RAMP = argDeg('ramp', 0.03);
-// The table starts on the POLE RELEASE hand bearings (the W.291 reference: near
-// -155.11, far -162.16 deg: the W.291 seam walk's zero point) and eases into the
-// body-line rule over kf 2..24 (0.05..0.64 s), so the release hand-over stays
-// inside the drawn air guard (no 0.25 m hand step, no upper-arm pop).
-const SEAM_N = -155.11, SEAM_F = -162.16;
-const RN: number[] = [], PN: number[] = [], RF: number[] = [], PF: number[] = [];
-for (let i = 0; i < N; i++) {
-  const f = sm[i];
-  const br = Math.cos(((i - 2) / 18) * 2 * Math.PI); // breathe over 18 kf (0.48 s)
-  const u = Math.max(0, Math.min(1, (i - 2) / 22));
-  const blend = u * u * (3 - 2 * u);
-  const e0 = Math.max(0, 1 - i / 6);
-  const rF = RF0 + RAMP * br + (0.598 - RF0 - RAMP * br) * e0;
-  const rN = RN0 - RAMP * br + (0.598 - RN0 + RAMP * br) * e0;
-  RF.push(rF); RN.push(rN);
-  const tF = ((wrap(f + (PHI_F * Math.PI) / 180) * 180) / Math.PI), tN = ((wrap(f + (PHI_N * Math.PI) / 180) * 180) / Math.PI);
-  PF.push(((SEAM_F + wrap(((tF - SEAM_F) * Math.PI) / 180) * blend * 180) / Math.PI + 540) % 360 - 180);
-  PN.push(((SEAM_N + wrap(((tN - SEAM_N) * Math.PI) / 180) * blend * 180) / Math.PI + 540) % 360 - 180);
+// W.328: the table KEEPS the W.291 radii (same elbow bends: airshape's elbow
+// range and hold facts are unchanged) and the old first keys' hand positions,
+// and turns the BEARINGS from the pole release into the body-line rule with a
+// rate limit: the far arm goes to torso - 34 deg (down along the body toward
+// the pole), the near arm to torso + 70 deg. Rate limit PHI_RATE deg/kf keeps
+// every drafted hand step well inside the drawn air guard (0.25 m/frame).
+const argN = (name: string, dflt: number): number => { const a = process.argv.find((x) => x.startsWith(`--${name}=`)); return a ? Number(a.split('=')[1]) : dflt; };
+const PHI_F = argN('phif', 52), PHI_N = argN('phin', 92), PHI_RATE = argN('rate', 6);
+const src = readFileSync('src/rig.ts', 'utf8');
+const arrOf = (name: string): number[] => {
+  const tag = `const ${name} = [`;
+  const a = src.indexOf(tag);
+  if (a < 0) throw new Error(`no ${name}`);
+  const b = src.indexOf('];', a);
+  return src.slice(a + tag.length, b).split(',').map((x) => Number(x.trim()));
+};
+const RN = arrOf('W291_RN'), RF = arrOf('W291_RF');
+const PN0 = arrOf('W291_PN'), PF0 = arrOf('W291_PF');
+const rad = (d: number) => (d * Math.PI) / 180, deg = (r: number) => (r * 180) / Math.PI;
+// W.328b: rows 0..4 (kf <= 4.5) ARE the W.291 release keys, so the pole seam
+// walk (dN/dF per bar) and the W.281 hand-over stay exactly the base's on
+// every bar (no seam shoulder/elbow pops). From kf 4.5 the profile starts at
+// the W.291 key value there and turns to the target at PHI_RATE deg/kf.
+const an0 = (PN0[4] + PN0[5]) / 2, af0 = (PF0[4] + PF0[5]) / 2;
+const drawnN: number[] = PN0.slice(0, 5), drawnF: number[] = PF0.slice(0, 5);
+
+// The far arm goes the OTHER way round: from the release key down through the
+// bottom of the circle (the W.291 far sweep side) into torso + PHI_F, so it
+// never crosses the head that hangs on the release side (drawnheadarm).
+let pNc = an0, pFc = af0;
+for (let i = 5; i < N; i++) {
+  pFc += Math.max(-PHI_RATE, Math.min(PHI_RATE, deg(sm[i]) + PHI_F - 360 - pFc));
+  pNc += Math.max(-10, Math.min(10, wrap(rad(deg(sm[i]) + PHI_N - pNc)) * 180 / Math.PI));
+  drawnF.push(pFc); drawnN.push(pNc);
 }
-const fmt = (a: number[]) => `[${a.map((x) => x.toFixed(2)).join(', ')}]`;
-const maxStep = (a: number[], ang = true): number => { let m = 0; for (let i = 1; i < N; i++) { const d = ang ? Math.abs(wrap(((a[i] - a[i - 1]) * Math.PI) / 180)) * 180 / Math.PI : Math.abs(a[i] - a[i - 1]); if (d > m) m = d; } return m; };
-console.log(`w320airtable: kf  note: 1 kf = 1.6 air frames; airarmcheck upper arm <= 13 deg/frame = 8.1 deg/kf`);
+const PF: number[] = [], PN: number[] = [];
+// W.328b tail: the drawn air ends at kf 56 (= air 1.50 s: the contact and the
+// air->land seam pose the landing registers from), so by kf 56 the table IS
+// the W.291 key there (near 174.2, far +8.9) and from kf 56 on it is the
+// W.291 tail row for row. The near eases from kf 38 (smoothstep, 18 kf: peak
+// 9.7 deg/kf), the far from kf 47 (9 kf).
+const TAIL0_N = 38, TAIL0_F = 48, TAIL1 = 56;
+const sstep = (u: number) => u * u * (3 - 2 * u);
+const nBase = drawnN[TAIL0_N], fBase = drawnF[TAIL0_F];
+for (let i = 0; i < N; i++) {
+  let pF = drawnF[i], pN = drawnN[i];
+  if (i > TAIL0_N) {
+    const w = sstep(Math.min(1, (i - TAIL0_N) / (TAIL1 - TAIL0_N)));
+    pN = i >= TAIL1 ? PN0[i] : nBase + ((wrap(rad(PN0[TAIL1] - nBase)) * 180) / Math.PI) * w;
+  }
+  if (i > TAIL0_F) {
+    const w = sstep(Math.min(1, (i - TAIL0_F) / (TAIL1 - TAIL0_F)));
+    pF = i >= TAIL1 ? PF0[i] : fBase + ((wrap(rad(PF0[TAIL1] - fBase)) * 180) / Math.PI) * w;
+  }
+  PF.push(pF); PN.push(pN);
+}
+const fmt = (a: number[], d = 2) => `[${a.map((x) => x.toFixed(d)).join(', ')}]`;
+const norm = (a: number[]) => a.map((x) => ((x + 540) % 360) - 180);
+const maxStep = (a: number[]): number => { let m = 0; for (let i = 1; i < N; i++) { const d = Math.abs(wrap(((a[i] - a[i - 1]) * Math.PI) / 180)) * 180 / Math.PI; if (d > m) m = d; } return m; };
+console.log(`w320airtable W.328: far = torso ${PHI_F}, near = torso +${PHI_N}, rate ${PHI_RATE} deg/kf; old radii kept`);
 console.log(`w320airtable: new far arm bearing: max step ${maxStep(PF).toFixed(2)} deg/kf, near ${maxStep(PN).toFixed(2)} deg/kf`);
 for (const bar of BARS) {
   const bi = BARS.indexOf(bar);
   const row: string[] = [];
-  for (const i of [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44]) {
+  for (const i of [0, 4, 8, 12, 16, 24, 32, 40, 44]) {
     const oldB = (curB[bi][1][i] * 180) / Math.PI, tb = (torsoB[bi][i] * 180) / Math.PI;
-    row.push(`kf${i}: far ${oldB.toFixed(0)}(r ${curR[bi][1][i].toFixed(2)}) -> ${PF[i].toFixed(0)} torso ${tb.toFixed(0)}`);
+    row.push(`kf${i}: old ${oldB.toFixed(0)} -> ${PF[i].toFixed(0)} (torso ${tb.toFixed(0)})`);
   }
-  console.log(`bar ${bar} ${row.join(' | ')}`);
+  console.log(`bar ${bar} far: ${row.join(' | ')}`);
+  const rowN: string[] = [];
+  for (const i of [0, 8, 16, 24, 32, 44]) {
+    const oldB = (curB[bi][0][i] * 180) / Math.PI;
+    rowN.push(`kf${i}: old ${oldB.toFixed(0)} -> ${PN[i].toFixed(0)}`);
+  }
+  console.log(`bar ${bar} near: ${rowN.join(' | ')}`);
 }
 if (process.argv.includes('--write')) {
   let s = readFileSync('src/rig.ts', 'utf8');
   const rep = (name: string, arr: string) => {
-    const re = new RegExp(`const ${name} = \\[[^\\]]*\\];`);
-    if (!re.test(s)) throw new Error(`no ${name}`);
-    s = s.replace(re, `const ${name} = ${arr};`);
+    const tag = `const ${name} = [`;
+    const a = s.indexOf(tag);
+    if (a < 0) throw new Error(`no ${name}`);
+    const b = s.indexOf('];', a);
+    s = s.slice(0, a) + `const ${name} = ${arr};` + s.slice(b + 2);
   };
-  rep('W291_RN', fmt(RN)); rep('W291_PN', fmt(PN)); rep('W291_RF', fmt(RF)); rep('W291_PF', fmt(PF));
+  // W.328: near radius bump kf 38..42 (+0.024 peak at kf 40): the W.291 RN dip
+  // there pulls the hands to 0.290 m at f392 (airlegcheck wants >= 0.30).
+  for (let i = 38; i <= 42; i++) RN[i] += 0.036 * (1 - Math.abs(i - 40) / 2.5);
+  // W.328: far elbow folds kf 19..31 (peak 0.12 at kf 25): the far's under-sweep
+  // crosses the near's direction there; the shorter far arm keeps the hands
+  // apart (airarmcheck > 0.1 m).
+  for (let i = 18; i <= 32; i++) RF[i] -= 0.12 * (1 - Math.abs(i - 25) / 7);
+  const PNn = norm(PN), PFn = norm(PF);
+  rep('W291_RN', fmt(RN, 4)); rep('W291_PN', fmt(PNn)); rep('W291_RF', fmt(RF, 4)); rep('W291_PF', fmt(PFn));
   writeFileSync('src/rig.ts', s);
   console.log('w320airtable: wrote W291_RN/PN/RF/PF into src/rig.ts');
 }

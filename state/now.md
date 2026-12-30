@@ -722,3 +722,12 @@ fine now, so not needed yet), JOB S, JOB T.
 - bodycheck: NEW FAIL 1: head at/past the pole (1.09 m) at t=0.80 in the invert (the low head at 0.80 is straight down, psi ~ -85).
 - runcheck FAIL 10 (unchanged), airfootcheck FAIL (base), drawnairfeet FAIL 105 (base), airarmcheck/airshape/airlegcheck/airhand/armswing/carry/grip/airstep PASS, build PASS.
 - NOT PUBLISHED: bodycheck was PASS and is now FAIL (and headcheck still 2 facts); nothing pushed.
+
+## W.328 part 2 (2026-12-30) air arms: new W.291 drawn table (far = torso +52, near = torso +92, seam, tail to the W.291 contact); air gates pass, drawnheadarm 246, w178glitch 587; not published
+- tools/w320airtable.ts (W.328b): rows 0..4 = the committed W.291 release keys (so the pole seam walk dN/dF and the W.281 hand-over stay the base's on every bar: no pole/seam every-bar mismatch); from kf 4.5 the near turns at 10 deg/kf CW to torso +92, the far turns at 6 deg/kf CCW (down through the bottom of the circle, the W.291 far side: the far never crosses the hanging head) into torso +52; near radius bump kf 38..42 (+0.036 peak) for the hand gap at f392; far elbow fold kf 18..32 (-0.12 peak at kf 25) so the far's under-sweep does not touch the near hand; from kf 38 the near eases (smoothstep, 18 kf) and from kf 48 the far (8 kf) onto the W.291 key at kf 56 (near 174.2, far +8.9) and from kf 56 on the table IS the W.291 tail row for row (the air->land seam pose the landing registers from).
+- Air gates: airarmcheck PASS (step 12.52 deg/frame <= 13, seam 0.00, hands min 0.121 m at air 0.70 > 0.1, elbows 8-149), airlegcheck PASS, airshape PASS (near elbow 55.8, far 62.2, hand-shoulder 0.53, hand-head 0.33, hold 0.127 s), airstepcheck PASS, airhand PASS.
+- drawnheadarm 246 (was 269 base, limit 276): runN 18, poleN 18, poleF 50, airN 18, airF 54, landF 88.
+- w178glitch 587 (base 556): +31 = 8 shoulder-angle pops per bar: pole f326/f330/f341, air f352 and f409..f411 (shoulder step 7-21 deg at the release / late air); base f382 shoulderN pop gone.
+- Other gates: bodycheck 0, headcheck PASS, invertcheck PASS, headhop PASS, motioncheck 0, armswing/carry/grip PASS, runcheck 10 (base), airfootcheck 0.232 (base), drawnairfeet 105 (base), tsc clean, npm run build OK.
+- Stills shots/w328/a (bar 4.9 f355-f368, f355/f361/f368 viewed) and shots/w328/b (f320-f345 invert sheet).
+- NOT PUBLISHED: w178glitch 587 > 556 (publish needs every other gate at base or better). Not pushed.
