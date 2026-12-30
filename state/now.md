@@ -1259,3 +1259,5 @@ he binding blocker is not the size but the direction: the chord direction (handN
 - w178 is identical to base: the azimuth flip at the crossing is NOT removed by a 0.14 m offset (the hand still passes the chest direction); the count is unchanged, no regression.
 - D per bar (tmp/w342.ts): 4.60 0.661, 4.90 0.584, 5.50 0.095, 6.00 0.097 (same as base).
 - 5.50 hit 0.140 exactly; the 2 new 6.00 frames in W372a are gone in W372b.
+
+- PUBLISHED: live bundle index-DMaxxKT4.js (verified by curl, 11 tries); base commit b27731c on main and w120. Step 7 (P1C + d 0.04 stack) not run: no clear room left this turn, and on the old base it failed the land rule (W360a: 115/121/143/138, grip FAIL 1).
