@@ -8075,7 +8075,17 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
             const gD = Math.hypot(gx, gy);
             const capD = 0.775;
             if (gD > capD) {
-              this.lgTgt = { x: Cd.x + (gx / gD) * capD, y: Cd.y + (gy / gD) * capD };
+              let ux = gx / gD, uy = gy / gD;
+              // W.335: on the fast bars the hand rides the drawn chest at the cap
+              // radius and keeps the ARC's own direction about the chest (a smooth
+              // sweep) instead of the lagging point's direction: the far shoulder
+              // then turns with the sweep only, not with the chest's hop.
+              if (this.lgFast) {
+                const qx = rx - Cd.x, qy = ry - Cd.y;
+                const ql = Math.hypot(qx, qy) || 1;
+                ux = qx / ql; uy = qy / ql;
+              }
+              this.lgTgt = { x: Cd.x + ux * capD, y: Cd.y + uy * capD };
             }
           }
           f.handLow = { x: this.lgTgt.x, y: this.lgTgt.y };
