@@ -6944,6 +6944,25 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     w355PoleP.push({ t: f.phaseTime, x: joints.pelvis.x, y: joints.pelvis.y, rx: f.root.x, ry: f.root.y });
     if (w355PoleP.length > 3) w355PoleP.shift();
   }
+  // W.378: tall bars only: the drawn head nods clear of the crossbar as it
+  // passes the bar's plane in the air (the head sphere passed 0.011 m on 5.50
+  // and overlapped by 0.024 m on 6.00 at the crossing). The head follows the
+  // trunk: it rotates about the neck (the neck-head bone length is kept).
+  if (f.stage === 'air' && C.BAR_H >= 5.2) {
+    const wN = smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.16) / 0.18))) *
+      (1 - smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.46) / 0.28))));
+    if (wN > 0) {
+      // 27 deg on 5.50; a little more on the higher bar (the crossing sits lower
+      // relative to the bar there): 30 deg on 6.00.
+      const dMax = 27 + 3 * Math.max(0, Math.min(1, (C.BAR_H - 5.5) / 0.5));
+      const dN = (dMax * Math.PI) / 180 * wN;
+      const nk = joints.neck, hd = joints.head;
+      const vx = hd.x - nk.x, vy = hd.y - nk.y;
+      const c = Math.cos(dN), s = Math.sin(dN);
+      joints.head = { x: nk.x + vx * c + vy * s, y: nk.y - vx * s + vy * c };
+      headAng -= dN;
+    }
+  }
   const rigOut: Rig = {
     j: joints,
     up: trunkUp,
