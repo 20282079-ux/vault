@@ -85,8 +85,11 @@ for (let pass = 0; pass < 30; pass++) {
 // the pole), the near arm to torso + 70 deg. Rate limit PHI_RATE deg/kf keeps
 // every drafted hand step well inside the drawn air guard (0.25 m/frame).
 const argN = (name: string, dflt: number): number => { const a = process.argv.find((x) => x.startsWith(`--${name}=`)); return a ? Number(a.split('=')[1]) : dflt; };
-const PHI_F = argN('phif', 52), PHI_N = argN('phin', 92), PHI_RATE = argN('rate', 6);
-const src = readFileSync('src/rig.ts', 'utf8');
+const PHI_F = argN('phif', 46), PHI_N = argN('phin', 92);
+// The base arrays (release keys, W.291 tail keys, radii) come from the
+// committed base rig, so the generator is idempotent and the W.328 radius
+// bumps in the working src/rig.ts never stack.
+const src = readFileSync('tmp/rig_base.ts', 'utf8');
 const arrOf = (name: string): number[] => {
   const tag = `const ${name} = [`;
   const a = src.indexOf(tag);
@@ -107,10 +110,22 @@ const drawnN: number[] = PN0.slice(0, 5), drawnF: number[] = PF0.slice(0, 5);
 // The far arm goes the OTHER way round: from the release key down through the
 // bottom of the circle (the W.291 far sweep side) into torso + PHI_F, so it
 // never crosses the head that hangs on the release side (drawnheadarm).
-let pNc = an0, pFc = af0;
+// W.329: the turn is a velocity ramp with a limited acceleration (smoothstep
+// in and out): the near (vmax 8 deg/kf) and the far (vmax 6 deg/kf, negative:
+// down through the bottom, the W.291 far side) never ask the drawn hand for
+// more than the W.274 hips-relative cap (0.112 m/frame), so the guard does
+// not clip the hand and the elbow bend stays smooth.
+const N_RATE = argN('nrate', 9.5), N_ACC = argN('nacc', 3), F_RATE = argN('frate', 7), F_ACC = argN('facc', 2.5);
+let pNc = an0, pFc = af0, vN = 0, vF = 0;
 for (let i = 5; i < N; i++) {
-  pFc += Math.max(-PHI_RATE, Math.min(PHI_RATE, deg(sm[i]) + PHI_F - 360 - pFc));
-  pNc += Math.max(-10, Math.min(10, wrap(rad(deg(sm[i]) + PHI_N - pNc)) * 180 / Math.PI));
+  const errN = wrap(rad(deg(sm[i]) + PHI_N - pNc)) * 180 / Math.PI;
+  const vNt = Math.max(-N_RATE, Math.min(N_RATE, errN * 1.2));
+  vN = Math.max(vN - N_ACC, Math.min(vN + N_ACC, vNt));
+  pNc += vN;
+  const errF = deg(sm[i]) + PHI_F - 360 - pFc;
+  const vFt = Math.max(-F_RATE, Math.min(F_RATE, errF * 1.2));
+  vF = Math.max(vF - F_ACC, Math.min(vF + F_ACC, vFt));
+  pFc += vF;
   drawnF.push(pFc); drawnN.push(pNc);
 }
 const PF: number[] = [], PN: number[] = [];
@@ -129,15 +144,19 @@ for (let i = 0; i < N; i++) {
     pN = i >= TAIL1 ? PN0[i] : nBase + ((wrap(rad(PN0[TAIL1] - nBase)) * 180) / Math.PI) * w;
   }
   if (i > TAIL0_F) {
+    // W.329: the far eases onto the W.291 far key CURVE (not a line to kf 56):
+    // its shoulder-angle steps over kf 48..56 are then the W.291 ones, so the
+    // late-air shoulder pops of the base stay under the ratio test.
     const w = sstep(Math.min(1, (i - TAIL0_F) / (TAIL1 - TAIL0_F)));
-    pF = i >= TAIL1 ? PF0[i] : fBase + ((wrap(rad(PF0[TAIL1] - fBase)) * 180) / Math.PI) * w;
+    const fOff = wrap(rad(fBase - PF0[TAIL0_F])) * 180 / Math.PI;
+    pF = PF0[i] + fOff * (1 - w);
   }
   PF.push(pF); PN.push(pN);
 }
 const fmt = (a: number[], d = 2) => `[${a.map((x) => x.toFixed(d)).join(', ')}]`;
 const norm = (a: number[]) => a.map((x) => ((x + 540) % 360) - 180);
 const maxStep = (a: number[]): number => { let m = 0; for (let i = 1; i < N; i++) { const d = Math.abs(wrap(((a[i] - a[i - 1]) * Math.PI) / 180)) * 180 / Math.PI; if (d > m) m = d; } return m; };
-console.log(`w320airtable W.328: far = torso ${PHI_F}, near = torso +${PHI_N}, rate ${PHI_RATE} deg/kf; old radii kept`);
+console.log(`w320airtable W.329: far = torso ${PHI_F} (vmax ${F_RATE}, acc ${F_ACC}), near = torso +${PHI_N} (vmax ${N_RATE}, acc ${N_ACC}) deg/kf; far radius curve kf 10..36`);
 console.log(`w320airtable: new far arm bearing: max step ${maxStep(PF).toFixed(2)} deg/kf, near ${maxStep(PN).toFixed(2)} deg/kf`);
 for (const bar of BARS) {
   const bi = BARS.indexOf(bar);
@@ -163,13 +182,27 @@ if (process.argv.includes('--write')) {
     const b = s.indexOf('];', a);
     s = s.slice(0, a) + `const ${name} = ${arr};` + s.slice(b + 2);
   };
-  // W.328: near radius bump kf 38..42 (+0.024 peak at kf 40): the W.291 RN dip
+  // W.328: near radius bump kf 38..42 (+0.036 peak at kf 40): the W.291 RN dip
   // there pulls the hands to 0.290 m at f392 (airlegcheck wants >= 0.30).
   for (let i = 38; i <= 42; i++) RN[i] += 0.036 * (1 - Math.abs(i - 40) / 2.5);
-  // W.328: far elbow folds kf 19..31 (peak 0.12 at kf 25): the far's under-sweep
-  // crosses the near's direction there; the shorter far arm keeps the hands
-  // apart (airarmcheck > 0.1 m).
-  for (let i = 18; i <= 32; i++) RF[i] -= 0.12 * (1 - Math.abs(i - 25) / 7);
+  // W.329: near radius bump kf 18..30 (+0.03 peak at kf 24): widens the hand gap
+  // where the far's under-sweep passes the near's direction.
+  for (let i = 18; i <= 30; i++) RN[i] += 0.03 * (1 - Math.abs(i - 24) / 6);
+  // W.329: far radius curve kf 10..36, piecewise linear with |slope| <= 0.0125/kf
+  // (elbow bend steps <= ~5 deg/frame: no elbow pop): 0.580 at kf 10 down to
+  // 0.440 at kf 24 (the fold that keeps the hands >= 0.12 m apart at the
+  // under-sweep crossing), back to 0.515 at kf 30 (far elbow bend 112 deg >= 110
+  // at f382), then to the W.291 key RF0[36] = 0.530; the W.291 rows before kf 10
+  // and from kf 36 on are kept.
+  {
+    const kA = 10, kB = 24, kC = 30, kD = 36;
+    const rA = RF[kA], rB = 0.44, rC = 0.515, rD = RF[kD];
+    for (let i = kA + 1; i < kD; i++) {
+      if (i <= kB) RF[i] = rA + ((rB - rA) * (i - kA)) / (kB - kA);
+      else if (i <= kC) RF[i] = rB + ((rC - rB) * (i - kB)) / (kC - kB);
+      else RF[i] = rC + ((rD - rC) * (i - kC)) / (kD - kC);
+    }
+  }
   const PNn = norm(PN), PFn = norm(PF);
   rep('W291_RN', fmt(RN, 4)); rep('W291_PN', fmt(PNn)); rep('W291_RF', fmt(RF, 4)); rep('W291_PF', fmt(PFn));
   writeFileSync('src/rig.ts', s);
