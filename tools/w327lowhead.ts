@@ -5,10 +5,10 @@
 // Base = the committed src/headkeys.ts (W.317 plan + the W.326 0.955 release
 // bump, untouched: the bump window ends before t 0.955 - hw).
 //   tsx tools/w327lowhead.ts [--write] [--A=52] [--t1=0.45] [--t2=0.70] [--t3=0.80] [--t4=0.945]
-// (committed W.327 result: A 52, t1 0.45, t2 0.70, t3 0.80, t4 0.945; base = tmp/headkeys_w326_committed.ts)
+// (committed W.328 result: A 68, t1 0.40, t2 0.68, t3 0.72, t4 0.92; base = tmp/headkeys_w326_committed.ts)
 import { readFileSync, writeFileSync } from 'node:fs';
 const arg = (n: string, d: number): number => { const a = process.argv.find((x) => x.startsWith(`--${n}=`)); return a ? Number(a.split('=')[1]) : d; };
-const A = arg('A', 52), T1 = arg('t1', 0.45), T2 = arg('t2', 0.70), T3 = arg('t3', 0.80), T4 = arg('t4', 0.945);
+const A = arg('A', 68), T1 = arg('t1', 0.40), T2 = arg('t2', 0.68), T3 = arg('t3', 0.72), T4 = arg('t4', 0.92);
 // trapezoid in pole time: 0 before T1, linear up T1..T2, hold T2..T3, linear down
 // T3..T4 (0 before 0.585 so the crown never dips; fully down by 0.745; the
 // slew 52 deg / 0.16 s = 0.039 m/frame at 60 Hz, under the 0.05 headhop cap).
