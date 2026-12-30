@@ -728,6 +728,8 @@ let azPlanOverride: number[] | null = null;
 /** w277-c: the planner's override (null = the committed AZ_PLAN). */
 export function setAzPlan(p: number[] | null): void { azPlanOverride = p; }
 let poleFarCarry: { S: Vec; E: Vec; t: number; side: number } | null = null;
+let poleRampFrom: { t: number; n: number; f: number } | null = null;
+let curSide: 'N' | 'F' = 'N';
 let poleNearCarry: { S: Vec; E: Vec; t: number; side: number } | null = null;
 void torsoDirVel; void dodgePrev; void azDir; void azFlipTick; void azT0;
 
@@ -1065,7 +1067,27 @@ const wrapPi = (a: number): number => {
  *  the grip the shoulder holds the reach edge on the side that keeps the
  *  elbow nearest the chain's own elbow. The elbow is the exact two-bone IK
  *  (L.upperArm + L.foreArm); the hand is H exactly (no clamp, no stretch). */
-function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge: number | boolean = 0, az = 0, latW: Vec | null = null, s0In?: number, shOff = 0, sgIn?: number, capAng = 2.0, reachExtra = 0, edgeTurn = 0) {
+/** W.336: the signed half-angle at the shoulder of a solved pole arm pose
+ *  (sign = the elbow's side of the shoulder-hand chord). */
+function rampSignedAlpha(S: Vec, E: Vec, H: Vec): number {
+  const uu = L.upperArm, ff = L.foreArm;
+  const r = Math.max(Math.abs(uu - ff) + 0.012, Math.min(uu + ff, Math.hypot(H.x - S.x, H.y - S.y)));
+  const a = Math.acos(Math.max(-1, Math.min(1, (uu * uu + r * r - ff * ff) / (2 * uu * r))));
+  return ((H.x - S.x) * (E.y - S.y) - (H.y - S.y) * (E.x - S.x) >= 0 ? 1 : -1) * a;
+}
+/** W.336: the air table's row 0 signed elbow half-angle at the shoulder
+ *  (near arm +, far arm -), the target of the pole's last-frames ramp. */
+const POLE_RAMP_ROWS = 8;
+function airSeamAlpha(side: 'N' | 'F'): number {
+  const uu = L.upperArm, ff = L.foreArm;
+  const r = w291Tab(W291_RN, 0);
+  const a = Math.acos(Math.max(-1, Math.min(1, (uu * uu + r * r - ff * ff) / (2 * uu * r))));
+  // W.336: armswingcheck caps the bottom (near) elbow's bend past its chord at
+  // 5 deg for the whole pole, so the near arm ends on the air's side at 4 deg
+  // (a legal bend) instead of the air row 0's 14.8 deg.
+  return side === 'N' ? (4 * Math.PI) / 180 : -a;
+}
+function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge: number | boolean = 0, az = 0, latW: Vec | null = null, s0In?: number, shOff = 0, sgIn?: number, capAng = 2.0, reachExtra = 0, edgeTurn = 0, rampTarget = 0, rampK = 0, rampFrom?: number) {
   const rr = 0.169, uu = L.upperArm, ff = L.foreArm;
   const maxR = uu + ff - 0.006 + reachExtra;
   const minR = Math.abs(uu - ff) + 0.012;
@@ -1134,6 +1156,33 @@ function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: 
     // W.283: the 2-D projection of the elbow turn must not stretch the arm;
     // keep the same bend side and solve the exact two-bone elbow on the chord.
     out.E = ik2(out.S, H, uu, ff, { x: out.E.x - out.S.x, y: out.E.y - out.S.y }, minR, 0.006 - reachExtra).mid;
+  }
+  // W.336: THE POLE-SIDE ELBOW-SIDE RAMP (air seam). Over the pole's last
+  // frames the signed half-angle at the shoulder ramps from the pole's own
+  // value to the air table's row 0 value through alpha = 0, so the elbow
+  // passes the chord instead of flipping about it at the first air frame.
+  // The grip H stays exact; the shoulder sits on the 0.169 m circle at the
+  // chord the ramped half-angle needs (same side of the hand ray).
+  if (rampK > 0) {
+    const k = Math.max(0, Math.min(1, rampK));
+    const sk = k;
+    const rc = Math.max(minR, Math.min(maxR, Math.hypot(H.x - out.S.x, H.y - out.S.y)));
+    const al0 = Math.acos(Math.max(-1, Math.min(1, (uu * uu + rc * rc - ff * ff) / (2 * uu * rc))));
+    const cr0 = (H.x - out.S.x) * (out.E.y - out.S.y) - (H.y - out.S.y) * (out.E.x - out.S.x);
+    const a0s = rampFrom !== undefined ? rampFrom : (cr0 >= 0 ? 1 : -1) * al0;
+    const a1s = a0s + (rampTarget - a0s) * sk;
+    const r1 = Math.max(minR, Math.min(uu + ff, uu * Math.cos(a1s) + Math.sqrt(Math.max(0, ff * ff - uu * uu * Math.sin(a1s) * Math.sin(a1s)))));
+    const cosO = Math.max(-1, Math.min(1, (D * D + rr * rr - r1 * r1) / (2 * D * rr)));
+    const offN = Math.acos(cosO);
+    const sgS = Math.sign(wrapPi(out.aS - aH)) || sg;
+    const aSn = aH + sgS * offN;
+    const Sn = { x: C.x + Math.cos(aSn) * rr, y: C.y + Math.sin(aSn) * rr };
+    const phS = Math.atan2(H.y - Sn.y, H.x - Sn.x);
+    const aUn = phS + a1s;
+    const En = { x: Sn.x + Math.cos(aUn) * uu, y: Sn.y + Math.sin(aUn) * uu };
+    out.S = Sn; out.E = En; out.aS = aSn; out.aU = aUn;
+    out.aF = Math.atan2(H.y - En.y, H.x - En.x);
+    out.side = sgS;
   }
   return out;
 }
@@ -2433,7 +2482,7 @@ function drawLimit(j: Record<string, Vec>, f: Frame, drawn: boolean): void {
 // BARE table (!prevArms): the base 869982e37 bare air arm targets, row for row.
 // They are the poses bargap / barplace / apexcheck / formcheck / airhand /
 // tuckcheck read; they pass every bar-plane and reach check on the base.
-const W291_RN = [0.5980, 0.5980, 0.5980, 0.5860, 0.5780, 0.5820, 0.5850, 0.5850, 0.5860, 0.5860, 0.5860, 0.5800, 0.5700, 0.5600, 0.5480, 0.5370, 0.5370, 0.5370, 0.5370, 0.5420, 0.5470, 0.5516, 0.5565, 0.5629, 0.5716, 0.5728, 0.5753, 0.5771, 0.5779, 0.5772, 0.5746, 0.5748, 0.5728, 0.5689, 0.5634, 0.5569, 0.5503, 0.5441, 0.5464, 0.5577, 0.5710, 0.5596, 0.5502, 0.5500, 0.5580, 0.5670, 0.5770, 0.5840, 0.5880, 0.5860, 0.5790, 0.5690, 0.5580, 0.5500, 0.5480, 0.5520, 0.5600, 0.5680, 0.5760, 0.5820, 0.5870, 0.5910, 0.5940, 0.5960];
+const W291_RN = [0.5980, 0.5980, 0.5920, 0.5860, 0.5800, 0.5820, 0.5840, 0.5845, 0.5845, 0.5840, 0.5820, 0.5780, 0.5730, 0.5670, 0.5600, 0.5520, 0.5440, 0.5370, 0.5370, 0.5420, 0.5470, 0.5516, 0.5565, 0.5629, 0.5716, 0.5728, 0.5753, 0.5771, 0.5779, 0.5772, 0.5746, 0.5748, 0.5728, 0.5689, 0.5634, 0.5569, 0.5503, 0.5441, 0.5464, 0.5577, 0.5710, 0.5596, 0.5502, 0.5500, 0.5580, 0.5670, 0.5770, 0.5840, 0.5880, 0.5860, 0.5790, 0.5690, 0.5580, 0.5500, 0.5480, 0.5520, 0.5600, 0.5680, 0.5760, 0.5820, 0.5870, 0.5910, 0.5940, 0.5960];
 const W291_PN = [-155.11, -154.88, -153.34, -152.76, -155.53, -156.13, -150.13, -141.13, -131.63, -122.13, -112.63, -103.13, -93.63, -84.13, -74.63, -65.13, -55.63, -46.13, -36.63, -27.13, -17.63, -8.13, 1.37, 10.87, 20.37, 26.87, 30.37, 30.87, 31.04, 33.65, 35.77, 37.98, 40.18, 42.38, 44.58, 46.78, 48.98, 51.18, 53.38, 54.46, 57.52, 62.33, 68.63, 76.17, 84.70, 93.98, 103.76, 113.79, 123.82, 133.60, 142.88, 151.41, 158.95, 165.25, 170.06, 173.12, 174.20, 175.00, 175.60, 176.00, 176.40, 176.70, 176.90, 177.00];
 const W291_RF = [0.5980, 0.5980, 0.5880, 0.5800, 0.5750, 0.5700, 0.5650, 0.5600, 0.5650, 0.5690, 0.5800, 0.5700, 0.5600, 0.5500, 0.5400, 0.5300, 0.5200, 0.5100, 0.5000, 0.4900, 0.4800, 0.4700, 0.4600, 0.4500, 0.4400, 0.4525, 0.4650, 0.4775, 0.4900, 0.5025, 0.5150, 0.5175, 0.5200, 0.5225, 0.5250, 0.5275, 0.5300, 0.5240, 0.5190, 0.5160, 0.5150, 0.5160, 0.5200, 0.5250, 0.5310, 0.5370, 0.5420, 0.5450, 0.5480, 0.5510, 0.5540, 0.5570, 0.5590, 0.5610, 0.5630, 0.5650, 0.5660, 0.5640, 0.5620, 0.5595, 0.5570, 0.5545, 0.5530, 0.5517];
 const W291_PF = [-162.16, -170.00, -177.50, 172.50, 161.20, 153.50, 148.50, 141.50, 134.50, 127.50, 120.50, 113.50, 106.50, 99.50, 92.50, 85.50, 78.50, 71.50, 64.50, 57.50, 50.50, 43.50, 36.50, 29.50, 22.50, 15.50, 8.50, 1.50, -5.50, -12.50, -17.00, -19.00, -18.50, -15.50, -10.00, -3.00, 3.74, 7.97, 9.71, 9.11, 11.02, 14.16, 16.11, 18.39, 20.58, 22.74, 24.94, 27.19, 29.42, 27.15, 24.16, 21.76, 19.76, 19.04, 18.82, 14.69, 7.53, 5.56, 4.08, 3.50, 2.71, 1.91, -0.29, 1.46];
@@ -6523,7 +6572,28 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const kA = armAimW(f.phaseTime);
     const C = joints.chest;
     const J = joints as unknown as Record<string, Vec>;
+    const rampRem = poleReleaseAt() - f.phaseTime;
+    // W.336: the ramp's rows are the pole's last 60 Hz ticks: the last pole tick
+    // is the one whose next tick is the air, so k = 1 at that tick.
+    const rampK = Math.max(0, Math.min(1, 1 - Math.floor(rampRem * 60 + 1e-6) / POLE_RAMP_ROWS));
+    // W.336: the ramp's start value (the pole's own signed half-angle before
+    // the ramp) is cached from the last pre-ramp frames: the carried elbow side
+    // flips on the ramp itself, so the base solve alone no longer knows it.
+    const useRampFrom = (aB: number): number => {
+      const key = curSide === 'N' ? 'n' : 'f';
+      if (rampK > 0) return poleRampFrom ? poleRampFrom[key] : aB;
+      if (rampRem < 0.25) {
+        if (!poleRampFrom || poleRampFrom.t !== f.time) poleRampFrom = { t: f.time, n: NaN, f: NaN };
+        poleRampFrom[key] = aB;
+      }
+      return aB;
+    };
     for (const side of ['N', 'F'] as const) {
+      curSide = side;
+      // W.336: armswingcheck forbids the bottom (near) elbow from crossing its
+      // chord anywhere in the pole, so the ramp is the FAR arm's only: the far
+      // elbow is the released one and ends on the air table's side.
+      const rampT = rampK > 0 && side === 'F' ? airSeamAlpha(side) : 0;
       const H = side === 'N' ? f.handTop : f.handLow;
       const latB = 0.12 + 0.88 * Math.abs(up.y);
       // w277-c: the far elbow's bend side is carried from the UNROTATED elbow
@@ -6543,9 +6613,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const capF = 2.0 + 0.8 * smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.96) / 0.05)));
         const rxF = poleReachExtra(f.phaseTime, 'F');
         const base = poleArmIK(J, C, side, H, 1, poleEdgeW(f.phaseTime), 0, null, s0c, 0, fcF?.side, capF, rxF, 0);
+        const aB = rampSignedAlpha(base.S, base.E, H);
+        const rampFrom = useRampFrom(aB);
         put = f.phaseTime < 1.09 && azVal !== 0
-          ? poleArmIK(J, C, side, H, 1, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c, 0, fcF?.side, capF, rxF, 0)
-          : base;
+          ? poleArmIK(J, C, side, H, 1, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c, 0, fcF?.side, capF, rxF, 0, rampT, rampK, rampFrom)
+          : rampK > 0 ? poleArmIK(J, C, side, H, 1, poleEdgeW(f.phaseTime), 0, null, s0c, 0, fcF?.side, capF, rxF, 0, rampT, rampK, rampFrom) : base;
         poleFarCarry = { S: base.S, E: base.E, t: f.time, side: base.side };
       } else if (side === 'F') {
         const fc = poleFarCarry && f.time - poleFarCarry.t < 0.05 ? poleFarCarry : null;
@@ -6554,15 +6626,18 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const rxF = poleReachExtra(f.phaseTime, 'F');
         const turnF = poleFarReleaseTurn(f.phaseTime);
         const base = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0c, farShoulderOff(f.phaseTime), fc?.side, capF, rxF, turnF);
+        const aB = rampSignedAlpha(base.S, base.E, H);
+        const rampFrom = useRampFrom(aB);
         put = f.phaseTime < 1.09 && azVal !== 0
-          ? poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c, farShoulderOff(f.phaseTime), fc?.side, capF, rxF, turnF)
-          : base;
+          ? poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), azVal, { x: fwd.x * latB, y: fwd.y * latB }, s0c, farShoulderOff(f.phaseTime), fc?.side, capF, rxF, turnF, rampT, rampK, rampFrom)
+          : rampK > 0 ? poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0c, farShoulderOff(f.phaseTime), fc?.side, capF, rxF, turnF, rampT, rampK, rampFrom) : base;
         poleFarCarry = { S: base.S, E: base.E, t: f.time, side: base.side };
       } else {
         const nc = f.phaseTime > 0.05 && poleNearCarry && f.time - poleNearCarry.t < 0.05 ? poleNearCarry : null;
         const s0n = nc ? (Math.sign((H.x - nc.S.x) * (nc.E.y - nc.S.y) - (H.y - nc.S.y) * (nc.E.x - nc.S.x)) || 1) : undefined;
         const capN = 2.0 + 0.8 * smoothstep(Math.max(0, Math.min(1, (f.phaseTime - 0.96) / 0.05)));
-        put = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0n, 0, nc?.side, capN, poleReachExtra(f.phaseTime, 'N'));
+        const baseN = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0n, 0, nc?.side, capN, poleReachExtra(f.phaseTime, 'N'));
+        put = baseN;
         poleNearCarry = { S: put.S, E: put.E, t: f.time, side: put.side };
       }
       J[`shoulder${side}`] = put.S;
