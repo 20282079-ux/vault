@@ -1061,6 +1061,9 @@ const AIR_ROW_SEAM_T = 104 / 60;
 const airRowU = (f: Frame): number => 454 - 60 * (AIR_ROW_SEAM_T - f.phaseTime);
 void peekPoleChestDir;
 // W.383: the drawn air neck clamp's one carried value (see the air clamp block).
+// W.384: the drawn near elbow clamp's one carried value (see the W.291 air arms block).
+let armNElbowLim: { tick: number; b: number; clamped: number } | null = null;
+const ARM_ELBOW_RATE = (5.9 * Math.PI) / 180;
 let airTrunkLim: { tick: number; ang: number } | null = null;
 let airNeckLim: { tick: number; iL: number; clamped: number } | null = null;
 const AIR_NECK_RATE = (5.9 * Math.PI) / 180;
@@ -2478,6 +2481,7 @@ export function resetDrawLimit(): void {
   azDir = 0;
   azFlipTick = -1e9;
   gvState = null;
+  armNElbowLim = null;
   airTrunkLim = null;
   airNeckLim = null;
   airLateStart = null;
@@ -5821,7 +5825,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   const airTilt = airDraw.tilt;
   const airLag = airDraw.lag;
   const airHeadOff = airDraw.headOff;
-  if (f.stage !== 'air') { airLateStart = null; airTrunkLim = null; }
+  if (f.stage !== 'air') { airLateStart = null; airTrunkLim = null; armNElbowLim = null; }
   if (prevArms && f.stage === 'air') {
     const s = joints.shoulderN, e = joints.elbowN, h = joints.handN;
     const ux = s.x - e.x, uy = s.y - e.y;
@@ -6742,20 +6746,6 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     pullNearArm(fin, f.phaseTime);
     noteAirLandSeam(fin as unknown as typeof joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx), f.time);
   }
-  if (prevArms) {
-    const od = (a: Vec, b: Vec): Vec => {
-      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      return { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
-    };
-    airPrevChain = {
-      n: { ...baseArm.n },
-      f: { ...baseArm.f },
-      dn: od(baseArm.sn, baseArm.n),
-      df: od(baseArm.sf, baseArm.f),
-      outN: { ...joints.elbowN },
-      outF: { ...joints.elbowF },
-    };
-  }
   // W.240: the air legs are held inside their own interior-angle governor.
   // w277-c: BARE pole rows (no prevArms: the gates' buildRig(f) sample): the
   // drawn rows' grip-arm solve applied to the joints directly, so the bare
@@ -6965,6 +6955,60 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
 
     }
+  // W.384: THE NEAR ELBOW CLAMP. The near arm is nearly straight through the
+  // crossing (interior 170 -> 149 deg, chord 0.618 -> 0.598 m), so the chord
+  // changes of the crossing turn the elbow 6.1-7.5 deg a 60 Hz frame. Bound the
+  // near elbow interior to 5.9 deg a frame (ease-in = half cap on the first
+  // clamped frame after a release), the same rule as the pole and air neck
+  // clamps. The shoulder stays on its 0.169 m circle at its place, the hand
+  // keeps its bearing from the shoulder and gives only along that bearing by
+  // what the clamped chord needs (<= 1.12 cm on all four bars, printed below
+  // as the give), and the elbow (upper arm 0.32 m) and the hand (forearm
+  // 0.30 m) are re-solved on the same side to that chord. Drawn chain only;
+  // one carried value, cleared on stage change and in resetDrawLimit.
+  if (f.stage === 'air' && prevArms && drawn) {
+    const S = joints.shoulderN, E = joints.elbowN, H = joints.handN;
+    const uu = 0.32, ff = 0.3;
+    const r0 = Math.hypot(H.x - S.x, H.y - S.y);
+    const bT = Math.acos(Math.max(-1, Math.min(1, (uu * uu + ff * ff - r0 * r0) / (2 * uu * ff))));
+    let bL: number, cl: number;
+    if (!armNElbowLim || armNElbowLim.tick !== fTick - 1) { bL = bT; cl = 0; }
+    else {
+      cl = armNElbowLim.clamped;
+      bL = armNElbowLim.b;
+      const err = bT - bL;
+      const cap = ARM_ELBOW_RATE * Math.min(1, (cl + 1) / 2);
+      if (Math.abs(err) > cap) cl++; else cl = 0;
+      bL += Math.max(-cap, Math.min(cap, err));
+    }
+    armNElbowLim = { tick: fTick, b: bL, clamped: cl };
+    const rN = Math.max(Math.abs(uu - ff) + 0.004, Math.min(uu + ff - 0.004, Math.sqrt(uu * uu + ff * ff - 2 * uu * ff * Math.cos(bL))));
+    if (Math.abs(rN - r0) > 1e-9) {
+      const ph = Math.atan2(H.y - S.y, H.x - S.x);
+      const side = Math.sign((E.x - S.x) * (H.y - S.y) - (E.y - S.y) * (H.x - S.x)) || 1;
+      const alpha = Math.acos(Math.max(-1, Math.min(1, (uu * uu + rN * rN - ff * ff) / (2 * uu * rN))));
+      const tu = ph - side * alpha;
+      joints.elbowN = { x: S.x + Math.cos(tu) * uu, y: S.y + Math.sin(tu) * uu };
+      joints.handN = { x: S.x + Math.cos(ph) * rN, y: S.y + Math.sin(ph) * rN };
+    }
+  }
+  // W.384: the air-chain hand-back is recorded AFTER the near elbow clamp, so
+  // the caller's next drawn near elbow (the clamped one) still matches outN and
+  // the W.263 un-tilt hand-back keeps working for BOTH arms.
+  if (prevArms) {
+    const od = (a: Vec, b: Vec): Vec => {
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      return { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
+    };
+    airPrevChain = {
+      n: { ...baseArm.n },
+      f: { ...baseArm.f },
+      dn: od(baseArm.sn, baseArm.n),
+      df: od(baseArm.sf, baseArm.f),
+      outN: { ...joints.elbowN },
+      outF: { ...joints.elbowF },
+    };
+  }
   // W.307: the W.171 guard's last-hand state (`hn/hf`) must follow the DRAWN
   // air hand. The guard skips the air stage (the air arm cap owns the hand),
   // so its state stayed at the last pole frame: the first land frame measured
