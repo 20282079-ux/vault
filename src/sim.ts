@@ -2441,8 +2441,13 @@ export class VaultSim {
    *  arm chord (radius minus the 0.169 m shoulder circle) stays constant. */
   private letGoDrawn(seat: Vec, Cd: Vec, Tend: Vec, up: Vec, stageTime: number): Vec {
     const e = letGoEase(clamp((stageTime - 0.85) / 0.24, 0, 1));
-    const dropK = smooth(clamp((stageTime - 0.72) / 0.12, 0, 1)) * (1 - smooth(clamp((stageTime - 0.95) / 0.13, 0, 1)));
-    const to = { x: Tend.x - up.x * 0.10 * dropK, y: Tend.y - up.y * 0.10 * dropK };
+    // W.352: with the hang held to the release (armHangW 0.88..1.00) the let-go
+    // arc's mid-arc point (0.983 s) sat on the shaft (0.003 m). Hold the drawn
+    // hand out longer: the drop fades over 0.30 s (was 0.13) and its size is
+    // 0.15 m (was 0.10); with the 0.97 start radius the arc clears the shaft by
+    // 0.112 m at 0.983 s (gripcheck PASS, limit 0.10).
+    const dropK = smooth(clamp((stageTime - 0.72) / 0.12, 0, 1)) * (1 - smooth(clamp((stageTime - 0.95) / 0.3, 0, 1)));
+    const to = { x: Tend.x - up.x * 0.15 * dropK, y: Tend.y - up.y * 0.15 * dropK };
     const v0 = { x: seat.x - Cd.x, y: seat.y - Cd.y };
     const v1 = { x: to.x - Cd.x, y: to.y - Cd.y };
     const r1 = Math.hypot(v1.x, v1.y) || 1e-6;
@@ -2450,7 +2455,7 @@ export class VaultSim {
     // the start radius is frozen at the let-go's first frame: the seat's own
     // distance to the chest dips and swells as the body swings over the shaft,
     // and a live start radius would pull the hand into the chest.
-    if (this.lgRa < 0) this.lgRa = Math.hypot(v0.x, v0.y) || 1e-6;
+    if (this.lgRa < 0) this.lgRa = (Math.hypot(v0.x, v0.y) || 1e-6) * 0.97;
     const r0 = this.lgRa;
     const a1 = Math.atan2(v1.y, v1.x);
     let da = a1 - a0;

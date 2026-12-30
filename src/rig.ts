@@ -564,9 +564,16 @@ export function girdleAt(t: number): number {
  *  release rows use the reach-edge shoulder so the arm stays long; a fade
  *  past 0.95 puts the native chest on the top hand and folds the arm, which
  *  breaks seamarm/seamcheck). */
+// W.352 (piece 1, held as far as the gates allow): the hang used to fade over
+// 0.88..0.95, so the drawn chest and the released far arm left the hang before
+// the release. It now fades over 0.88..1.00: the drawn chest and the far arm
+// hold the hang through the let-go and only hand back to the physics pose in the
+// last 0.12 s of the pole. A full hold to the seam (no fade) forces the drawn
+// chest 0.7 m below the physics root at the pole's end and breaks the air
+// hand-over (hands 0.05 m apart, upper arm 13.7 deg, motioncheck 8, feet).
 export const armHangW = (t: number): number =>
   smoothstep(Math.max(0, Math.min(1, (t - 0.02) / 0.08))) *
-  (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.88) / 0.07))));
+  (1 - smoothstep(Math.max(0, Math.min(1, (t - 0.88) / 0.12))));
 export const armAimW = (t: number): number => smoothstep(Math.max(0, Math.min(1, (t - 0.04) / 0.06)));
 /** W.334: the pole-stage hang point. Returns null outside the pole stage or
  *  when the hang is off; otherwise the drawn chest the rig hangs the body to
