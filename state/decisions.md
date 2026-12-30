@@ -580,3 +580,5 @@ is not lowered. motioncheck pops stay at 2.
 - Keys are the head's offset from the chest (drawn space), applied directly to the drawn chain (no governor lag) and to the bare chain from its own chest. The bare lead is gone.
 - The near-arm chord 0.116 m is a hard constraint only where an arm-clean state is rate-reachable (W317_HARD=1: rows 0.588..0.613 + plant t <= 0.121); the hard corridor ends the pole away from the air hand-over pose and breaks airF/w178glitch/invertcheck, so the shipped plan keeps the chord as a heavy soft penalty (8 per bad geo) and stays on the base pose. Reported as the open W.317 residual.
 - Reference pose = the base plan's offsets; the base plan's look/end pose are kept.
+
+- W.377: the drawn pole chest is governed by the rig's own fade at ~2854, not by poleHang (poleHang feeds the let-go arc anchor only). Tall-bar holds must change both. Hold window 1.03..1.10 lands (1.06..1.14 breaks drawnairfeet at the 5.50 seam; 1.00..1.10 adds 5.50 bone-length problems).
