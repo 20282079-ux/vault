@@ -1285,3 +1285,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.369 — chest-hand floor in poleHang: R 0.40 hang-branch only 117/119/147/144; R 0.40 through the let-go 117/119/151/155; R 0.34 117/119/149/155. First pass fixed, far shoulder/arm turns 39-100 deg and flips 146-177 deg on the second pass. Not green, nothing landed.
 
 ## W.370 — shoulder side trace (sign of shoulder azimuth - hand azimuth about the chest, f336-f360, 4 bars): no side flip in the invert f340-f356 on any bar. Near shoulder swings with the hand azimuth (side unchanged, off -115/-160) as the hand passes the chest; far side flips only at the pole start and in the air. Sticky side not built.
+
+## W.371 — causal shoulder azimuth blend (state /4 per frame, cap 20 deg/frame): cap binds on nearly every invert frame, state drifts 100-170 deg behind, arm folds (chord 0.07-0.20), elbow flips; w178 117/119/172/177, bone length 0->10 / 2->15. Not green, dropped.
