@@ -1277,3 +1277,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.365 — chord floor 0.40 m (P3C, body shift + elbow re-solve): push up to 0.18 m/frame -> body pops and far-arm swing, w178 117/119/151/156. Not green. Floor needs the far-arm arc to follow the shifted body.
 
 ## W.366 — chord floor with the far arm riding the body (P3D): far arm clean (elbF <= 10.5 deg), but the body push (0.18 m in ~5 frames) makes pelvis/shoulder/handF joint pops at 5.50 f349 and 6.00 f353: w178 117/119/143/149. Not green.
+
+## W.367 — chord floor 0.40 m with a rate-limited shift (0.055 m/frame), direction following the chord, per-bar plan (P3E): w178 117/119/156/167; rate is short by 0.009 m (5.50 f344) and 0.003 m (6.00 f345) in size, but the chord direction turns 65-86 deg per frame, so the world shift step reaches 0.23 m. Not green.
