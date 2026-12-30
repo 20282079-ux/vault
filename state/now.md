@@ -999,3 +999,29 @@ P4/P4A test: every lgRa x0.97 + drop variant is the piece that raises w178glitch
 - P2 alone already improves airfootcheck (0.266, far-ankle gate gone) and drawnairfeet (94): if the w178glitch bar 4.6/4.9 problems can be removed (they come from the 0.30 s root walk changing the drawn body rows at the seam), P2 is the best next piece to land, and it does not need P1.
 - P1 (hang held to the seam) needs the drawn legs to follow the hang: P1 alone put the near foot step at 0.722 m (airfootcheck) - the feet must stay planted on the drawn leg path while the chest hangs.
 - The row 354 hop needs the near seat angle walk slowed without closing the hand-hand gap: try the kGN 0.30 s walk with the near chord dip applied first (rows 0..2) so the gap stays > 0.10 m.
+
+## W.348 (2026-12-30) DROPPED PIECES RE-TESTED ON THE NEW BASE c56c7d0: none holds alone; P1 fix attempt: (c) breaks the counts, (a)/(b) need a chest-walk first, (d) wrong lever. src unchanged (c56c7d0), state only. Live bundle stays index-BWdqbFLl.js.
+Base = c56c7d0 (P3, P6, P9, P10): gripcheck PASS 0.121; airarmcheck PASS 12.72 / hands 0.127 / 90.4-149.4; motioncheck 0; runcheck 10; airfootcheck 0.336/0.232; drawnairfeet 105; drawnheadarm 268; w178glitch 122/125/148/152 = 547; letgoarm PASS; carrycheck PASS; bodycheck 0; armswingcheck PASS; airshape PASS; airstepcheck PASS; airlegcheck PASS. (tmp/gres/head was HEAD; base results in tmp/gres/S_P3P6P9P10.)
+Caps this pass: w178glitch <= 122/125/148/152 (base's own numbers); a fix that raises any count by >= 2 is dropped.
+Tools: tmp/pieces.py now reads the base from git HEAD and treats P3/P6/P9/P10 as already in the base; tmp/step1.sh ran the 8 alone tests; log tmp/step1.log; results tmp/gres/S_*.
+
+### STEP 1: each dropped piece ALONE on c56c7d0 (full 15 gates, tmp/gres/S_<name>)
+| piece | result | deciding gate |
+|---|---|---|
+| 4 (arc x0.97 + drop 0.22) | DROPPED | w178glitch 124/126/147/154: 4.6 124 > 122, 4.9 126 > 125, 6.0 154 > 152. gripcheck 0.113 PASS, drawnheadarm 265 |
+| 4b (drop 0.20) | DROPPED | w178glitch 124/127/149/154: 4.6, 4.9, 5.5, 6.0 all over (127 > 125, 149 > 148, 154 > 152). gripcheck 0.113 PASS, drawnheadarm 265 |
+| 4c (arc x0.97 only) | DROPPED | w178glitch 126/127/149/154: 4.6 126, 4.9 127, 5.5 149, 6.0 154. gripcheck 0.111 PASS |
+| 2 (root walk 0.30 s + 0.14 s body) | DROPPED | w178glitch 129/129/138/150: 4.6 129 > 122, 4.9 129 > 125; drawnheadarm 271 > 268. Improves airfootcheck 0.266 (1 gate) and drawnairfeet 94 |
+| 7 (near sweep delayed to 7.5) | DROPPED | w178glitch 122/125/149/153: 5.5 149 > 148, 6.0 153 > 152 |
+| 5 (near-arm bearing ramp) | DROPPED | w178glitch 121/124/154/157: 5.5 154 > 148, 6.0 157 > 152 |
+| 8 (near chord dip 0.52) | DROPPED | w178glitch 126/128/148/158: 4.6, 4.9, 6.0 over |
+| 1 (hang held to the seam) | DROPPED | gripcheck FAIL 0.094 at 0.975; airarmcheck FAIL 4 gates: upper arm 40.10 deg, hands 0.021 at 0.04, elbows 87.6-179.4, elbow crosses chord 1x; motioncheck 8; airfootcheck 0.519 / step 0.722 at air 0.009; drawnairfeet 10 (better); drawnheadarm 254 (better); w178glitch 166/171/178/179; airstepcheck FAIL 2 breaches |
+So on the new base nothing holds alone; the stack stays the base itself (c56c7d0). Nothing new to commit or push: the live build is still c56c7d0, bundle index-BWdqbFLl.js.
+
+### STEP 3: piece 1 (hang held to the seam) fix attempt
+Root cause measured: with P1 the drawn body (root, pelvis, chest, shoulders) is shifted to the hang point all the way to the release, and the offset (tgt - cNow) * wA at the last pole rows (f350/f351) reaches ~0.3-0.4 m; the drawn pelvis leaves the drawn hips (w178 bone breaks pelvis-hipN 0.085 -> 0.381, hipN-kneeN 0.46 -> 0.914, pelvis-hipF 0.085 -> 0.478 at f350/f351), and the first air row snaps the drawn chest back to the pose chest (air foot step 0.722 at air 0.009, upper arm 40.10 deg, hands 0.021).
+(c) "cap the drawn chest step and let the hang catch up over the seam rows" = the air root walk (piece 2). Tried alone on the base: piece 2 = w178glitch 129/129/138/150 (+7 on 4.6, +4 on 4.9) -> dropped by the >= 2 rule. Root-only variant (P2 P2R: root walk 0.30 s, body/hands stay 0.14 s): worse, w178glitch 138/140/152/162 (+16/+15/+4/+10), drawnheadarm 271 -> dropped by the same rule. So the only mechanism that removes the seam chest jump raises the counts; without it the chest still jumps and (a)/(b) cannot hold the hands: the air arm table is solved about the drawn chest (rig ~6295-6350: seat on the drawn chest circle, H = seat + chord * bearing), so a 0.4 m chest jump moves both hands with it. (a) and (b) were not applied as single changes because the chest jump is the first-order fault; they need the count-safe chest walk first.
+(d) not applied: with P1 gripcheck is short at stageTime 0.975 s (mid-arc, worst 0.094), not at the arc end (1.075), so raising the arc end distance 0.57 -> 0.62 does not touch the binding point (same lesson as W.345: lgRa x0.97 moved the binding point to the end; here the worst is mid-arc).
+### NEXT IDEA
+- The counts rule is the wall: every seam change (root walk, sweep, ramp, dip, hang release, arc radius) adds w178glitch problems on bars 4.6/4.9/5.5/6.0. Before P1 again: print what the NEW w178glitch problems are for piece 2 alone (tools/w178glitch.ts bar 4.60 list, tmp/gres/S_P2/w178glitch.txt) and remove those specific frames (likely the drawn body seam rows 0..5), then bring the root walk in under it; then P1 + root walk, then (a)/(b).
+- P4 (gripcheck) cannot land while the let-go arc radius or drop fade moves w178glitch bar 6.00: the lever that would keep the counts is the drawn far shoulder direction (W.345 lever b: +3 deg gave only +1 mm) or the let-go ease table (LET_GO_D), which changes the hand path without changing the pole rows' drawn geometry near the release.
