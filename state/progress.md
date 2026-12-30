@@ -1291,3 +1291,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.372 LANDED — poleHang orbit distance floor ORBIT_R 0.14 on the tall bars (ramp in 0.80..0.88, out 1.00..1.12): 15 gates green, w178 117/119/140/142 identical to base, drawnairfeet 14, drawnheadarm 265; chest-to-hand min 0.125 (5.50 f349) / 0.115 (6.00 f352), peak correction 0.045 m (5.50 f344). D 0.661/0.584/0.095/0.097.
 
 ## W.373 — hold the drawn chest on one side of the hand line (poleHang, tall bars): the hang chest is at perp -0.73, the pose chest it fades to is at +0.24 (5.50) / +0.73 (6.00); holding either side costs 0.36-0.85 m. Side + 117/119/150/158, side - 117/119/142/149. Not green; nothing landed.
+
+## W.374 — poleHang hang fade moved to 1.06..1.14 on the tall bars (hold the hang point, hand back late): crossing gone (perp stays -0.73 -> -0.46), drawnheadarm 262, but the far arm turns (elbowF up to 78 deg, shoulderF up to 63 deg) mid-window: w178 117/119/148/160. Not green, nothing landed.
