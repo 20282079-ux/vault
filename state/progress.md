@@ -1279,3 +1279,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.366 — chord floor with the far arm riding the body (P3D): far arm clean (elbF <= 10.5 deg), but the body push (0.18 m in ~5 frames) makes pelvis/shoulder/handF joint pops at 5.50 f349 and 6.00 f353: w178 117/119/143/149. Not green.
 
 ## W.367 — chord floor 0.40 m with a rate-limited shift (0.055 m/frame), direction following the chord, per-bar plan (P3E): w178 117/119/156/167; rate is short by 0.009 m (5.50 f344) and 0.003 m (6.00 f345) in size, but the chord direction turns 65-86 deg per frame, so the world shift step reaches 0.23 m. Not green.
+
+## W.368 — floor dropped (src back to c46931a). Measured the base drawn torso: positions and orientation are smooth (<= 0.32 m, <= 3.4 deg/frame); the pop is the drawn shoulder azimuth flip (+/-165 deg) because the hang chest passes 0.095 m from the top hand. Torso smoothing cannot fix it; the hang point in poleHang is the lever. +/-5 low-pass not built (no look-ahead in the rig; causal lags 5 frames and moves the body).
