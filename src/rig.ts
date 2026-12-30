@@ -1684,10 +1684,43 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
   if (f.stage === 'pole' && HEAD_TUNE.auth && HEAD_KEYS.length >= 2) {
     const tp2 = f.phaseTime;
     if (tp2 >= HEAD_KEYS[0][0] - 1e-5 && tp2 <= HEAD_KEYS[HEAD_KEYS.length - 1][0] + 1e-5) {
-      const a2 = headAuth(tp2);
-      const hp2 = headKeyPose(a2.x, a2.y);
-      ang.neck = hp2.tn; ang.head = hp2.th;
-      vel.neck = wrapPi(hp2.tn - prev.ang.neck) / scale; vel.head = wrapPi(hp2.th - prev.ang.head) / scale;
+      const kLo2 = HEAD_KEYS[0][0];
+      const kHi2 = HEAD_KEYS[HEAD_KEYS.length - 1][0];
+      // W.382: THE NECK SNAP. Around the swing the plan's head offset passes
+      // close to the chain's reach (|offset| 0.385..0.400 of RN+RH = 0.401):
+      // the neck (the elbow of chest->neck->head) is then a knife-edge function
+      // of the offset distance and swings 20-25 deg in one frame (4.60/4.90
+      // f342, 5.50 f343, 6.00 f345) while the head's own direction stays
+      // smooth. Bound the neck interior turn to 6.0 deg a 60 Hz frame: walk
+      // the pole frames from the plan's first key to this frame (a pure
+      // function of tp2 - no state, no look-ahead), ease the bound in over the
+      // first two frames of a clamp (3 then 6 deg), and let the head keep the
+      // plan's own world direction on its 0.232 m bone.
+      const planAt = (t: number): { i: number; th: number } => {
+        const aa = headAuth(t);
+        const hh = headKeyPose(aa.x, aa.y);
+        const d = Math.hypot(hh.ox, hh.oy);
+        const cb = Math.max(-1, Math.min(1, (d * d - 0.169 * 0.169 - 0.232 * 0.232) / (2 * 0.169 * 0.232)));
+        return { i: Math.PI - Math.acos(cb), th: hh.th };
+      };
+      // 5.9 deg a frame: under the 6.0 deg bound and under w178's 6 deg floor, so
+      // a clamped frame can never read as a pop; the plan's own 6.0 deg steps
+      // (f346/f350/f351) are eased to 5.9 and the lag stays <= 0.2 deg.
+      const NECK_RATE = (5.9 * Math.PI) / 180;
+      const nF = Math.max(0, Math.floor((tp2 - kLo2) * 60 + 1e-6));
+      let iL = 0, thL = 0, clamped = 0;
+      for (let j = -nF; j <= 0; j++) {
+        const pj = planAt(Math.min(kHi2, Math.max(kLo2, tp2 + j / 60)));
+        if (j === -nF) { iL = pj.i; thL = pj.th; continue; }
+        const err = pj.i - iL;
+        const cap = NECK_RATE * Math.min(1, (clamped + 1) / 2);
+        if (Math.abs(err) > cap) clamped++; else clamped = 0;
+        iL += Math.max(-cap, Math.min(cap, err));
+        thL = pj.th;
+      }
+      const tnL = thL - Math.PI - iL;
+      ang.neck = tnL; ang.head = thL;
+      vel.neck = wrapPi(tnL - prev.ang.neck) / scale; vel.head = wrapPi(thL - prev.ang.head) / scale;
     }
   }
   // W.324: the run-stage head keys (the chin window): the drawn head is the
