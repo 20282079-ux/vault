@@ -1214,3 +1214,6 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 
 ## W.339 (2026-12-30) Release-D route tried and reverted; w178glitch 552 (124/126/149/153); src unchanged
 - Hang to the seam + seam-walk root from the drawn pelvis + let-go end at the drawn far shoulder: D = 0.759-0.767 f338..seam on all bars. Blockers: gripcheck bottom-hand clearance 0.094 m (< 0.10), airarmcheck upper arm 21.13 deg/frame and elbow bend 161.6 deg (want 5-150), motioncheck handN 12-13 cm jump at air->air #1423. Reverted; details and next ideas in state/now.md W.339.
+
+## W.340 (2026-12-30) Release-D seam fixes tried one at a time and reverted; w178glitch 552 (124/126/149/153); src unchanged
+- gripcheck: Sd + 0.62 worse (0.047 vs 0.094 at 0.57). Air arm seam: polar walk (motioncheck 16, 3 fails), bearing-only walk (elbow 153.3 > 150, 21.1 deg step), seamW spread clamp((14-kf)/14) (elbow OK, near upper arm 23.7 deg at air 0.169, hands 0.056 m at 0.12). Reverted; root cause: pole drawn near arm bearing 150.4 deg at the seam vs table row 0 -155.11 deg -> dN = -56.5 deg. Next idea: put the pole's drawn near arm in the air's row-0 configuration over the pole's last rows. Details in state/now.md W.340.
