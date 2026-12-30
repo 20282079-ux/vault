@@ -1267,3 +1267,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.360 — lever d (hang release fade shifted later by d; P1C on): no green row. Best d:0.04: w178 115/121/143/138, airfoot PASS, drawnairfeet 14, airarm PASS 12.72, motion 0, grip FAIL 1 (bottom hand leaves at 0.862 s), D 0.642/0.607/0.080/0.097. Nothing landed.
 
 ## W.361 — decouple tried two ways (P1X: base-fade arc -> grip PASS but pole arm pops f343-346 at 5.50/6.00, motion 8, w178 153/156; P1Y: longer drop -> no change). Best stack still P1C+P1D4 (grip FAIL 1, w178 115/121/143/138). Nothing landed.
+
+## W.362 — pole-window arm cap P1Z: green alone but w178 117/119/145/144 (worse at 5.50/6.00; hand pulled off the shaft, misses up to 0.44 m). With P1C+d0.04: 115/121/145/143, grip still FAIL 1. Nothing landed.
