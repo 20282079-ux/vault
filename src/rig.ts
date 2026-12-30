@@ -17,6 +17,7 @@ import { AIR_POSE_K, C, foamTopAt, type Frame, type Vec } from './sim';
 import { noteAirLandSeam } from './landpose';
 import { polePath, polePointOn, poleTop } from './pole';
 import { HEAD_KEYS_AUTHORED } from './headkeys';
+import { RUN_HEAD_KEYS_AUTHORED } from './runheadkeys';
 
 export const L = {
   hipToShoulder: 0.5,
@@ -1556,6 +1557,17 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
       vel.neck = wrapPi(hp2.tn - prev.ang.neck) / scale; vel.head = wrapPi(hp2.th - prev.ang.head) / scale;
     }
   }
+  // W.324: the run-stage head keys (the chin window): the drawn head is the
+  // drawn chest + the run key offset, applied directly (same two-link pose).
+  if (f.stage === 'run' && HEAD_TUNE.auth && RUN_HEAD_KEYS.length >= 2) {
+    const tr2 = f.phaseTime;
+    if (tr2 >= RUN_HEAD_KEYS[0][0] - 1e-5 && tr2 <= RUN_HEAD_KEYS[RUN_HEAD_KEYS.length - 1][0] + 1e-5) {
+      const a3 = runHeadAuth(tr2);
+      const hp3 = headKeyPose(a3.x, a3.y);
+      ang.neck = hp3.tn; ang.head = hp3.th;
+      vel.neck = wrapPi(hp3.tn - prev.ang.neck) / scale; vel.head = wrapPi(hp3.th - prev.ang.head) / scale;
+    }
+  }
   const handTargetN = { ...j.handN };
   const handTargetF = { ...j.handF };
   const targetElbowN = { ...j.elbowN };
@@ -2108,6 +2120,31 @@ const farShoulderOff = (tp: number): number => {
   return ((-12 * Math.PI) / 180) * w;
 };
 export function setHeadKeys(k: [number, number, number][]) { HEAD_KEYS.length = 0; for (const e of k) HEAD_KEYS.push(e); }
+// W.324: the RUN-stage head keys (the chin window): the head's offset from the
+// chest (world axes) for the run clock; same two-link pose as the pole plan.
+export const RUN_HEAD_KEYS: [number, number, number][] = RUN_HEAD_KEYS_AUTHORED.map((k) => [k[0], k[1], k[2]] as [number, number, number]);
+export function setRunHeadKeys(k: [number, number, number][]) { RUN_HEAD_KEYS.length = 0; for (const e of k) RUN_HEAD_KEYS.push(e); }
+function pchipAt(KEYS: [number, number, number][], ci: number, x: number): number {
+  const xs = KEYS.map((k) => k[0]);
+  const ys = KEYS.map((k) => k[ci]);
+  const n = xs.length;
+  if (x <= xs[0]) return ys[0];
+  if (x >= xs[n - 1]) return ys[n - 1];
+  const h: number[] = [], d: number[] = [];
+  for (let i = 0; i < n - 1; i++) { h.push(xs[i + 1] - xs[i]); d.push((ys[i + 1] - ys[i]) / h[i]); }
+  const m: number[] = new Array(n).fill(0);
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    if (d[i - 1] * d[i] <= 0) m[i] = 0;
+    else { const w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1]; m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]); }
+  }
+  let k = 0; while (k < n - 2 && x > xs[k + 1]) k++;
+  const t = (x - xs[k]) / h[k], t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * ys[k] + (t3 - 2 * t2 + t) * h[k] * m[k] + (-2 * t3 + 3 * t2) * ys[k + 1] + (t3 - t2) * h[k] * m[k + 1];
+}
+export function runHeadAuth(tp: number): { x: number; y: number } {
+  return { x: pchipAt(RUN_HEAD_KEYS, 1, tp), y: pchipAt(RUN_HEAD_KEYS, 2, tp) };
+}
 function headPchip(ci: number, x: number): number {
   const xs = HEAD_KEYS.map((k) => k[0]);
   const ys = HEAD_KEYS.map((k) => k[ci]);
@@ -3183,6 +3220,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
       // w277-c pass 10: the azimuth table above is the plan; the old greedy
       // hill-climb tracker is gone.
+    }
+  }
+  // W.324: the run-stage head keys (the chin window): the bare/undrawn head is
+  // the chest + the run key offset (the drawn chain reads the same offset).
+  if (f.stage === 'run' && HEAD_TUNE.auth && RUN_HEAD_KEYS.length >= 2) {
+    const tr3 = f.phaseTime;
+    if (tr3 >= RUN_HEAD_KEYS[0][0] - 1e-5 && tr3 <= RUN_HEAD_KEYS[RUN_HEAD_KEYS.length - 1][0] + 1e-5) {
+      const a4 = runHeadAuth(tr3);
+      const hp4 = headKeyPose(a4.x, a4.y);
+      neck = { x: chest.x + Math.cos(hp4.tn) * 0.169, y: chest.y + Math.sin(hp4.tn) * 0.169 };
+      head = { x: chest.x + hp4.ox, y: chest.y + hp4.oy };
     }
   }
   // W.112: THE HEAD ROLLS ONTO THE MAT. The shoulders take the foam; the head
