@@ -151,53 +151,67 @@ const L = (STEP_DEG * RAD) / 4; // per 240 Hz row
 const wrap = (a: number): number => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const seg = (p: V, a: V, b: V): number => { const vx = b.x - a.x, vy = b.y - a.y, L2 = vx * vx + vy * vy || 1; const u = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / L2)); return Math.hypot(p.x - (a.x + vx * u), p.y - (a.y + vy * u)); };
 type RowData = { k: number; soft: boolean; bareFeas: boolean; bad: Uint8Array; armBad: Uint8Array; hBad: Uint8Array; handFeas: boolean; cost: Float32Array; barePen: Float32Array; bare: CacheRow[]; drawn: CacheRow[] };
-const rows: RowData[] = [];
+// W.321: per-row state classification (bare floors, drawn arm chord count) is
+// cached so the DP can be re-run with other head-offset caps in seconds.
+const ST_FILE = 'tmp/w321_states.bin';
+const CAPD = Number(process.env.W321_CAP || 0.401);
+const DST = new Float64Array(NN);
+for (let i = 0; i < NN; i++) DST[i] = Math.hypot(OX[i], OY[i]);
+const nRowsTot = kEnd - kStart + 1;
+const nBits = Math.ceil(NN / 8);
+const rowBytes = NN + nBits;
+let stBuf: Buffer | null = null;
+if (existsSync(ST_FILE)) {
+  const b = readFileSync(ST_FILE);
+  if (b.length === 8 + nRowsTot * rowBytes && b.readInt32LE(0) === NN && b.readInt32LE(4) === nRowsTot) stBuf = b;
+}
+console.log(`w281plan: state cache ${stBuf ? 'loaded' : 'absent'} (${ST_FILE}), cap ${CAPD}`);
+let rows: RowData[] = [];
 let armAll = 0;
-for (let k = kStart; k <= kEnd; k++) {
+const rowBuf = stBuf ? null : Buffer.alloc(8 + nRowsTot * rowBytes);
+if (rowBuf) { rowBuf.writeInt32LE(NN, 0); rowBuf.writeInt32LE(nRowsTot, 4); }
+for (let r0 = 0; r0 < nRowsTot; r0++) {
+  const k = kStart + r0;
   const bare = bareMap.get(k) || [], drawn = drawnMap.get(k) || [];
   const tp = k / 240;
-  const bad = new Uint8Array(NN), armBad = new Uint8Array(NN), armCnt = new Uint8Array(NN), hBad = new Uint8Array(NN), cost = new Float32Array(NN);
+  const bad = new Uint8Array(NN), armBad = new Uint8Array(NN), armCnt = new Uint8Array(NN), cost = new Float32Array(NN);
   let sx = 0, sy = 0, ns = 0;
   for (const g of drawn) { sx += g.solverOx; sy += g.solverOy; ns++; }
   if (ns) { sx /= ns; sy /= ns; }
   const bo = baseOffAt(tp);
   if (bo && baseOff.length && tp >= baseOff[0][0] - 1e-9) { sx = bo.x; sy = bo.y; }
   else if (!ns) { for (const g of bare) { sx += g.solverOx; sy += g.solverOy; ns++; } if (ns) { sx /= ns; sy /= ns; } }
-  let nArmOK = 0, nHandOK = 0;
+  const off = rowBuf ? 8 + r0 * rowBytes : 8 + r0 * rowBytes;
   for (let idx = 0; idx < NN; idx++) {
     const ox = OX[idx], oy = OY[idx];
-    let b = 0, arm = 0, hmin = 9;
-    for (const g of bare) if (!checkOffset(g, ox, oy, 0, 0.013).ok) b++;
-    for (const g of drawn) {
-      const head = { x: g.chest.x + ox, y: g.chest.y + oy };
-      const dN = Math.min(seg(head, g.shN, g.elN), seg(head, g.elN, g.haN));
-      if (dN < 0.116) arm++;
-      const hm = Math.max(g.haN.y, g.haF.y) - head.y;
-      if (hm < hmin) hmin = hm;
+    let b = 0, arm = 0, ac = 0;
+    if (stBuf) {
+      b = (stBuf[off + NN + (idx >> 3)] >> (idx & 7)) & 1;
+      ac = stBuf[off + idx];
+      arm = ac > 0 ? 1 : 0;
+    } else {
+      for (const g of bare) if (!checkOffset(g, ox, oy, 0, 0.013).ok) b++;
+      for (const g of drawn) {
+        const head = { x: g.chest.x + ox, y: g.chest.y + oy };
+        const dN = Math.min(seg(head, g.shN, g.elN), seg(head, g.elN, g.haN));
+        if (dN < 0.116) { arm++; ac++; }
+      }
+      arm = arm > 0 ? 1 : 0;
+      rowBuf![off + idx] = ac;
+      if (b > 0) rowBuf![off + NN + (idx >> 3)] |= 1 << (idx & 7);
     }
+    if (DST[idx] > CAPD + 1e-9) b = 1; // W.321: the head-offset cap (hard)
     bad[idx] = b > 0 ? 1 : 0;
-    armBad[idx] = arm > 0 ? 1 : 0;
-    hBad[idx] = drawn.length && hmin < HAND_MIN - 1e-6 ? 1 : 0;
-    armCnt[idx] = arm;
-    if (!bad[idx] && !armBad[idx]) nArmOK++;
-    if (!bad[idx] && !hBad[idx]) nHandOK++;
-    const d = Math.hypot(ox, oy);
-    // the pull toward the reference pose (the base plan's offset); W.320: the
-    // shortfall of the top hand under the 0.25 m target at the poles where a
-    // state can meet it (metres, charged per drawn row)
-    const handShort = drawn.length && hmin < HAND_MIN ? (HAND_MIN - hmin) / drawn.length : 0;
-    cost[idx] = 0.3 * Math.hypot(ox - sx, oy - sy) + 0.002 * Math.max(0, 0.03 - 0.401 + d) + W320_HAND * handShort;
+    armBad[idx] = arm as 0 | 1;
+    armCnt[idx] = ac;
+    const d = DST[idx];
+    cost[idx] = 0.3 * Math.hypot(ox - sx, oy - sy) + 0.002 * Math.max(0, 0.03 - 0.401 + d);
   }
-  let nBareOK = 0;
-  for (let i = 0; i < NN; i++) if (!bad[i]) nBareOK++;
+  let nBareOK = 0, nArmOK = 0;
+  for (let i = 0; i < NN; i++) { if (!bad[i]) nBareOK++; if (!bad[i] && !armBad[i]) nArmOK++; }
   if (k >= 128 && k <= 172 && k % 2 === 0) console.log(`w281plan: row k ${k} t ${tp.toFixed(3)} bareOK ${nBareOK} armOK ${nArmOK}`);
-  // W.320: the top-hand target is hard only on rows where a bare-ok state meets
-  // it (the invert rows cannot: the hand sits below the chest); elsewhere it is
-  // the graded shortfall cost above.
-  const handFeas = nHandOK > 0;
-  const softRow = tp <= SOFT_END + 1e-9 || nArmOK === 0 || !handFeas;
+  const softRow = tp <= SOFT_END + 1e-9 || nArmOK === 0;
   if (softRow) {
-    // soft rows only: the arm chord is a heavy penalty (8 per bad geo)
     armAll++;
     const nGeo = bare.length + drawn.length;
     if (nGeo && drawn.length) for (let i = 0; i < NN; i++) if (armCnt[i]) cost[i] += (8 * armCnt[i]) / nGeo;
@@ -205,8 +219,8 @@ for (let k = kStart; k <= kEnd; k++) {
   const barePen = new Float32Array(NN);
   for (let i = 0; i < NN; i++) barePen[i] = bare.length ? (W317_BARE * (bad[i] ? 1 : 0)) / (bare.length + drawn.length) : 0;
   const bareFeas = nBareOK > 0;
-  if (tp >= 0.54 && tp <= 0.95 && k % 6 === 0) console.log(`w281plan: feas k ${k} t ${tp.toFixed(3)} bareOK ${nBareOK} armOK ${nArmOK} handOK ${nHandOK} all3 ${(() => { let c = 0; for (let i = 0; i < NN; i++) if (!bad[i] && !armBad[i] && !hBad[i]) c++; return c; })()}`);
-  rows.push({ k, soft: softRow, bareFeas, bad, armBad, hBad, handFeas, cost, barePen, bare, drawn });
+  if (tp >= 0.54 && tp <= 0.95 && k % 6 === 0) console.log(`w281plan: feas k ${k} t ${tp.toFixed(3)} bareOK ${nBareOK} armOK ${nArmOK}`);
+  rows.push({ k, soft: softRow, bareFeas, bad, armBad, hBad: new Uint8Array(0), handFeas: false, cost, barePen, bare, drawn });
   if (k === 30 || k === 60 || k === 120 || k === 240) {
     let cmin = 1e9, imin = -1, cbase = 1e9, nArm = 0;
     for (let i = 0; i < NN; i++) {
@@ -217,6 +231,7 @@ for (let k = kStart; k <= kEnd; k++) {
     console.log(`w281plan: DBG k ${k} target (${sx.toFixed(3)},${sy.toFixed(3)}) nBareBad ${bad.reduce((a2: number, v: number) => a2 + v, 0)} minCost ${cmin.toFixed(3)} at (${imin >= 0 ? OX[imin].toFixed(3) : '-'},${imin >= 0 ? OY[imin].toFixed(3) : '-'}) baseCost ${cbase.toFixed(3)}`);
   }
 }
+if (rowBuf) { writeFileSync(ST_FILE, rowBuf); console.log(`w281plan: wrote state cache ${ST_FILE}`); }
 console.log(`w281plan: rows ${rows.length}; soft rows ${armAll} (t <= ${SOFT_END} or no bare-ok arm-clean state): ${rows.filter((r) => r.soft).map((r) => (r.k / 240).toFixed(3)).join(' ')}`);
 const L0 = (STEP_DEG * RAD) / 4;
 const NB_HALF = 3, NP_HALF = 3; // +-1.5 deg bend, +-0.75 deg direction (the exact angle test follows)
@@ -344,6 +359,8 @@ const runDP = (softArr: Uint8Array): DpRes => {
   let started = false;
   for (let r = rP; r < rows.length; r++) {
     const rd = rows[r];
+    let inN = 0, inPlo = 1e9, inPhi = -1, inOylo = 1e9, inOyhi = -1e9;
+    for (let i = 0; i < NN; i++) if (prev[i] < BIG) { inN++; const pi = i % NP; if (pi < inPlo) inPlo = pi; if (pi > inPhi) inPhi = pi; if (OY[i] < inOylo) inOylo = OY[i]; if (OY[i] > inOyhi) inOyhi = OY[i]; }
     const cur = new Float64Array(NN).fill(INF);
     const par = new Int32Array(NN).fill(-1);
     for (const sd of seedAt[r]) {
@@ -372,14 +389,19 @@ const runDP = (softArr: Uint8Array): DpRes => {
     }
     parents.push(par);
     prev = cur;
-    if (r % 20 === 0 || process.env.W316_DBG) {
+    {
       let reach = 0;
       for (let i = 0; i < NN; i++) if (cur[i] < INF) reach++;
       if (reach === 0) {
-        console.log(`w281plan: DIED at row ${r} k ${rd.k} t ${(rd.k / 240).toFixed(4)} soft=${softArr[r]}`);
+        let nb = 0, lo = 1e9, hi = -1;
+        for (let i = 0; i < NN; i++) if (!rd.bad[i]) { nb++; const pi = i % NP; if (pi < lo) lo = pi; if (pi > hi) hi = pi; }
+        console.log(`w281plan: DIED at row ${r} k ${rd.k} t ${(rd.k / 240).toFixed(4)} soft=${softArr[r]} bareOK ${nb} psi ${(lo / 4).toFixed(1)}..${(hi / 4).toFixed(1)} deg cap ${CAPD}`);
+        { let blo = 1e9, bhi = -1e9, bo = 0;
+          for (let i = 0; i < NN; i++) if (!rd.bad[i]) { bo++; if (OY[i] < blo) blo = OY[i]; if (OY[i] > bhi) bhi = OY[i]; }
+          console.log(`w281plan: incoming reach ${inN} psi ${(inPlo / 4).toFixed(1)}..${(inPhi / 4).toFixed(1)} oy ${inOylo.toFixed(3)}..${inOyhi.toFixed(3)} | death-row bareOK ${bo} oy ${blo.toFixed(3)}..${bhi.toFixed(3)}`); }
         return { ok: false, died: r };
       }
-      if (process.env.W316_DBG) console.log(`w281plan: k ${rd.k} t ${(rd.k / 240).toFixed(3)} reach ${reach} soft ${softArr[r]}`);
+      if (process.env.W316_DBG && r % 20 === 0) console.log(`w281plan: k ${rd.k} t ${(rd.k / 240).toFixed(3)} reach ${reach} soft ${softArr[r]}`);
     }
   }
   let bi = -1, bv = INF, nfin = 0;
@@ -405,7 +427,7 @@ const runDP = (softArr: Uint8Array): DpRes => {
   return { ok: true, seqIdx, parents, prev };
 };
 let res: DpRes | null = null;
-for (let attempt = 0; attempt < 40 && !res; attempt++) {
+for (let attempt = 0; attempt < 6 && !res; attempt++) {
   const r2 = runDP(soft);
   if (r2.ok) { res = r2; break; }
   const d = r2.died;
@@ -414,7 +436,7 @@ for (let attempt = 0; attempt < 40 && !res; attempt++) {
   soft[d] = 1;
   if (d + 1 < rows.length) soft[d + 1] = 1;
 }
-if (!res || !res.ok) { console.log('w281plan: NO PATH'); process.exit(1); }
+if (!res || !res.ok) { console.log(`w281plan: NO PATH at cap ${CAPD}`); process.exit(1); }
 const { seqIdx, parents } = res;
 let seedRow = -1;
 for (let r = rows.length - 1; r > 0; r--) {
