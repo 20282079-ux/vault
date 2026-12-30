@@ -892,6 +892,8 @@ type DrawLimitState = {
 let dlState: DrawLimitState | null = null;
 let dlFrames = 0;
 let airArmLastT = -1;
+let w355PoleP: { t: number; x: number; y: number; rx: number; ry: number }[] = [];
+let w355O: { key: string; O0: Vec; w0: Vec } | null = null;
 let airArmSideN = 0;
 let airArmSideF = 0;
 // W.240: the whole-body drawn-rig governor. It works in bone space: every
@@ -2640,9 +2642,51 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const root0 = seamIn.pose.pelvis
       ? { x: seamIn.pose.pelvis.x - (seamIn.up ?? f.up).x * 0.01, y: seamIn.pose.pelvis.y - (seamIn.up ?? f.up).y * 0.01 }
       : null;
+    let rootH: Vec | null = null;
+    if (f.stage === 'air' && root0) {
+      const T = 0.4;
+      const n = w355PoleP.length;
+      let vx = 0;
+      let vy = 0;
+      if (n >= 2) {
+        const a = w355PoleP[n - 1];
+        const b = w355PoleP[n - 2];
+        const dt = a.t - b.t;
+        if (dt > 1e-4) {
+          vx = (a.x - b.x) / dt;
+          vy = (a.y - b.y) / dt;
+        }
+      }
+      const key = root0.x.toFixed(4) + ',' + root0.y.toFixed(4) + ',' + (seamIn.root ? seamIn.root.x.toFixed(3) + ',' + seamIn.root.y.toFixed(3) : '-');
+      if (!w355O || w355O.key !== key) {
+        w355O = null as unknown as typeof w355O;
+      }
+      if (!w355O) {
+        const r0s = seamIn.root ?? f.root;
+        const O0 = { x: root0.x - r0s.x, y: root0.y - r0s.y };
+        const fr = 1 / 60;
+        const v0m = Math.hypot(vx, vy) * fr;
+        const gapm = Math.hypot(f.root.x - root0.x, f.root.y - root0.y);
+        const nFr = v0m > 1e-6 ? Math.max(1, Math.min(4, Math.round(gapm / v0m))) : 1;
+        const u0 = Math.min(0.5, Math.max(0.02, (nFr * fr) / T));
+        const h00s = 2 * u0 * u0 * u0 - 3 * u0 * u0 + 1;
+        const h10s = u0 * u0 * u0 - 2 * u0 * u0 + u0;
+        const limW = 8;
+        const w0x = Math.max(-limW, Math.min(limW, (vx * fr - (f.root.x - r0s.x) - (h00s - 1) * O0.x) / (h10s * T)));
+        const w0y = Math.max(-limW, Math.min(limW, (vy * fr - (f.root.y - r0s.y) - (h00s - 1) * O0.y) / (h10s * T)));
+        console.log('SEAMN', f.phaseTime.toFixed(4), 'nFr', nFr, 'gapm', gapm.toFixed(4));
+        w355O = { key, O0, w0: { x: w0x, y: w0y } };
+        console.log('SEAMV', f.stage, 'v0', (Math.hypot(vx, vy) / 60).toFixed(4), 'step0', (Math.hypot(f.root.x - r0s.x, f.root.y - r0s.y)).toFixed(4), 'O0', Math.hypot(O0.x, O0.y).toFixed(3), 'w0', Math.hypot(w0x, w0y).toFixed(3));
+      }
+      const u = Math.min(1, Math.max(0, f.phaseTime / T));
+      const h00 = 2 * u * u * u - 3 * u * u + 1;
+      const h10 = u * u * u - 2 * u * u + u;
+      const wo = w355O;
+      if (wo) rootH = { x: f.root.x + h00 * wo.O0.x + h10 * T * wo.w0.x, y: f.root.y + h00 * wo.O0.y + h10 * T * wo.w0.y };
+    }
     f = {
       ...f,
-      root: root0 && f.stage === 'air' ? mix(root0, f.root, kRoot) : f.root,
+      root: root0 && f.stage === 'air' ? rootH ?? mix(root0, f.root, kRoot) : f.root,
       up: mix(seamIn.up, f.up, kBody),
       fwd: mix(seamIn.fwd, f.fwd, kBody),
       curl: typeof c0 === 'number' ? c0 + (f.curl - c0) * kBody : f.curl,
@@ -4280,8 +4324,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // caller passes the seam (the app and tools/seamarm.ts do), and a build with no
   // history - every other guard - is exactly the frame's own pose.
   const seam = prevArms?.seam;
-  if (seam && seam.stage !== f.stage && f.phaseTime < SEAM_WALK) {
-    const k = smoothstep(Math.min(1, Math.max(0, f.phaseTime / SEAM_WALK)));
+  const W357 = f.stage === 'air' ? 0.26 : SEAM_WALK;
+  if (seam && seam.stage !== f.stage && f.phaseTime < W357) {
+    const k = smoothstep(Math.min(1, Math.max(0, f.phaseTime / W357)));
     const src = seam.pose;
     const dst = joints as unknown as Record<string, Vec>;
     const LEGS = new Set(['hipN', 'hipF', 'kneeN', 'kneeF', 'ankleN', 'ankleF', 'toeN', 'toeF']);
@@ -6376,6 +6421,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       let rr = Math.max(Math.abs(uu - ff) + 0.004, Math.min(uu + ff - 0.004, rIn));
       // W.343: far chord capped at the 150 deg chord (0.5974 m).
       if (side === 'F') rr = Math.min(rr, 0.5974);
+      // W.343: far chord capped at the 150 deg chord (0.5974 m).
+      if (side === 'F') rr = Math.min(rr, 0.5974);
       const H = { x: S.x + Math.cos(ph) * rr, y: S.y + Math.sin(ph) * rr };
       const alpha = Math.acos(Math.max(-1, Math.min(1, (uu * uu + rr * rr - ff * ff) / (2 * uu * rr))));
       const tu = ph + (side === 'N' ? 1 : -1) * alpha;
@@ -6840,7 +6887,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const nowN = angK(joints.hipN, joints.kneeN, joints.ankleN);
       const kN0 = lko.akN ?? null;
       if (kN0 !== null && f.phaseTime < 0.35) {
-        const cap = 10.5;
+        const cap = 9.5;
         const d0 = nowN - kN0;
         if (Math.abs(d0) > cap) {
           const th = kN0 + Math.sign(d0) * cap;
@@ -6859,6 +6906,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       lko.akN = angK(joints.hipN, joints.kneeN, joints.ankleN);
       lko.akT = f.phaseTime;
     }
+  }
+  if (prevArms && drawn && f.stage === 'pole') {
+    if (!w355PoleP.length || w355PoleP[w355PoleP.length - 1].t > f.phaseTime) w355PoleP = [];
+    w355PoleP.push({ t: f.phaseTime, x: joints.pelvis.x, y: joints.pelvis.y, rx: f.root.x, ry: f.root.y });
+    if (w355PoleP.length > 3) w355PoleP.shift();
   }
   const rigOut: Rig = {
     j: joints,
