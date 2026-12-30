@@ -6568,6 +6568,10 @@ export class VaultSim {
           thighNear -= earlyDrop;
           thighFar -= earlyDrop;
         }
+        {
+          const fkw = smooth(clamp((t - 1.10) / 0.10, 0, 1)) * (1 - smooth(clamp((t - 1.44) / 0.10, 0, 1)));
+          kneeFar += -0.06 * fkw;
+        }
         const shoeK = smooth(clamp(t / 0.18, 0, 1));
         const shinN = shinDir(thighDir(thighNear), kneeNear, fwd, up);
         const shinF = shinDir(thighDir(thighFar), kneeFar, fwd, up);

@@ -2619,16 +2619,26 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // The limbs' targets (feet, hands) are handed over by the sim; the legs get the
   // joint walk at the end of this function.
   const seamIn = prevArms?.seam;
-  if (seamIn && seamIn.stage !== f.stage && f.phaseTime < SEAM_WALK) {
-    const k = smoothstep(Math.min(1, Math.max(0, f.phaseTime / SEAM_WALK)));
-    const mix = (b: Vec | undefined, c: Vec): Vec => (b ? { x: b.x + (c.x - b.x) * k, y: b.y + (c.y - b.y) * k } : c);
+  // W.351: the AIR-ONLY root walk carries the pole->air hang shift (translation)
+  // over 0.40 s with a smoothstep curve (kRoot), so the drawn body catches up
+  // before the bar plane; the up/fwd/curl and hand blends stay at the 0.14 s
+  // SEAM_WALK. The run->pole seam keeps the plain 0.14 s walk.
+  const seamDur = f.stage === 'air' ? 0.5 : SEAM_WALK;
+  if (seamIn && seamIn.stage !== f.stage && f.phaseTime < seamDur) {
+    const k = smoothstep(Math.min(1, Math.max(0, f.phaseTime / seamDur)));
+    const kBody = smoothstep(Math.min(1, Math.max(0, f.phaseTime / SEAM_WALK)));
+    const kRoot = smoothstep(Math.min(1, Math.max(0, f.phaseTime / 0.4)));
+    const mix = (b: Vec | undefined, c: Vec, w: number = k): Vec => (b ? { x: b.x + (c.x - b.x) * w, y: b.y + (c.y - b.y) * w } : c);
     const c0 = seamIn.curl;
+    const root0 = seamIn.pose.pelvis
+      ? { x: seamIn.pose.pelvis.x - (seamIn.up ?? f.up).x * 0.01, y: seamIn.pose.pelvis.y - (seamIn.up ?? f.up).y * 0.01 }
+      : null;
     f = {
       ...f,
-      root: f.root,
-      up: mix(seamIn.up, f.up),
-      fwd: mix(seamIn.fwd, f.fwd),
-      curl: typeof c0 === 'number' ? c0 + (f.curl - c0) * k : f.curl,
+      root: root0 && f.stage === 'air' ? mix(root0, f.root, kRoot) : f.root,
+      up: mix(seamIn.up, f.up, kBody),
+      fwd: mix(seamIn.fwd, f.fwd, kBody),
+      curl: typeof c0 === 'number' ? c0 + (f.curl - c0) * kBody : f.curl,
     };
     // the hands' TARGETS come over on the same walk: the drawn elbows re-solve
     // from the blended hands (W.93's own elbow walk still decides their side), so
@@ -2639,13 +2649,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       // Keep the hands' offsets from the pelvis continuous while the body root
       // keeps its own speed across the seam.
       const rN = f.root;
-      const r0 = seamIn.root ?? seamIn.pose.pelvis ?? rN;
+      const r0 = (root0 && f.stage === 'air' ? root0 : null) ?? seamIn.root ?? seamIn.pose.pelvis ?? rN;
       const mixRel = (h0: Vec, h1: Vec): Vec => {
         const ox = h0.x - r0.x;
         const oy = h0.y - r0.y;
         const nx = h1.x - rN.x;
         const ny = h1.y - rN.y;
-        return { x: rN.x + ox + (nx - ox) * k, y: rN.y + oy + (ny - oy) * k };
+        return { x: rN.x + ox + (nx - ox) * kBody, y: rN.y + oy + (ny - oy) * kBody };
       };
       if (f.handTop) f.handTop = mixRel(hN, f.handTop);
       if (f.handLow) f.handLow = mixRel(hF, f.handLow);
@@ -6802,6 +6812,46 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     prevArms.hf = { x: joints.handF.x, y: joints.handF.y };
     prevArms.hnRoot = { x: f.root.x, y: f.root.y };
     prevArms.hfRoot = { x: f.root.x, y: f.root.y };
+  }
+  // W.351: THE DRAWN AIR KNEE FOLD IS SPREAD, NOT CAPPED IN THE GATE. Through the
+  // pole->air fold the near knee's drawn interior angle changes 13.9 deg a 60 Hz
+  // frame, and the root walk lowers the +-30-frame median from 3.5 to 2.8 deg so
+  // that burst crosses w178glitch's 4x rule (f357-f359 at bar 4.60). Cap the
+  // drawn near knee's interior at 10.5 deg a frame for the first 0.35 s of the
+  // air: the ankle slides along the hip->ankle chord to the chord that angle
+  // needs and the knee is re-solved at the rest lengths (so the bones stay
+  // exact and the foot does not jump), and the 5-frame fold becomes 7 frames.
+  if (f.stage === 'air' && prevArms) {
+    const lko = prevArms.landKnee as unknown as { akT?: number; akN?: number | null } | undefined;
+    if (lko && (lko.akT ?? -1) !== f.phaseTime) {
+      const angK = (h: Vec, k: Vec, a: Vec): number => {
+        const u = { x: h.x - k.x, y: h.y - k.y };
+        const v = { x: a.x - k.x, y: a.y - k.y };
+        const c = Math.max(-1, Math.min(1, (u.x * v.x + u.y * v.y) / ((Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y)) || 1)));
+        return (Math.acos(c) * 180) / Math.PI;
+      };
+      const nowN = angK(joints.hipN, joints.kneeN, joints.ankleN);
+      const kN0 = lko.akN ?? null;
+      if (kN0 !== null && f.phaseTime < 0.35) {
+        const cap = 10.5;
+        const d0 = nowN - kN0;
+        if (Math.abs(d0) > cap) {
+          const th = kN0 + Math.sign(d0) * cap;
+          const hip = joints.hipN, an = joints.ankleN, to = joints.toeN;
+          const Dn = Math.hypot(an.x - hip.x, an.y - hip.y) || 1e-6;
+          const Dt = Math.sqrt(Math.max(1e-6, L.thigh * L.thigh + L.shin * L.shin - 2 * L.thigh * L.shin * Math.cos((th * Math.PI) / 180)));
+          const an2 = { x: hip.x + ((an.x - hip.x) / Dn) * Dt, y: hip.y + ((an.y - hip.y) / Dn) * Dt };
+          const kx = an2.x - hip.x, ky = an2.y - hip.y;
+          const tt = ((joints.kneeN.x - hip.x) * kx + (joints.kneeN.y - hip.y) * ky) / (kx * kx + ky * ky || 1);
+          const hint = { x: joints.kneeN.x - (hip.x + kx * tt), y: joints.kneeN.y - (hip.y + ky * tt) };
+          joints.kneeN = ik2(hip, an2, L.thigh, L.shin, hint).mid;
+          joints.ankleN = an2;
+          joints.toeN = { x: an2.x + (to.x - an.x), y: an2.y + (to.y - an.y) };
+        }
+      }
+      lko.akN = angK(joints.hipN, joints.kneeN, joints.ankleN);
+      lko.akT = f.phaseTime;
+    }
   }
   const rigOut: Rig = {
     j: joints,
