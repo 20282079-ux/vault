@@ -1025,3 +1025,32 @@ Root cause measured: with P1 the drawn body (root, pelvis, chest, shoulders) is 
 ### NEXT IDEA
 - The counts rule is the wall: every seam change (root walk, sweep, ramp, dip, hang release, arc radius) adds w178glitch problems on bars 4.6/4.9/5.5/6.0. Before P1 again: print what the NEW w178glitch problems are for piece 2 alone (tools/w178glitch.ts bar 4.60 list, tmp/gres/S_P2/w178glitch.txt) and remove those specific frames (likely the drawn body seam rows 0..5), then bring the root walk in under it; then P1 + root walk, then (a)/(b).
 - P4 (gripcheck) cannot land while the let-go arc radius or drop fade moves w178glitch bar 6.00: the lever that would keep the counts is the drawn far shoulder direction (W.345 lever b: +3 deg gave only +1 mm) or the let-go ease table (LET_GO_D), which changes the hand path without changing the pole rows' drawn geometry near the release.
+
+## W.349 (2026-12-30) PIECE 2 DIAGNOSED AND PARTLY FIXED: air-only root walk 0.50 s = w178 123/124/141/150, airfootcheck PASS 0.243, drawnairfeet 74, but motioncheck 1 (poor plant 0.45 bar order) and bar 4.60 +1 -> NOT green, src reverted to c56c7d0 (state only). Live stays index-BWdqbFLl.js.
+Tools: tmp/probdiff.py (per-bar added/removed w178 problems, multiplicity-aware), tmp/w349.ts (probe: frame, stage, t, pelvis/chest/shoulderN/F/handN/F positions + steps). Note: the w178 section runs from the header to the "=== W178GLITCH bar X" line (the line ends the section).
+
+### STEP 1+2: what piece 2 adds (bar 4.60, tmp/gres/S_P2 vs base tmp/gres/S_P3P6P9P10)
+- run f263-f267 (f263 on 5.50; 4.90 same 5 frames): elbowN angle pop 7.9 deg/frame (56.7 -> 48.8 -> 41.0 -> 33.0 -> 25.1 -> 17.3). ROWS ARE IDENTICAL TO BASE (probe f258..f285 diff = none): an artifact of the +-30-frame median window: base has the same 5-step burst flagged at f264-f268; the walk rows f286-293 lower the elbowN median 2.1 -> 1.9 so the burst crosses ratio 4 one frame earlier. Same for f320 shoulderF (own 2.05 -> 2.0) and f411 kneeF.
+- run->pole seam f286-f293 (pole rows t0.004..0.121): the FULL P2 root walk also runs at the run->pole seam: the drawn root is held at root0 = run's last pelvis and walks to the pole pose. Probe f286: base pelvis (-3.321,0.983) -> P2 (-3.458,0.944) = 0.137 m shift, decays to zero by f293. w178: seam position f286 (pelvis jump 0.143 m) -> seam speed f286 (0.1444 -> 0.0004 m/frame, 100%).
+- pole->air seam f350-f360 (air rows t0.009..0.302): root0 = pole's last pelvis; probe f350 base pelvis (1.294,5.035) -> P2 (1.260,5.035), chest (1.228,4.721) -> (1.195,4.721), handN (0.704,4.302) -> (0.703,4.308), handF (0.580,4.529) -> (0.561,4.545); the offset 0.033 m decays to zero by f360. w178: seam position f350 (0.0335 m) -> seam speed (0.0326 -> 0.0001, 100%).
+- the walk changes the air rows f350-360 -> air angle pops at f358/359 (kneeF/kneeN), f363/367, f375-422: real row changes.
+- P1 alone (tmp/gres/S_P1): base 122/125/148/152 -> 166/171/178/179: f350/f351 joint pop 0.7224 m on pelvis, chest, neck, head, kneeF/N, ankleF/N, toeF/N, shoulderN 0.559; seam position 0.722; flips hipN 146/149 deg; bone length hipN-kneeN 0.460 -> 0.914; tip jump 0.722; pole f350/f351 pelvis-hip break (0.085 -> 0.381), air elbowN 171.2 -> 87.6 at f350, hipN 150.8 -> 4.4; later air pops f352-f361. Cause: the hang offset at the release (~0.3-0.7 m) snaps back at air row 0.
+
+### STEP 3 attempts (a): root walk duration, AIR-ONLY (run->pole seam untouched, else base): P2 P2A RD=..
+| build | w178glitch 4.6/4.9/5.5/6.0 | airfootcheck | drawnairfeet | motioncheck |
+|---|---|---|---|---|
+| base c56c7d0 | 122/125/148/152 | 0.336 / 0.232 | 105 | 0 |
+| P2 full (0.30 s all seams) | 129/129/138/150 | 0.266 (1 gate) | 94 | 0 |
+| P2 P2A 0.30 | 126/125/141/150 | 0.266 | 94 | 0 |
+| P2 P2A RD=0.40 | 123/124/141/150 | 0.250 | 79 | - |
+| P2 P2A RD=0.50 | 123/124/141/150 | PASS 0.243 | 74 | 1 |
+| P2 P2A RD=0.60 | 123/124/143/150 | 0.240 | 68 | - |
+| P2 P2A P2H RD=0.50 (hand targets walk 0.14 s) | 123/124/141/151 | PASS 0.243 | - | 1 |
+- RD=0.50 full gates (tmp/gres/W2a): gripcheck PASS 0.121, airarmcheck PASS, airfootcheck PASS, drawnairfeet 74, drawnheadarm 268, letgoarm/carry/body0/armswing/airshape/airstep/airleg PASS, runcheck 10; BLOCKERS: w178 bar 4.60 = 123 (+1 over 122); motioncheck 1 = "poor plant 0.45: bar order toes/pelvis/head 5.98/6.10/-1.00 s" (the walk pulls the drawn chest/head back at the seam, the head no longer crosses the bar in that scenario: firstCross('head') = -1).
+- bar 4.60 breakdown RD=0.50 vs base: kneeN 13->16, ankleF 9->10, shoulderF 11->12 vs hipF 4->3, hipN 1->0, shoulderN 18->17, limb through torso 2->1, seam position->seam speed 1->1 = +1. All from the air rows f350-360 shifting and the air median windows.
+- (b) rate-limited walk (0.112 m/row) and (c) walk out of the table: NOT tried (out of budget). Note (b): the pole->air pelvis jump is only 0.033 m, below 0.112, so a 0.112 cap does not touch the seam (only the pole-side hang rows).
+### STEP 4: P1 on top of P2 P2A RD=0.50 (tmp/gres/W2c): the 0.722 m snap is GONE (airfootcheck 0.305 apart at 0.089, far ankle 0.181 at 1.316 — both still over; upper arm 40.10 -> 13.72 deg (limit 13, 0.7 over); hands 0.021 -> 0.051 (need > 0.10); gripcheck still 0.094 at 0.975; drawnheadarm etc. not run). Step 4b/4c not reached.
+### NEXT IDEA
+- The remaining 4.60 +1: the seam speed/position is a fixed 1 problem at the pole->air seam; the extra comes from air angle pops in f350-360 (kneeN +3, shoulderF +1, ankleF +1). Try D2: apply the root walk to the drawn pelvis/chest but keep the legs on the base path (walk out of the legs) - the kneeN/ankleF pops are the legs following the walked pelvis; or start the root walk from the pose's own first air row with a smaller gain (walk 0.05 m instead of 0.033 over 0.50 s is the base's jump; the goal is to remove the 0.033 jump without moving the legs as far).
+- motioncheck poor plant: the head crossing fails because the drawn head's first air rows sit 3 cm lower. With the walk 0.14/0.30 (P2A 0.30) motioncheck was 0 problems and counts 126/125/141/150 - so 4.60 was +4 there. The trade is between the bar 4.60 count and motioncheck.
+- P1: on the walked base the failures are now small and specific: gripcheck 0.094 at 0.975 (mid-arc) -> raise the hold share of the let-go (LET_GO_D / letGoEase) to push the mid-arc out; upper arm 13.72 at the seam (0.7 deg over); hands 0.051 at air 0.06 -> the near hand needs the dip (piece 8, dropped for counts) or a bearing change on the first rows.
