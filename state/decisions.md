@@ -607,3 +607,10 @@ is not lowered. motioncheck pops stay at 2.
 - Head keeps the plan's world direction; the neck sits on the 0.169 m arm of the chain, so the head moves by 0.169 m * lag: max lag 3.6 / 3.3 / 8.3 / 11.4 deg (head shift <= 3.4 cm at 6.00 f361); clearances unchanged.
 - Air trunk: the source of the > 6 step is the 12-row preW blend of the native chest onto the W.270_TOR path (peak rate 1.5/12 * 1.6 rows/frame * 36.6 deg = 7.4 deg/frame). Fix = rate-bound the drawn trunk angle to 6.0 deg/frame (state airTrunkLim) rather than lengthening the blend (a longer blend would hold the drawn chest 12-20 deg behind the path at the crossing).
 - The W.382 table column "max chest dir step" was the neck->chest (neck bone) direction, not the chest/trunk; the trunk column in W.383 is chest->pelvis.
+
+## W.384 decisions
+- Clamp point: end of buildRig on the post-guard near arm (after the W.274 air step guard and the W.291 table placement), drawn air only; the bare/sim pose is untouched (frames identical, checked).
+- Only the near elbow interior is carried (armNElbowLim.b); the shoulder is not moved, the hand gives along its shoulder->hand bearing (radial give = the hand's whole shift, max 1.12 cm), the far arm is never touched.
+- Cap 5.9 with a half-cap ease-in on the first clamped frame (same rule as the pole/air neck clamps); cap 6.0 would flag exactly-6.0000 steps under w178's >6 rule.
+- The airPrevChain hand-back store must stay AFTER any change to the drawn air elbows: the subst at ~2703 needs prevArms.n == outN and prevArms.f == outF, otherwise the W.263 un-tilt hand-back stops and the far arm drifts (this was the far-hand cascade).
+- Shoulder-slide alternative (hand fixed, shoulder slides on its circle) rejected: needs ~7-10 deg shoulder slides per frame -> new shoulderN pops and a 2-3 cm shoulder shift; hand-give is smaller and invisible (<= 1.12 cm).
