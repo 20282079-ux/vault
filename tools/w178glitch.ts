@@ -464,7 +464,8 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
   }
   console.log('\n  the pops, worst first by ratio (the joint, its step, its own median, the ratio):');
   const pops = probs.filter((p) => p.kind === 'joint pop' || p.kind === 'angle pop').sort((a, b) => b.ratio - a.ratio);
-  for (const p of pops.slice(0, 14)) console.log(line(p));
+  // W.337 item 5: print the whole pop list, so the 6.0 bar's detail shows too.
+  for (const p of pops) console.log(line(p));
   console.log('\n  the kept checks, worst first (bones, tip, slides, seams, limbs, NaN, flips):');
   const rest = probs.filter((p) => p.kind !== 'joint pop' && p.kind !== 'angle pop');
   // W.181b: ranked BY KIND, so the slides, the seam and the bones print their
