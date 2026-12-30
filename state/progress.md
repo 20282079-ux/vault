@@ -1223,3 +1223,6 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 
 ## W.342 (2026-12-30) Split route (near arm pose at seam, chest/far arm hang) + far elbow cap; did not hold; reverted; w178glitch 552
 - dN = 0 at the seam and pole near bearing -155.3/-155.1/-125.9/-125.9 PASS; D 0.759-0.767 PASS; armswingcheck PASS. FAIL: gripcheck (0.094, unchanged), airarmcheck 3 (flip 1, step 39.4 deg, far elbow 169.2), motioncheck 13 (near hand 14.01 cm/frame relative to shoulder at air 0.169; handN 12 cm #1435). Cause: the split puts the near shoulder 0.54 m above the drawn hung chest, so the seat walk is 0.4-0.5 m during the air seam. Next idea in state/now.md: keep the near shoulder on the hung chest circle and rotate the near hand 150 -> -155.11 over kf 0..6 at chord 0.598 (with the W.341 near ramp).
+
+## W.343 (2026-12-30) Near-arm rotation about the hang seat (no split) + far elbow cap + longer air body walk; did not hold; reverted; w178glitch 552
+- Elbows 90.4-149.4 PASS; upper arm 13.05 deg (limit 13); hands 0.062 m at air 0.06; motioncheck 13 cm #1423 (the W.284 0.112 m hips-relative guard cap bites); gripcheck 0.094 unchanged. Chord dip to clear the far hand: gap PASS but upper arm 27.5 deg. Details and next ideas in state/now.md W.343.
