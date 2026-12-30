@@ -819,3 +819,15 @@ fine now, so not needed yet), JOB S, JOB T.
 - Next for D: (1) the air seam hand walk must start from the pole's DRAWN last joints and the DRAWN root (seam pose = drawn, not pose); (2) the let-go arc end (letGoDrawn in sim.ts) must use the drawn far shoulder (poleDrawnShoulder) instead of the pose shoulder, so the bottom hand stays clear; then the hang can hold to the seam with the air walk carrying the 0.5 m offset over SEAM_WALK (0.14 s).
 - D per bar at HEAD (drawn chest to drawn handN): 4.6 f336..352: 0.76 0.77 0.77 0.77 0.74 0.70 0.70 0.71 0.71 0.69 0.69 0.68 0.67 0.66 0.67 0.69 0.71; 4.9 f336..351: 0.76 0.77 0.77 0.76 0.72 0.66 0.61 0.58 0.58 0.60 0.62 0.62 0.64 0.65 0.65 0.65; 5.5 f336..355: 0.76 0.76 0.77 0.77 0.70 0.49 0.18 0.18 0.27 0.29 0.27 0.24 0.13 0.10 0.23 0.37 0.51 0.61 0.65 0.65; 6.0 f336..358: 0.76 0.76 0.76 0.76 0.77 0.77 0.70 0.39 0.20 0.63 0.81 0.86 0.84 0.75 0.61 0.37 0.10 0.15 0.36 0.53 0.63 0.65 0.65.
 - Final: w178glitch 552 (124/126/149/153); src unchanged; state + W.337 tool print only.
+
+## W.339 (2026-12-30) Release-D route (hang to seam + seam walk + drawn let-go end) reverted; src unchanged at 395a0f6; NOT pushed
+- Tried exactly the recorded route:
+  1. src/rig.ts armHangW: fade removed (hang holds to the pole-air seam; ramp-in 0.08 kept). D = 0.759-0.767 m on every pole frame f338..seam on all four bars (4.6 last 0.759, 4.9 0.760, 5.5 0.766, 6.0 0.767).
+  2. src/rig.ts seam blend: root comes over on the walk (root = mix(last drawn root, f.root)); last drawn root = seamIn.pose.pelvis - seamIn.up*0.01 (exact: pelvis = root + up*0.01); mixRel base r0 = that drawn root.
+  3. src/sim.ts let-go: Tend = poleDrawnShoulder(f).S + fwd*0.57 (drawn far shoulder, not the pose shoulder).
+- Result: D goal met, but three checks still fail:
+  - gripcheck FAIL "bottom hand release": worst 0.094 m from the shaft after 0.974 s (needs >= 0.10); was 0.017. Improved but 6 mm short.
+  - airarmcheck FAILa: upper arm 21.13 deg step in one frame (limit 13); elbow bends 90.4..161.6 deg (want 5-150); hands 0.106 m at air 0.09.
+  - motioncheck 8: drawn handN jumps 12-13 cm in one frame relative to the hips at air->air #1423 (was handF 31 cm); limit is 12 cm.
+- Reverted both files (git checkout); tree clean, tsc clean.
+- Next ideas: (a) airarmcheck: find the air row where the upper arm steps 21 deg and the elbow reads 161.6 deg (the air seam arm walk at rig 6718 uses the air's drawn chest C1 as the centre for the pole's drawn arm src); walk the pole's arm in the src's own chest frame and blend the hand/shoulder positions, or start the walk from the drawn arm with the air's chest offset carried; (b) gripcheck: the drawn let-go end (Sd + 0.57 m) lands 0.094 m from the shaft; move the end farther out (e.g. 0.62 m or along the drawn chest->hand direction) so the hand stays >= 0.10 m clear; (c) motioncheck: the handN target in the air's first rows is mixRel(hN, handFreeNear): the jump at #1423 is the near hand target handing over to the air's own near target — spread that handover over more rows (or the whole SEAM_WALK) instead of k.
