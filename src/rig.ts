@@ -4371,6 +4371,29 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       dst[key] = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
     }
   }
+  // W.379: THE AIR SEAM ROW. On 5.50 the sim's first air row is at stageTime
+  // -0.004: the air pose's own evaluation there is not the release pose (the
+  // chest comes out 39 deg off the pole's last chest direction and the neck
+  // interior steps 59 deg in one frame). That row is not a new pose: it is the
+  // pole's last drawn pose carried by the root step, exactly as the first air
+  // row is on the other bars (+0.009 s). Draw the whole row as the seam pose
+  // translated with the pelvis: the chest continues the pole's last chest
+  // direction, the neck and head follow the chest, every bone length is the
+  // seam's own. No limiter.
+  if (f.stage === 'air' && f.phaseTime < 0 && seam && seam.stage === 'pole' && seam.pose.pelvis && seam.pose.neck && seam.pose.chest) {
+    const dx = joints.pelvis.x - seam.pose.pelvis.x;
+    const dy = joints.pelvis.y - seam.pose.pelvis.y;
+    const dst = joints as unknown as Record<string, Vec>;
+    const src = seam.pose as unknown as Record<string, Vec>;
+    const a0 = Math.atan2(src.neck.y - src.chest.y, src.neck.x - src.chest.x);
+    const a1 = Math.atan2(joints.neck.y - joints.chest.y, joints.neck.x - joints.chest.x);
+    for (const key of Object.keys(dst)) {
+      const a = src[key];
+      if (!a || typeof a.x !== 'number') continue;
+      dst[key] = { x: a.x + dx, y: a.y + dy };
+    }
+    headAng += a0 - a1;
+  }
   // W.114: THE LANDING RIG IS ONE RIGID BODY FOR ITS FIRST FRAMES. The air's
   // last drawn pose is the source; each arm and leg bone turns toward the
   // land's pose at no more than 3 deg per 60 Hz frame, and every bone is set
