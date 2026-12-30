@@ -6338,6 +6338,8 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
     }
     const seamW = prevArms ? Math.max(0, Math.min(1, (4.5 - kf) / 3)) : 0;
+    // W.343: the near arm's bearing hand-over runs over kf 0..5.5 (the flat part of the near table).
+    const seamWN = prevArms ? Math.max(0, Math.min(1, (5.5 - kf) / 5.5)) : 0;
     for (const side of ['N', 'F'] as const) {
       let S = side === 'N' ? (SeatN ?? J.shoulderN) : (SeatF ?? J.shoulderF);
       if (!S) continue;
@@ -6351,10 +6353,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         }
       }
       const rIn = side === 'N' ? p.rN : side === 'F' && prevArms ? p.rF + airFarTrunkDr(kf) : p.rF;
-      const pDeg = (side === 'N' ? p.pN + dN * seamW : p.pF + dF * seamW);
+      const pDeg = (side === 'N' ? p.pN + dN * seamWN : p.pF + dF * seamW);
       const trunkTurn = side === 'F' && prevArms ? airFarTrunkTurn(kf) : 0;
       const ph = (pDeg * Math.PI) / 180 + trunkTurn;
-      const rr = Math.max(Math.abs(uu - ff) + 0.004, Math.min(uu + ff - 0.004, rIn));
+      let rr = Math.max(Math.abs(uu - ff) + 0.004, Math.min(uu + ff - 0.004, rIn));
+      // W.343: far chord capped at the 150 deg chord (0.5974 m).
+      if (side === 'F') rr = Math.min(rr, 0.5974);
       const H = { x: S.x + Math.cos(ph) * rr, y: S.y + Math.sin(ph) * rr };
       const alpha = Math.acos(Math.max(-1, Math.min(1, (uu * uu + rr * rr - ff * ff) / (2 * uu * rr))));
       const tu = ph + (side === 'N' ? 1 : -1) * alpha;
@@ -6373,6 +6377,17 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // row), while its roll window is decided on the pose row (same progress
     // window: authored f376..f404). The caps scale with the 1.6x pose speed.
     const fr = rowOf(f.time * 60 - 1);
+    // W.346: on the first air row the guard's previous output is the pole's last
+    // drawn hands and hips.
+    {
+      const sm = prevArms.seam as { stage?: string; pose?: Record<string, Vec> } | undefined;
+      if (sm && sm.stage === 'pole' && sm.pose && (!airGuardPrev || airGuardPrev.fr !== fr - 1)) {
+        const pj = {} as Record<string, Vec>;
+        for (const k of ['handN', 'handF', 'hipN', 'hipF'] as const) if (sm.pose[k]) pj[k] = { ...sm.pose[k] };
+        airGuardPrev = { fr: fr - 1, j: pj };
+        airGuardOut = { fr: fr - 1, j: pj };
+      }
+    }
     const frPose = frOf(f);
     const cap = frPose >= 376 && frPose <= 404 ? 0.38 : 0.26;
     const js = joints as unknown as Record<string, Vec>;
