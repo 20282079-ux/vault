@@ -1293,3 +1293,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.373 — hold the drawn chest on one side of the hand line (poleHang, tall bars): the hang chest is at perp -0.73, the pose chest it fades to is at +0.24 (5.50) / +0.73 (6.00); holding either side costs 0.36-0.85 m. Side + 117/119/150/158, side - 117/119/142/149. Not green; nothing landed.
 
 ## W.374 — poleHang hang fade moved to 1.06..1.14 on the tall bars (hold the hang point, hand back late): crossing gone (perp stays -0.73 -> -0.46), drawnheadarm 262, but the far arm turns (elbowF up to 78 deg, shoulderF up to 63 deg) mid-window: w178 117/119/148/160. Not green, nothing landed.
+
+## W.375 — W.374 hold + far shoulder/elbow placed from the plain (base) hang chest: attachment to the drawn chest fails 0.23..1.35 m for the whole hold (worst 1.164 @5.50 t0.996 / 1.350 @6.00 t0.992), w178 117/119/177/193, bone length 27/30. Not green. Next: far shoulder stays on the drawn chest circle (0.169 m) with its direction taken from the plain hang path (shoulderF' = drawn chest + RN*dir(plainS - plainC)).
