@@ -961,3 +961,41 @@ Trial build = tmp/rig.w345.ts + tmp/sim.w345.ts + gripcheck levers (lgRa x0.97, 
   1. Re-validate the base: the W.339..W.344 layer must be checked against HEAD per gate before more seam work (w178glitch 130/131 vs caps 124/126; airfootcheck 0.408/0.282 vs 0.336/0.232; drawnairfeet 142 vs 105). Find which of W.339..W.344 caused each and fix or drop it.
   2. Row 354: the seat angle walk (6.6 cm at rows 353-355) is the fixable part. Slow it (kGN 0.30 s) AND keep the near hand clear of the far hand: bend the near seat direction outward (away from the far hand) during the walk, or dip the near chord first (rows 0..2) before the seat moves, so the gap stays > 0.10 m with kGN.
   3. The gripcheck levers add w178glitch problems on bars 4.6/4.9: check whether the drop fade 0.22 (drawn bottom hand on pole rows) is the cause; if so try x0.97 with drop 0.20 (0.103 PASS) or move the drop direction so the arc end gains clearance with fewer changed pole frames.
+
+## W.347 (2026-12-30) PIECE-BY-PIECE ON HEAD: kept P3, P6, P9, P10; dropped P1, P2, P4, P5, P7, P8. Published c56c7d0 (main+w120), gh-pages bundle index-BWdqbFLl.js (was index-CqkwXQDA.js). D met on 4.6/4.9 only.
+Method: tmp/pieces.py <pieces> restores HEAD src and applies the pieces; tmp/gates.sh <dir> runs all 15 gates in parallel (80 s); tmp/gsum.sh <dir> prints the summary. Gate results per piece in tmp/gres/<piece>/.
+HEAD baseline (tmp/gres/head): gripcheck PASS 0.126; airarmcheck PASS 12.72 deg / hands 0.127 / elbows 90.4-149.4; motioncheck 0; runcheck FAIL 10 (the bar); airfootcheck 0.336 @0.116 / 0.232 @1.342; drawnairfeet 105; drawnheadarm 271; w178glitch 124/126/149/153; letgoarm PASS; carrycheck PASS; bodycheck 0; armswingcheck PASS; airshape PASS; airstepcheck PASS; airlegcheck PASS.
+
+### ONE AT A TIME ON HEAD
+| piece | content | kept? | deciding gate |
+|---|---|---|---|
+| P1 | hang held to the seam (armHangW fade removed) | DROPPED | gripcheck FAIL worst 0.017 m; airarmcheck 21.13 deg, hands 0.019; motioncheck 8; airfootcheck 3 gates (0.519 apart, step 0.722); w178glitch 159/160/166/160 |
+| P2 | drawn-root seam walk, 0.30 s root walk, 0.14 s body blend | DROPPED | w178glitch 133/129/140/153 (4.6: 133 > 124, 4.9: 129 > 126); drawnheadarm 274 > 271. (improved airfootcheck 1 gate 0.266, drawnairfeet 94) |
+| P3 | let-go arc end = drawn far shoulder + 0.57 m (sim.ts) | KEPT | all equal or better: gripcheck 0.121 PASS, w178glitch 122/125/148/153, drawnheadarm 268 |
+| P4 | gripcheck fix (lgRa x0.97 + drop fade 0.22) | DROPPED | w178glitch 120/124/149/155: bar 6.00 155 > 153 |
+| P4 | same with drop 0.20 | DROPPED | bar 6.00 155 > 153 |
+| P4A | lgRa x0.97 only (drop 0.13) | DROPPED | bar 6.00 154 > 153; gripcheck 0.114 PASS |
+| P5 | W.341 near-arm bearing ramp (near arm on its own chord side) | DROPPED | w178glitch 123/125/155/158 (bars 5.5, 6.0) |
+| P6 | near hand rotation 56.5 deg over rows 0..5.5 (seamWN) | KEPT | w178glitch 124/126/149/152, all else = HEAD |
+| P7 | near table sweep delayed to row 7.5 | DROPPED | w178glitch 124/126/150/154 (bars 5.5, 6.0) |
+| P8 | near chord dip 0.05 (to 0.52 m mid-swing) | DROPPED | w178glitch 128/130/149/157; drawnheadarm 272 > 271 |
+| P9 | guard previous output on first air row = pole last drawn hands+hips | KEPT | everything = HEAD |
+| P10 | far chord cap 0.5974 m | KEPT | everything = HEAD |
+P8 was tested alone with HEAD's near blend (seamW), since seamWN is P6.
+P4/P4A test: every lgRa x0.97 + drop variant is the piece that raises w178glitch bar 6.00 (153 -> 154 without the drop fade, 155 with it). The drop fade alone does not: 0.20 and 0.22 give the same 155.
+
+### STACK (survivors in the piece order): P3 + P6 + P9 + P10 = commit c56c7d0
+- Checked after each addition: P3 (green), +P6 (green), +P9 (green, identical), +P10 (green, identical).
+- Final numbers (tmp/gres/S_P3P6P9P10): gripcheck PASS worst 0.121 m (let-go starts 0.854 s, clear 0.974); airarmcheck PASS (step 12.72 deg, hands 0.127, elbows 90.4-149.4); motioncheck 0; runcheck 10; airfootcheck 0.336 / 0.232; drawnairfeet 105; drawnheadarm 268; w178glitch 122/125/148/152 = 547; letgoarm PASS; carrycheck PASS; bodycheck 0; armswingcheck PASS; airshape PASS; airstepcheck PASS; airlegcheck PASS.
+- D per bar on the stack: 4.6 0.661, 4.9 0.580 (@f344), 5.5 0.096 (@f349), 6.0 0.097 (@f352); seam values 0.661/0.650/0.648/0.649. D >= 0.45 is met on 4.6 and 4.9 only; 5.5 and 6.0 equal HEAD's own value (0.096/0.097) - the stack does not change them because P1/P2 are dropped.
+
+### HYPOTHESES
+1. Drop fade 0.22 vs w178glitch: NO, the drop fade does not raise the counts (drop 0.20 and 0.22 both give bar 6.00 = 155 on P4). The raise comes from lgRa x0.97 alone (153 -> 154) and 0.20/0.22 adds one more (155). Any P4 variant is out until the let-go change is made w178-neutral.
+2. Airfootcheck and drawnairfeet regression: P1 + P2 together. P1 alone: airfootcheck 3 gates (0.519 apart @1.316, step 0.722 @0.009), drawnairfeet 10 problems. P2 alone: airfootcheck 1 gate (0.266 apart @0.116, far-ankle gate gone), drawnairfeet 94. P1+P2: airfootcheck 0.408 @1.316 / 0.229, drawnairfeet 142 = the W.346 layer numbers exactly. So the hang held to the seam (P1) is the cause; P2 alone is an improvement; together they reproduce 0.408 / 142.
+3. Row 354 hop (row 354 of the W.346 trial, tmp/w345.ts probe): WITHOUT the guard change 14.2 cm (dChestRel 15.9, dShoulderHipsRel 6.6); WITH the guard change 14.2 cm (identical). The guard change is not the cause. The near seat angle walk (6.6 cm at row 354) plus the rotation (~7.5 cm) is the cause. (tmp/rig.w346a.ts = no guard change, tmp/rig.w346.ts = with it.)
+
+### NEXT IDEA
+- The layer cannot be stacked as a whole because every piece that moves the drawn pole seam (P1, P2, P4, P5, P7, P8) breaks w178glitch per-bar counts alone. w178glitch is the gate that decides this work; look at what the new problems are (tmp/w178probs.ts / tools/w178glitch.ts prints them per bar) before retrying P2 (133/129/140/153) and P5 (155/158).
+- P2 alone already improves airfootcheck (0.266, far-ankle gate gone) and drawnairfeet (94): if the w178glitch bar 4.6/4.9 problems can be removed (they come from the 0.30 s root walk changing the drawn body rows at the seam), P2 is the best next piece to land, and it does not need P1.
+- P1 (hang held to the seam) needs the drawn legs to follow the hang: P1 alone put the near foot step at 0.722 m (airfootcheck) - the feet must stay planted on the drawn leg path while the chest hangs.
+- The row 354 hop needs the near seat angle walk slowed without closing the hand-hand gap: try the kGN 0.30 s walk with the near chord dip applied first (rows 0..2) so the gap stays > 0.10 m.
