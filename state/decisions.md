@@ -582,3 +582,8 @@ is not lowered. motioncheck pops stay at 2.
 - Reference pose = the base plan's offsets; the base plan's look/end pose are kept.
 
 - W.377: the drawn pole chest is governed by the rig's own fade at ~2854, not by poleHang (poleHang feeds the let-go arc anchor only). Tall-bar holds must change both. Hold window 1.03..1.10 lands (1.06..1.14 breaks drawnairfeet at the 5.50 seam; 1.00..1.10 adds 5.50 bone-length problems).
+
+## W.379 decisions
+- The air seam row at negative stageTime is drawn as the pole's last drawn pose translated with the pelvis (buildRig, after the seam leg walk): fixes the chest 39 deg and neck 59 deg one-frame step at 5.50 f356 without a limiter.
+- motioncheck's joint limit sees the tick-held 60 Hz drawn rig (240 Hz samples): a 60 Hz drawn head step over 12 cm relative to the hip midpoint fails it. The drawn air head step is already 10.9 cm at 4.90 f361, so the low-bar nod must be finished before the pike opening (0.20 s) to pass motioncheck.
+- w178glitch angle-pop rule: step > 6 deg AND > 4x the f-30..f+30 median (step excluded). The low-bar nod at 36 deg makes 7-9 deg neck steps at f354-f356 on 4.60 and lifts the f351 9.99 step over the ratio on 4.60.
