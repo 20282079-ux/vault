@@ -1253,3 +1253,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.352 (2026-12-30) LANDED: hang held through the release (armHangW fade 0.88..1.00) + let-go arc hold (lgRa x0.97, drop fade 0.30 s, drop 0.15 m). 15 gates green: grip 0.112, airarm 12.72/0.127, motion 0, airfoot 0.250/0.103, drawnairfeet 71, drawnheadarm 265, w178 119/123/141/142 (base 119/123/144/151), D 0.661/0.584/0.095/0.097. Full piece 1 (wA=1 to the seam) breaks the air hand-over: hands 0.053, upper arm 13.72, motion 8, airfoot 0.347/0.214, w178 123/125/141/145. Published main+w120 80d3aba, gh-pages 110cc21, bundle index-Ban6WXXo.js.
 
 ## W.354 — three levers on the full hold (P1F): lever 1 green on airarm, lever 2 breaks w178, lever 3 partial holds still 1-3 w178 problems over. Not landed, base 80d3aba unchanged.
+
+## W.355 — seam slope match (P1M): 4.60/4.90/6.00 seam speed fixed (v1 = v0, min 0.035-0.048 m/frame) but the base then fails w178 125/119/143/144, airfootcheck (0.281 @0.116) and drawnairfeet (0.376 @0.116); 5.50 not fixed (0.0869). P1F+P1C+P1M worse. Not landed.
