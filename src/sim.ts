@@ -462,7 +462,10 @@ function poleFoldOffset(t: number): { x: number; y: number } {
 // middle of the release so the far hand and elbow stay within 0.06 m/frame of
 // the far shoulder; the derivative profile is normalized and zero at both ends.
 const LET_GO_U = [0, 0.08, 0.25, 0.5, 0.65, 0.75, 0.82, 0.88, 0.92, 0.96, 1];
-const LET_GO_D = [0, 0.35, 0.95, 1.05, 1.05, 1.2, 1.4, 1.65, 0.4, 0.2, 0];
+// W.331: flatter profile (peak 1.0, was 1.65): with the unwrapped arc (no side
+// flip) the far hand no longer teleports; its largest step is 0.19 m a frame
+// on 5.5 and 0.24 m on 6.0 (base 0.87 and 0.39).
+const LET_GO_D = [0, 0.7, 0.95, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.7, 0];
 const LET_GO_TOTAL = (() => {
   let a = 0;
   for (let i = 0; i < LET_GO_U.length - 1; i++) a += ((LET_GO_D[i] + LET_GO_D[i + 1]) / 2) * (LET_GO_U[i + 1] - LET_GO_U[i]);
@@ -2415,6 +2418,52 @@ export class VaultSim {
    *  stays clamped (the torque, the grip chord and the hand solve read it, so
    *  the crossing cannot move). */
   private bendDrawn = 0;
+  /** W.331: the far hand's let-go arc about the far shoulder. The sweep angle
+   *  is unwrapped across frames (the shortest arc flips side when the seat is
+   *  nearly opposite the front target: on bar 5.5 that teleported the hand
+   *  0.39 m then 0.87 m in one frame). The first frame's direction is the one
+   *  that does not sweep past the body's up (the head) direction. The radius
+   *  goes seat -> target without the old 0.60 m cap (the cap teleported the
+   *  hand when the seat was further out than 0.60 m from the shoulder). */
+  private lgDa: (number | null)[] = [null, null];
+  private letGoHand(seat: Vec, gf: Vec, fwd: Vec, up: Vec, stageTime: number, key: 0 | 1 = 0): Vec {
+    const e = letGoEase(clamp((stageTime - 0.85) / 0.24, 0, 1));
+    const R = 0.57;
+    const dropK = smooth(clamp((stageTime - 0.72) / 0.12, 0, 1)) * (1 - smooth(clamp((stageTime - 0.95) / 0.13, 0, 1)));
+    const drop = 0.10 * dropK;
+    const to = { x: gf.x + fwd.x * R - up.x * drop, y: gf.y + fwd.y * R - up.y * drop };
+    const v0 = { x: seat.x - gf.x, y: seat.y - gf.y };
+    const v1 = { x: to.x - gf.x, y: to.y - gf.y };
+    const r0 = Math.hypot(v0.x, v0.y);
+    const r1 = Math.hypot(v1.x, v1.y);
+    const a0 = Math.atan2(v0.y, v0.x);
+    const a1 = Math.atan2(v1.y, v1.x);
+    let da = a1 - a0;
+    while (da > Math.PI) da -= 2 * Math.PI;
+    while (da < -Math.PI) da += 2 * Math.PI;
+    const prev = this.lgDa[key];
+    if (prev === null) {
+      // first let-go frame: prefer the sweep that does not pass the up (head) direction
+      const uAng = Math.atan2(up.y, up.x);
+      const passesUp = (d: number): boolean => {
+        let t = uAng - a0;
+        while (t > Math.PI) t -= 2 * Math.PI;
+        while (t < -Math.PI) t += 2 * Math.PI;
+        return d > 0 ? t > 0.35 && t < d - 0.35 : t < -0.35 && t > d + 0.35;
+      };
+      let d = da;
+      const alt = d > 0 ? d - 2 * Math.PI : d + 2 * Math.PI;
+      if (passesUp(d) && !passesUp(alt)) d = alt;
+      this.lgDa[key] = d;
+    } else {
+      while (da - prev > Math.PI) da -= 2 * Math.PI;
+      while (prev - da > Math.PI) da += 2 * Math.PI;
+      this.lgDa[key] = da;
+    }
+    const rr = lerp(r0, r1, e);
+    const aa = a0 + (this.lgDa[key] as number) * e;
+    return { x: gf.x + Math.cos(aa) * rr, y: gf.y + Math.sin(aa) * rr };
+  }
   private bendDotDrawn = 0;
   private needS = 0;
   private needStep = -1;
@@ -6163,22 +6212,10 @@ export class VaultSim {
         const letGo = letGoEase(clamp((this.stageTime - 0.85) / 0.24, 0, 1));
         if (letGo > 0) {
           const g = gripShoulders(root, up, fwd, solveCurl, twist, girdleAt(this.stageTime));
-          const R = 0.57;
-          const dropK = smooth(clamp((this.stageTime - 0.72) / 0.12, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.95) / 0.13, 0, 1)));
-          const drop = 0.10 * dropK;
-          const to = { x: g.f.x + fwd.x * R - up.x * drop, y: g.f.y + fwd.y * R - up.y * drop };
-          const v0 = { x: handLow.x - g.f.x, y: handLow.y - g.f.y };
-          const v1 = { x: to.x - g.f.x, y: to.y - g.f.y };
-          const r0 = Math.hypot(v0.x, v0.y);
-          const r1 = Math.hypot(v1.x, v1.y);
-          const a0 = Math.atan2(v0.y, v0.x);
-          const a1 = Math.atan2(v1.y, v1.x);
-          let da = a1 - a0;
-          while (da > Math.PI) da -= 2 * Math.PI;
-          while (da < -Math.PI) da += 2 * Math.PI;
-          const rr = Math.min(0.60, lerp(r0, r1, letGo));
-          const aa = a0 + da * letGo;
-          handLow = { x: g.f.x + Math.cos(aa) * rr, y: g.f.y + Math.sin(aa) * rr };
+          handLow = this.letGoHand(handLow, g.f, fwd, up, this.stageTime, 0);
+        } else {
+          this.lgDa[0] = null;
+          this.lgDa[1] = null;
         }
         // W.229: THE RELEASED HAND STAYS CLEAR. The chest point is only 0.06 m
         // off the shaft while the body is still inverting, so the chest target
@@ -7930,23 +7967,9 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         const letGoNow = letGoEase(clamp((this.stageTime - 0.85) / 0.24, 0, 1));
         if (letGoNow > 0) {
           const g = gripShoulders(f.root, f.up, f.fwd, f.curl, twist, girdleAt(this.stageTime));
-          const R = 0.57;
-          const dropK = smooth(clamp((this.stageTime - 0.72) / 0.12, 0, 1)) * (1 - smooth(clamp((this.stageTime - 0.95) / 0.13, 0, 1)));
-          const drop = 0.10 * dropK;
-          const to = { x: g.f.x + f.fwd.x * R - f.up.x * drop, y: g.f.y + f.fwd.y * R - f.up.y * drop };
-          const v0 = { x: shaftLowPole.x - g.f.x, y: shaftLowPole.y - g.f.y };
-          const v1 = { x: to.x - g.f.x, y: to.y - g.f.y };
-          const r0 = Math.hypot(v0.x, v0.y);
-          const r1 = Math.hypot(v1.x, v1.y);
-          const a0 = Math.atan2(v0.y, v0.x);
-          const a1 = Math.atan2(v1.y, v1.x);
-          let da = a1 - a0;
-          while (da > Math.PI) da -= 2 * Math.PI;
-          while (da < -Math.PI) da += 2 * Math.PI;
-          const rr = Math.min(0.60, lerp(r0, r1, letGoNow));
-          const aa = a0 + da * letGoNow;
           const lo = letGoReleaseOffset(this.stageTime);
-          f.handLow = { x: g.f.x + Math.cos(aa) * rr + lo.x, y: g.f.y + Math.sin(aa) * rr + lo.y };
+          const h = this.letGoHand(shaftLowPole, g.f, f.fwd, f.up, this.stageTime, 1);
+          f.handLow = { x: h.x + lo.x, y: h.y + lo.y };
         }
       }
     }

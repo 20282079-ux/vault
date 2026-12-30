@@ -2685,7 +2685,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const cNow = drawn
         ? { x: f.root.x + bodyUp.x * 0.01 + Math.cos(dAng) * 0.321, y: f.root.y + bodyUp.y * 0.01 + Math.sin(dAng) * 0.321 }
         : { x: f.root.x + bodyUp.x * 0.01 + dir.x * 0.321, y: f.root.y + bodyUp.y * 0.01 + dir.y * 0.321 };
-      const HT = f.handTop, HL = f.handLow;
+      const HT = f.handTop;
+      // W.331: the arm hang follows the ON-SHAFT seat of the lower hand. Once the
+      // lower hand lets go (pole 0.85+) its drawn arc is free; the hang must not
+      // swing the whole drawn body with the released hand.
+      const HL = f.phaseTime > 0.85 && f.tip
+        ? polePointOn(polePath(f.tip, f.handTop, f.bend, 4096), 1 - C.GRIP_GAP / polePath(f.tip, f.handTop, f.bend, 4096).len)
+        : f.handLow;
       const mx = (HT.x + HL.x) / 2, my = (HT.y + HL.y) / 2;
       const hx = HT.x - mx, hy = HT.y - my;
       const half = Math.hypot(hx, hy) || 1;
