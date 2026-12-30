@@ -1289,3 +1289,5 @@ Triage of the 16 reds; roll-freeze mutant in airlegcheck (replaces W.271(b)); st
 ## W.371 — causal shoulder azimuth blend (state /4 per frame, cap 20 deg/frame): cap binds on nearly every invert frame, state drifts 100-170 deg behind, arm folds (chord 0.07-0.20), elbow flips; w178 117/119/172/177, bone length 0->10 / 2->15. Not green, dropped.
 
 ## W.372 LANDED — poleHang orbit distance floor ORBIT_R 0.14 on the tall bars (ramp in 0.80..0.88, out 1.00..1.12): 15 gates green, w178 117/119/140/142 identical to base, drawnairfeet 14, drawnheadarm 265; chest-to-hand min 0.125 (5.50 f349) / 0.115 (6.00 f352), peak correction 0.045 m (5.50 f344). D 0.661/0.584/0.095/0.097.
+
+## W.373 — hold the drawn chest on one side of the hand line (poleHang, tall bars): the hang chest is at perp -0.73, the pose chest it fades to is at +0.24 (5.50) / +0.73 (6.00); holding either side costs 0.36-0.85 m. Side + 117/119/150/158, side - 117/119/142/149. Not green; nothing landed.
