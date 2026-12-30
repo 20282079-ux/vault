@@ -599,3 +599,11 @@ is not lowered. motioncheck pops stay at 2.
 - Neck turn is bounded in the neck INTERIOR angle (what w178 measures and what snaps), with the plan's head world direction kept; the neck bone's world angle follows from thL - pi - iL.
 - Cap 5.9 deg/frame: a 6.0 cap flags exactly-6.0000 steps under w178's >6 rule; 5.9 keeps every clamped step out of the pop list and the lag <= 0.2 deg.
 - No state: the limiter re-walks the plan from its first key each fresh build, so it is a pure function of phaseTime (same pose at 60/120/240 Hz).
+
+## W.383 decisions
+- The air neck clamp lives in buildRig after the nod blocks (drawn chain only: prevArms && drawn && phaseTime >= -0.01); the bare/sim pose keeps the old nod blocks so the physics body does not move.
+- The air plan is generated tick by tick (governor + W.270 tables), not a key table like the pole, so the clamp walks one step per drawn row: state airNeckLim {tick, iL, clamped}, cleared at the air start (tick gap), on stage change and in resetDrawLimit; no look-ahead, same pose for any tool that builds the drawn rows in order (readVault, motioncheck).
+- Nod folded into the plan: thP = thNat - nod, iP = iNat - nod (the nod rotates the head about the neck, so the interior drops by nod and the head world direction turns by -nod); the clamp then replaces the nod as a separate rotation.
+- Head keeps the plan's world direction; the neck sits on the 0.169 m arm of the chain, so the head moves by 0.169 m * lag: max lag 3.6 / 3.3 / 8.3 / 11.4 deg (head shift <= 3.4 cm at 6.00 f361); clearances unchanged.
+- Air trunk: the source of the > 6 step is the 12-row preW blend of the native chest onto the W.270_TOR path (peak rate 1.5/12 * 1.6 rows/frame * 36.6 deg = 7.4 deg/frame). Fix = rate-bound the drawn trunk angle to 6.0 deg/frame (state airTrunkLim) rather than lengthening the blend (a longer blend would hold the drawn chest 12-20 deg behind the path at the crossing).
+- The W.382 table column "max chest dir step" was the neck->chest (neck bone) direction, not the chest/trunk; the trunk column in W.383 is chest->pelvis.
