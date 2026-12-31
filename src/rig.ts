@@ -1131,6 +1131,41 @@ function airSeamAlpha(side: 'N' | 'F'): number {
   // (a legal bend) instead of the air row 0's 14.8 deg.
   return side === 'N' ? (4 * Math.PI) / 180 : -a;
 }
+/** W.387: THE NEAR-ARM POLE FOLD LEAD (4.90 bar, drawn chain only). The near
+ *  pole elbow fold is held to a lead over the natural fold (deg, the target
+ *  fold minus the natural fold), per pole row from phase time POLE_FOLD_T0,
+ *  one row a tick: the fold window f315..f323 and the let-go row f341. Every
+ *  other row is 0 and the carried state walks back to the natural fold at no
+ *  more than POLE_FOLD_RATE (5.96 deg a frame), inside the fold the
+ *  chest->grip distance D and the 0.169 m shoulder circle allow (the chord
+ *  |H-S| runs from |D-rr| to D+rr within the limb's reach). The shoulder slides
+ *  on its 0.169 m circle about the chest to hold the held fold, the elbow is
+ *  the exact two-bone solve from it on the natural pose's own elbow side, and
+ *  the grip H is the hand exactly. Where |e - eNat| is tiny the natural pose is
+ *  kept as it is. */
+const POLE_FOLD_T0 = 0.0041666667;
+const POLE_FOLD_RATE = 5.96;
+const POLE_FOLD_LEAD: number[] = [
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -0.09, -0.51, 5.28, 6.76, 0,
+   -7.73, -11.31, -6.4, -0.45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1.81, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+];
+/** the fold lead (radians) and its rate (radians a frame) at pole phase time t. */
+function poleFoldLead(t: number): { lead: number; rate: number } {
+  const tab = POLE_FOLD_LEAD, n = tab.length;
+  const q = Math.max(0, Math.min(n - 1, (t - POLE_FOLD_T0) * 60));
+  const i0 = Math.floor(q), i1 = Math.min(n - 1, i0 + 1), du = q - i0;
+  const lead = tab[i0] + (tab[i1] - tab[i0]) * du;
+  return { lead: (lead * Math.PI) / 180, rate: (POLE_FOLD_RATE * Math.PI) / 180 };
+}
+/** the drawn pole fold limiter's carried state: tick, the held interior
+ *  (radians), the shoulder side and the elbow side of the natural pose at the
+ *  last row. Cleared on leaving the pole and in resetDrawLimit. */
+let poleFoldLim: { tick: number; e: number; sg: number; kn: number } | null = null;
+/** W.387: the fold lead runs at the 4.90 bar only. The 4.60 bar stays the
+ *  natural pose: with the near limiter on, its f331 shoulderN step (11.3 deg,
+ *  own 2.24) becomes a new w178 flag. */
+const poleFoldNearBar = (): boolean => C.BAR_H > 4.7 && C.BAR_H < 5.0;
+
 function poleArmIK(J: Record<string, Vec>, C: Vec, side: 'N' | 'F', H: Vec, kA: number, forceEdge: number | boolean = 0, az = 0, latW: Vec | null = null, s0In?: number, shOff = 0, sgIn?: number, capAng = 2.0, reachExtra = 0, edgeTurn = 0, rampTarget = 0, rampK = 0, rampFrom?: number) {
   const rr = 0.169, uu = L.upperArm, ff = L.foreArm;
   const maxR = uu + ff - 0.006 + reachExtra;
@@ -2486,6 +2521,7 @@ export function resetDrawLimit(): void {
   gvState = null;
   armNElbowLim = null;
   armFFoldLim = null;
+  poleFoldLim = null;
   airTrunkLim = null;
   airNeckLim = null;
   airLateStart = null;
@@ -5830,6 +5866,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   const airLag = airDraw.lag;
   const airHeadOff = airDraw.headOff;
   if (f.stage !== 'air') { airLateStart = null; airTrunkLim = null; armNElbowLim = null; armFFoldLim = null; }
+  if (f.stage !== 'pole') poleFoldLim = null;
   if (prevArms && f.stage === 'air') {
     const s = joints.shoulderN, e = joints.elbowN, h = joints.handN;
     const ux = s.x - e.x, uy = s.y - e.y;
@@ -6854,6 +6891,53 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         const baseN = poleArmIK(J, C, side, H, kA, poleEdgeW(f.phaseTime), 0, null, s0n, 0, nc?.side, capN, poleReachExtra(f.phaseTime, 'N'));
         put = baseN;
         poleNearCarry = { S: put.S, E: put.E, t: f.time, side: put.side };
+      }
+      // W.387: THE POLE FOLD LEAD (near arm at 4.90, drawn chain only). The
+      // grip H is the hand exactly. The fold target is the natural fold plus
+      // the lead table; one carried state walks toward it at no more than
+      // POLE_FOLD_RATE, inside the fold the chest->grip distance D and the
+      // 0.169 m shoulder circle allow. The shoulder slides on that circle to
+      // hold the held fold; the elbow is the exact two-bone solve from it on
+      // the natural pose's own elbow side. Where |e - eNat| is tiny the natural
+      // pose is kept as it is.
+      if (prevArms && drawn && side === 'N' && poleFoldNearBar()) {
+        const pu = L.upperArm, pf = L.foreArm, pr = 0.169;
+        const iOfP = (d: number): number =>
+          Math.acos(Math.max(-1, Math.min(1, (pu * pu + pf * pf - d * d) / (2 * pu * pf))));
+        const maxR = pu + pf - 0.006 + poleReachExtra(f.phaseTime, side);
+        const minR = Math.abs(pu - pf) + 0.012;
+        const D = Math.hypot(H.x - C.x, H.y - C.y);
+        const eNat = iOfP(Math.max(minR, Math.min(maxR, Math.hypot(H.x - put.S.x, H.y - put.S.y))));
+        const { lead, rate } = poleFoldLead(f.phaseTime);
+        if (!poleFoldLim) poleFoldLim = { tick: -9, e: 0, sg: 0, kn: 0 };
+        const st = poleFoldLim;
+        const carry = st.tick === fTick - 1;
+        let e = eNat, sgc = 0, knc = 0;
+        if (carry) {
+          sgc = st.sg; knc = st.kn;
+          const eT = eNat + lead;
+          e = st.e + Math.max(-rate, Math.min(rate, eT - st.e));
+        }
+        e = Math.max(iOfP(Math.min(maxR, Math.max(minR, Math.abs(D - pr)))), Math.min(iOfP(Math.min(maxR, Math.max(minR, D + pr))), e));
+        if (Math.abs(e - eNat) > 1e-5) {
+          const dL = Math.max(minR, Math.min(maxR, Math.sqrt(pu * pu + pf * pf - 2 * pu * pf * Math.cos(e))));
+          const cO = Math.max(-1, Math.min(1, (D * D + pr * pr - dL * dL) / (2 * D * pr)));
+          const off = Math.acos(cO);
+          const aH = Math.atan2(H.y - C.y, H.x - C.x);
+          const sgN = Math.sign(wrapPi(put.aS - aH)) || sgc || 1;
+          const aS = aH + sgN * off;
+          const S2 = { x: C.x + Math.cos(aS) * pr, y: C.y + Math.sin(aS) * pr };
+          const ph2 = Math.atan2(H.y - S2.y, H.x - S2.x);
+          const d2 = Math.max(minR, Math.min(maxR, Math.hypot(H.x - S2.x, H.y - S2.y)));
+          const al2 = Math.acos(Math.max(-1, Math.min(1, (pu * pu + d2 * d2 - pf * pf) / (2 * pu * d2))));
+          const kn = Math.sign((H.x - put.S.x) * (put.E.y - put.S.y) - (H.y - put.S.y) * (put.E.x - put.S.x)) || knc || 1;
+          const aU2 = ph2 + kn * al2;
+          const E2 = { x: S2.x + Math.cos(aU2) * pu, y: S2.y + Math.sin(aU2) * pu };
+          put = { S: S2, E: E2, aS, aU: aU2, aF: Math.atan2(H.y - E2.y, H.x - E2.x), side: sgN };
+          sgc = sgN; knc = kn;
+        }
+        st.tick = fTick; st.e = e; st.sg = sgc || Math.sign(wrapPi(put.aS - Math.atan2(H.y - C.y, H.x - C.x))) || 1;
+        st.kn = knc || Math.sign((H.x - put.S.x) * (put.E.y - put.S.y) - (H.y - put.S.y) * (put.E.x - put.S.x)) || 1;
       }
       J[`shoulder${side}`] = put.S;
       J[`elbow${side}`] = put.E;

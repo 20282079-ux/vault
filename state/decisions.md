@@ -623,3 +623,9 @@ is not lowered. motioncheck pops stay at 2.
 ## W.386 decisions
 - Far elbow air: integrated rate on the fold interior, not a clamp. Half-row lead (0.5 row) of the natural chord is what keeps the give <= 2 cm (plain limiter gives 2.41/2.41/1.90/2.90 cm); the lead is windowed to rows 9..29 of the air so early/late air are the natural pose (a lead from row 6 caused the 4.90 f356 shoulderF pop). Shoulder/hand bearing stay natural; hand gives radially.
 - Not moved: any limit. No threshold bumped. W.385 near clamp untouched, pole stage untouched.
+
+## W.387 decisions
+- Near-arm pole fold lead: 4.90 only. The 4.60 bar stays natural because the near limiter at 4.60 flips shoulderN f331 (11.28, own 2.24) and with the lead table f328 (6.19, own 1.13) into new w178 flags; the 4.90 medians absorb the same steps (own f331 3.54, f328 3.23). Removals-only rule took priority over the 4.60 lead.
+- 4.90 lead window starts at f315 (not at the plant rows f290/f291): leading the plant rows shifted the run-frame own medians and created the run flags f263-267 and f281. The lead table keeps the let-go row f341 and the carried state spreads the f329 dip (elbowN f329 removed, f331 shoulderN not flagged at 4.90).
+- The limiter's carried state keeps walking to the natural at the rate after the lead window, so the f329 let-go dip is spread over f329-f331 at 4.90 (must NOT snap to the natural when lead is 0: that variant gave new f326/f330 shoulderN flags at 4.90 and f290 at 4.90).
+- No limit moved. Far arm, 5.50 and 6.00 lead tables removed from src/rig.ts.
