@@ -920,6 +920,56 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       }
     }
   }
+  // W.391: THE LANDING SEAM NECK BEND IS SHARED BETWEEN THE SPINE AT THE
+  // CHEST AND THE NECK AT THE NECK. The air's last drawn row holds the head
+  // at -16.3 / -17.3 / -25.5 / -28.2 deg (neck interior 154.5 / 152.1 /
+  // 140.0 / 137.3 deg) while the land's first frame puts the head at the 2 deg
+  // hold (catchshape: above the shoulder line; drawnheadarm: the parked arm
+  // graze). The whole bend used to land on ONE joint (the neck, 18.8 / 19.9 /
+  // 28.6 / 31.2 deg in one 60 Hz frame). Here the neck bone is tilted up about
+  // the chest so the spine at the chest takes the same step as the neck: the
+  // fit picks the chest->neck direction c that solves
+  //   (spine(c) - spine(seam)) + (neckInt(c) - neckInt(seam)) = 0
+  // with the head held on the W.281 2 deg hold. The tilt is eased back to the
+  // table's own neck over W391_NECK_T (global fit, tools/w391fit.mjs).
+  if (from) {
+    const W391_NECK_T = 0.083;
+    if (t <= W391_NECK_T) {
+      const D2 = Math.PI / 180;
+      const fam = from.joints;
+      const intAt = (a: Vec, b: Vec, c: Vec): number => {
+        const ux = a.x - b.x, uy = a.y - b.y, vx = c.x - b.x, vy = c.y - b.y;
+        return (Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / ((Math.hypot(ux, uy) * Math.hypot(vx, vy)) || 1)))) * 180) / Math.PI;
+      };
+      const S0 = intAt(fam.pelvis, fam.chest, fam.neck);
+      const N0 = intAt(fam.chest, fam.neck, fam.head);
+      const pDir = (Math.atan2(j.pelvis.y - j.chest.y, j.pelvis.x - j.chest.x) * 180) / Math.PI;
+      const c0 = (Math.atan2(j.neck.y - j.chest.y, j.neck.x - j.chest.x) * 180) / Math.PI;
+      const hHold = 2; // deg, the W.281 hold the head keeps through 0.15
+      const wrap = (d: number): number => ((d % 360) + 540) % 360 - 180;
+      let cStar = c0;
+      let bestErr = Infinity;
+      for (let c = c0 - 5; c <= c0 + 60; c += 0.25) {
+        // spine interior: angle between chest->pelvis (pDir) and chest->neck (c)
+        const Sx = Math.abs(wrap(c - pDir));
+        // neck interior: angle between neck->chest (c+180) and neck->head (hHold)
+        const Nx = Math.abs(wrap(c + 180 - hHold));
+        const err = (Sx - S0) + (Nx - N0);
+        if (Math.abs(err) < Math.abs(bestErr)) { bestErr = err; cStar = c; }
+      }
+      let w = 1;
+      if (t > 0.0167) {
+        const u = clamp((t - 0.0167) / (W391_NECK_T - 0.0167), 0, 1);
+        w = 1 - u * u * (3 - 2 * u);
+      }
+      // W.391b: a small extra tilt on the first drawn land row keeps the neck
+      // joint's world step at the seam at the pre-W.391 size (w178's own local
+      // median around the landing ride on that step).
+      w += 0.07 * (1 - smooth(clamp((t - 0.0167) / 0.02, 0, 1)));
+      const cNew = c0 + (cStar - c0) * w;
+      j.neck = { x: j.chest.x + Math.cos(cNew * D2) * 0.169, y: j.chest.y + Math.sin(cNew * D2) * 0.169 };
+    }
+  }
   // 2. head: the seam's sign, then the W.255 roll onto the foam by land 0.70
   if (from) {
     if (t < 0.083) {
