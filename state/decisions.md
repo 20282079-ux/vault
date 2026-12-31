@@ -1,5 +1,10 @@
 # decisions
 
+## W.395 (2026-12-31) — no source change: both physics faults are real and located, each blocked by a gate rule or a PASS gate
+- Item 1: zero skate is incompatible with motioncheck's 0.12 m rel-to-hips drawn joint cap at the run's 8.4-9.2 m/s (hips travel 0.140-0.153 m per 60 Hz tick). Not taken: a motioncheck rule change (judging a track-planted joint in world terms) or a slower run. A partial plant (slide = hip travel - 0.12, ~0.10 m/contact) is legal but does not meet "near zero" and still breaks w178 unless the foot pitch is capped with ball-position IK.
+- Item 2: the seam stop is (1) W.250's drawn-air brake offset, (2) the W.211 joint-position seam blend handing to the sink tail, (3) root x frozen + backward rootX settle. Driving the pelvis on the real sink root + authored limb paths (E3) gives 9.38 -> 6.23 (-34 %) -> 4.53 2.82 1.68 0.94 0.49 but breaks settlecheck/landknee/landelbow/matcheck because the early landing pose is authored for the slow glide and the W.392 landing steps + 6 deg/frame elbow rule. Decision: do not ship a partial landing; the fix is a re-authored early landing pose (t 0-0.10 s) refit to the landing gates.
+- Item 3 not attempted (depends on 1 and 2). No strips; nothing published; key deleted.
+
 ## W.394 (2026-12-31) — no source change: all three items are rule conflicts or break a tracked budget
 - Item 1a (pole 0.637 far/top hand into head): the hand is on the planted pole (seat 0.439, gripcheck on-shaft <=0.02 until close-off 0.70) and the shaft itself passes 0.041 from the head centre; worst legal pen 0.099 (hand) / 0.071 (shaft). Head pose and pole elbow code closed -> no-go written with numbers, not widened.
 - Item 1b (near arm early air): side + is pinned by airarmcheck (no flips) and landelbow (+1 at the land seam); with the head 0.173-0.226 from the near shoulder the only clear rays are >=76 deg from the pole release ray at air 0.009 (13 deg/frame cap) and the closest clear hand step is 0.309 m (seamwalk 0.16) -> no-go.

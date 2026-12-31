@@ -1,4 +1,9 @@
 
+## W.395 (2026-12-31) — NOT PUBLISHED (no source change); planted-foot drift and air->land pelvis drop both measured and blocked (numbers in audit/w395_audit.md; base 5683382)
+- Item 1 planted foot: base ball drift 0.019-0.263 m/contact, runcheck slide 29.74 cm / skate 52.8 cm; trial E1 planted-follow drift 0.000-0.004 m, slide 7.76 cm, skate 39.5 cm, sole -2.6 -> motioncheck FAIL (rel-to-hips 0.19 m strike; stance 0.140-0.153 m vs 0.12 cap because hips travel 0.140-0.153 m/tick), w178 4.60 angle pops 103->175. No-go without a motioncheck rule change or a slower run.
+- Item 2 pelvis seam: 4.60 pelvis 11.63 9.94 2.03 | 1.79 | 3.62 3.61 3.62 3.55 | 0.49; causes W.250 air offset (0.19 m, fades at mat), W.211 joint blend (linear k, 3.6-4.1 plateau) + sink (95 % done at 0.083), root x frozen then 0.056 m backward at 0.1-0.2 s. Trial E3 (physical sink root, legs on authored toe path, hands on world line, W.250 off): 9.38 -> 6.23 (-34 %) -> 4.53 2.82 1.68 0.94 0.49; breaks settlecheck (elbowN 12.7>6), landknee (11.2 deg, 0.035 m), landelbow (hand 0.141 above shoulder), matcheck (thigh 8.5 cm in foam); w178 +4 angle/+3 joint/+1 seam speed. No-go without re-authoring the early landing pose.
+- Item 3 far-arm lift: not attempted. No strips (no fix held). src = base c6f00a7, no rebuild, live index-DPtoNg4s.js.
+
 ## W.394 (2026-12-31) — NOT PUBLISHED (no source change); release hand/near arm, far arm air, catch all blocked by rules (numbers in audit/w394_audit.md; base c6f00a7)
 - Item 1a pole 0.637: far (top) hand on the planted pole is 0.041-0.076 from the head centre, head-shaft 0.041-0.076 -> pen up to 0.119; gripcheck seat 0.439, on-shaft <=0.02, close-off 0.70: hand can give 0.02 max pen 0.099, shaft pen 0.071 -> no-go.
 - Item 1b near upper arm air 0.009-0.169: head 0.173-0.226 from the near shoulder, side +, clear rays >=76 deg away at 0.009 (cap 13 deg/frame), closest clear hand step 0.309 (seam 0.16) -> no-go.

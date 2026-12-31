@@ -1,5 +1,12 @@
 # context
 
+## W.395 (2026-12-31) — no code change (main 5683382, src c6f00a7, live index-DPtoNg4s.js)
+- Deliverables: `tools/w395dump.ts` -> `audit/w395_run_table.json`; `tools/w395land.ts` -> `audit/w395_land_table.json`; `tools/w395probe.ts`; `audit/w395_audit.md`.
+- Numbers: run ball drift base 0.019-0.263 m/contact, E1 0.000-0.004 m; runcheck slide 29.74->7.76 cm, skate 52.8->39.5 cm; motioncheck E1 0.19 m kneeN (cap 0.12), stance rel 0.140-0.153 m vs hips 0.140-0.153 m/tick; w178 4.60 103->175 (E1), 103->107 +1 seam speed (E3).
+- Item 2 base pelvis (60 Hz, 4.60) 11.63 9.94 2.03 | 1.79 | 3.62 3.61 3.62 3.55 | 0.49; E3 9.38 -> 6.23 -> 4.53 2.82 1.68 0.94 0.49 0.24; E3 gate facts: settlecheck elbowN 12.7 @0.03, landknee 11.2 deg / 0.035 m, landelbow near hand 0.141/0.144/0.119/0.074 above shoulder, matcheck thighN 8.5 cm in foam @0.02.
+- Constants: run steady hips 0.140-0.153 m per 60 Hz tick (8.4-9.2 m/s); motioncheck maxJoint cap 0.12 m; landsteps caps hand 0.095 (land<0.10)/0.05, foot 0.07/0.10, elbow 16/12 deg; settlecheck joint turn cap 6 deg/frame; sink A~0.297 m, T 0.22 s, q~5 (95 % at 0.083 s); W.250 offset peak 0.188-0.192 m; rootX keys 0.780 (0.083-0.105) -> 0.778 (0.130) -> 0.724 (0.200).
+- Live bundle stays index-DPtoNg4s.js (no rebuild); ~/.ssh/vault_deploy deleted; attached key doc remains in the chat attachment.
+
 ## W.394 (2026-12-31) — no code change (main c6f00a7 = W.393, live index-DPtoNg4s.js)
 - Deliverables (committed locally, not pushed): `tools/w394dump.ts` (drawn table dump -> `audit/w394_table.json`, base `audit/w394_table_base.json`), `tools/w394fit.mjs` (plain Node fit for a far hand-bearing lift; `audit/w394_fit.json` = the 29.5 deg trial), `audit/w394_audit.md`, strips `audit/w394/*.png`.
 - Trial-only numbers (not in src): W.291 air block `p.pF += w291Tab(W394_FAR_LIFT, kf)` for prevArms: 29.5 deg peak clears air 1.37-1.57, drawnheadarm 252->229, w178glitch 495->516 (bar 4.60 123 > cap 120), posecheck handF 0.200->0.248; full lift breaks settlecheck (rc 1), landsteps 0.223 far hand, seamwalk landing seam 0.162. Reverted.
