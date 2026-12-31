@@ -6955,41 +6955,91 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
 
     }
-  // W.384: THE NEAR ELBOW CLAMP. The near arm is nearly straight through the
-  // crossing (interior 170 -> 149 deg, chord 0.618 -> 0.598 m), so the chord
-  // changes of the crossing turn the elbow 6.1-7.5 deg a 60 Hz frame. Bound the
-  // near elbow interior to 5.9 deg a frame (ease-in = half cap on the first
-  // clamped frame after a release), the same rule as the pole and air neck
-  // clamps. The shoulder stays on its 0.169 m circle at its place, the hand
-  // keeps its bearing from the shoulder and gives only along that bearing by
-  // what the clamped chord needs (<= 1.12 cm on all four bars, printed below
-  // as the give), and the elbow (upper arm 0.32 m) and the hand (forearm
-  // 0.30 m) are re-solved on the same side to that chord. Drawn chain only;
-  // one carried value, cleared on stage change and in resetDrawLimit.
+  // W.384/W.385: THE AIR NEAR ELBOW CLAMP. The near arm is nearly straight
+  // through the crossing (interior 170 -> 149 deg, chord 0.618 -> 0.598 m), so
+  // the chord changes of the crossing turn the near elbow 6.1-7.5 deg a 60 Hz
+  // frame. Bound the elbow's interior to 5.9 deg a frame (ease-in = half cap on
+  // the first clamped frame after a release), the same rule as the pole and air
+  // neck clamps. The shoulder stays on its 0.169 m circle at its place, the
+  // hand keeps its bearing from the shoulder and gives along that bearing by
+  // what the clamped chord needs, and the elbow (upper arm 0.32 m) and the hand
+  // (forearm 0.30 m) are re-solved on the same side to that chord.
+  // W.385: the clamp may not pull the upper arm across the drawn torso: when
+  // the clamped elbow would sit closer to the pelvis->chest line than the
+  // natural pose's upper arm does, the arm turns about the shoulder by the
+  // smallest angle that restores the natural frame's gap (the natural elbow
+  // direction is the fallback). The interior and the chord are unchanged by
+  // that turn.
+  // W.385: the far elbow is NOT clamped: its give would be 2.75-3.66 cm of
+  // chord alone (the far fold drops 36 deg in 5 frames at a 0.52-0.60 m chord),
+  // over the 2 cm give rule.
+  // Drawn chain only; one carried value, cleared on stage change and in
+  // resetDrawLimit.
   if (f.stage === 'air' && prevArms && drawn) {
-    const S = joints.shoulderN, E = joints.elbowN, H = joints.handN;
     const uu = 0.32, ff = 0.3;
-    const r0 = Math.hypot(H.x - S.x, H.y - S.y);
-    const bT = Math.acos(Math.max(-1, Math.min(1, (uu * uu + ff * ff - r0 * r0) / (2 * uu * ff))));
-    let bL: number, cl: number;
-    if (!armNElbowLim || armNElbowLim.tick !== fTick - 1) { bL = bT; cl = 0; }
-    else {
-      cl = armNElbowLim.clamped;
-      bL = armNElbowLim.b;
-      const err = bT - bL;
-      const cap = ARM_ELBOW_RATE * Math.min(1, (cl + 1) / 2);
-      if (Math.abs(err) > cap) cl++; else cl = 0;
-      bL += Math.max(-cap, Math.min(cap, err));
-    }
-    armNElbowLim = { tick: fTick, b: bL, clamped: cl };
-    const rN = Math.max(Math.abs(uu - ff) + 0.004, Math.min(uu + ff - 0.004, Math.sqrt(uu * uu + ff * ff - 2 * uu * ff * Math.cos(bL))));
-    if (Math.abs(rN - r0) > 1e-9) {
-      const ph = Math.atan2(H.y - S.y, H.x - S.x);
-      const side = Math.sign((E.x - S.x) * (H.y - S.y) - (E.y - S.y) * (H.x - S.x)) || 1;
-      const alpha = Math.acos(Math.max(-1, Math.min(1, (uu * uu + rN * rN - ff * ff) / (2 * uu * rN))));
-      const tu = ph - side * alpha;
-      joints.elbowN = { x: S.x + Math.cos(tu) * uu, y: S.y + Math.sin(tu) * uu };
-      joints.handN = { x: S.x + Math.cos(ph) * rN, y: S.y + Math.sin(ph) * rN };
+    const pl = joints.pelvis, ch = joints.chest;
+    const tdx = ch.x - pl.x, tdy = ch.y - pl.y, tL = Math.hypot(tdx, tdy) || 1;
+    // distance from point p to the trunk segment (pelvis->chest)
+    const dTrunk = (p: Vec): number => {
+      const t = Math.max(0, Math.min(1, ((p.x - pl.x) * tdx + (p.y - pl.y) * tdy) / (tL * tL)));
+      return Math.hypot(p.x - (pl.x + tdx * t), p.y - (pl.y + tdy * t));
+    };
+    const dSegPoint = (p: Vec, a: Vec, b: Vec): number => {
+      const vx = b.x - a.x, vy = b.y - a.y, L2 = vx * vx + vy * vy || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / L2));
+      return Math.hypot(p.x - (a.x + vx * t), p.y - (a.y + vy * t));
+    };
+    const dSeg = (a: Vec, b: Vec): number => {
+      const cr = (p: Vec, q: Vec, r: Vec): number => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+      if (cr(a, b, pl) * cr(a, b, ch) < 0 && cr(pl, ch, a) * cr(pl, ch, b) < 0) return 0;
+      return Math.min(dTrunk(a), dTrunk(b), dSegPoint(pl, a, b), dSegPoint(ch, a, b));
+    };
+    {
+      const S = joints.shoulderN;
+      const E = joints.elbowN;
+      const H = joints.handN;
+      const prevLim = armNElbowLim;
+      const r0 = Math.hypot(H.x - S.x, H.y - S.y);
+      const bT = Math.acos(Math.max(-1, Math.min(1, (uu * uu + ff * ff - r0 * r0) / (2 * uu * ff))));
+      let bL: number, cl: number;
+      if (!prevLim || prevLim.tick !== fTick - 1) { bL = bT; cl = 0; }
+      else {
+        cl = prevLim.clamped;
+        bL = prevLim.b;
+        const err = bT - bL;
+        const cap = ARM_ELBOW_RATE * Math.min(1, (cl + 1) / 2);
+        if (Math.abs(err) > cap) cl++; else cl = 0;
+        bL += Math.max(-cap, Math.min(cap, err));
+      }
+      armNElbowLim = { tick: fTick, b: bL, clamped: cl };
+      const rN = Math.max(Math.abs(uu - ff) + 0.004, Math.min(uu + ff - 0.004, Math.sqrt(uu * uu + ff * ff - 2 * uu * ff * Math.cos(bL))));
+      if (Math.abs(rN - r0) > 1e-9) {
+        const ph = Math.atan2(H.y - S.y, H.x - S.x);
+        const side = Math.sign((E.x - S.x) * (H.y - S.y) - (E.y - S.y) * (H.x - S.x)) || 1;
+        const alpha = Math.acos(Math.max(-1, Math.min(1, (uu * uu + rN * rN - ff * ff) / (2 * uu * rN))));
+        // W.385: the clamp may not pull the upper arm toward the drawn torso.
+        // The arm keeps its bearing (the hand gives only along it) unless that
+        // would bring the upper arm closer to the trunk than the natural
+        // frame's own upper arm is; then it turns about the shoulder by the
+        // smallest angle that restores the natural gap.
+        let tu = ph - side * alpha;
+        const gNat = dSeg(S, E);
+        const gC = dSeg(S, { x: S.x + Math.cos(tu) * uu, y: S.y + Math.sin(tu) * uu });
+        if (gC < gNat - 1e-12) {
+          let best = 0;
+          for (let k = 1; k <= 360 && best === 0; k++) {
+            const d0 = ((k * Math.PI) / 180) / 4;
+            for (const sg of [1, -1]) {
+              const tu0 = tu + sg * d0;
+              if (dSeg(S, { x: S.x + Math.cos(tu0) * uu, y: S.y + Math.sin(tu0) * uu }) >= gNat - 1e-12) { best = sg * d0; break; }
+            }
+          }
+          tu = best !== 0 ? tu + best : Math.atan2(E.y - S.y, E.x - S.x);
+        }
+        const phOut = tu + side * alpha;
+        joints.elbowN = { x: S.x + Math.cos(tu) * uu, y: S.y + Math.sin(tu) * uu };
+        joints.handN = { x: S.x + Math.cos(phOut) * rN, y: S.y + Math.sin(phOut) * rN };
+      }
     }
   }
   // W.384: the air-chain hand-back is recorded AFTER the near elbow clamp, so
