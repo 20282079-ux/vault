@@ -1,3 +1,5 @@
+## W.391 (2026-12-31) — PUBLISHED main+w120 f977a49, gh-pages 17bf930, live bundle index-CFCWe49Y.js (verified by curl, try 13, JS HTTP 200)
+
 ## W.391 (2026-12-31) — land-stage seam neck bend shared (base d407d9f = W.390, branch freebuff/fa43274ec429a5afe7042cc0)
 - `src/landpose.ts` `refineLand` new block (t <= 0.083): chest->neck bone rotated up about the chest, c from the balance `(spine(c)-spine(seam)) + (neckInt(c)-neckInt(seam)) = 0` at the W.281 2 deg head hold, weight 1 at land 0.017, smooth taper to the table by 0.083, +7% on the first drawn row. Other land rows, pole, air, run, `rig.headAng` and the pole elbow code untouched; no cap/limit/gate moved.
 - Whole-stage land max joint step, 60 Hz: 18.8/19.9/28.6/31.2 -> 6.8 (elbowN, pre-existing) / 5.6 (elbowN) / 6.9 (neck) / 8.2 (neck). 240 Hz: 18.5/19.9/27.8/30.5 -> 6.7/5.6/6.4/7.7.
