@@ -1064,6 +1064,9 @@ void peekPoleChestDir;
 // W.384: the drawn near elbow clamp's one carried value (see the W.291 air arms block).
 let armNElbowLim: { tick: number; b: number; clamped: number } | null = null;
 const ARM_ELBOW_RATE = (5.9 * Math.PI) / 180;
+// W.386: the drawn far elbow fold limiter's one carried value (integrated rate).
+let armFFoldLim: { tick: number; i: number } | null = null;
+const ARM_FOLD_RATE = (5.95 * Math.PI) / 180;
 let airTrunkLim: { tick: number; ang: number } | null = null;
 let airNeckLim: { tick: number; iL: number; clamped: number } | null = null;
 const AIR_NECK_RATE = (5.9 * Math.PI) / 180;
@@ -2482,6 +2485,7 @@ export function resetDrawLimit(): void {
   azFlipTick = -1e9;
   gvState = null;
   armNElbowLim = null;
+  armFFoldLim = null;
   airTrunkLim = null;
   airNeckLim = null;
   airLateStart = null;
@@ -5825,7 +5829,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   const airTilt = airDraw.tilt;
   const airLag = airDraw.lag;
   const airHeadOff = airDraw.headOff;
-  if (f.stage !== 'air') { airLateStart = null; airTrunkLim = null; armNElbowLim = null; }
+  if (f.stage !== 'air') { airLateStart = null; airTrunkLim = null; armNElbowLim = null; armFFoldLim = null; }
   if (prevArms && f.stage === 'air') {
     const s = joints.shoulderN, e = joints.elbowN, h = joints.handN;
     const ux = s.x - e.x, uy = s.y - e.y;
@@ -6537,9 +6541,38 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const ph = (pDeg * Math.PI) / 180 + trunkTurn;
       let rr = Math.max(Math.abs(uu - ff) + 0.004, Math.min(uu + ff - 0.004, rIn));
       // W.343: far chord capped at the 150 deg chord (0.5974 m).
-      if (side === 'F') rr = Math.min(rr, 0.5974);
-      // W.343: far chord capped at the 150 deg chord (0.5974 m).
-      if (side === 'F') rr = Math.min(rr, 0.5974);
+      if (side === 'F' && prevArms) {
+        rr = Math.min(rr, 0.5974);
+        // W.386: THE FAR ELBOW FOLD IS AN INTEGRATED RATE, NOT A CLAMP. The
+        // drawn far elbow in the air turns 9.0-13.8 deg a 60 Hz frame through
+        // the crossing (the far chord drops ~36 deg in 5 frames at a 0.52-0.60
+        // m chord). Its fold target (the natural chord half a drawn row ahead,
+        // so the fold starts as early in the air window as the pose allows) is
+        // walked with one carried value and the elbow interior may change by at
+        // most 5.95 deg a frame. The state starts at the natural fold, so
+        // nothing steps at the entry frame. The shoulder and the hand's bearing
+        // stay the natural ones; the hand gives along its bearing by the chord
+        // the held fold needs (<= 1.6 cm on all four bars). Drawn chain only;
+        // cleared on stage change and in resetDrawLimit.
+        const iOf = (r: number): number =>
+          Math.acos(Math.max(-1, Math.min(1, (uu * uu + ff * ff - r * r) / (2 * uu * ff))));
+        const iNat = iOf(rr);
+        // the lead is active only around the fold (rows 9..29 of the air, fading
+        // in over 9..12 and out over 25..29): the early and late air are exactly
+        // the natural pose.
+        const cl = (v: number): number => Math.max(0, Math.min(1, v));
+        const wLead = smoothstep(cl((kf - 9) / 3)) * (1 - smoothstep(cl((kf - 25) / 4)));
+        const kfT = kf + 0.5 * wLead;
+        const rT = Math.max(Math.abs(uu - ff) + 0.004, Math.min(0.5974, w291AirArmPose(kfT).rF + airFarTrunkDr(kfT)));
+        const iT = iOf(rT);
+        let iL: number;
+        if (armFFoldLim && armFFoldLim.tick === fTick - 1) {
+          const d = iT - armFFoldLim.i;
+          iL = armFFoldLim.i + Math.max(-ARM_FOLD_RATE, Math.min(ARM_FOLD_RATE, d));
+        } else iL = iNat;
+        armFFoldLim = { tick: fTick, i: iL };
+        rr = Math.max(Math.abs(uu - ff) + 0.004, Math.min(0.5974, Math.sqrt(uu * uu + ff * ff - 2 * uu * ff * Math.cos(iL))));
+      } else if (side === 'F') rr = Math.min(rr, 0.5974);
       const H = { x: S.x + Math.cos(ph) * rr, y: S.y + Math.sin(ph) * rr };
       const alpha = Math.acos(Math.max(-1, Math.min(1, (uu * uu + rr * rr - ff * ff) / (2 * uu * rr))));
       const tu = ph + (side === 'N' ? 1 : -1) * alpha;
