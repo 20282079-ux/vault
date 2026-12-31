@@ -1,5 +1,11 @@
 # context
 
+## W.396 (2026-12-31) — item 1 (planted foot) shipped: motioncheck planted-world rule + run stance hold; item 2 in progress
+- Rule change (approved): `tools/motioncheck.ts` judges a drawn joint whose foot is planted (same marking runcheck uses) in WORLD coords, cap 0.12 m per 60 Hz tick; every other joint keeps the 0.12 m hip-relative cap.
+- `src/rig.ts` (drawGovern run block): while a foot is planted the drawn stance leg is solved to the sim's plant ball (ankle target + foot bone at the plant pitch, world-held, eased from the last drawn toe at <=10 cm/tick for the strike); the shin+foot are one rigid offset (ankle interior capped 5.5 deg/tick, capped at 100 deg); the knee keeps the side of the last drawn thigh; the thigh takes at most 12.5 deg/tick (the drawn knee is NOT a planted joint: at 8.4-9.2 m/s the exact planted leg sweeps the thigh 15-27 deg/tick at mid-stance and breaks the 0.12 hip-relative knee cap; the toe slips on those ticks). Swing keeps the governor caps.
+- Numbers (tmp/gres/W396l): motioncheck PASS (0 problems); w178 110/101/118/129 vs base 117/109/130/139 (caps 120/128/171/176); runcheck 8 FAIL vs base 10: foot slide 16.51 cm (base 29.74), drawn skate 29.7 cm (base 52.8), lowest sole -0.6 cm (base -8.0), contact 17 steps at 0.100.., swing facts back to base level (hip flexion 78.9..106.6 vs base 77.4..106.6, heel recovery 0.360 vs base 0.407), knee extension 118.6..134.1 (base 127.1..150.0). Drift target 0.004 m NOT met (thigh cap slip).
+- Full 69-gate run: tmp/gres/W396final.
+
 ## W.395 (2026-12-31) — no code change (main 5683382, src c6f00a7, live index-DPtoNg4s.js)
 - Deliverables: `tools/w395dump.ts` -> `audit/w395_run_table.json`; `tools/w395land.ts` -> `audit/w395_land_table.json`; `tools/w395probe.ts`; `audit/w395_audit.md`.
 - Numbers: run ball drift base 0.019-0.263 m/contact, E1 0.000-0.004 m; runcheck slide 29.74->7.76 cm, skate 52.8->39.5 cm; motioncheck E1 0.19 m kneeN (cap 0.12), stance rel 0.140-0.153 m vs hips 0.140-0.153 m/tick; w178 4.60 103->175 (E1), 103->107 +1 seam speed (E3).

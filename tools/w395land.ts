@@ -25,13 +25,12 @@ for (const bar of BARS) {
   let swung = false, turned = false, k = 0, frame = 0;
   const rows240: any[] = [];
   const rows60: any[] = [];
-  let lastLand = false;
+
   while (sim.time < 18) {
     if (sim.stage === 'pole') {
       if (!swung && sim.stageTime >= C.SWING_IDEAL) { swung = true; sim.swing(); }
       if (!turned && sim.stageTime >= C.TURN_IDEAL) { turned = true; sim.turn(); }
     }
-    const wasLand = sim.stage === 'land' || sim.stage === 'done';
     sim.step(1 / 240);
     k++;
     if (sim.stage === 'done') break;
@@ -48,7 +47,6 @@ for (const bar of BARS) {
     if (near && p) rows60.push({ frame, st: f.stage, t: +f.phaseTime.toFixed(4), time: +f.time.toFixed(4), px: +p.x.toFixed(4), py: +p.y.toFixed(4), rx: +f.root.x.toFixed(4), ry: +f.root.y.toFixed(4) });
     if (f.stage === 'land' && f.phaseTime > 0.6) break;
     frame++;
-    lastLand = wasLand;
   }
   out.bars[bar.toFixed(2)] = { rows240, rows60 };
   console.log('bar', bar, 'rows240', rows240.length, 'rows60', rows60.length);

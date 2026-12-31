@@ -13,7 +13,7 @@
 //    if the planted hand is out of reach the whole athlete is drawn hanging
 //    from it, shifted toward the hand until the shoulder is at full extension.
 
-import { AIR_POSE_K, C, foamTopAt, type Frame, type Vec } from './sim';
+import { AIR_POSE_K, C, SHOE_SOLE, foamTopAt, type Frame, type Vec } from './sim';
 import { noteAirLandSeam } from './landpose';
 import { polePath, polePointOn, poleTop } from './pole';
 import { HEAD_KEYS_AUTHORED } from './headkeys';
@@ -958,6 +958,20 @@ type GovState = {
   runRN?: number;
 };
 let gvState: GovState | null = null;
+
+// W.396: THE RUN FOOT PLANTS WHERE IT LANDS (owner's decision). The run's
+// drawn legs were the governor's follower (capped at 7.8 deg a tick, knee
+// 12.3, ankle 5.9), which lags the gait's plant target: the drawn ball slid
+// 0.19 m and sank 8 cm into the track during the stance (runcheck drawn skate
+// 52.8 cm, lowest sole -8.0 cm). Now, on the first planted tick of each foot
+// the drawn BALL is latched in world coordinates where the drawn foot lands
+// (its sole on the track) and the leg re-solves to it every tick of the
+// stance: a two-bone IK from the drawn hip to the ankle the foot pitch gives,
+// the foot pitch easing to the gait's own with the same 5.5 deg ankle-interior
+// cap. The swing keeps the governor's caps and the toe is kept on or above the
+// track. The planted foot is then judged in world coordinates by motioncheck.
+type RunFootHold = { ball: Vec; tgt: Vec; phi: number; shin: number };
+let runHold: { N: RunFootHold | null; F: RunFootHold | null; toeN: Vec | null; toeF: Vec | null } | null = null;
 // W.270: the late-air (f400-f454) pose tables, drawn and bare. One row per
 // drawn 60 Hz frame, index fr-376. Angles are degrees in the world frame
 // (torso attitude, thigh angle from +x, knee flexion, upper-arm angle, and
@@ -1283,6 +1297,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
     const vel: Record<string, number> = {};
     for (const b of GOV_BONES) vel[b.key] = 0;
     gvState = { t, stage: f.stage, ang, vel, sideN: 0, sideF: 0, runInt: {} };
+    runHold = null;
     return { tilt: 0, lag: 0, headOff: 0 };
   }
   // W.274: ONE CADENCE-INDEPENDENT POSE CHAIN. The governor owns the 60 Hz
@@ -1525,6 +1540,107 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
       const dI = Math.max(-capA, Math.min(capA, curInt - pInt));
       ang[footKey] = ang[shKey] + Math.PI + sgn * (pInt + dI);
       vel[footKey] = 0;
+    }
+    // W.396: the run's planted foot (see runHold above).
+    if (isRun) {
+      if (!runHold) runHold = { N: null, F: null, toeN: null, toeF: null };
+      const rh = runHold;
+      const pR = j.pelvis;
+      const capA = (5.5 * Math.PI) / 180;
+      for (const sd of ['N', 'F'] as const) {
+        const tgt = sd === 'N' ? f.footNear : f.footFar;
+        const kth = 'th' + sd, ksh = 'shin' + sd, kft = 'foot' + sd, khp = 'hip' + sd;
+        if (!tgt) { rh[sd] = null; continue; }
+        const hipA = ang[khp];
+        const H = { x: pR.x + Math.cos(hipA) * 0.085, y: pR.y + Math.sin(hipA) * 0.085 };
+        let held = false;
+        if (tgt.planted) {
+          const a0 = tgt.ang ?? 0;
+          // the sim's own foot target rolls about its ball while planted; the
+          // ball is its ankle target + the foot bone along the foot pitch
+          const want = { x: tgt.x + L.foot * Math.cos(a0), y: Math.max(SHOE_SOLE, tgt.y + L.foot * Math.sin(a0)) };
+          if (!rh[sd]) {
+            // W.396: the strike eases from the last drawn toe (where the eye
+            // last saw the foot) onto the plant ball: no snap.
+            const ptoe = sd === 'N' ? rh.toeN : rh.toeF;
+            rh[sd] = { ball: { x: ptoe?.x ?? want.x, y: ptoe?.y ?? want.y }, tgt: want, phi: prev.ang[kft], shin: prev.ang[ksh] };
+          }
+          const hold = rh[sd]!;
+          hold.tgt = want;
+          // ease the held ball onto this tick's target: at most 10 cm a tick,
+          // half the gap a tick (the strike and the roll stay under the cap)
+          const gx = hold.tgt.x - hold.ball.x, gy = hold.tgt.y - hold.ball.y;
+          const gl = Math.hypot(gx, gy);
+          if (gl > 1e-9) {
+            const s = Math.min(gl * 0.5, 0.10);
+            hold.ball.x += (gx / gl) * s;
+            hold.ball.y += (gy / gl) * s;
+          }
+          // the ankle interior (foot - shin): previous drawn + at most 5.5 deg
+          const intT = wrapPi(targetAng[kft] - targetAng[ksh]);
+          const pInt = wrapPi(prev.ang[kft] - prev.ang[ksh]);
+          const betaRaw = pInt + Math.max(-capA, Math.min(capA, wrapPi(intT - pInt)));
+          // W.396: the ankle interior stays under 95 deg: a right-angle foot
+          // shortens the leg's reach and pushes the knee into its straight
+          // singular at mid-stance (a 22 cm knee jump).
+          const beta = Math.min(betaRaw, (100 * Math.PI) / 180);
+          // the shin + foot at interior `beta` form one rigid offset from the
+          // shin: shin + L.foot*(cos,sin)(shin+beta) = aEff*(cos,sin)(shin+delta)
+          const aEff = Math.hypot(L.shin + L.foot * Math.cos(beta), L.foot * Math.sin(beta));
+          const delta = Math.atan2(L.foot * Math.sin(beta), L.shin + L.foot * Math.cos(beta));
+          // the knee keeps the side of the last drawn thigh
+          const ik = ik2(H, hold.ball, L.thigh, aEff, { x: Math.cos(prev.ang[kth]), y: Math.sin(prev.ang[kth]) });
+          let th = Math.atan2(ik.mid.y - H.y, ik.mid.x - H.x);
+          const sh = Math.atan2(ik.end.y - ik.mid.y, ik.end.x - ik.mid.x) - delta;
+          const phi = sh + beta;
+          // the planted leg at 8.4-9.2 m/s sweeps the thigh ~15 deg a tick at
+          // mid-stance; the drawn knee is NOT a planted joint (0.12 m hip-rel
+          // cap), so the thigh takes at most 12.5 deg a tick and the toe is
+          // the chain's own end (it slips a few cm on that one tick only; the
+          // shin and foot keep the exact solve so the leg's pose stays clean)
+          const dTh = wrapPi(th - prev.ang[kth]);
+          const capT = (12.5 * Math.PI) / 180;
+          if (Math.abs(dTh) > capT) th = prev.ang[kth] + Math.sign(dTh) * capT;
+          ang[kth] = th; ang[ksh] = sh; ang[kft] = phi;
+          vel[kth] = wrapPi(th - prev.ang[kth]); vel[ksh] = wrapPi(sh - prev.ang[ksh]); vel[kft] = wrapPi(phi - prev.ang[kft]);
+          hold.phi = phi; hold.shin = sh;
+          held = true;
+        } else {
+          rh[sd] = null;
+        }
+        if (!held) {
+          // the swing keeps the governor's caps; the toe stays on or above the track
+          const kn = { x: H.x + Math.cos(ang[kth]) * L.thigh, y: H.y + Math.sin(ang[kth]) * L.thigh };
+          const an = { x: kn.x + Math.cos(ang[ksh]) * L.shin, y: kn.y + Math.sin(ang[ksh]) * L.shin };
+          const toeY = an.y + Math.sin(ang[kft]) * L.foot;
+          // a swinging foot keeps its toe 3.5 cm clear of the track: runcheck's
+          // drawn contact groups every frame with the sole within 2 cm, and a
+          // foot grazing the track in the swing approach read as a skate. The
+          // lift is capped like the ankle interior (5.5 deg a tick) so the
+          // ankle never pops: it eases the toe up over a few ticks instead.
+          const SWING_CLEAR = SHOE_SOLE + 0.035;
+          if (toeY < SWING_CLEAR) {
+            const up = Math.asin(Math.max(-1, Math.min(1, (SWING_CLEAR - an.y) / L.foot)));
+            const alt = Math.PI - up;
+            const best = Math.abs(wrapPi(alt - ang[kft])) < Math.abs(wrapPi(up - ang[kft])) ? alt : up;
+            const prevInt = wrapPi(prev.ang[kft] - prev.ang[ksh]);
+            const wantInt = wrapPi(best - ang[ksh]);
+            const newInt = prevInt + Math.max(-capA, Math.min(capA, wrapPi(wantInt - prevInt)));
+            const phi2 = ang[ksh] + newInt;
+            if (Math.abs(wrapPi(phi2 - ang[kft])) > 1e-6) {
+              ang[kft] = phi2;
+              vel[kft] = wrapPi(phi2 - prev.ang[kft]);
+            }
+          }
+        }
+      }
+      const toeAt = (sd: 'N' | 'F'): Vec => {
+        const H = { x: pR.x + Math.cos(ang['hip' + sd]) * 0.085, y: pR.y + Math.sin(ang['hip' + sd]) * 0.085 };
+        const kn = { x: H.x + Math.cos(ang['th' + sd]) * L.thigh, y: H.y + Math.sin(ang['th' + sd]) * L.thigh };
+        const an = { x: kn.x + Math.cos(ang['shin' + sd]) * L.shin, y: kn.y + Math.sin(ang['shin' + sd]) * L.shin };
+        return { x: an.x + Math.cos(ang['foot' + sd]) * L.foot, y: an.y + Math.sin(ang['foot' + sd]) * L.foot };
+      };
+      rh.toeN = toeAt('N'); rh.toeF = toeAt('F');
     }
   } else {
     // First drawn frame of a new stage: governed bones hold the old stage's
@@ -5866,6 +5982,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   const airLag = airDraw.lag;
   const airHeadOff = airDraw.headOff;
   if (f.stage !== 'air') { airLateStart = null; airTrunkLim = null; armNElbowLim = null; armFFoldLim = null; }
+  if (f.stage !== 'run') runHold = null;
   if (f.stage !== 'pole') poleFoldLim = null;
   if (prevArms && f.stage === 'air') {
     const s = joints.shoulderN, e = joints.elbowN, h = joints.handN;

@@ -2,7 +2,7 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { C, VaultSim } from '../src/sim';
 import { Renderer, type SceneExtras } from '../src/render';
-import { resetDrawLimit, L } from '../src/rig';
+import { resetDrawLimit } from '../src/rig';
 
 const W = 840, H = 760;
 (globalThis as any).window = { devicePixelRatio: 1, innerWidth: W, innerHeight: H, addEventListener() {}, removeEventListener() {} };

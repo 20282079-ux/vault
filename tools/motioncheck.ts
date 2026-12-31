@@ -114,6 +114,12 @@ interface Sample {
   upY: number;
   /** drawn joint positions, for the cross-seam continuity check */
   pts: Record<string, { x: number; y: number }>;
+  /** W.396: the foot is planted (in contact with the track or the mat), the
+   *  same marking runcheck uses. A planted foot's joints are judged in WORLD
+   *  coordinates against the same 0.12 m cap; every other joint keeps the
+   *  hip-relative one. */
+  pN: boolean;
+  pF: boolean;
   /** drawn arm solve: the pole grip folds the shoulder onto the hand on a
    *  folding swing, where no elbow side is meaningful, so elbow jumps are only
    *  judged on the free (air/mat) arms */
@@ -403,6 +409,8 @@ for (const [name, p] of PATHS) {
       stage: sim.stage,
       st: sim.stageTime,
       onMat: f.onMat,
+      pN: !!f.footNear?.planted,
+      pF: !!f.footFar?.planted,
       upX: f.up.x,
       upY: f.up.y,
       pts,
@@ -482,7 +490,16 @@ for (const [name, p] of PATHS) {
       // the hand, and at the release the whole body changes its drawn anchor
       if ((k === 'elbowN' || k === 'elbowF') && !(samples[i].onMat && samples[i - 1].onMat)) continue;
       const q = samples[i - 1].pts[k];
-      const d = Math.hypot(p.x - hB.x - (q.x - hA.x), p.y - hB.y - (q.y - hA.y));
+      // W.396 (owner's decision): a joint of a PLANTED foot is in contact with
+      // the ground, so the hips' own travel must not read as its pop. It is
+      // judged in world coordinates against the same 0.12 m cap; every other
+      // joint keeps the hip-relative measure. Old: 0.12 m hip-relative for all.
+      // New: 0.12 m world for a planted foot (ankle + toe), 0.12 m hip-relative
+      // for every other joint. The cap value is unchanged.
+      const plantedFoot = ((k === 'ankleN' || k === 'toeN') && samples[i].pN) || ((k === 'ankleF' || k === 'toeF') && samples[i].pF);
+      const d = plantedFoot
+        ? Math.hypot(p.x - q.x, p.y - q.y)
+        : Math.hypot(p.x - hB.x - (q.x - hA.x), p.y - hB.y - (q.y - hA.y));
 
       // the air->mat seam is the one hand-over between two drawn systems (the
       // flight's own legs to the mat's leg IK) and its knee can re-solve across
@@ -497,7 +514,7 @@ for (const [name, p] of PATHS) {
       }
       if (!airToMat && d > maxJoint) {
         maxJoint = d;
-        maxJointAt = `${k} ${samples[i - 1].stage}->${samples[i].stage} #${i}`;
+        maxJointAt = `${k} ${samples[i - 1].stage}->${samples[i].stage} #${i}${plantedFoot ? ' (planted, world)' : ''}`;
       }
       if (airToMat && d > seamJoint) {
         seamJoint = d;
@@ -860,7 +877,7 @@ for (const [name, p] of PATHS) {
   const liftLimit = made ? 0.05 : 0.15;
   if (maxLift > liftLimit) problems.push(`${name}: drawn foam lift ${maxLift.toFixed(2)} m after the impact blend (limit ${liftLimit})`);
   // W.275 lead decision 2: the joint step reads relative to the hips (see the loop)
-  if (maxJoint > 0.12) problems.push(`${name}: drawn joint jumps ${(maxJoint * 100).toFixed(0)} cm in one frame relative to the hips (${maxJointAt})`);
+  if (maxJoint > 0.12) problems.push(`${name}: drawn joint jumps ${(maxJoint * 100).toFixed(0)} cm in one frame (${maxJointAt}; cap 0.12 m: world for a planted foot, hip-relative otherwise)`);
   // PASS Q: the snap's own joint budget (measured 16 cm on the toe); a 25 cm
   // one-frame move inside the snap is still a teleport.
   if (snapJoint > 0.25) problems.push(`${name}: the snap jumps a joint ${(snapJoint * 100).toFixed(0)} cm in one frame (want <= 25)`);
