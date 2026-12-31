@@ -1,5 +1,11 @@
 # context
 
+## W.394 (2026-12-31) — no code change (main c6f00a7 = W.393, live index-DPtoNg4s.js)
+- Deliverables (committed locally, not pushed): `tools/w394dump.ts` (drawn table dump -> `audit/w394_table.json`, base `audit/w394_table_base.json`), `tools/w394fit.mjs` (plain Node fit for a far hand-bearing lift; `audit/w394_fit.json` = the 29.5 deg trial), `audit/w394_audit.md`, strips `audit/w394/*.png`.
+- Trial-only numbers (not in src): W.291 air block `p.pF += w291Tab(W394_FAR_LIFT, kf)` for prevArms: 29.5 deg peak clears air 1.37-1.57, drawnheadarm 252->229, w178glitch 495->516 (bar 4.60 123 > cap 120), posecheck handF 0.200->0.248; full lift breaks settlecheck (rc 1), landsteps 0.223 far hand, seamwalk landing seam 0.162. Reverted.
+- No-go numbers: pole 0.637 head-far hand 0.041 (pen 0.119), head-shaft 0.041; near shoulder-head 0.173-0.226 air 0.009-0.169 with side + and 13 deg/frame; catch min feasible head back 0.18 m + shoulder +29..34 deg.
+- `src/` identical to c6f00a7; gate outputs unchanged from W.393 (`tmp/gres/W393base`/`W393after`).
+
 ## W.393 branch state (base ffd6b25 = W.391, branch freebuff/fa43274ec429a5afe7042cc0)
 - `src/landpose.ts`: `FAR3_KX`/`FAR3_KH` + `far3H(t)` after `farAt`; far arm branch in `refineLand`: t <= 0.40 uses `farAt` + `solve2` as before; t > 0.40 uses h = far3H(t), chord c(h), hand x solved against the pad (8 iterations), elbow from h directly (no side switch discontinuity: elbow = S + a*u + h*(-uy, ux)). Pole/air/run/head/legs untouched; `rig.headAng` and pole elbow code untouched.
 - Drawn rest head-through-far-arm 0.125-0.127 -> 0.016-0.017 m; worst land t>=0.55 0.126 -> 0.076 m; land frames >0.03 59-60 -> 36-38/bar; first clear land 0.800; catch 0.167-0.45 unchanged (W.309 no-go).

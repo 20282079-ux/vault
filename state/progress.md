@@ -1,4 +1,11 @@
 
+## W.394 (2026-12-31) — NOT PUBLISHED (no source change); release hand/near arm, far arm air, catch all blocked by rules (numbers in audit/w394_audit.md; base c6f00a7)
+- Item 1a pole 0.637: far (top) hand on the planted pole is 0.041-0.076 from the head centre, head-shaft 0.041-0.076 -> pen up to 0.119; gripcheck seat 0.439, on-shaft <=0.02, close-off 0.70: hand can give 0.02 max pen 0.099, shaft pen 0.071 -> no-go.
+- Item 1b near upper arm air 0.009-0.169: head 0.173-0.226 from the near shoulder, side +, clear rays >=76 deg away at 0.009 (cap 13 deg/frame), closest clear hand step 0.309 (seam 0.16) -> no-go.
+- Item 2 far upperF air 1.37-1.88: lift table trial (tools/w394fit.mjs): full lift breaks settlecheck/landsteps/seamwalk; fitted 29.5 deg rise/fade clears 1.37-1.57 (drawnheadarm 252->229) but w178glitch 495->516 with bar 4.60 123 > 120 cap and posecheck handF 0.200->0.248 -> reverted.
+- Item 3 catch 0.162: no feasible pose; minimum needs head back 0.18 m + shoulder +29..34 deg -> no-go, rules not widened.
+- `git diff src` empty; state/tools/audit committed locally on main, not pushed; live bundle still index-DPtoNg4s.js.
+
 ## W.393 (2026-12-31) — PUBLISHED main+w120 c18686b, gh-pages f83891e, live bundle index-DPtoNg4s.js (verified by curl, try 4, JS HTTP 200)
 - Full motion audit `audit/w393_audit.md` (strips, phase table vs references with the web-fetch caveat, gap ranking). Fixed worst gap: far-arm landing rest/fold in `src/landpose.ts` `FAR3_KX/FAR3_KH` (elbow offset h(t) from the chord, h -0.0704 @0.40 -> 0 @0.5667 -> +0.1375 @0.9333 held to 1.20, hand on the pad at chord c(h)). Rest head-through-far-arm 0.125-0.127 -> 0.016-0.017 m; land frames >0.03 59-60 -> 36-38/bar; clear from land 0.800. Catch (0.167-0.45) unchanged = W.309 no-go.
 - Fit `tools/w393fit.mjs` (plain Node) + dump `tools/w393dump.ts`; tables `audit/w393_fit_table.json`, `audit/w393_fararm_table_base.json`, `audit/w393_fararm_table_after.json`; strips `tools/w393strips.ts`, zoom `tools/w393zoom.ts`.
