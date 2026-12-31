@@ -635,3 +635,8 @@ is not lowered. motioncheck pops stay at 2.
 - Even the caps need the shoulder to swing to the far side of its circle (about 145 deg of slide at the far arm fold) -> shoulderF pops 36-40 deg/frame (new w178 entries). The near limiter alone at 4.60 adds shoulderN f331 11.3 (own 2.24) as in Job 1.
 - 6.00 air chain changed (new shoulderF 33.8 @f363): Job 2 also fails the air-identical rule.
 - A lookahead pre-fold would reach the floors (near 5.50 7.86, 6.00 14.12; far 8.05/8.05/7.38/7.35) but still not 6.0 and still with the far shoulder pops.
+
+## W.388 decisions (Job 2 not landed — D rate limit)
+- The drawn chest D rate limit is pinned by the hand-over geometry: the low hand is 0.118..0.281 m from the top grip at the tall-bar fade rows, the far arm reaches only 0.783 m from the chest, and the D-at-let-go gate pins D_F = 0.539 (5.50 f350) / 0.585 (6.00 f352). Holding D_top >= 0.457 there forces either the chest onto the lens (0.45..0.95 m one-frame chest steps -> w178 joint pops, threshold ~0.42 m/frame), or D_F 0.73..0.98 (far shoulder 49 deg/frame pop or arm 19 cm out of reach).
+- A 2 cm cap is not feasible at all (infeasible lens at f350 -> 1.5 m flip). 6 cm is the only cap window at 6.00 that keeps D >= 0.457 and lands by f358 (5.7..6.8 cm) and it still breaks the far D at let-go and adds shoulderF flags.
+- 6.0 deg/frame on all bars cannot be reached with a D limit alone: the remaining >6 turns are the near shoulder edge ramp (poleEdgeW 0.46..0.70, D 0.70..0.77) and the far hand-over fold (D_F 0.335..0.344 at f321/f322), neither is a D fault at the fade.
