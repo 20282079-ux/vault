@@ -629,3 +629,9 @@ is not lowered. motioncheck pops stay at 2.
 - 4.90 lead window starts at f315 (not at the plant rows f290/f291): leading the plant rows shifted the run-frame own medians and created the run flags f263-267 and f281. The lead table keeps the let-go row f341 and the carried state spreads the f329 dip (elbowN f329 removed, f331 shoulderN not flagged at 4.90).
 - The limiter's carried state keeps walking to the natural at the rate after the lead window, so the f329 let-go dip is spread over f329-f331 at 4.90 (must NOT snap to the natural when lead is 0: that variant gave new f326/f330 shoulderN flags at 4.90 and f290 at 4.90).
 - No limit moved. Far arm, 5.50 and 6.00 lead tables removed from src/rig.ts.
+
+## W.388 decisions (Job 2 not landed)
+- Holding the drawn pole elbow >= 140 deg with the hand exactly on the grip is capped by the chord: the shoulder on its 0.169 m circle can be at most |H - chest| + 0.169 from the grip. Far arm: D = 0.344 m at f321 (4.60/4.90) -> cap 111.5 deg; near 6.00: D = 0.314 m at f353 -> cap 102.3 deg; near 5.50: D = 0.416 at f351 -> cap 141.4. 140 deg needs a 0.583 m chord.
+- Even the caps need the shoulder to swing to the far side of its circle (about 145 deg of slide at the far arm fold) -> shoulderF pops 36-40 deg/frame (new w178 entries). The near limiter alone at 4.60 adds shoulderN f331 11.3 (own 2.24) as in Job 1.
+- 6.00 air chain changed (new shoulderF 33.8 @f363): Job 2 also fails the air-identical rule.
+- A lookahead pre-fold would reach the floors (near 5.50 7.86, 6.00 14.12; far 8.05/8.05/7.38/7.35) but still not 6.0 and still with the far shoulder pops.
