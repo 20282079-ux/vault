@@ -1,3 +1,8 @@
+
+## W.393 (2026-12-31) — PUBLISHED main+w120 c18686b, gh-pages f83891e, live bundle index-DPtoNg4s.js (verified by curl, try 4, JS HTTP 200)
+- Full motion audit `audit/w393_audit.md` (strips, phase table vs references with the web-fetch caveat, gap ranking). Fixed worst gap: far-arm landing rest/fold in `src/landpose.ts` `FAR3_KX/FAR3_KH` (elbow offset h(t) from the chord, h -0.0704 @0.40 -> 0 @0.5667 -> +0.1375 @0.9333 held to 1.20, hand on the pad at chord c(h)). Rest head-through-far-arm 0.125-0.127 -> 0.016-0.017 m; land frames >0.03 59-60 -> 36-38/bar; clear from land 0.800. Catch (0.167-0.45) unchanged = W.309 no-go.
+- Fit `tools/w393fit.mjs` (plain Node) + dump `tools/w393dump.ts`; tables `audit/w393_fit_table.json`, `audit/w393_fararm_table_base.json`, `audit/w393_fararm_table_after.json`; strips `tools/w393strips.ts`, zoom `tools/w393zoom.ts`.
+- 69 gates: all rc equal to base, 61 identical text, 8 benign (settlecheck/landelbow/catchshape PASS, posecheck/armcheck/fallarmcheck informational, paintcheck timing, w178glitch 480 -> 495 bars 117/109/130/139 under caps 120/128/171/176). tsc 0, build PASS.
 ## W.391 (2026-12-31) — PUBLISHED main+w120 f977a49, gh-pages 17bf930, live bundle index-CFCWe49Y.js (verified by curl, try 13, JS HTTP 200)
 
 ## W.391 (2026-12-31) — land-stage seam neck bend shared (base d407d9f = W.390, branch freebuff/fa43274ec429a5afe7042cc0)

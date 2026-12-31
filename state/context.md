@@ -1,4 +1,11 @@
 # context
+
+## W.393 branch state (base ffd6b25 = W.391, branch freebuff/fa43274ec429a5afe7042cc0)
+- `src/landpose.ts`: `FAR3_KX`/`FAR3_KH` + `far3H(t)` after `farAt`; far arm branch in `refineLand`: t <= 0.40 uses `farAt` + `solve2` as before; t > 0.40 uses h = far3H(t), chord c(h), hand x solved against the pad (8 iterations), elbow from h directly (no side switch discontinuity: elbow = S + a*u + h*(-uy, ux)). Pole/air/run/head/legs untouched; `rig.headAng` and pole elbow code untouched.
+- Drawn rest head-through-far-arm 0.125-0.127 -> 0.016-0.017 m; worst land t>=0.55 0.126 -> 0.076 m; land frames >0.03 59-60 -> 36-38/bar; first clear land 0.800; catch 0.167-0.45 unchanged (W.309 no-go).
+- Tools: `tools/w393fit.mjs` (plain Node solver), `tools/w393dump.ts` (drawn far-arm table), `tools/w393strips.ts`, `tools/w393zoom.ts`. Data: `audit/w393_fit_table.json`, `audit/w393_fararm_table_base.json`, `audit/w393_fararm_table_after.json`, `audit/w393_fararm_before_after.txt`, `audit/w393_audit.md`, `audit/w393_drawnaudit.txt`, `audit/w393_drawnaudit_after.txt`, `audit/w393_drawnheadarm.txt`.
+- Gates: 69/69 rc equal to base, 61 identical text, 8 benign; w178glitch 480 -> 495 (117/109/130/139, caps 120/128/171/176); settlecheck/landelbow/catchshape/matcheck/drawnlandarm/landposecheck PASS; motioncheck 0; formcheck 0. tsc 0, build:site PASS, bundle index-DPtoNg4s.js, live verified, key deleted.
+
 ## W.391 branch state (base d407d9f = W.390, branch freebuff/fa43274ec429a5afe7042cc0)
 - `src/landpose.ts` `refineLand`: W.391 block before the head block (t <= 0.083, `W391_NECK_T = 0.083`): c solves the spine/neck seam balance at the 2 deg head hold; weight 1 at 0.017, smooth taper to 0 by 0.083, +7% bump on the first drawn row. Land table after 0.083, head block, pole/air/run untouched.
 - Whole-stage land max joint step 60 Hz 18.8/19.9/28.6/31.2 -> 6.8/5.6/6.9/8.2; 240 Hz 18.5/19.9/27.8/30.5 -> 6.7/5.6/6.4/7.7.
