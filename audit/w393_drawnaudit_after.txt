@@ -1,0 +1,107 @@
+SEAMN 0.0090 nFr 1 gapm 0.0335
+SEAMV air v0 0.0326 step0 0.0335 O0 0.000 w0 0.073
+SEAMN 0.0090 nFr 1 gapm 0.0362
+SEAMV air v0 0.0356 step0 0.0362 O0 0.000 w0 0.059
+SEAMN -0.0043 nFr 1 gapm 0.0429
+SEAMV air v0 0.0434 step0 0.0429 O0 0.000 w0 0.037
+SEAMN 0.0090 nFr 1 gapm 0.0466
+SEAMV air v0 0.0467 step0 0.0466 O0 0.000 w0 0.040
+=== DRAWN AUDIT (renderer chain rend.prevJoints, 60 Hz, camera px at 1280x760) ===
+
+## head through an arm (penetration m): worst 0.1620  (bar 5.50 f423 air 1.782 upperF line d=0.002 m (19 px))  frames 536
+   bar 4.60: worst 0.1619  frames 128  f431 land 0.317 upperF line d=0.002 m (24 px @ 148 px/m)
+   bar 4.90: worst 0.1607  frames 140  f434 land 0.317 upperF line d=0.003 m (24 px @ 147 px/m)
+   bar 5.50: worst 0.1620  frames 132  f423 air 1.782 upperF line d=0.002 m (19 px @ 117 px/m)
+   bar 6.00: worst 0.1617  frames 136  f448 land 0.317 upperF line d=0.002 m (23 px @ 142 px/m)
+
+## hand into the head (penetration m): worst 0.1190  (bar 4.90 f324 pole 0.637 handF d=0.041 m (14 px))  frames 8
+   bar 4.60: worst 0.0879  frames 2  f324 pole 0.637 handF d=0.072 m (11 px @ 127 px/m)
+   bar 4.90: worst 0.1190  frames 2  f324 pole 0.637 handF d=0.041 m (14 px @ 121 px/m)
+   bar 5.50: worst 0.1026  frames 2  f324 pole 0.629 handF d=0.057 m (11 px @ 111 px/m)
+   bar 6.00: worst 0.0843  frames 2  f326 pole 0.625 handF d=0.076 m (9 px @ 103 px/m)
+
+## head into the trunk (penetration m): worst 0.0399  (bar 4.90 f356 air 0.116 chestHead d=0.182 m (4 px))  frames 86
+   bar 4.60: worst 0.0247  frames 11  f354 air 0.116 chestHead d=0.197 m (3 px @ 104 px/m)
+   bar 4.90: worst 0.0399  frames 45  f356 air 0.116 chestHead d=0.182 m (4 px @ 100 px/m)
+   bar 5.50: worst 0.0229  frames 16  f379 air 0.609 chestHead d=0.199 m (3 px @ 117 px/m)
+   bar 6.00: worst 0.0264  frames 14  f383 air 0.649 chestHead d=0.196 m (3 px @ 113 px/m)
+
+## arm through the trunk (penetration m): worst 0.1546  (bar 6.00 f438 land 0.150 upperN centre line in trunk d=0.000 m (20 px))  frames 1743
+   bar 4.60: worst 0.1546  frames 428  f421 land 0.150 upperN centre line in trunk d=0.000 m (22 px @ 143 px/m)
+   bar 4.90: worst 0.1543  frames 433  f423 land 0.133 upperN centre line in trunk d=0.001 m (21 px @ 139 px/m)
+   bar 5.50: worst 0.1546  frames 436  f433 land 0.150 upperN centre line in trunk d=0.000 m (21 px @ 134 px/m)
+   bar 6.00: worst 0.1546  frames 446  f438 land 0.150 upperN centre line in trunk d=0.000 m (20 px @ 130 px/m)
+
+## leg through the trunk (penetration m): worst 0.1745  (bar 4.90 f389 air 0.996 thighN centre line in trunk d=0.000 m (23 px))  frames 271
+   bar 4.60: worst 0.1673  frames 70  f383 air 0.889 thighF centre line in trunk d=0.008 m (21 px @ 125 px/m)
+   bar 4.90: worst 0.1745  frames 70  f389 air 0.996 thighN centre line in trunk d=0.000 m (23 px @ 131 px/m)
+   bar 5.50: worst 0.1732  frames 66  f389 air 0.876 thighF centre line in trunk d=0.002 m (20 px @ 113 px/m)
+   bar 6.00: worst 0.1653  frames 65  f392 air 0.889 thighF centre line in trunk d=0.010 m (19 px @ 113 px/m)
+
+## planted drawn ball drift (m): worst 0.5869  (bar 6.00 f182 run 3.050 N contact f175..f182 (8 fr), drift 0.587 m (55 px))  frames 80
+   bar 4.60: worst 0.5403  frames 20  f255 run 4.267 N contact f248..f255 (8 fr), drift 0.540 m (50 px @ 92 px/m)
+   bar 4.90: worst 0.5403  frames 20  f255 run 4.267 N contact f248..f255 (8 fr), drift 0.540 m (47 px @ 88 px/m)
+   bar 5.50: worst 0.5466  frames 20  f243 run 4.067 F contact f236..f243 (8 fr), drift 0.547 m (45 px @ 83 px/m)
+   bar 6.00: worst 0.5869  frames 20  f182 run 3.050 N contact f175..f182 (8 fr), drift 0.587 m (55 px @ 94 px/m)
+
+## drawn sole under the track (m): worst 0.0848  (bar 4.60 f252 run 4.217 N sole -0.085 m (8 px))  frames 498
+   bar 4.60: worst 0.0848  frames 124  f252 run 4.217 N sole -0.085 m (8 px @ 93 px/m)
+   bar 4.90: worst 0.0848  frames 124  f252 run 4.217 N sole -0.085 m (8 px @ 89 px/m)
+   bar 5.50: worst 0.0775  frames 124  f240 run 4.017 F sole -0.077 m (6 px @ 84 px/m)
+   bar 6.00: worst 0.0785  frames 126  f254 run 4.250 N sole -0.078 m (6 px @ 74 px/m)
+
+## ankle separation in the air (m): worst 0.2818  (bar 4.60 f403 air 1.422 ankles 0.282 m apart (38 px))  frames 267
+   bar 4.60: worst 0.2818  frames 63  f403 air 1.422 ankles 0.282 m apart (38 px @ 135 px/m)
+   bar 4.90: worst 0.2060  frames 64  f387 air 0.942 ankles 0.206 m apart (26 px @ 128 px/m)
+   bar 5.50: worst 0.1693  frames 69  f387 air 0.822 ankles 0.169 m apart (19 px @ 113 px/m)
+   bar 6.00: worst 0.1454  frames 71  f363 air 0.116 ankles 0.145 m apart (13 px @ 87 px/m)
+
+## nearest hand centre to the head centre (m, small is bad): worst 0.0410  ()  frames 0
+   bar 4.60: worst 0.0721  frames 0  
+   bar 4.90: worst 0.0410  frames 0  
+   bar 5.50: worst 0.0574  frames 0  
+   bar 6.00: worst 0.0757  frames 0  
+
+## drawn arm joint step against the chest (m per frame): worst 0.2468  (bar 6.00 f352 pole 1.058 shoulderN 0.247 m rel chest (22 px))  frames 79
+   bar 4.60: worst 0.1995  frames 17  f320 pole 0.571 handF 0.200 m rel chest (25 px @ 126 px/m)
+   bar 4.90: worst 0.2002  frames 16  f320 pole 0.571 handF 0.200 m rel chest (24 px @ 121 px/m)
+   bar 5.50: worst 0.1998  frames 22  f325 pole 0.646 handF 0.200 m rel chest (22 px @ 111 px/m)
+   bar 6.00: worst 0.2468  frames 24  f352 pole 1.058 shoulderN 0.247 m rel chest (22 px @ 91 px/m)
+
+## drawn leg joint step against the pelvis (m per frame): worst 0.1328  (bar 4.60 f363 air 0.356 toeN 0.133 m rel pelvis (15 px))  frames 396
+   bar 4.60: worst 0.1328  frames 103  f363 air 0.356 toeN 0.133 m rel pelvis (15 px @ 109 px/m)
+   bar 4.90: worst 0.1200  frames 97  f86 run 1.450 toeF 0.120 m rel pelvis (17 px @ 140 px/m)
+   bar 5.50: worst 0.1208  frames 99  f241 run 4.033 toeF 0.121 m rel pelvis (10 px @ 83 px/m)
+   bar 6.00: worst 0.1207  frames 97  f218 run 3.650 toeF 0.121 m rel pelvis (10 px @ 83 px/m)
+
+## drawn neck interior angle step (deg per frame): worst 8.1813  (bar 6.00 f430 land 0.017 8.2 deg (920 px))  frames 0
+   bar 4.60: worst 5.9000  frames 0  f343 pole 0.954 5.9 deg (614 px @ 104 px/m)
+   bar 4.90: worst 5.9000  frames 0  f346 pole 1.004 5.9 deg (578 px @ 98 px/m)
+   bar 5.50: worst 6.8638  frames 0  f425 land 0.017 6.9 deg (818 px @ 119 px/m)
+   bar 6.00: worst 8.1813  frames 0  f430 land 0.017 8.2 deg (920 px @ 112 px/m)
+
+## drawn elbow interior angle step (deg per frame): worst 71.0648  (bar 6.00 f353 pole 1.075 71.1 deg (6357 px))  frames 20
+   bar 4.60: worst 43.9471  frames 4  f325 pole 0.654 43.9 deg (5573 px @ 127 px/m)
+   bar 4.90: worst 43.9507  frames 4  f325 pole 0.654 44.0 deg (5321 px @ 121 px/m)
+   bar 5.50: worst 38.4436  frames 6  f325 pole 0.646 38.4 deg (4250 px @ 111 px/m)
+   bar 6.00: worst 71.0648  frames 6  f353 pole 1.075 71.1 deg (6357 px @ 89 px/m)
+
+## seams
+   bar 4.60 run->pole f286 t4.78 pelvis jump 0.1429 m speed 0.1444->0.1429 (1%)
+   bar 4.60 pole->air f350 t5.85 pelvis jump 0.0330 m speed 0.0326->0.0330 (1%)
+   bar 4.60 air->land f413 t6.90 pelvis jump 0.0299 m speed 0.0339->0.0299 (12%)
+   bar 4.90 run->pole f286 t4.78 pelvis jump 0.1271 m speed 0.1458->0.1271 (13%)
+   bar 4.90 pole->air f352 t5.88 pelvis jump 0.0359 m speed 0.0356->0.0359 (1%)
+   bar 4.90 air->land f416 t6.95 pelvis jump 0.0315 m speed 0.1065->0.0315 (70%)
+   bar 5.50 run->pole f287 t4.80 pelvis jump 0.1033 m speed 0.1503->0.1033 (31%)
+   bar 5.50 pole->air f356 t5.95 pelvis jump 0.0429 m speed 0.0434->0.0429 (1%)
+   bar 5.50 air->land f425 t7.10 pelvis jump 0.0331 m speed 0.1219->0.0331 (73%)
+   bar 6.00 run->pole f289 t4.83 pelvis jump 0.0864 m speed 0.1574->0.0864 (45%)
+   bar 6.00 pole->air f359 t6.00 pelvis jump 0.0467 m speed 0.0467->0.0467 (0%)
+   bar 6.00 air->land f430 t7.18 pelvis jump 0.0339 m speed 0.1469->0.0339 (77%)
+
+## pops on the renderer chain (w178glitch classifier)
+   bar 4.60: angle pop 104 (worst 43.9471 @ f325 pole t5.43 elbowF 120.1 -> 164.0 deg (own 1.7)); limb through the torso 2 (worst 1.0000 @ f363 air t6.07 upperF crosses the trunk for one frame); seam position 3 (worst 0.1429 @ f286 pole t4.78 run->pole the pelvis jumps 0.143 m); joint pop 12 (worst 0.1428 @ f412 air t6.88 toeN 0.1428 m vs its own 0.0341 m)
+   bar 4.90: angle pop 95 (worst 43.9507 @ f325 pole t5.43 elbowF 120.1 -> 164.0 deg (own 1.6)); limb through the torso 4 (worst 1.0000 @ f365 air t6.10 upperF crosses the trunk for one frame); seam speed 1 (worst 0.7039 @ f416 land t6.95 air->land 0.1065 -> 0.0315 m/frame (70%)); joint pop 13 (worst 0.2371 @ f411 air t6.87 ankleF 0.2371 m vs its own 0.0531 m); seam position 3 (worst 0.1271 @ f286 pole t4.78 run->pole the pelvis jumps 0.127 m)
+   bar 5.50: angle pop 110 (worst 67.4170 @ f350 pole t5.85 shoulderN 101.2 -> 33.8 deg (own 7.2)); limb through the torso 4 (worst 1.0000 @ f370 air t6.18 upperF crosses the trunk for one frame); seam speed 2 (worst 0.7283 @ f425 land t7.10 air->land 0.1219 -> 0.0331 m/frame (73%)); seam position 3 (worst 0.1033 @ f287 pole t4.80 run->pole the pelvis jumps 0.103 m); joint pop 12 (worst 0.0150 @ f442 land t7.38 ankleN 0.0150 m vs its own 0.0026 m)
+   bar 6.00: angle pop 115 (worst 82.3055 @ f352 pole t5.88 shoulderN 110.3 -> 28.0 deg (own 6.7)); seam speed 2 (worst 0.7692 @ f430 land t7.18 air->land 0.1469 -> 0.0339 m/frame (77%)); seam position 3 (worst 0.0864 @ f289 pole t4.83 run->pole the pelvis jumps 0.086 m); joint pop 17 (worst 0.0146 @ f440 land t7.35 kneeN 0.0146 m vs its own 0.0033 m)

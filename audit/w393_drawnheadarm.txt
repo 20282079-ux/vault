@@ -1,0 +1,14 @@
+=== DRAWN HEAD-ARM: the renderer chain (rend.prevJoints), 60 Hz, 4 bars ===
+  bar   frames pen>0   >0.03 m   worst outside (m) @ frame stage t part     parked frames / max (m)   handN-head min (m)
+  4.60    90          55    0.162 @ f431 land 0.317 upperF    8 / 0.023                0.172
+  4.90   102          64    0.161 @ f434 land 0.317 upperF    8 / 0.016                0.172
+  5.50    94          64    0.162 @ f423 air 1.782 upperF    3 / 0.008                0.173
+  6.00    98          69    0.162 @ f448 land 0.317 upperF    3 / 0.007                0.172
+
+ outside-parked frames above 0.03 m: 252
+
+=== DRAWN HEAD-ARM FAIL (252 frame(s)) ===
+ - bar 4.60: 55 frames, worst f431 land 0.317: head through upperF by 0.162 m (limit 0.03)
+ - bar 4.90: 64 frames, worst f434 land 0.317: head through upperF by 0.161 m (limit 0.03)
+ - bar 5.50: 64 frames, worst f423 air 1.782: head through upperF by 0.162 m (limit 0.03)
+ - bar 6.00: 69 frames, worst f448 land 0.317: head through upperF by 0.162 m (limit 0.03)

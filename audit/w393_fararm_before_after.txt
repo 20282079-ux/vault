@@ -1,0 +1,12 @@
+BEFORE
+ bar 4.60: worst 0.162 @0.317 | >0.03 frames 60 | worst t>=0.55 0.126 @0.567 | rest(>=0.933) max 0.125 | >0.03 after 0.55: 36 | first <=0.03 after 0.45: none
+ bar 4.90: worst 0.161 @0.317 | >0.03 frames 60 | worst t>=0.55 0.127 @0.567 | rest(>=0.933) max 0.127 | >0.03 after 0.55: 36 | first <=0.03 after 0.45: none
+ bar 5.50: worst 0.162 @0.317 | >0.03 frames 59 | worst t>=0.55 0.126 @0.567 | rest(>=0.933) max 0.126 | >0.03 after 0.55: 36 | first <=0.03 after 0.45: none
+ bar 6.00: worst 0.162 @0.317 | >0.03 frames 59 | worst t>=0.55 0.126 @0.567 | rest(>=0.933) max 0.126 | >0.03 after 0.55: 36 | first <=0.03 after 0.45: none
+
+AFTER
+ bar 4.60: worst 0.162 @0.317 | >0.03 frames 37 | worst t>=0.55 0.076 @0.567 | rest(>=0.933) max 0.016 | >0.03 after 0.55: 14 | first <=0.03 after 0.45: 0.800
+ bar 4.90: worst 0.161 @0.317 | >0.03 frames 38 | worst t>=0.55 0.077 @0.567 | rest(>=0.933) max 0.017 | >0.03 after 0.55: 14 | first <=0.03 after 0.45: 0.800
+ bar 5.50: worst 0.162 @0.317 | >0.03 frames 36 | worst t>=0.55 0.076 @0.567 | rest(>=0.933) max 0.016 | >0.03 after 0.55: 14 | first <=0.03 after 0.45: 0.800
+ bar 6.00: worst 0.162 @0.317 | >0.03 frames 36 | worst t>=0.55 0.076 @0.567 | rest(>=0.933) max 0.016 | >0.03 after 0.55: 14 | first <=0.03 after 0.45: 0.800
+

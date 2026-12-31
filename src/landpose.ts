@@ -882,6 +882,33 @@ const farAt = (t: number): [number, number] => {
   return [FAR_KDX[i] + (FAR_KDX[i + 1] - FAR_KDX[i]) * u, FAR_KDY[i] + (FAR_KDY[i + 1] - FAR_KDY[i]) * u];
 };
 
+// W.393: THE FAR ARM AFTER THE CATCH IS DRIVEN BY ITS ELBOW OFFSET h(t) FROM
+// THE SHOULDER->HAND CHORD (global fit, tools/w393fit.mjs, audit/w393_fit_table.json).
+// The catch (land 0.10-0.45) is locked by landelbow/catchshape (hand >= 0.40 m
+// forward, elbow at/below the shoulder, side -1, bend nondecreasing): with the
+// head lying on the mat at shoulder height, an arm running forward along the
+// pad from the shoulder crosses the head (drawn upper arm 0.12-0.16 m through
+// it on every bar, to the end of the landing; the W.309 no-go). After 0.45 no
+// gate locks the far arm. At land 0.40 the elbow offset h (signed from the
+// chord, h<0 mat side) starts at the unchanged catch's own -0.0704 and rises
+// at constant elbow speed: h = 0 (straight arm) at land 0.5667, then h > 0
+// (elbow UP) folding to h = 0.140 at land 0.9333 and holding. The hand follows
+// from the chord c(h) = sqrt(L1^2-h^2)+sqrt(L2^2-h^2) on the pad (x solved
+// against the real pad), so the elbow passes through full extension smoothly
+// (no sqrt singularity pop): elbow step <= 0.0105 m, hand step <= 0.0095 m per
+// 60 Hz row. Drawn head-through-upper-arm at rest 0.15 -> 0.015 m.
+const FAR3_KX = [0.4000, 0.4167, 0.4333, 0.4500, 0.4667, 0.4833, 0.5000, 0.5167, 0.5333, 0.5500, 0.5667, 0.5833, 0.6000, 0.6167, 0.6333, 0.6500, 0.6667, 0.6833, 0.7000, 0.7167, 0.7333, 0.7500, 0.7667, 0.7833, 0.8000, 0.8167, 0.8333, 0.8500, 0.8667, 0.8833, 0.9000, 0.9167, 0.9333, 0.9500, 0.9667, 0.9833, 1.0000, 1.0167, 1.0333, 1.0500, 1.0667, 1.0833, 1.1000, 1.1167, 1.1333, 1.1500, 1.2000];
+const FAR3_KH = [-0.0704, -0.0634, -0.0563, -0.0493, -0.0422, -0.0352, -0.0282, -0.0211, -0.0141, -0.0070, 0.0000, 0.0071, 0.0143, 0.0214, 0.0286, 0.0357, 0.0429, 0.0500, 0.0571, 0.0643, 0.0714, 0.0786, 0.0857, 0.0929, 0.1000, 0.1071, 0.1143, 0.1214, 0.1279, 0.1330, 0.1360, 0.1373, 0.1375, 0.1375, 0.1375, 0.1375, 0.1375, 0.1375, 0.1375, 0.1375, 0.1375, 0.1375, 0.1375, 0.1375, 0.1375, 0.1375, 0.1375];
+const far3H = (t: number): number => {
+  const n = FAR3_KX.length;
+  if (t <= FAR3_KX[0]) return FAR3_KH[0];
+  if (t >= FAR3_KX[n - 1]) return FAR3_KH[n - 1];
+  let i = 0;
+  while (i < n - 2 && t > FAR3_KX[i + 1]) i++;
+  const u = Math.max(0, Math.min(1, (t - FAR3_KX[i]) / (FAR3_KX[i + 1] - FAR3_KX[i])));
+  return FAR3_KH[i] + (FAR3_KH[i + 1] - FAR3_KH[i]) * u;
+};
+
 function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAngles, pad?: (x: number, cx: number) => number, rootX?: number): void {
   // 1. arms: the dense per-frame angle schedule (moved from rig.ts W.268 pass 2)
   {
@@ -909,7 +936,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         const el = { x: sh.x + Math.cos(th) * ARM_UP, y: sh.y + Math.sin(th) * ARM_UP };
         j.elbowF = el;
         j.handF = { x: el.x + Math.cos(ph) * ARM_LO, y: el.y + Math.sin(ph) * ARM_LO };
-      } else {
+      } else if (t <= 0.40) {
         const [dx, dy] = farAt(t);
         const hx = sh.x + dx;
         let hy = sh.y + dy;
@@ -917,6 +944,27 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         const ha = { x: hx, y: hy };
         j.handF = ha;
         j.elbowF = solve2(sh, ha, ARM_UP, ARM_LO, -1);
+      } else {
+        // W.393: elbow offset h(t) from the chord (see FAR3_KH); the hand sits on
+        // the pad at the chord c(h) the elbow offset needs.
+        const h = far3H(t);
+        const ch =
+          Math.sqrt(Math.max(0, ARM_UP * ARM_UP - h * h)) +
+          Math.sqrt(Math.max(0, ARM_LO * ARM_LO - h * h));
+        let dx = Math.min(0.62, ch);
+        let hy = sh.y - 0.150;
+        for (let it = 0; it < 8; it++) {
+          const hx = sh.x + dx;
+          hy = Math.max(sh.y - 0.150, pad && rootX !== undefined ? pad(hx, rootX) + HAND_R + 0.010 : sh.y - 0.150);
+          const vy = hy - sh.y;
+          dx = Math.sqrt(Math.max(0, ch * ch - vy * vy));
+        }
+        const hx = sh.x + dx;
+        const ux = (hx - sh.x) / ch;
+        const uy = (hy - sh.y) / ch;
+        const a = Math.sqrt(Math.max(0, ARM_UP * ARM_UP - h * h));
+        j.handF = { x: hx, y: hy };
+        j.elbowF = { x: sh.x + a * ux - h * uy, y: sh.y + a * uy + h * ux };
       }
     }
   }
