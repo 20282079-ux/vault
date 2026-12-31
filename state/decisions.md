@@ -614,3 +614,8 @@ is not lowered. motioncheck pops stay at 2.
 - Cap 5.9 with a half-cap ease-in on the first clamped frame (same rule as the pole/air neck clamps); cap 6.0 would flag exactly-6.0000 steps under w178's >6 rule.
 - The airPrevChain hand-back store must stay AFTER any change to the drawn air elbows: the subst at ~2703 needs prevArms.n == outN and prevArms.f == outF, otherwise the W.263 un-tilt hand-back stops and the far arm drifts (this was the far-hand cascade).
 - Shoulder-slide alternative (hand fixed, shoulder slides on its circle) rejected: needs ~7-10 deg shoulder slides per frame -> new shoulderN pops and a 2-3 cm shoulder shift; hand-give is smaller and invisible (<= 1.12 cm).
+
+## W.385 decisions
+- Near clamp keeps the hand on its shoulder->hand bearing (radial give) unless that would make the S->E segment closer to the pelvis->chest segment than the natural frame's own upper arm is; then rotate about the shoulder by the smallest angle that restores the natural gap (0.25 deg scan, natural elbow direction fallback). Measured alternative "always keep the natural elbow direction" on the near arm: give 1.59/1.73/2.52/1.74 cm, over 2 cm on 5.50 -> rejected for the near arm.
+- Far elbow clamp rejected (job 2): the chord give alone is 2.75-3.66 cm > 2 cm; keeping the far upper arm at the natural elbow direction (no torso crossing) gives 5.1-7.2 cm hand give and drawnheadarm 256 (limit 254); keeping the radial give gives a new 6.00 f372 upperF torso flag and airarmcheck 13.44 at 4.90 f366. No far clamp variant is green.
+- The c385b 'base' chain was selected by W385BASE (dev-only env); the env guard was removed before the commit and is no longer available in src/rig.ts. For before/after use tmp/gres/W384b or git show 630b487.
