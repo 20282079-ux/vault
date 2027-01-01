@@ -975,10 +975,10 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
           Math.sqrt(Math.max(0, ARM_UP * ARM_UP - h * h)) +
           Math.sqrt(Math.max(0, ARM_LO * ARM_LO - h * h));
         let dx = Math.min(0.62, ch);
-        let hy = sh.y - 0.150;
+        let hy = sh.y - 0.180; // W.429: far hand rest line down 3 cm onto the foam (skin was 0.029 at 0.50)
         for (let it = 0; it < 8; it++) {
           const hx = sh.x + dx;
-          hy = Math.max(sh.y - 0.150, pad && rootX !== undefined ? pad(hx, rootX) + HAND_R + 0.010 : sh.y - 0.150);
+          hy = Math.max(sh.y - 0.180, pad && rootX !== undefined ? pad(hx, rootX) + HAND_R + 0.010 : sh.y - 0.180);
           const vy = hy - sh.y;
           dx = Math.sqrt(Math.max(0, ch * ch - vy * vy));
         }
@@ -1231,7 +1231,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       const px = from ? from.root.x - 0.1793232311 : j.pelvis.x;
       // W.405: the rest ankles 4 cm closer to the hips (the old targets sat at
       // the full 0.90 m leg reach: the rest knees read 1.7-4 deg, straight legs).
-      const anT = { N: { x: px - 0.737, y: 0.5382 }, F: { x: px - 0.719, y: 0.5562 } }; // W.415: far ankle 33 mm up so the shoe sits on the foam (footf radius 0.053) to the hip: rest knee ~22 deg at the 0.666 rest root, sole never leaves the foam
+      const anT = { N: { x: px - 0.737, y: 0.5382 }, F: { x: px - 0.719, y: 0.5535 } }; // W.429: far ankle down 2.7 mm: far calf onto the mat, shoe still 2.5 mm clear to the hip: rest knee ~22 deg at the 0.666 rest root, sole never leaves the foam
       // W.281: the rest knee is the real two-bone solve from the rest hip and
       // ankle (TH 0.46 / SH 0.44), on the mat side (higher y), so the drawn
       // leg governor reads the same lengths the rig solves: the old fixed

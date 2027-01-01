@@ -8,6 +8,12 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.429 (2027-01-01) on wland — far hand rest line onto the foam (skin 0.029 -> PASS); far calf unchanged; new fact found: near hand matcheck handn 2.9 cm at land 0.42
+- Far arm rest floor sh.y - 0.150 -> - 0.180: settlecheck far hand skin at 0.50 now PASS. Far rest ankle 0.5562 -> 0.5535: far calf still 0.09 at rest (no change).
+- Tried W.430: hard clamp of the near hand to pad + HAND_R + 0.010 (fixes matcheck handn 2.9 cm at 0.42) but it pops elbowN 11.2 deg at land 0.52 -> REVERTED. The near hand table descent (since W.418) dips 2.9 cm under the pad at 0.42: fix the table profile (pad-following, velocity-limited) next.
+- W429a state: settlecheck 3 fails: far calf 0.09 at rest, elbowN 6.5 at 0.03, elbowF 3.7 at 0.37. matcheck: upperarmf 2.1 cm at 0.16 (drawn 60 Hz), drawn footn 1.5 cm at 0.63, handn 2.9 cm at 0.42 (newly noticed); depth 300 = dent 299, bottom 0.112 hold. landsteps clean (worst 6.52 elbowN 0.033).
+- crosscheck rc=1 (LIVE69, live f60a880): POLE-phase facts at the plane on bars 4.90/5.90/6.05: pelvis not the highest joint, head 0.55-0.80 below pelvis, ankles below pelvis — the pole pose, not the landing; pre-existing, not touched.
+
 ## W.428 (2027-01-01) on wland — FAR3_KH ramp widened to 0.30-0.50; elbowF 6.5@0.32 and 4.6@0.40 -> 3.7@0.37
 - far3 branch now starts at t > 0.30 (was 0.40); FAR3_KX/KH rows 0..10 = 0.30..0.50 linear h -0.096 (the catch's own offset at 0.30) -> 0, step 0.0096/row; the rest of the table unchanged.
 - W428b: settlecheck 4 fails: far calf 0.09 at rest, far hand skin 0.029 at 0.50, elbowN 6.5 at 0.03 (want <=6, back/borderline), elbowF 3.7 at 0.37 (want <=3 after 0.35). landsteps: hands 0.094/0.094, feet 0.066/0.067, worst joint 6.52 (elbowN 0.033), no RED. catchshape PASS.
