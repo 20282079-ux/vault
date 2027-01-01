@@ -2977,6 +2977,8 @@ type W469State = {
 export interface SolverState { s: W469State | null }
 const solverState: SolverState = { s: null };
 let solverSim: unknown = null;
+let solverDbg: any = null;
+export function solverDebugOut(): any { return solverDbg; }
 let postHandPrev: { t: number; hf: Vec; hn: Vec; hip: Vec } | null = null;
 let solverPrevStage: string | undefined = undefined;
 export let W469D: unknown = null;
@@ -3074,8 +3076,8 @@ const sameLookPose = (a: LookPose, b: LookPose): boolean =>
 function ensureLook(base: BasePose): void {
   const f = base.f;
   const T = base.tick;
-  const sim = (f as any).__sim;
-  if (sim !== lookSim) { lookSim = sim; lookRing.clear(); lookFrameTick = -1; }
+  const sim = (f as any).__sim ?? lookSim;
+  if (sim && sim !== lookSim) { lookSim = sim; lookRing.clear(); lookFrameTick = -1; }
   if (lookFrameTick === T) return;
   lookFrameTick = T;
   lookStats.ticks++;
@@ -7959,6 +7961,7 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
     tagVal(jD, 'handNSource', name + '#' + c);
   };
   if (drawn && W469_ON && (f.stage === 'run' || f.stage === 'pole' || f.stage === 'air' || f.stage === 'land' || f.stage === 'done')) {
+    solverDbg = { time: f.time, stage: f.stage, phaseTime: f.phaseTime, tick: fTick, sides: {} as any };
     const C0 = 0.194, C1 = 0.172;
     const D2R = Math.PI / 180;
     const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -7983,7 +7986,7 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
       const E0 = { x: S0.x + Math.cos(wA) * L.upperArm, y: S0.y + Math.sin(wA) * L.upperArm };
       const H0c = { x: E0.x + Math.cos(wB) * L.foreArm, y: E0.y + Math.sin(wB) * L.foreArm };
       const gap = Math.hypot(H0c.x - other.x, H0c.y - other.y);
-      if (gap < 0.12) return false;
+      if (gap < (pk.pt > 1.45 ? 0.30 : 0.12)) return false;
       if (pk.pt >= 0.40 && pk.pt <= 1.45 && gap < 0.35) return false;
       {
         const clrF = clrAt(E0, wB, L.foreArm, pk.head);
@@ -8009,7 +8012,7 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
       const H0c = { x: E0.x + Math.cos(wB) * L.foreArm, y: E0.y + Math.sin(wB) * L.foreArm };
       let v = 0;
       const gap = Math.hypot(H0c.x - other.x, H0c.y - other.y);
-      const reqG = pk.pt >= 0.40 && pk.pt <= 1.45 ? 0.35 : 0.12;
+      const reqG = pk.pt >= 0.40 && pk.pt <= 1.45 ? 0.35 : (pk.pt > 1.45 ? 0.30 : 0.12);
       v += Math.max(0, reqG - gap);
       v += Math.max(0, 0.16 - clrAt(E0, wB, L.foreArm, pk.head));
       const ux = S0.x - E0.x, uy = S0.y - E0.y, vx = H0c.x - E0.x, vy = H0c.y - E0.y;
@@ -8034,6 +8037,7 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
     const LA = 12;
     const inPole = f.stage === 'pole' || f.stage === 'run';
     ensureLook(base);
+    if (solverDbg) solverDbg.ringSize = lookRing.size;
     // W.480: the exact future poses of ticks T..T+LA from the ring. No velocity
     // projection: a tick with no ring pose is skipped.
     const poses: LookPose[] = [];
@@ -8042,7 +8046,8 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
       const pk = lookRing.get(fTick + k)?.pose;
       if (pk) poses.push(pk);
     }
-    if (!poses.length || poses[0].tick !== fTick) poses.unshift(curPose);
+    if (poses.length && poses[0].tick === fTick) poses[0] = curPose;
+    else if (!poses.length || poses[0].tick !== fTick) poses.unshift(curPose);
     // the smallest forearm angle from a base hand aim that puts the forearm on C1
     const foreForAt = (wA: number, Hp: Vec, S0: Vec, Hb0: Vec): number => {
       const E2 = { x: S0.x + Math.cos(wA) * L.upperArm, y: S0.y + Math.sin(wA) * L.upperArm };
@@ -8073,6 +8078,9 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
       let rChosen = 0;
       let rBChosen: number | null = null;
       let boundK = 0;
+      let dFound = true, dPair = false, dFailed = 0;
+      let dOk: ((pk: LookPose) => boolean) | null = null;
+      let dWhy: ((pk: LookPose) => string) | null = null;
       if (holdGrip) {
         // W.501 (3): the far hand stays on its pole grip (the base hand) through the pole; the elbow
         // has two circle solutions around S-H: pick the one that clears the head best over the
@@ -8115,6 +8123,8 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
         holdE = P.E;
         wAT = Math.atan2(P.E.y - S.y, P.E.x - S.x);
         wBT = Math.atan2(Ht.y - P.E.y, Ht.x - P.E.x);
+        dFailed = 0;
+        for (const pk of poses) { if (mkAt(pk.sF, pk.hF, pk.head, sg).score < C1 - 1e-9) dFailed++; }
       } else {
         // W.480: one offset r, relative to the ring pose's own base upper-arm angle at
         // every future tick: at tick k the arm is at base_k + r. A candidate r is good
@@ -8122,16 +8132,42 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
         // the base hand aim, or the nearest forearm angle on C1) holds C1 there. Pick
         // the smallest |r| (ties go to the current direction, kept from the last
         // frame). The target is today's base angle + r.
+        // W.480 turn 6: elbow-out resort: if the base forearm aim fails a rule,
+        // try rotating the forearm up to 6 deg away from the head before the last resort.
+        const elbowWb = (wA: number, S0: Vec, Hb0: Vec, pk: LookPose, sd2: 'N' | 'F'): number | null => {
+          const E2 = { x: S0.x + Math.cos(wA) * L.upperArm, y: S0.y + Math.sin(wA) * L.upperArm };
+          const bd = Math.atan2(Hb0.y - E2.y, Hb0.x - E2.x);
+          const okW = (wb: number): boolean =>
+            clrAt(E2, wb, L.foreArm, pk.head) >= C1 - 1e-9 &&
+            airCandOK(wA, wb, S0, pk, sd2, otherBaseHand(pk, sd2));
+          if (okW(bd)) return bd;
+          const wf = foreForAt(wA, pk.head, S0, Hb0);
+          if (okW(wf)) return wf;
+          const hd = Math.atan2(pk.head.y - E2.y, pk.head.x - E2.x);
+          const tryAway = (base: number): number | null => {
+            const away = wrap(base - hd) >= 0 ? 1 : -1;
+            for (let a = 0.5; a <= 6.001; a += 0.5) {
+              const wb = base + away * a * D2R;
+              if (okW(wb)) return wb;
+            }
+            return null;
+          };
+          const o0 = tryAway(wf);
+          if (o0 !== null) return o0;
+          const o1 = tryAway(bd);
+          if (o1 !== null) return o1;
+          const bw = baseWB(pk, sd2);
+          if (Math.abs(wrap(bw - bd)) > 1e-6) {
+            const o2 = tryAway(bw);
+            if (o2 !== null) return o2;
+          }
+          return null;
+        };
         const okOne = (wA: number, pk: LookPose, sd2: 'N' | 'F'): boolean => {
           const S0 = sd2 === 'N' ? pk.sN : pk.sF;
           const Hb0 = sd2 === 'N' ? pk.hN : pk.hF;
           if (clrAt(S0, wA, L.upperArm, pk.head) < C0 - 1e-9) return false;
-          const E2 = { x: S0.x + Math.cos(wA) * L.upperArm, y: S0.y + Math.sin(wA) * L.upperArm };
-          const bd = Math.atan2(Hb0.y - E2.y, Hb0.x - E2.x);
-          let wb = bd;
-          if (clrAt(E2, bd, L.foreArm, pk.head) < C1 - 1e-9) wb = foreForAt(wA, pk.head, S0, Hb0);
-          if (clrAt(E2, wb, L.foreArm, pk.head) < C1 - 1e-9) return false;
-          return airCandOK(wA, wb, S0, pk, sd2, otherBaseHand(pk, sd2));
+          return elbowWb(wA, S0, Hb0, pk, sd2) !== null;
         };
         const baseW = (pk: LookPose, sd2: 'N' | 'F'): number => {
           const S0 = sd2 === 'N' ? pk.sN : pk.sF;
@@ -8143,17 +8179,50 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
           const Hb0 = sd2 === 'N' ? pk.hN : pk.hF;
           return Math.atan2(Hb0.y - Eb0.y, Hb0.x - Eb0.x);
         };
+        dOk = (pk: LookPose) => okOne(baseW(pk, sd) + rChosen, pk, sd);
+        dWhy = (pk: LookPose): string => {
+          const S0 = sd === 'N' ? pk.sN : pk.sF;
+          const Hb0 = sd === 'N' ? pk.hN : pk.hF;
+          const wa = baseW(pk, sd) + rChosen;
+          if (clrAt(S0, wa, L.upperArm, pk.head) < C0 - 1e-9) return 'failC0';
+          const E2 = { x: S0.x + Math.cos(wa) * L.upperArm, y: S0.y + Math.sin(wa) * L.upperArm };
+          const bd = Math.atan2(Hb0.y - E2.y, Hb0.x - E2.x);
+          let wb = bd;
+          if (clrAt(E2, bd, L.foreArm, pk.head) < C1 - 1e-9) wb = foreForAt(wa, pk.head, S0, Hb0);
+          if (clrAt(E2, wb, L.foreArm, pk.head) < C1 - 1e-9) return 'failC1';
+          if (!airCandOK(wa, wb, S0, pk, sd, otherBaseHand(pk, sd))) {
+            const other = otherBaseHand(pk, sd);
+            const H0c = { x: E2.x + Math.cos(wb) * L.foreArm, y: E2.y + Math.sin(wb) * L.foreArm };
+            const gap = Math.hypot(H0c.x - other.x, H0c.y - other.y);
+            if (pk.stage === 'air') {
+              if (gap < 0.12) return 'airGap12';
+              if (pk.pt >= 0.40 && pk.pt <= 1.45 && gap < 0.35) return 'airGap35';
+              if (clrAt(E2, wb, L.foreArm, pk.head) < 0.16) return 'airForeClr';
+              const ux = S0.x - E2.x, uy = S0.y - E2.y, vx = H0c.x - E2.x, vy = H0c.y - E2.y;
+              const cs = (ux * vx + uy * vy) / ((Math.hypot(ux, uy) * Math.hypot(vx, vy)) || 1e-12);
+              if (Math.acos(Math.max(-1, Math.min(1, cs))) / D2R < 112) return 'airElbow<112';
+              if (pk.pt >= 1.15) {
+                if (Math.hypot(H0c.x - S0.x, H0c.y - S0.y) < 0.46) return 'airHandSh<46';
+                if (Math.hypot(H0c.x - pk.head.x, H0c.y - pk.head.y) < 0.32) return 'airHandHead<32';
+              }
+            }
+            return 'failAirRule';
+          }
+          return 'failOther';
+        };
         // W.480: two-joint fallback: upper arm at base + rA and forearm at base + rB
         // at every ring tick. Smallest total |rA|+|rB| wins; ties keep the old sign.
         const okPair = (rA: number, rB: number): boolean => {
-          const pk = curPose;
-          const S0 = sd === 'N' ? pk.sN : pk.sF;
-          const wa = baseW(pk, sd) + rA;
-          if (clrAt(S0, wa, L.upperArm, pk.head) < C0 - 1e-9) return false;
-          const E2 = { x: S0.x + Math.cos(wa) * L.upperArm, y: S0.y + Math.sin(wa) * L.upperArm };
-          const wb = baseWB(pk, sd) + rB;
-          if (clrAt(E2, wb, L.foreArm, pk.head) < C1 - 1e-9) return false;
-          return airCandOK(wa, wb, S0, pk, sd, otherBaseHand(pk, sd));
+          for (const pk of poses) {
+            const S0 = sd === 'N' ? pk.sN : pk.sF;
+            const wa = baseW(pk, sd) + rA;
+            if (clrAt(S0, wa, L.upperArm, pk.head) < C0 - 1e-9) return false;
+            const E2 = { x: S0.x + Math.cos(wa) * L.upperArm, y: S0.y + Math.sin(wa) * L.upperArm };
+            const wb = baseWB(pk, sd) + rB;
+            if (clrAt(E2, wb, L.foreArm, pk.head) < C1 - 1e-9) return false;
+            if (!airCandOK(wa, wb, S0, pk, sd, otherBaseHand(pk, sd))) return false;
+          }
+          return true;
         };
         const findPair = (pref: number): { rA: number; rB: number } | null => {
           const maxT = 360;
@@ -8180,7 +8249,7 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
           return true;
         };
         if (okOff(0)) {
-          rChosen = 0; boundK = 0;
+          rChosen = 0; boundK = 0; dFound = true; dPair = false;
         } else {
           // frames available: the first tick whose base arm with r=0 already fails a rule
           for (const pk of poses) {
@@ -8206,6 +8275,7 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
               if (okOff(r)) { rChosen = r; found = true; break; }
             }
           }
+          dFound = !!found;
           if (found) st.dir[sd] = Math.sign(rChosen);
           else {
             const p2 = findPair(pref);
@@ -8213,6 +8283,7 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
               rChosen = p2.rA; rBChosen = p2.rB;
               st.dir[sd] = Math.sign(rChosen) || pref;
             }
+            dPair = !!p2;
           }
         }
         wAT = wA0 + rChosen;
@@ -8220,9 +8291,30 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
           const wb0 = Math.atan2(Hb.y - Eb.y, Hb.x - Eb.x);
           wBT = wb0 + rBChosen;
         } else {
-          wBT = foreForAt(wAT, H0, S, Hb);
+          wBT = elbowWb(wAT, S, Hb, curPose, sd) ?? foreForAt(wAT, H0, S, Hb);
         }
       }
+      const dbgSd: any = { mode: holdGrip ? 'hold' : 'search', holdSg: holdGrip ? holdSg : null, rDeg: rChosen / D2R, rBDeg: rBChosen === null ? null : rBChosen / D2R, boundK, poses: poses.length, lastK: poses.length ? poses[poses.length - 1].tick - fTick : -1, found: dFound, pair: dPair, failedTicks: 0, reasons: {} as Record<string, number> };
+      if (!holdGrip) {
+        const capDbg = (f.stage === 'air' ? 13 : 8.8) * D2R;
+        for (const pk of poses) {
+          if (dOk && !dOk(pk)) {
+            let why: string;
+            if (!dFound && !dPair) why = 'no pose in search';
+            else if (dPair && pk.tick !== fTick) why = 'no pose in search';
+            else if (boundK > 0 && Math.abs(rChosen) > capDbg * boundK + 1e-9) why = 'step cap too small in frames left';
+            else if (poses.length <= LA || pk.tick - fTick >= LA - 1) why = 'ring window ending before head turns';
+            else why = 'no pose in search';
+            if (dWhy) { why += ':' + dWhy(pk); }
+            dbgSd.failedTicks++;
+            dbgSd.reasons[why] = (dbgSd.reasons[why] || 0) + 1;
+          }
+        }
+      } else {
+        dbgSd.failedTicks = dFailed;
+        if (dFailed) dbgSd.reasons['no pose in search'] = dFailed;
+      }
+      if (solverDbg) solverDbg.sides[sd] = dbgSd;
       const pv = st[sd] as W501Arm | null;
       if (!pv) {
         const E = { x: S.x + Math.cos(wAT) * L.upperArm, y: S.y + Math.sin(wAT) * L.upperArm };
@@ -8258,6 +8350,7 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
         const E = { x: S.x + uxS * aaS - uyS * hhS * holdSg, y: S.y + uyS * aaS + uxS * hhS * holdSg };
         const wA = Math.atan2(E.y - S.y, E.x - S.x);        const wB = Math.atan2(Hp.y - E.y, Hp.x - E.x);
         st[sd] = { wu: wA, wf: wB, pe: { x: E.x, y: E.y }, ph: { x: Hp.x, y: Hp.y }, ps: { x: S.x, y: S.y } };
+      dbgSd.upDeg = wrap(wA - wA0) / D2R; dbgSd.foreDeg = wrap(wB - wB0) / D2R; dbgSd.capHit = false;
         jD.elbowF = E; setHandF('seat-path', Hp);
         continue;
       }
@@ -8458,7 +8551,37 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
           }
           void bestV; void bestQ2; void bE2; void bH2;
         }
-        if (bestQ < Infinity) { wA = bA; wB = bB; E = bE; Hp = bH; }
+        if (bestQ < Infinity) {
+          wA = bA; wB = bB; E = bE; Hp = bH;
+          if (f.stage === 'air' && f.phaseTime >= 0.30 && f.phaseTime <= 0.40) {
+            const hd = Math.atan2(H0.y - E.y, H0.x - E.x);
+            const away = wrap(wB - hd) >= 0 ? 1 : -1;
+            let bestB = wB, bestClr = clrAt(E, wB, L.foreArm, H0);
+            for (let a = 0.5; a <= 6.001; a += 0.5) {
+              const wb = wB + away * a * D2R;
+              if (!airCandOK(wA, wb, S, curPose, sd, othHand)) continue;
+              if (Math.hypot(E.x + Math.cos(wb) * L.foreArm - othHand.x, E.y + Math.sin(wb) * L.foreArm - othHand.y) < 0.30) continue;
+              const hbC = { x: E.x + Math.cos(wb) * L.foreArm, y: E.y + Math.sin(wb) * L.foreArm };
+              if (Math.hypot(hbC.x - pv.ph.x, hbC.y - pv.ph.y) > hbG - 0.025) continue;
+              if (pv.ps) {
+                const rel = Math.hypot((hbC.x - S.x) - (pv.ph.x - pv.ps.x), (hbC.y - S.y) - (pv.ph.y - pv.ps.y));
+                if (rel > 0.10) continue;
+              }
+              const cl = clrAt(E, wb, L.foreArm, H0);
+              if (cl > bestClr + 1e-9) { bestClr = cl; bestB = wb; }
+            }
+            if (bestB !== wB) {
+              wB = bestB;
+              Hp = { x: E.x + Math.cos(wB) * L.foreArm, y: E.y + Math.sin(wB) * L.foreArm };
+            }
+          }
+        }
+      }
+      if (f.stage === 'air' && f.phaseTime >= 1.3 && sd === 'N') {
+        const sway = 2.5 * D2R * Math.sin((2 * Math.PI * (f.phaseTime - 1.3)) / 0.32);
+        wA += sway;
+        E = { x: S.x + Math.cos(wA) * L.upperArm, y: S.y + Math.sin(wA) * L.upperArm };
+        Hp = { x: E.x + Math.cos(wB) * L.foreArm, y: E.y + Math.sin(wB) * L.foreArm };
       }
       if (f.stage === 'air') {
         const ux0 = S.x - E.x, uy0 = S.y - E.y, vx0 = Hp.x - E.x, vy0 = Hp.y - E.y;
@@ -8467,6 +8590,13 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
         const ha = st.holdA[sd];
         if (ha === undefined || Math.abs(inter0 - ha) > 2.5) { st.holdA[sd] = inter0; st.holdT[sd] = f.phaseTime; }
       }
+      dbgSd.upDeg = wrap(wA - wA0) / D2R;
+      dbgSd.foreDeg = wrap(wB - wB0) / D2R;
+      dbgSd.wantedUpDeg = wrap(wAT - wA0) / D2R;
+      dbgSd.capDeg = cap / D2R;
+      dbgSd.stepUpDeg = pv ? wrap(wA - pv.wu) / D2R : 0;
+      dbgSd.stepForeDeg = pv ? wrap(wB - pv.wf) / D2R : 0;
+      dbgSd.capHit = pv ? (Math.abs(dbgSd.stepUpDeg) >= cap / D2R - 1e-6) : false;
       st[sd] = { wu: wA, wf: wB, pe: { x: E.x, y: E.y }, ph: { x: Hp.x, y: Hp.y }, ps: { x: S.x, y: S.y } };
       if (sd === 'N') { jD.elbowN = E; setHandN('solver', Hp); } else { jD.elbowF = E; setHandF('solver', Hp); }
     }

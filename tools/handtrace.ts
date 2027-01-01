@@ -115,3 +115,75 @@ if (process.argv.includes('--motion')) {
   }
   process.exit(0);
 }
+
+// `npx tsx tools/handtrace.ts --clear`: every visible frame over 0.03 m on
+// bars 4.90 and 5.50 (same renderer chain as tools/drawnheadarm.ts), with the
+// worst penetrating joint and the solver's own move/ring-failure diagnosis.
+if (process.argv.includes('--clear')) {
+  const { createCanvas } = await import('@napi-rs/canvas');
+  const { VaultSim } = await import('../src/sim');
+  const { Renderer } = await import('../src/render');
+  const { LIMB, L, resetDrawLimit } = await import('../src/rig');
+  const { solverDebugOut } = await import('../src/rig');
+  const W = 840, H = 760;
+  (globalThis as any).window = { devicePixelRatio: 1, innerWidth: W, innerHeight: H, addEventListener() {}, removeEventListener() {} };
+  const extras = { rings: [], trail: [], flash: 0, resultFade: 0, intro: 0, slow: 0 } as any;
+  const lerpR = (r: readonly [number, number], u: number): number => r[0] + (r[1] - r[0]) * u;
+  const segPen = (p: any, a: any, b: any, rad: readonly [number, number]): number => {
+    const abx = b.x - a.x, aby = b.y - a.y;
+    const l2 = abx * abx + aby * aby || 1e-12;
+    const u = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / l2));
+    const d = Math.hypot(p.x - (a.x + abx * u), p.y - (a.y + aby * u));
+    return L.headR + lerpR(rad, u) - d;
+  };
+  console.log(' bar  f   stage t      part    pen    arm mode  rDeg  rBDeg upDeg foreDeg wantUp stepUp cap capHit boundK poses fail  reasons');
+  for (const bar of [4.9, 5.5]) {
+    C.BAR_H = bar;
+    resetDrawLimit();
+    const canvas = createCanvas(W, H);
+    const rend = new Renderer(canvas as any) as any;
+    rend.W = W; rend.H = H; rend.dpr = 1;
+    const sim = new VaultSim() as any;
+    sim.reset(); sim.runQ = 1; sim.plantQ = 1;
+    let swung = false, turned = false, k = 0, frame = 0;
+    while (sim.time < 18) {
+      if (sim.stage === 'pole') {
+        if (!swung && sim.stageTime >= C.SWING_IDEAL) { swung = true; sim.swing(); }
+        if (!turned && sim.stageTime >= C.TURN_IDEAL) { turned = true; sim.turn(); }
+      }
+      sim.step(1 / 240); k++;
+      if (sim.stage === 'done') break;
+      if (k % 4 !== 0) continue;
+      const f = sim.frame();
+      const pg = { x: f.root.x, y: f.root.y + 0.25 };
+      rend.draw(f, { x: pg.x - 0.02, y: pg.y + 0.05, scale: H / 2.05, shake: 0 }, extras);
+      const j = rend.drawnJoints ?? rend.prevJoints;
+      const arms: [string, any, any, readonly [number, number]][] = [
+        ['upperN', j.shoulderN, j.elbowN, LIMB.upperArm],
+        ['foreN', j.elbowN, j.handN, LIMB.foreArm],
+        ['upperF', j.shoulderF, j.elbowF, LIMB.upperArm],
+        ['foreF', j.elbowF, j.handF, LIMB.foreArm],
+      ];
+      const dr = rend.lastDrawnOver as { N: boolean; F: boolean };
+      let visPen = 0, visPart = '';
+      for (const [nm, a, b, rad] of arms) {
+        const isN = nm.endsWith('N');
+        if (!(isN ? dr.N : dr.F)) continue;
+        const p = segPen(j.head, a, b, rad);
+        if (p > visPen) { visPen = p; visPart = nm; }
+      }
+      const parked = f.stage === 'land' && f.phaseTime >= 0 && f.phaseTime <= 0.1334 && visPart === 'upperF' && visPen <= 0.045 + 1e-9;
+      if (visPen > 0.03 + 1e-9 && !parked) {
+        const sd = visPart.endsWith('N') ? 'N' : 'F';
+        const dbg = solverDebugOut();
+        const s = dbg?.sides?.[sd] ?? {};
+        const rs = Object.entries(s.reasons ?? {}).map(([a, b]) => `${a}=${b}`).join(',');
+        const n = (v: any, d = 1): string => (typeof v === 'number' && isFinite(v) ? v.toFixed(d) : '-');
+        console.log(`${bar.toFixed(2)} ${String(frame).padStart(4)} ${f.stage.padEnd(5)} ${f.phaseTime.toFixed(3)} ${visPart.padEnd(7)} ${visPen.toFixed(3)} ${sd} ring${String(dbg?.ringSize ?? '-')} ${String(s.mode ?? '-').padEnd(5)} ${n(s.rDeg)} ${n(s.rBDeg)} ${n(s.upDeg)} ${n(s.foreDeg)} ${n(s.wantedUpDeg)} ${n(s.stepUpDeg)} ${n(s.capDeg)} ${s.capHit ? 'Y' : 'N'} ${String(s.boundK ?? '-')} ${String(s.poses ?? '-')} ${String(s.failedTicks ?? '-')}   ${rs}`);
+      }
+      if (f.stage === 'land' && f.phaseTime > 0.51) break;
+      frame++;
+    }
+  }
+  process.exit(0);
+}

@@ -1425,3 +1425,6 @@ src/rig.ts (uJ=1, W.425 join ease off), src/landpose.ts (HXN/HYN rows 1-3; far a
 
 ## W.480 turn 5
 - motioncheck 16 -> 0: fixed handN #1159 (solver) and snap handF #1295 (seat-path) with a drawn post-pass (hip-relative hand cap, elbow re-solve on the reachable circle). handtrace --motion before/after dump added. Gates: landsteps PASS, letgoarm PASS, drawnheadarm 62 visible, airlegcheck/airshape PASS, tsc/build clean, solver off = W.464 (1808 frames).
+
+## W.480 turn 6
+- Handtrace --clear clearance dump for 4.90/5.50; fixed ring loss on early air (lookSim fallback), ring-checked two-joint spread, elbow-out resort up to 6 deg away from head, late-air gap/hold guards. drawnheadarm 7/16/14/16 total 53 (was 62); motioncheck 0; landsteps/letgoarm/airlegcheck/airshape PASS; tsc/build clean; solver off = W.464 (1808 frames). Clear dump 30 visible rows, no ring-window-ending or step-cap-too-small reasons.
