@@ -710,3 +710,7 @@ is not lowered. motioncheck pops stay at 2.
 - The 196 visible far-arm frames are a pose fact; the gate now counts only bones drawn after the head and the paint order is one owner (armOrder) for all stages. Not hidden, not "fixed" by paint.
 - Pole camera-side arm: always drawn; under-torso layer (layer 0) because layer 1 puts skin over the collar and jersey bottom. The old base omission was a drawing bug, not tuned behaviour.
 - lateFar stays.
+
+## W.465 (no change)
+- Lever 1 cannot reach 0.194 m in the land: the far hand's seat chord (0.588 m) limits the arm swing to 18 deg; the mirror elbow breaks catchshape/landelbow (above shoulder, side +1); folding breaks the far bend >= 100 deg rule or the elbow-above-foam rule.
+- Fourth path candidate measured: far shoulder lift 0.07-0.12 m (angle ~105-110 deg) clears the land with the seat hand and the elbow rules. Not built this turn.
