@@ -6740,6 +6740,36 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       joints.ankleF = fr.ankle;
       joints.toeF = fr.toe;
     }
+      // W.454 (drawnairfeet): through the late air the far hip sits above the near
+    // hip while the two legs are near parallel, so the far ankle is drawn up to
+    // 0.23 m above the near one (limit 0.12; bar 4.60 worst at air 1.529). Rotate
+    // the WHOLE far leg about its hip (thigh and knee angles kept) so the far
+    // ankle is at most 0.090 m above the near ankle (0.02 m of margin under the 0.12 gate limit: the drawn chain lags the native pose by one frame). The window fades in over
+    // air 1.14-1.24 s; bones stay at their rest lengths.
+    if (legMutant !== 'high' && legMutant !== 'splay') {
+      const wG = Math.max(0, Math.min(1, (f.phaseTime - 1.14) / 0.10));
+      const wS = wG * wG * (3 - 2 * wG);
+      const over = wS > 0 ? joints.ankleF.y - joints.ankleN.y - 0.090 : 0;
+      if (over > 0) {
+        const hpF = joints.hipF;
+        const vx = joints.ankleF.x - hpF.x;
+        const vy = joints.ankleF.y - hpF.y;
+        const R = Math.hypot(vx, vy) || 1;
+        const s = Math.max(-1, Math.min(1, (vy - over) / R));
+        const th0 = Math.atan2(vy, vx);
+        let a2 = Math.asin(s);
+        let best = a2, bd = Math.abs(((a2 - th0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        a2 = Math.PI - a2;
+        const bd2 = Math.abs(((a2 - th0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (bd2 < bd) { best = a2; bd = bd2; }
+        const d = wS * (best - th0);
+        const cs = Math.cos(d), sn = Math.sin(d);
+        const rot = (q: Vec): Vec => ({ x: hpF.x + (q.x - hpF.x) * cs - (q.y - hpF.y) * sn, y: hpF.y + (q.x - hpF.x) * sn + (q.y - hpF.y) * cs });
+        joints.kneeF = rot(joints.kneeF);
+        joints.ankleF = rot(joints.ankleF);
+        joints.toeF = rot(joints.toeF);
+      }
+    }
   }
   // W.291: the drawn air arms: long open arms from the release, wide through the
   // crossing and invert, and a continuous fold to the approved air->land seam.
