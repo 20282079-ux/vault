@@ -8,6 +8,12 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## SHIPPED 2027-01-01 — landing W.426 live: index-CfnuV6dy.js
+- main = w120 = wland = f60a880; gh-pages commit 33ce66d; live bundle index-CfnuV6dy.js (curl cache-buster verified).
+- PASS at publish: landelbow, landsteps (hands 0.094/0.094, feet 0.066/0.067, worst joint 6.55 elbowF 0.317), landknee, catchshape; matcheck depth 300 = dent 299, bottom 0.112 s, rise 0.00; rest knees PASS; near hand 0.45-0.55 PASS.
+- OPEN at publish: settlecheck elbowF 6.5 at 0.32 (<=6), 4.6 at 0.40 (<=3), far hand skin 0.029 at 0.50 (<=0.02), far calf 0.09 at rest; matcheck upperarmf 2.1 cm at 0.16, drawn footn 1.5 cm at 0.63; posecheck, w178glitch, pelvis numbers, 69 gates, strips NOT RUN on this build.
+- Next from f60a880: FAR3_KH ramp wider (0.30-0.50) for elbowF; far hand rest + far calf; drawn-chain upperarmf and footn; then posecheck, w178glitch, pelvis, 69 gates, strips.
+
 ## W.425-426 (2027-01-01) on wland — LANDELBOW PASSES
 - W.425 (owner): rig.ts W.274 join is time-scheduled: weight 0 at the seam -> 1 by land 0.05 (smoothstep on phaseTime) used as k in poseAt; the kk 5.9 deg search is deleted. Plus a hard stop before land 0.15: if the drawn near hand is > 0.04 m above its shoulder, rotate the arm about the shoulder down to the limit (rigid, elbow rotates with it).
   Result: landelbow 26 -> 17 fails; the early facts (hand 0.055..0.106 above shoulder, side -1 at 0.100, cross at 0.117) GONE. landsteps worst joint 8.39 -> 6.55 (elbowF 0.317). settlecheck elbowN 8.4 at 0.03 GONE; new borderline elbowF 6.5 at 0.32 (want <= 6).
