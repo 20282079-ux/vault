@@ -723,3 +723,6 @@ is not lowered. motioncheck pops stay at 2.
 
 ## W.468 (no change)
 - Arms up and out: the land half (up-out to 0.45 s, elbow free, bend 150) clears the head and keeps land steps. The air half cannot ramp from the let-go pose (+111/+142 deg from the down axis) to the clearing side (-115 deg) inside the 13 deg/frame cap while the torso turns ~10 deg/frame; the seam requires both halves to match, so the land half cannot ship alone.
+
+## W.468b (no change)
+- Moving the pole let-go to far -80 / near -145 deg and ramping 35/30 deg over 12 frames fixes the 4.60 and 4.90 early air; the let-go swing still passes the head in the pole on the tall bars (start angle differs per bar) and the land settle blend re-enters the head at 0.833 on 4.60/5.50. Patch kept; gate rewrites not done.

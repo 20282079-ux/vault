@@ -1,0 +1,110 @@
+diff --git a/src/rig.ts b/src/rig.ts
+index 054b36d..cae8f77 100644
+--- a/src/rig.ts
++++ b/src/rig.ts
+@@ -7650,6 +7650,105 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
+     joints.head = { x: joints.neck.x + Math.cos(thP) * 0.232, y: joints.neck.y + Math.sin(thP) * 0.232 };
+     headAng -= nod;
+   }
++  // W.468: BOTH ARMS UP AND OUT (owner rule). The old air/land far arm reached down the mat
++  // through the head corridor (head centre 0.23 m from the far shoulder, 0.064 m above the
++  // mat line). New rule: the upper arm points 95-135 deg from the torso's down axis
++  // (pelvis-chest) on the away side, elbow bend 15-150 deg. AIR: one continuous path from
++  // the let-go (the pose there) to the seam. LAND: the same pose from the seam to 0.45 s,
++  // then blend back to the mat pose over 0.45-0.85 s. Drawn-only, applied after every
++  // other pass so nothing overwrites it.
++  if (f.stage === 'pole' || f.stage === 'air' || f.stage === 'land' || f.stage === 'done') {
++    const W468_TH = -115 * (Math.PI / 180); // upper arm from the down axis (95-135)
++    const W468_PH = -145 * (Math.PI / 180); // forearm from the down axis (bend 150)
++    const W468_RAMP = 0.20; // air: let-go pose -> up and out (12 frames)
++    const W468_F_LG = -80 * (Math.PI / 180); // far let-go target (35 deg from -115)
++    const W468_N_LG = -145 * (Math.PI / 180); // near let-go target (30 deg from -115)
++    const dx = joints.pelvis.x - joints.chest.x, dy = joints.pelvis.y - joints.chest.y;
++    const dl = Math.hypot(dx, dy) || 1;
++    const downA = Math.atan2(dy / dl, dx / dl);
++    const sm = (x: number): number => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
++    const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
++    if (f.stage === 'pole') {
++      const tRel = C.TURN_IDEAL + C.RELEASE_DELAY;
++      const PW = 0.45; // let-go window (s) before the release
++      const tP0 = tRel - PW;
++      if (f.phaseTime > tP0) {
++        const pvP = (prevArms as any)?.w468p as { th: Record<string, [number, number]> } | undefined;
++        let th = pvP?.th;
++        if (!th) {
++          th = {};
++          for (const side of ['N', 'F'] as const) {
++            const S = side === 'N' ? joints.shoulderN : joints.shoulderF;
++            const E = side === 'N' ? joints.elbowN : joints.elbowF;
++            const H = side === 'N' ? joints.handN : joints.handF;
++            th[side] = [wrap(Math.atan2(E.y - S.y, E.x - S.x) - downA), wrap(Math.atan2(H.y - E.y, H.x - E.x) - downA)];
++          }
++          if (prevArms) (prevArms as any).w468p = { th };
++        }
++        const w = Math.max(0, Math.min(1, (f.phaseTime - tP0) / PW)); // linear: <= 3 deg/frame residual rule
++        const TL: Record<string, [number, number]> = { N: [W468_N_LG, W468_N_LG - 30 * (Math.PI / 180)], F: [W468_F_LG, W468_F_LG - 36 * (Math.PI / 180)] };
++        for (const side of ['N', 'F'] as const) {
++          const S = side === 'N' ? joints.shoulderN : joints.shoulderF;
++          // far arm: the long way round (through the side, not over the head)
++          let dA = wrap(TL[side][0] - th[side][0]);
++          let dB = wrap(TL[side][1] - th[side][1]);
++          if (side === 'F') { if (dA > 0) dA -= 2 * Math.PI; if (dB > 0) dB -= 2 * Math.PI; }
++          const a = th[side][0] + dA * w;
++          const b = th[side][1] + dB * w;
++          const E1 = { x: S.x + Math.cos(downA + a) * L.upperArm, y: S.y + Math.sin(downA + a) * L.upperArm };
++          const H1 = { x: E1.x + Math.cos(downA + b) * L.foreArm, y: E1.y + Math.sin(downA + b) * L.foreArm };
++          if (side === 'N') { joints.elbowN = E1; joints.handN = H1; } else { joints.elbowF = E1; joints.handF = H1; }
++        }
++      }
++    } else if (f.stage === 'air') {
++      const pvA = (prevArms as any)?.w468 as { th: Record<string, [number, number]>; t0: number } | undefined;
++      let th = pvA?.th;
++      if (!th) {
++        th = {};
++        if ((prevArms as any)?.w468p) {
++          // continue exactly from the pole let-go pose
++          th.N = [W468_N_LG, W468_N_LG - 30 * (Math.PI / 180)];
++          th.F = [W468_F_LG, W468_F_LG - 36 * (Math.PI / 180)];
++        } else {
++          for (const side of ['N', 'F'] as const) {
++            const S = side === 'N' ? joints.shoulderN : joints.shoulderF;
++            const E = side === 'N' ? joints.elbowN : joints.elbowF;
++            const H = side === 'N' ? joints.handN : joints.handF;
++            th[side] = [wrap(Math.atan2(E.y - S.y, E.x - S.x) - downA), wrap(Math.atan2(H.y - E.y, H.x - E.x) - downA)];
++          }
++        }
++        if (prevArms) (prevArms as any).w468 = { th, t0: f.phaseTime };
++      }
++      // air start time of the ramp: the frame the pose was captured
++      const t0 = pvA?.t0 ?? f.phaseTime;
++      const w = Math.max(0, Math.min(1, (f.phaseTime - t0) / W468_RAMP));
++      for (const side of ['N', 'F'] as const) {
++        const S = side === 'N' ? joints.shoulderN : joints.shoulderF;
++        const a = th[side][0] + wrap(W468_TH - th[side][0]) * w;
++        const b = th[side][1] + wrap(W468_PH - th[side][1]) * w;
++        const E1 = { x: S.x + Math.cos(downA + a) * L.upperArm, y: S.y + Math.sin(downA + a) * L.upperArm };
++        const H1 = { x: E1.x + Math.cos(downA + b) * L.foreArm, y: E1.y + Math.sin(downA + b) * L.foreArm };
++        if (side === 'N') { joints.elbowN = E1; joints.handN = H1; } else { joints.elbowF = E1; joints.handF = H1; }
++      }
++    } else {
++      const t = f.stage === 'land' ? f.phaseTime : 1.2;
++      const v = sm((t - 0.45) / 0.40);
++      if (v < 1) {
++        for (const side of ['N', 'F'] as const) {
++          const S = side === 'N' ? joints.shoulderN : joints.shoulderF;
++          const E = side === 'N' ? joints.elbowN : joints.elbowF;
++          const H = side === 'N' ? joints.handN : joints.handF;
++          const e0 = wrap(Math.atan2(E.y - S.y, E.x - S.x) - downA);
++          const f0 = wrap(Math.atan2(H.y - E.y, H.x - E.x) - downA);
++          const a = W468_TH + wrap(e0 - W468_TH) * v;
++          const b = W468_PH + wrap(f0 - W468_PH) * v;
++          const E1 = { x: S.x + Math.cos(downA + a) * L.upperArm, y: S.y + Math.sin(downA + a) * L.upperArm };
++          const H1 = { x: E1.x + Math.cos(downA + b) * L.foreArm, y: E1.y + Math.sin(downA + b) * L.foreArm };
++          if (side === 'N') { joints.elbowN = E1; joints.handN = H1; } else { joints.elbowF = E1; joints.handF = H1; }
++        }
++      }
++    }
++  }
+   const rigOut: Rig = {
+     j: joints,
+     up: trunkUp,

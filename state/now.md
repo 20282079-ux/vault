@@ -1,5 +1,10 @@
 # now
 
+## W.468b (2027-01-01) on wland — NOT LANDED: let-go arm moved (pole last 0.45 s: far -> -80, near -> -145 deg from the down axis), air residual 35/30 deg over 12 frames, land up-and-out to 0.45 then settle. Prototype only; tree = W.464.
+- Works: let-go angles F -80/-78/-73/-78, N -145/-146/-147/-146 on 4.60/4.90/5.50/6.00; pole swing world step <= 12.7 deg/frame; air full pose -115/150 clears on 4.60 (0.011@0.196) and 4.90 (0.023@0.169); seam pose identical, seam world steps are the body fall only (0.038-0.104), arm angle change 0.
+- Fails (VIS pen): pole 4.90 0.101@0.637, 5.50 0.159@0.696, 6.00 0.161@0.708 (far arm long-route swing passes the head; start angle differs per bar); air 5.50 0.059@0.076, 6.00 0.067@0.062 (residual ramp passes the head); land 4.60 0.053@0.833, 5.50 0.039@0.833 (settle blend near its end).
+- Steps: air max 0.138-0.175 sh / 0.149-0.181 el / 0.170-0.215 ha (5.50 hand 0.215 vs base 0.184 worse); land 0.076-0.100 / 0.078-0.101 / 0.091-0.104.
+- Not reached: gate rewrites, suite, strips, plant near arm, push. Patch tmp/W468b_letgo_attempt.patch; probe audit/w468b/probe_letgo.ts; numbers audit/w468b/letgo_measure.txt. drawnheadarm still 196 visible / 263 all-pen; live index-BlQQXcaR.js.
 ## W.468 (2027-01-01) on wland — NOT LANDED: arms up and out prototype (air + land, both arms, drawn owner at the end of buildRig). Land pose HOLDS, air let-go ramp FAILS; seam couples them -> nothing shipped, tree = W.464.
 - Prototype (tmp/W468_arm_upout_attempt.patch, probe audit/w468/probe_arm_upout.ts): both arms upper arm -115 deg from the down axis (pelvis->chest), forearm -145 (bend 150), bones 0.32/0.30; air ramps let-go pose -> up-out over 0.30 s and holds to the seam; land holds it seam..0.45 then blends to the mat pose 0.45-0.85.
 - Land (4.60): visible far pen -0.060..-0.092 (was +0.023..+0.162), near -0.035..-0.057; settle 0.53-0.72 far -0.085..-0.025; 0.88-0.92 far 0.007..0.011 visible (<0.03); steps 0.076/0.078-0.079/0.082-0.084 (W.464 0.074/0.076/0.076). 4.90 same.
