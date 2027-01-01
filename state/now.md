@@ -11,3 +11,5 @@
 ## W.471 PUBLISHED (2027-01-01): main/w120/wland 6d597b5 (ccb4cce..6d597b5), gh-pages 120d500 (index-DITfKi30.js), live verified with cache-buster (bundle 200, 338659 bytes). Push key deleted. OPEN: motioncheck handF 21 cm pole #1163 (8 attempts); gate rewrites not done; full suite/strips not done.
 
 ## W.472 attempt (2026-01-01): motioncheck/landsteps NOT fixed; src/rig.ts restored to 6d597b5 (shipped); no push. Notes audit/w471/NOTES_W472.md. Live index-DITfKi30.js.
+
+## W.472b: grip-pinned far arm tried+rejected (motioncheck still red: the drawn hip midpoint itself shifts 0.2-0.3 m in the pole, 0.16 m/frame through the run->pole seam; pole/air steps worse). src=6d597b5. No push.
