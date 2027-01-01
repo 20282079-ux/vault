@@ -2976,6 +2976,7 @@ type W469State = {
 export interface SolverState { s: W469State | null }
 const solverState: SolverState = { s: null };
 let solverSim: unknown = null;
+let postHandPrev: { t: number; hf: Vec } | null = null;
 let solverPrevStage: string | undefined = undefined;
 export let W469D: unknown = null;
 let W469_ON = true;
@@ -5172,6 +5173,7 @@ export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Ve
   if (f.landPose && (f.stage === 'land' || f.stage === 'done') && f.landPose.joints) {
     const p = f.landPose.joints!;
     for (const k of Object.keys(p) as (keyof Joints)[]) joints[k] = { x: p[k].x, y: p[k].y };
+    (joints as any).handFSource = 'landPose-copy';
   }
   // W.223: the W.100b rig mutant runs AFTER the land pose's copy above (it used
   // to sit before it, so the pose overwrote the mirrored knees and the mutant
@@ -5419,9 +5421,11 @@ export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Ve
     if (f.stage !== 'air' && f.stage !== 'land' && f.stage !== 'done') {
       joints.handN = rate(joints.handN, prevArms?.hn, prevArms?.hnRoot);
       joints.handF = rate(joints.handF, prevArms?.hf, prevArms?.hfRoot);
+      (joints as any).handFSource = 'baseRig:L5421';
     } else if (f.stage === 'land') {
       joints.handN = rate(joints.handN, prevArms?.hn, prevArms?.hnRoot);
       joints.handF = rate(joints.handF, prevArms?.hf, prevArms?.hfRoot);
+      (joints as any).handFSource = 'baseRig:L5424';
     }
     if (prevArms) {
       prevArms.hn = { x: joints.handN.x, y: joints.handN.y };
@@ -5558,6 +5562,7 @@ export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Ve
         const gap = C.RUN_CARRY_GAP + (C.GRIP_GAP - C.RUN_CARRY_GAP) * smoothstep(Math.min(1, Math.max(0, (f.carry - 0.20) / 0.80)));
         const tgt = polePointOn(pth, au - gap / pth.len);
         joints.handF = { x: joints.handF.x + (tgt.x - joints.handF.x) * k, y: joints.handF.y + (tgt.y - joints.handF.y) * k };
+        (joints as any).handFSource = 'baseRig:L5560';
       }
     }
     // W.238: the far shoulder gives the last few centimetres to the 0.44 m
@@ -5614,6 +5619,7 @@ export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Ve
       const lead = { x: 0.524 * lk, y: 0.036 * lk + yb };
       joints.handN = add(joints.handN, lead, 1);
       joints.handF = add(joints.handF, lead, 1);
+      (joints as any).handFSource = 'baseRig:L5616';
     }
     joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, solveMid('N'), f.stage === 'land' ? 0.002 : undefined);
     joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
@@ -5687,6 +5693,7 @@ export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Ve
           const fSeamW = f.phaseTime < 0.02 && seamF?.handF ? { x: seamF.handF.x, y: seamF.handF.y } : null;
           const fStart = landPrevHand?.f ?? fSeamW ?? (seamF?.handF && seamF?.shoulderF ? { x: joints.shoulderF.x + (seamF.handF.x - seamF.shoulderF.x), y: joints.shoulderF.y + (seamF.handF.y - seamF.shoulderF.y) } : undefined);
           joints.handF = rateW(joints.handF, fStart);
+          (joints as any).handFSource = 'baseRig:L5689';
           joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
           // W.402: the near hand starts the landing on the air's last drawn
           // near hand too: the hand-offset table's row 0 sits 0.107 m from it
@@ -5769,6 +5776,7 @@ export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Ve
         if (p) joints.elbowF = add(p, norm(sub(joints.elbowF, p)), 0.12);
       } else if (letGoMutant === 'hand') {
         joints.handF = add(joints.handF, { x: 0, y: 0.02 });
+        (joints as any).handFSource = 'baseRig:L5771';
       }
     }
     // W.259: drawn late-air arm target. Both arms fold from the overhead release
@@ -6510,6 +6518,7 @@ export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Ve
       } else {
         joints.elbowF = el;
         joints.handF = ha;
+        (joints as any).handFSource = 'baseRig:L6512';
       }
     }
   }
@@ -6932,6 +6941,7 @@ export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Ve
         const nhaF = { x: nelF.x + Math.cos(nfF) * L.foreArm, y: nelF.y + Math.sin(nfF) * L.foreArm };
         joints.elbowF = nelF;
         joints.handF = nhaF;
+        (joints as any).handFSource = 'baseRig:L6934';
       }
     }
   }
@@ -7922,6 +7932,13 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
   // cannot move the body (root, hips, chest).
   const jBase = { ...joints };
   const jD: Joints = { ...joints }; // the drawn copy the solver writes; joints itself is never touched
+  (jD as any).handFSource = 'copy:' + ((joints as any).handFSource ?? 'base');
+  const setHandF = (name: string, val: Vec): void => {
+    jD.handF = val;
+    const c = ((jD as any).handFC ?? 0) + 1;
+    (jD as any).handFC = c;
+    (jD as any).handFSource = name + '#' + c;
+  };
   if (drawn && W469_ON && (f.stage === 'run' || f.stage === 'pole' || f.stage === 'air' || f.stage === 'land' || f.stage === 'done')) {
     const C0 = 0.194, C1 = 0.172;
     const D2R = Math.PI / 180;
@@ -8192,7 +8209,7 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
         const E = { x: S.x + Math.cos(wAT) * L.upperArm, y: S.y + Math.sin(wAT) * L.upperArm };
         const Hp = { x: E.x + Math.cos(wBT) * L.foreArm, y: E.y + Math.sin(wBT) * L.foreArm };
         st[sd] = { wu: wAT, wf: wBT, pe: { x: E.x, y: E.y }, ph: { x: Hp.x, y: Hp.y }, ps: { x: S.x, y: S.y } };
-        if (sd === 'N') { jD.elbowN = E; jD.handN = Hp; } else { jD.elbowF = E; jD.handF = Hp; }
+        if (sd === 'N') { jD.elbowN = E; jD.handN = Hp; } else { jD.elbowF = E; setHandF('solver-init', Hp); }
         continue;
       }
       if (holdGrip && seatBlend > 0 && holdE) {
@@ -8222,7 +8239,7 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
         const E = { x: S.x + uxS * aaS - uyS * hhS * holdSg, y: S.y + uyS * aaS + uxS * hhS * holdSg };
         const wA = Math.atan2(E.y - S.y, E.x - S.x);        const wB = Math.atan2(Hp.y - E.y, Hp.x - E.x);
         st[sd] = { wu: wA, wf: wB, pe: { x: E.x, y: E.y }, ph: { x: Hp.x, y: Hp.y }, ps: { x: S.x, y: S.y } };
-        jD.elbowF = E; jD.handF = Hp;
+        jD.elbowF = E; setHandF('seat-path', Hp);
         continue;
       }
       const cap = (f.stage === 'air' ? 13 : 8.8) * D2R;
@@ -8432,8 +8449,47 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
         if (ha === undefined || Math.abs(inter0 - ha) > 2.5) { st.holdA[sd] = inter0; st.holdT[sd] = f.phaseTime; }
       }
       st[sd] = { wu: wA, wf: wB, pe: { x: E.x, y: E.y }, ph: { x: Hp.x, y: Hp.y }, ps: { x: S.x, y: S.y } };
-      if (sd === 'N') { jD.elbowN = E; jD.handN = Hp; } else { jD.elbowF = E; jD.handF = Hp; }
+      if (sd === 'N') { jD.elbowN = E; jD.handN = Hp; } else { jD.elbowF = E; setHandF('solver', Hp); }
     }
+    // W.480: final post-pass on the drawn far hand. The solver's own capped IK
+    // fallback can land with a step above the drawn cap; blend from the last
+    // drawn far hand at 0.094 m and re-solve the elbow with exact bone lengths.
+    if (!postHandPrev || f.time < postHandPrev.t - 1e-6 || f.stage === 'run') postHandPrev = { t: f.time, hf: { ...jD.handF } };
+    if (f.stage === 'land') {
+      const dxh = jD.handF.x - postHandPrev.hf.x, dyh = jD.handF.y - postHandPrev.hf.y;
+      const sh = Math.hypot(dxh, dyh);
+      if (sh > 0.094 + 1e-12) {
+        const q = 0.094 / sh;
+        let Hp2 = { x: postHandPrev.hf.x + dxh * q, y: postHandPrev.hf.y + dyh * q };
+        const S2 = jD.shoulderF;
+        const reach2 = L.upperArm + L.foreArm;
+        const pvH = postHandPrev.hf;
+        // scaled point is out of reach: find the reachable hand exactly 0.094 m
+        // from the last drawn hand, nearest the target (circle intersection)
+        const dSP = Math.hypot(pvH.x - S2.x, pvH.y - S2.y) || 1e-9;
+        if (Math.hypot(Hp2.x - S2.x, Hp2.y - S2.y) > reach2 && dSP <= reach2 + 0.094 && dSP >= Math.abs(reach2 - 0.094)) {
+          const aC = (dSP * dSP + reach2 * reach2 - 0.094 * 0.094) / (2 * dSP);
+          const hC = Math.sqrt(Math.max(0, reach2 * reach2 - aC * aC));
+          const uxP = (pvH.x - S2.x) / dSP, uyP = (pvH.y - S2.y) / dSP;
+          const c1 = { x: S2.x + uxP * aC - uyP * hC, y: S2.y + uyP * aC + uxP * hC };
+          const c2 = { x: S2.x + uxP * aC + uyP * hC, y: S2.y + uyP * aC - uxP * hC };
+          Hp2 = Math.hypot(c1.x - jD.handF.x, c1.y - jD.handF.y) <= Math.hypot(c2.x - jD.handF.x, c2.y - jD.handF.y) ? c1 : c2;
+        }
+        const ddx2 = Hp2.x - S2.x, ddy2 = Hp2.y - S2.y;
+        const fd2 = Math.hypot(ddx2, ddy2) || 1e-9;
+        const ux2 = ddx2 / fd2, uy2 = ddy2 / fd2;
+        const aaRaw = (fd2 * fd2 + L.upperArm * L.upperArm - L.foreArm * L.foreArm) / (2 * fd2);
+        const aa2 = Math.max(0, Math.min(L.upperArm, aaRaw));
+        const hh2 = Math.sqrt(Math.max(0, L.upperArm * L.upperArm - aa2 * aa2));
+        const e1 = { x: S2.x + ux2 * aa2 - uy2 * hh2, y: S2.y + uy2 * aa2 + ux2 * hh2 };
+        const e2 = { x: S2.x + ux2 * aa2 + uy2 * hh2, y: S2.y + uy2 * aa2 - ux2 * hh2 };
+        const E2 = Math.hypot(e1.x - jD.elbowF.x, e1.y - jD.elbowF.y) <= Math.hypot(e2.x - jD.elbowF.x, e2.y - jD.elbowF.y) ? e1 : e2;
+        jD.elbowF = E2;
+        setHandF('post-step', Hp2);
+      }
+    }
+    postHandPrev.t = f.time;
+    postHandPrev.hf = { ...jD.handF };
     state.s = st;
     W469D = { flips: st.flips.slice(-12) };
   }
