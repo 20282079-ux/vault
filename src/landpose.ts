@@ -854,7 +854,8 @@ const PH_F: number[] = [25.42, 19.85, 17.1159, 20.6139, 24.1118, 27.6098, 31.107
 // the bend eases 179.1 -> 170.25 deg (rest chord 0.6178 m, offset -0.593083/
 // -0.172858) by k = 42 (land 0.72). No frozen span.
 const NEAR_T0 = 1 / 60;
-const NEAR_CROSS = 1 / 60 + 10 / 60; // land 0.1833: the one near-elbow side cross (landelbow)
+const NEAR_CROSS = 1 / 60 + 10 / 60;
+const FAR_SLIDE = 0.011; // W.447: far hand slide along the pad (m) over 0.10-0.22, see farAt // land 0.1833: the one near-elbow side cross (landelbow)
 const HXN: number[] = [-0.60312,-0.60872,-0.613172,-0.617024,-0.619076,-0.618778,-0.618174,-0.618747,-0.619242,-0.619015,-0.618134,-0.616066,-0.61329,-0.610061,-0.607387,-0.604804,-0.602484,-0.600512,-0.598913,-0.597696,-0.596793,-0.596178,-0.595812,-0.592303,-0.588407,-0.584166,-0.579589,-0.574706,-0.569581,-0.564289,-0.558969,-0.558785,-0.55857,-0.558333,-0.558081,-0.557824,-0.557572,-0.557334,-0.557119,-0.556935,-0.556793,-0.556701,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668];
 const HYN: number[] = [0.018,0.002,-0.015,0.005,0.018,0.0091,0.0009,-0.0062,-0.01223,-0.03199,-0.04755,-0.06952,-0.09084,-0.11046,-0.12433,-0.13634,-0.14625,-0.15415,-0.16025,-0.16473,-0.16797,-0.17014,-0.17142,-0.183176,-0.195329,-0.207668,-0.22012,-0.232572,-0.244784,-0.256555,-0.267663,-0.267678,-0.267697,-0.267717,-0.267738,-0.26776,-0.267781,-0.267801,-0.26782,-0.267835,-0.267847,-0.267855,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858];
 {
@@ -980,7 +981,21 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         const hx = sh.x + dx;
         let hy = sh.y + dy;
         if (pad && rootX !== undefined) hy = Math.max(hy, pad(hx, rootX) + HAND_R + 0.010);
-        const ha = { x: hx, y: hy };
+        let ha = { x: hx, y: hy };
+        // W.447 (owner): far upper arm 2.1 cm inside the foam at land 0.16. The far elbow
+        // sits below the chord, so the hand slides FAR_SLIDE further along the pad
+        // (chord longer, elbow higher), kept on the pad line, over 0.10-0.22.
+        {
+          const u1 = Math.max(0, Math.min(1, (t - 0.10) / 0.05));
+          const u2 = Math.max(0, Math.min(1, (t - 0.17) / 0.05));
+          const bump = (u1 * u1 * (3 - 2 * u1)) * (1 - u2 * u2 * (3 - 2 * u2));
+          if (bump > 0) {
+            const nx = ha.x + FAR_SLIDE * bump;
+            let ny = ha.y;
+            if (pad && rootX !== undefined) ny = Math.max(ny, pad(nx, rootX) + HAND_R + 0.010);
+            ha = { x: nx, y: ny };
+          }
+        }
         j.handF = ha;
         j.elbowF = solve2(sh, ha, ARM_UP, ARM_LO, -1);
       } else {
