@@ -8,6 +8,11 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.447 (2027-01-01) on wland — far hand slide along the pad (W.445 (b) re-applied): FAR_SLIDE 0.011 -> 0.015 -> 0.019, three commits. Far upper arm 2.1 -> 1.7 cm at land 0.13
+- landpose farAt branch (t <= 0.30): bump 0.10-0.17 up / 0.17-0.22 down, hand x += FAR_SLIDE*bump, y clamped on the pad line. Sweep: 0.011: upperarmf 1.8 cm at 0.13, landelbow PASS, catchshape PASS; 0.015: 1.8 cm, PASS/PASS; 0.019: 1.7 cm at 0.13, landelbow PASS (far 0.55 m forward, bend 126), catchshape PASS; 0.023: landelbow FAIL (1) far hand 0.55, catchshape FAIL far bend DECREASES 127.8 -> 127.4 at 0.20. So 0.019 is the last passing step (hand reach 0.55 and the bend hold stop it).
+- Next per owner: if 0.55 stops it short, raise the far shoulder line 5 mm over 0.13-0.25 (same gates). Do not straighten the chord and do not bend the elbow more.
+- Push: origin URL set to SSH git@github.com:20282079-ux/vault.git; push main/w120/wland; gh-pages rebuilt from dist.
+
 ## W.446 (2027-01-01) on wland — far upper arm at 0.16 tried three ways, all worse overall, reverted to 3b515e3. Nothing shipped.
 - PARKED: "posecheck pad contact 0.14 at land 0.02; a probe built like posecheck (1/120 steps, 60 Hz ticks, buildRig with prevArms and the seam, printing the last six air and first four land ticks) is the next thing to try when the landing work is done".
 - PARKED too: free hand 0.17 m in the air, far calf 0.09, pole toeF 0.427 m.
