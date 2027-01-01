@@ -8,6 +8,10 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.428 (2027-01-01) on wland — FAR3_KH ramp widened to 0.30-0.50; elbowF 6.5@0.32 and 4.6@0.40 -> 3.7@0.37
+- far3 branch now starts at t > 0.30 (was 0.40); FAR3_KX/KH rows 0..10 = 0.30..0.50 linear h -0.096 (the catch's own offset at 0.30) -> 0, step 0.0096/row; the rest of the table unchanged.
+- W428b: settlecheck 4 fails: far calf 0.09 at rest, far hand skin 0.029 at 0.50, elbowN 6.5 at 0.03 (want <=6, back/borderline), elbowF 3.7 at 0.37 (want <=3 after 0.35). landsteps: hands 0.094/0.094, feet 0.066/0.067, worst joint 6.52 (elbowN 0.033), no RED. catchshape PASS.
+
 ## W.427 (2027-01-01) on live build f60a880 — verification started, no code change
 - Full 69-gate run STARTED on the live build (f60a880): OUTDIR=tmp/gres/LIVE69, background log tmp/LIVE69.log; at report time 22/69 files done (through drawnheadarm, alphabetical), posecheck/w178glitch NOT yet reached. rc.txt + per-tool txt in tmp/gres/LIVE69.
 - tmp/pelvis_probe.ts written (pairs readLand(4)/readLand(1) per bar) but its output (tmp/pelvis_live.txt) looks unreliable: 240 Hz rows report 100% drops at 0.021 and 15.8 m/s land max (duplicated rows / wrong row pairing suspected); needs rework before its numbers can be trusted (do not quote it).
