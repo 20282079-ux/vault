@@ -7830,7 +7830,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         let Hp = { x: E.x + Math.cos(downA + bOut) * L.foreArm, y: E.y + Math.sin(downA + bOut) * L.foreArm };
         let bound = bdA === 'clear' || bdB === 'clear' ? 'clear' : 'aim';
         const da = wrap(aOut - pv.a), db = wrap(bOut - pv.b);
-        const eb = bud[0], hb = bud[1];
+        // W.475: in the land the drawn hand's own step is capped at the landsteps limit (0.095 m):
+        // the hand stays on the foam path and the arm absorbs the rest (the elbow budget is unchanged).
+        const eb = bud[0];
+        const hb = Math.min(bud[1], (f.stage === 'land' || f.stage === 'done') ? 0.094 : bud[1]);
         let k = 1;
         for (let j = 0; j < 60; j++) {
           const aa = pv.a + da * k, bb = pv.b + db * k;

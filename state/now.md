@@ -23,3 +23,5 @@
 ## W.474: 0.12 m hand-step budget rule tried+rejected (clearance collapses: pp 0.004-0.030, lg 0.005-0.021 in the let-go; the solver needs >0.12 m per frame at the plant and in the let-go). src=db55178. No push.
 
 ## W.474 PUBLISHED: main/w120/wland 30fb3c1 (drawing layer db55178 + publish record 75c5d27), gh-pages 64a5e3f, live index-BTlSWVZp.js (200, 338773 bytes, cache-buster). Key deleted. OPEN: motioncheck handF 21 cm pole #1163; landsteps hand 0.104; gate rewrites, suite, strips not done.
+
+## W.475: landsteps fixed by the pose (land hand budget 0.094): hand step 0.104 -> 0.094 (cap 0.095), landsteps PASS, drawnheadarm unchanged (1/1/0/0, >0.03 = 0). Gate rewrites (10), suite table and strips NOT done. motioncheck open (21 cm pole #1163) recorded in decisions.md.

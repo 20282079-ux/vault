@@ -735,3 +735,7 @@ is not lowered. motioncheck pops stay at 2.
 
 ## W.471
 - Keep-the-elbow/hand fallback (k < 0.15) when the shoulder step alone exceeds the cap; run/pole margin 0.08 m gives the plant collapse enough lead (4.750/4.767 now clear). Remaining pen > 0 frames = release frames with head-to-shoulder r < 0.194.
+
+## W.475
+- motioncheck OPEN: the far hand moves 14.5 cm in one 1/60 s frame at pole 0.071 s while the hip midpoint moves 7.0 cm (21 cm hip-relative, cap 0.12 m, pole #1163); the one thing that would fix it is the early-drift swing: start the far arm's move in the slow pole 0.35-0.60 s with up to 4 cm of grip slack, spending 0.12 m/frame evenly.
+- W.475: the land phase caps the drawn hand's own step at 0.094 m (landsteps 0.104 -> 0.094, cap 0.095); elbow budget unchanged, head clearance unchanged.
