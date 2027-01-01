@@ -2650,7 +2650,18 @@ export function runHeadPose(ox0: number, oy0: number): { tn: number; th: number;
 //    drawn over the head there: overN = front >= 0, overF = front < 0).
 export const POLE_ORDER_DB = 0.03;
 export const POLE_ORDER_RAMP = 0.02;
-export type PoleOrderState = { tick: number; overN: boolean; overF: boolean };
+// W.463: ONE OCCLUSION OWNER FOR EVERY STAGE. The depth test above now runs in
+// run, air and land too (armOrder), and it carries the minimum dwell: the same
+// arm may not flip over/under the head and back in fewer than ARM_ORDER_DWELL
+// frames (4). In run/air/land the dead band is ARM_ORDER_DB (0.01 m) and the
+// default order for an arm that does not overlap the head is the stage's seed
+// order (the camera-side arm over the head: overN = front >= 0, overF =
+// front < 0), which is exactly the drawing the non-pole stages had before.
+// The pole keeps its dead band (0.03), its ramp (covered length <= 0.02 m)
+// and its own want rule (an arm with no overlap is drawn under the head).
+export const ARM_ORDER_DB = 0.01;
+export const ARM_ORDER_DWELL = 4;
+export type PoleOrderState = { tick: number; stage?: string; overN: boolean; overF: boolean; flipN?: number; flipF?: number; frame?: number };
 export type PoleOrder = {
   tick: number;
   gapN: number; gapF: number; covN: number; covF: number;
@@ -2658,11 +2669,13 @@ export type PoleOrder = {
   wantN: boolean; wantF: boolean;
   overN: boolean; overF: boolean;
   flipN: boolean; flipF: boolean;
+  flipTickN: number; flipTickF: number;
 };
-export function seedPoleOrder(st: PoleOrderState, tick: number, front: number): void {
-  st.tick = tick; st.overN = front >= 0; st.overF = front < 0;
+export function seedPoleOrder(st: PoleOrderState, tick: number, front: number, stage = 'pole'): void {
+  st.tick = tick; st.stage = stage; st.overN = front >= 0; st.overF = front < 0;
+  st.flipN = -1e9; st.flipF = -1e9; st.frame = 0;
 }
-export function poleOrder(st: PoleOrderState, tick: number, j: Joints, fwd: Vec, front: number): PoleOrder {
+export function armOrder(st: PoleOrderState, tick: number, j: Joints, fwd: Vec, front: number, stage: string): PoleOrder {
   const armOf = (sh: Vec, el: Vec, ha: Vec) => {
     let cov = 0, gap = 9;
     for (const [a, b, r0, r1] of [[sh, el, 0.062, 0.048], [el, ha, 0.045, 0.03]] as [Vec, Vec, number, number][]) {
@@ -2686,22 +2699,48 @@ export function poleOrder(st: PoleOrderState, tick: number, j: Joints, fwd: Vec,
   const dHead = dep(j.head);
   const dN = dep({ x: (j.shoulderN.x + j.handN.x) / 2, y: (j.shoulderN.y + j.handN.y) / 2 });
   const dF = dep({ x: (j.shoulderF.x + j.handF.x) / 2, y: (j.shoulderF.y + j.handF.y) / 2 });
-  const want = (gap: number, dA: number, cur: boolean): boolean => {
-    if (gap >= 0) return false;
-    if (dA > dHead + POLE_ORDER_DB) return true;
-    if (dHead > dA + POLE_ORDER_DB) return false;
+  const pole = stage === 'pole';
+  const db = pole ? POLE_ORDER_DB : ARM_ORDER_DB;
+  const defN = front >= 0, defF = front < 0;
+  const want = (gap: number, dA: number, cur: boolean, def: boolean): boolean => {
+    if (gap >= 0) return pole ? false : def;
+    if (dA > dHead + db) return true;
+    if (dHead > dA + db) return false;
     return cur;
   };
-  const wantN = want(nA.gap, dN, st.overN);
-  const wantF = want(fA.gap, dF, st.overF);
+  const wantN = want(nA.gap, dN, st.overN, defN);
+  const wantF = want(fA.gap, dF, st.overF, defF);
   let flipN = false, flipF = false;
-  const newTick = tick !== st.tick;
-  if (newTick) {
-    if (wantN !== st.overN && nA.cov <= POLE_ORDER_RAMP) { st.overN = wantN; flipN = true; }
-    if (wantF !== st.overF && fA.cov <= POLE_ORDER_RAMP) { st.overF = wantF; flipF = true; }
+  const newStage = st.stage !== stage;
+  if (newStage) {
+    // stage start: the default order for the stage (the camera-side arm over
+    // the head) replaces the previous stage's state, as a flip that obeys the
+    // dwell; the stage's own want rule starts on the next tick
+    if (st.frame === undefined) st.frame = 0;
+    if (st.flipN === undefined) st.flipN = -1e9;
+    if (st.flipF === undefined) st.flipF = -1e9;
+    st.frame++;
+    if (defN !== st.overN && st.frame - (st.flipN as number) >= ARM_ORDER_DWELL) { st.overN = defN; st.flipN = st.frame; flipN = true; }
+    if (defF !== st.overF && st.frame - (st.flipF as number) >= ARM_ORDER_DWELL) { st.overF = defF; st.flipF = st.frame; flipF = true; }
+    st.stage = stage; st.tick = tick;
+  } else if (tick !== st.tick) {
+    if (st.frame === undefined) st.frame = 0;
+    if (st.flipN === undefined) st.flipN = -1e9;
+    if (st.flipF === undefined) st.flipF = -1e9;
+    st.frame++;
+    const dwellN = st.frame - (st.flipN as number) >= ARM_ORDER_DWELL;
+    const dwellF = st.frame - (st.flipF as number) >= ARM_ORDER_DWELL;
+    if (wantN !== st.overN && (!pole || nA.cov <= POLE_ORDER_RAMP) && dwellN) { st.overN = wantN; flipN = true; st.flipN = st.frame; }
+    if (wantF !== st.overF && (!pole || fA.cov <= POLE_ORDER_RAMP) && dwellF) { st.overF = wantF; flipF = true; st.flipF = st.frame; }
     st.tick = tick;
   }
-  return { tick, gapN: nA.gap, gapF: fA.gap, covN: nA.cov, covF: fA.cov, dHead, dN, dF, wantN, wantF, overN: st.overN, overF: st.overF, flipN, flipF };
+  return { tick, gapN: nA.gap, gapF: fA.gap, covN: nA.cov, covF: fA.cov, dHead, dN, dF, wantN, wantF, overN: st.overN, overF: st.overF, flipN, flipF, flipTickN: st.flipN as number, flipTickF: st.flipF as number };
+}
+export function poleOrder(st: PoleOrderState, tick: number, j: Joints, fwd: Vec, front: number): PoleOrder {
+  const hadStage = st.stage !== undefined;
+  if (!hadStage) seedPoleOrder(st, -1, front, 'pole');
+  const r = armOrder(st, tick, j, fwd, front, 'pole');
+  return r;
 }
 
 export function resetDrawLimit(): void {

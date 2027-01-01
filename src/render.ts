@@ -3,7 +3,7 @@
 
 import { C, type Frame, type Vec, clamp, lerp, matSurfaceAt, matDentProfile, MAT_DENT_MAX } from './sim';
 import { polePath, polePointOn, poleTop } from './pole';
-import { buildRig, L, type Rig, LIMB , bendBy, poleOrder, seedPoleOrder, type PoleOrderState } from './rig';
+import { buildRig, L, type Rig, LIMB , bendBy, armOrder, type PoleOrderState, type PoleOrder } from './rig';
 
 export interface Cam {
   x: number;
@@ -111,6 +111,10 @@ export class Renderer {
    *  modelled, 0 edge-on, -1 the far side); drives the body's shading sweep */
   private side = 1;
   private poleOrd: PoleOrderState = { tick: -1, overN: false, overF: false };
+  /** W.463: the arm order used on the last drawn frame (tools/drawnheadarm.ts reads it). */
+  lastArmOrder: PoleOrder | null = null;
+  /** W.463: which arms were actually drawn AFTER the head on the last drawn frame. */
+  lastDrawnOver: { N: boolean; F: boolean } = { N: false, F: false };
   // the last drawn elbows, so the arm IK keeps the elbow on its side from frame
   // to frame instead of flipping when the shoulder->hand chord crosses an axis
   /** W.94: the last frame before the current stage (the seam walk's source). */
@@ -1192,36 +1196,45 @@ export class Renderer {
     // past edge-on: at that moment both sides sit at the same depth, so the
     // hand-over is not visible (and the colours meet on the same mid tone)
     const last = this.side >= 0;
-    // w277-c pass 10: the pole-stage order comes from depth (rig.poleOrder):
-    // an arm whose drawn capsule overlaps the drawn head disc and is nearer
-    // the camera along the view axis is drawn AFTER the head; the other is
-    // drawn under it. Outside the pole the near arm is drawn over the head and
-    // that order seeds the pole's state.
-    const ord = f.stage === 'pole' ? poleOrder(this.poleOrd, Math.floor(f.phaseTime * 60 + 1e-6), rig.j, rig.fwd, rig.front) : null;
-    const over = (near: boolean): boolean => (ord ? (near ? ord.overN : ord.overF) : false);
+    // W.463: ONE occlusion owner for every stage (rig.armOrder): an arm that
+    // overlaps the head disc and is nearer the camera along the view axis is
+    // drawn AFTER the head; the other is drawn under it. The pole keeps its
+    // dead band, ramp and want rule; run, air and land use a 0.01 m dead band
+    // and the stage's seed order when there is no overlap. The same helper is
+    // called by tools/drawnheadarm.ts, so the gate counts what is drawn.
+    const ord = armOrder(this.poleOrd, Math.floor(f.phaseTime * 60 + 1e-6), rig.j, rig.fwd, rig.front, f.stage);
+    this.lastArmOrder = ord;
+    const over = (near: boolean): boolean => (near ? ord.overN : ord.overF);
+    // W.463: three layers per arm. 0 = under the torso (the arm's base layer
+    // when it is the far-from-camera arm, and the pole's "under" as before);
+    // 1 = over the torso but under the hair/head (a camera-side arm in run,
+    // air or land that the depth order puts behind the head -- it must not
+    // jump behind the torso); 2 = over the head.
+    const lateFar = f.stage === 'pole' && f.phaseTime > 0.48 && f.phaseTime < 0.82;
+    const layer = (near: boolean): number => {
+      if (f.stage === 'pole') return over(near) || (lateFar && !near) ? 2 : 0;
+      if (over(near)) return 2;
+      return near === last ? 1 : 0;
+    };
+    const lvF = layer(!last), lvN = layer(last);
     this.drawLeg(f, rig, !last);
-    if (!over(!last)) this.drawArm(f, rig, !last);
+    if (lvF === 0) this.drawArm(f, rig, !last);
+    // the pole keeps its own under-layer exactly: only the !last arm is drawn
+    // before the torso there (the `last` arm is drawn only when over the head)
+    if (lvN === 0 && f.stage !== 'pole') this.drawArm(f, rig, last);
     this.drawTorso(f, rig);
     this.drawLeg(f, rig, last);
     this.drawShorts(rig, last);
-    if (f.stage === 'pole') {
-      // W.289: the far arm's late-swing forearm runs down the shaft across the
-      // torso; if the pole draw order hid it under the torso it read as a short
-      // stump. W.291: the upper far arm also crosses the head at the top of the
-      // swing (pole 4.90 t 0.65, 5.50 t 0.75; elbow 0.29 / 0.49 m from the
-      // chest, already outside the torso outline), so the late-swing redraw
-      // goes over the head and hair too and the whole arm reads outside.
-      const lateFar = f.phaseTime > 0.48 && f.phaseTime < 0.82;
-      this.drawHair(f, rig);
-      this.drawHead(f, rig, true);
-      if (over(last)) this.drawArm(f, rig, last);
-      if (over(!last) || lateFar) this.drawArm(f, rig, !last);
-    } else {
-      seedPoleOrder(this.poleOrd, -1, rig.front);
-      this.drawHair(f, rig);
-      this.drawHead(f, rig, true);
-      this.drawArm(f, rig, last);
-    }
+    if (lvF === 1) this.drawArm(f, rig, !last);
+    if (lvN === 1) this.drawArm(f, rig, last);
+    this.drawHair(f, rig);
+    this.drawHead(f, rig, true);
+    if (lvF === 2) this.drawArm(f, rig, !last);
+    if (lvN === 2) this.drawArm(f, rig, last);
+    this.lastDrawnOver = {
+      N: (last ? lvN : lvF) === 2,
+      F: (last ? lvF : lvN) === 2,
+    };
     ctx.restore();
     void ex;
   }
