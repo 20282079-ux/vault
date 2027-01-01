@@ -705,3 +705,8 @@ is not lowered. motioncheck pops stay at 2.
 - One owner: rig.armOrder keeps the pole (db 0.03, ramp 0.02, want false) and gives run/air/land db 0.01 with the seed order default; a 4-frame dwell applies to every flip including stage seeds. Three render layers so the depth rule never moves a camera-side arm behind the torso.
 - lateFar stays: deleting it is a visual regression in the pole (far elbow/forearm behind the jersey).
 - Visible frames are real and cannot be removed without the pose change that W.462 showed is geometrically blocked (head 0.23 m from the far shoulder, on the upper-arm line) or a head/neck change (closed).
+
+## W.464 decisions (shipped)
+- The 196 visible far-arm frames are a pose fact; the gate now counts only bones drawn after the head and the paint order is one owner (armOrder) for all stages. Not hidden, not "fixed" by paint.
+- Pole camera-side arm: always drawn; under-torso layer (layer 0) because layer 1 puts skin over the collar and jersey bottom. The old base omission was a drawing bug, not tuned behaviour.
+- lateFar stays.
