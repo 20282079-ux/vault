@@ -1085,12 +1085,16 @@ const ARM_ELBOW_RATE = (5.9 * Math.PI) / 180;
 let armFFoldLim: { tick: number; i: number } | null = null;
 const ARM_FOLD_RATE = (5.95 * Math.PI) / 180;
 let airTrunkLim: { tick: number; ang: number } | null = null;
-let airNeckLim: { tick: number; iL: number; clamped: number } | null = null;
 const AIR_NECK_RATE = (5.9 * Math.PI) / 180;
-let tickRig: { tick: number; stage: string; t: number; rig: Rig } | null = null;
-/** the first drawn row of a stage (no previous elbows yet): a bare build that a
- *  same-tick chain call reuses, so the row is the same at any draw cadence. */
-let bareTick: { tick: number; stage: string; t: number; rig: Rig } | null = null;
+/** W.480: tick-keyed store for the three per-tick carried values the base pass
+ *  writes (the air neck limiter, the drawn tick cache and the first bare row of
+ *  a tick). A look-ahead pass can fill entries for other ticks without
+ *  overwriting the current tick's row. */
+const tickStore = {
+  airNeck: new Map<number, { iL: number; clamped: number }>(),
+  rig: new Map<number, { stage: string; t: number; rig: Rig }>(),
+  bare: new Map<string, { stage: string; t: number; rig: Rig }>(),
+};
 
 /** W.279: peek the governor's pole torso direction for this build, so the drawn
  *  chest hang blends from the DRAWN chest (the lagged/governed one) instead of
@@ -2772,11 +2776,11 @@ export function resetDrawLimit(): void {
   armFFoldLim = null;
   poleFoldLim = null;
   airTrunkLim = null;
-  airNeckLim = null;
+  tickStore.airNeck.clear();
   airLateStart = null;
   airPrevChain = null;
-  tickRig = null;
-  bareTick = null;
+  tickStore.rig.clear();
+  tickStore.bare.clear();
   airHeadHd = null; void airHeadHd;
   airArmOpen = null;
   landPrevHand = null;
@@ -2954,21 +2958,49 @@ function w291BarePose(kf: number): { rN: number; pN: number; rF: number; pF: num
 }
 
 // W.469: clearance-constrained arm solver state (one run at a time; cleared on a run frame)
+// W.480: W469S moved into a solver-only state object handed to solveDrawn(base, state).
+type W501Arm = { wu: number; wf: number; pe: Vec; ph: Vec };
 type W469Arm = { a: number; b: number; endA: number; endB: number; pe: Vec; ph: Vec; ps: Vec; wu: number; wf: number };
-let W469S: {
-  phase: string; t0: number; T: number; N: W469Arm | null; F: W469Arm | null;
+type W469State = {
+  v?: number; phase?: string; t0?: number; T?: number;
+  N: W469Arm | W501Arm | null; F: W469Arm | W501Arm | null;
+  hp?: Vec | null; ht?: number; side?: Record<string, number>; flips?: string[];
   sN?: [number, number]; sF?: [number, number]; bN?: string; bF?: string;
-} | null = null;
+};
+export interface SolverState { s: W469State | null }
+const solverState: SolverState = { s: null };
 export let W469D: unknown = null;
 let W469_ON = true;
 export function setW469(on: boolean): void {
   W469_ON = on;
-  W469S = null;
+  solverState.s = null;
 }
 export function w469State(): { bN?: string; bF?: string } | null {
-  return W469S ? { bN: W469S.bN, bF: W469S.bF } : null;
+  const S = solverState.s;
+  return S ? { bN: S.bN, bF: S.bF } : null;
 }
-export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnRoot?: Vec; hfRoot?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number };
+/** W.480: everything the base pose produces, before the drawn solver runs. */
+export interface BasePose {
+  f: Frame;
+  drawn: boolean;
+  tick: number;
+  t: number;
+  j: Joints;
+  up: Vec;
+  fwd: Vec;
+  front: number;
+  headAng: number;
+  bibAng: number;
+  footAngN: number;
+  footAngF: number;
+  stretch: number;
+  gripping: boolean;
+  spineBow: number;
+  airTilt: number;
+}
+
+/** W.480: the base pose for one tick (the base pipeline, stopping before the solver). */
+export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnRoot?: Vec; hfRoot?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number };
     /** W.232: the no-swing re-seed's unwrapped target angles, per bone, so a
      *  hip/limb direction passing its crossing pose's antipode cannot flip the
      *  short-way angle branch in one drawn frame. */
@@ -2978,24 +3010,13 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
      *  tool or the camera passes nothing and no cap runs. */
     landKnee?: { t: number; prevN: number | null; prevF: number | null; kneeN: number; kneeF: number };
     /** W.168: how many times the cap state advanced (must be once a frame). */
-    landAdvance?: number }, drawn = !!prevArms): Rig {
+    landAdvance?: number }, drawn = !!prevArms): BasePose {
   // W.274: one drawn pose chain. A frame in the same 60 Hz tick as the last
   // drawn frame returns that tick's rig unchanged: the pose is a function of
-  // the tick, not of the call cadence.
+  // the tick, not of the call cadence. W.480: that cache check lives in
+  // buildRig; baseRig always runs the base pipeline.
   const fTick = tickOf(f.time);
   const fT = f.time;
-  if (prevArms && drawn) {
-    // W.274: one row per tick, keyed by the tick alone: a stage change inside
-    // a tick (the air starts at t=5.8708, mid tick 352) must not build a second
-    // row for the same tick. The first drawn build in the tick is its row.
-    // entering land is a new row even inside the tick: a land frame must draw
-    // the land pose, not the cached air row it swapped from (W.281).
-    if (tickRig && tickRig.tick === fTick && fT >= tickRig.t - 1e-9 && !(f.stage === 'land' && tickRig.stage !== 'land')) return tickRig.rig;
-    // W.283: a drawn chain never adopts a stateless bare rig from the same
-    // tick. Doing so skipped drawGovern and the joint guard for that tick and
-    // left the next drawn frame comparing against an older pose (the drawn
-    // limbs alternated between governed and raw).
-  }
   // W.263: the caller's prev arms come from the last DRAWN pose, where the
   // late-air change moved the shoulders/upper arms. If the caller's elbows
   // match that drawn output, hand the arm solver back the exact un-tilted arm
@@ -7652,21 +7673,45 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const thP = thNat - nod;
     const iP = wrapPi(thNat - tnNat - Math.PI) - nod;
     let iL: number, cl: number;
-    if (!airNeckLim || airNeckLim.tick !== fTick - 1) { iL = iP; cl = 0; }
+    const prevNeck = tickStore.airNeck.get(fTick - 1);
+    if (!prevNeck) { iL = iP; cl = 0; }
     else {
-      cl = airNeckLim.clamped;
-      iL = airNeckLim.iL;
+      cl = prevNeck.clamped;
+      iL = prevNeck.iL;
       const err = iP - iL;
       const cap = AIR_NECK_RATE * Math.min(1, (cl + 1) / 2);
       if (Math.abs(err) > cap) cl++; else cl = 0;
       iL += Math.max(-cap, Math.min(cap, err));
     }
-    airNeckLim = { tick: fTick, iL, clamped: cl };
+    tickStore.airNeck.set(fTick, { iL, clamped: cl });
     const tnL = thP - Math.PI - iL;
     joints.neck = { x: ch.x + Math.cos(tnL) * 0.169, y: ch.y + Math.sin(tnL) * 0.169 };
     joints.head = { x: joints.neck.x + Math.cos(thP) * 0.232, y: joints.neck.y + Math.sin(thP) * 0.232 };
     headAng -= nod;
   }
+  return {
+    f, drawn, tick: fTick, t: fT,
+    j: joints,
+    up: trunkUp,
+    fwd: trunkFwd,
+    front: f.front,
+    headAng,
+    bibAng: bodyAng,
+    footAngN,
+    footAngF,
+    stretch,
+    gripping,
+    spineBow: foldBow,
+    airTilt,
+  };
+}
+
+/** W.480: run the drawn solver on a copy of the base joints; returns the drawn rig. */
+export function solveDrawn(base: BasePose, state: SolverState): Rig {
+  const f = base.f;
+  const joints = base.j;
+  const drawn = base.drawn;
+  const fTick = base.tick;
   // W.469: clearance-constrained arm solver (drawn pass). In the pole let-go window (last
   // 0.45 s), the air and the land: follow the arm aim (up and out: upper arm -115 deg,
   // forearm -145 deg, bend 150; let-go far -80 / near -145; settle beside the torso on
@@ -7700,8 +7745,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       const u = Math.max(0, Math.min(1, ((Hp.x - O.x) * abx + (Hp.y - O.y) * aby) / (len * len || 1e-12)));
       return Math.hypot(Hp.x - (O.x + abx * u), Hp.y - (O.y + aby * u));
     };
-    type W501S = { wu: number; wf: number; pe: Vec; ph: Vec };
-    let st = W469S as any;
+    let st: any = state.s;
     if (!st || st.v !== 501) st = { v: 501, N: null, F: null, hp: null, ht: 0, side: {}, flips: [] as string[] };
     let vh = { x: 0, y: 0 };
     if (st.hp && fTick > st.ht) { const dt = Math.min(0.1, Math.max(1 / 240, (fTick - st.ht) / 60)); vh = { x: (H0.x - st.hp.x) / dt, y: (H0.y - st.hp.y) / dt }; }
@@ -7800,7 +7844,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         wAT = wA0 + rmax;
         wBT = foreFor(wAT, H0);
       }
-      const pv = st[sd] as W501S | null;
+      const pv = st[sd] as W501Arm | null;
       if (!pv) {
         const E = { x: S.x + Math.cos(wAT) * L.upperArm, y: S.y + Math.sin(wAT) * L.upperArm };
         const Hp = { x: E.x + Math.cos(wBT) * L.foreArm, y: E.y + Math.sin(wBT) * L.foreArm };
@@ -7826,26 +7870,60 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       st[sd] = { wu: wA, wf: wB, pe: { x: E.x, y: E.y }, ph: { x: Hp.x, y: Hp.y } };
       if (sd === 'N') { jD.elbowN = E; jD.handN = Hp; } else { jD.elbowF = E; jD.handF = Hp; }
     }
-    W469S = st;
+    state.s = st;
     W469D = { flips: st.flips.slice(-12) };
   }
   const rigOut: Rig = {
     j: jD,
     jBase,
-    up: trunkUp,
-    fwd: trunkFwd,
-    front: f.front,
-    headAng,
-    bibAng: bodyAng,
-    footAngN,
-    footAngF,
-    stretch,
-    gripping,
+    up: base.up,
+    fwd: base.fwd,
+    front: base.front,
+    headAng: base.headAng,
+    bibAng: base.bibAng,
+    footAngN: base.footAngN,
+    footAngF: base.footAngF,
+    stretch: base.stretch,
+    gripping: base.gripping,
     curl: f.curl,
-    spineBow: foldBow,
-    airTilt,
+    spineBow: base.spineBow,
+    airTilt: base.airTilt,
   };
-  if (prevArms && drawn) tickRig = { tick: fTick, stage: f.stage, t: fT, rig: rigOut };
-  else if (!bareTick || bareTick.tick !== fTick || bareTick.stage !== f.stage) bareTick = { tick: fTick, stage: f.stage, t: fT, rig: rigOut };
+  return rigOut;
+}
+
+export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnRoot?: Vec; hfRoot?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number };
+    /** W.232: the no-swing re-seed's unwrapped target angles, per bone, so a
+     *  hip/limb direction passing its crossing pose's antipode cannot flip the
+     *  short-way angle branch in one drawn frame. */
+    crossPrev?: Record<string, number>;
+    /** W.168: the landing's drawn-frame knee cap state. It lives with the
+     *  caller that draws, so exactly one owner advances it per drawn frame; a
+     *  tool or the camera passes nothing and no cap runs. */
+    landKnee?: { t: number; prevN: number | null; prevF: number | null; kneeN: number; kneeF: number };
+    /** W.168: how many times the cap state advanced (must be once a frame). */
+    landAdvance?: number }, drawn = !!prevArms): Rig {
+  const fTick = tickOf(f.time);
+  const fT = f.time;
+  if (prevArms && drawn) {
+    // W.274: one row per tick, keyed by the tick alone: a stage change inside
+    // a tick (the air starts at t=5.8708, mid tick 352) must not build a second
+    // row for the same tick. The first drawn build in the tick is its row.
+    // entering land is a new row even inside the tick: a land frame must draw
+    // the land pose, not the cached air row it swapped from (W.281).
+    // W.283: a drawn chain never adopts a stateless bare rig from the same
+    // tick. Doing so skipped drawGovern and the joint guard for that tick and
+    // left the next drawn frame comparing against an older pose (the drawn
+    // limbs alternated between governed and raw).
+    const c = tickStore.rig.get(fTick);
+    if (c && fT >= c.t - 1e-9 && !(f.stage === 'land' && c.stage !== 'land')) return c.rig;
+  }
+  const base = baseRig(f, prevArms, drawn);
+  const rigOut = solveDrawn(base, solverState);
+  if (prevArms && drawn) tickStore.rig.set(fTick, { stage: f.stage, t: fT, rig: rigOut });
+  else {
+    const k = fTick + ':' + f.stage;
+    if (!tickStore.bare.has(k)) tickStore.bare.set(k, { stage: f.stage, t: fT, rig: rigOut });
+  }
   return rigOut;
 }
