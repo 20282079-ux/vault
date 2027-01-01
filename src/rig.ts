@@ -5376,24 +5376,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
             const el = { x: sN.x + Math.cos(th) * L.upperArm, y: sN.y + Math.sin(th) * L.upperArm };
             return { th, ps, el, ha: { x: el.x + Math.cos(ps) * L.foreArm, y: el.y + Math.sin(ps) * L.foreArm } };
           };
-          const b0 = Math.abs(wrapPi(ps0 - th0));
-          const fits = (k: number): boolean => {
-            const q = poseAt(k);
-            if (Math.abs(dTh * k) > lim || Math.abs(dPs * k) > lim) return false;
-            if (Math.abs(Math.abs(wrapPi(ps0 - th0 + (dPs - dTh) * k)) - b0) > lim) return false;
-            return Math.hypot(q.ha.x - landPrevHand!.n.x, q.ha.y - landPrevHand!.n.y) <= capN;
-          };
-          let kk = 1;
-          if (!fits(1)) {
-            let lo = 0, hi = 1;
-            for (let it = 0; it < 30; it++) {
-              const mid = (lo + hi) / 2;
-              if (fits(mid)) lo = mid;
-              else hi = mid;
-            }
-            kk = lo;
-          }
-          const q = poseAt(kk);
+          // W.425 (owner): the join is TIME-SCHEDULED, not per-frame limited:
+          // weight 0 at the seam -> 1 by land 0.05 (smoothstep on phaseTime),
+          // used as k in poseAt. The old kk search (5.9 deg/row) left the
+          // drawn hand up at the seam arm's height (0.055..0.106 m above the
+          // shoulder at 0.033..0.083). From 0.05 the near arm is the authored
+          // schedule (hand 1-3 cm from the shoulder).
+          const uJ = Math.max(0, Math.min(1, f.phaseTime / 0.05)); void capN; void lim;
+          const kJoin = uJ * uJ * (3 - 2 * uJ);
+          const q = poseAt(kJoin);
           joints.elbowN = q.el;
           joints.handN = q.ha;
         }
@@ -5426,6 +5417,28 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           if (nStart) {
             joints.handN = rateW(joints.handN, nStart);
             joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
+          }
+        }
+        // W.425 (owner): HARD STOP: before land 0.15 the drawn near hand is
+        // never more than 0.04 m above its shoulder; if it is, rotate the whole
+        // arm about the shoulder down to the limit (bone lengths and elbow bend
+        // exact; the elbow rotates with it).
+        if (f.phaseTime < 0.15) {
+          const sN2 = joints.shoulderN;
+          const h2 = joints.handN;
+          const limY = sN2.y + 0.04;
+          if (h2.y > limY) {
+            const r = Math.hypot(h2.x - sN2.x, h2.y - sN2.y) || 1;
+            const aNow = Math.atan2(h2.y - sN2.y, h2.x - sN2.x);
+            const sv = Math.max(-1, Math.min(1, (limY - sN2.y) / r));
+            const aT = Math.cos(aNow) >= 0 ? Math.asin(sv) : Math.PI - Math.asin(sv);
+            let da = aT - aNow;
+            while (da > Math.PI) da -= 2 * Math.PI;
+            while (da < -Math.PI) da += 2 * Math.PI;
+            const cs = Math.cos(da), sn = Math.sin(da);
+            const rot = (p: Vec): Vec => ({ x: sN2.x + (p.x - sN2.x) * cs - (p.y - sN2.y) * sn, y: sN2.y + (p.x - sN2.x) * sn + (p.y - sN2.y) * cs });
+            joints.handN = rot(h2);
+            joints.elbowN = rot(joints.elbowN);
           }
         }
         landPrevHand = { t: f.time, n: { x: joints.handN.x, y: joints.handN.y }, f: { x: joints.handF.x, y: joints.handF.y }, eN: { x: joints.elbowN.x, y: joints.elbowN.y } };
