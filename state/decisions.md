@@ -714,3 +714,6 @@ is not lowered. motioncheck pops stay at 2.
 ## W.465 (no change)
 - Lever 1 cannot reach 0.194 m in the land: the far hand's seat chord (0.588 m) limits the arm swing to 18 deg; the mirror elbow breaks catchshape/landelbow (above shoulder, side +1); folding breaks the far bend >= 100 deg rule or the elbow-above-foam rule.
 - Fourth path candidate measured: far shoulder lift 0.07-0.12 m (angle ~105-110 deg) clears the land with the seat hand and the elbow rules. Not built this turn.
+
+## W.466 (no change)
+- Far shoulder girdle offset is not the fourth path: the chest->shoulderF bone is 0.169 m, so the shoulder circle caps the lift at 0.17 m, while the seat-hand land needs 0.20-0.50 m (and even free-hand on-circle poses are infeasible at 4.6 0.25-0.28, 5.5 0.28, 6.0 0.60). The real lever left is the far HAND path in land 0.09-0.30.

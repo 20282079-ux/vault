@@ -1,0 +1,28 @@
+bar 4.6 land 0.150 pen0 0.050 R 0.169 sh(5.93,0.719) chest(5.76,0.707) h0(6.482,0.700): S angle -15 deg S(5.92,0.663) hand move (0.00,0.00) chord 0.561 pen 0.025
+bar 4.6 land 0.200 pen0 0.075 R 0.169 sh(5.92,0.707) chest(5.75,0.699) h0(6.472,0.673): S angle 41 deg S(5.87,0.810) hand move (-0.11,-0.10) chord 0.544 pen 0.029
+bar 4.6 land 0.250 pen0 0.100 R 0.169 sh(5.92,0.704) chest(5.75,0.697) h0(6.478,0.640): NONE on the shoulder circle
+bar 4.6 land 0.283 pen0 0.132 R 0.169 sh(5.92,0.702) chest(5.75,0.696) h0(6.490,0.637): NONE on the shoulder circle
+bar 4.6 land 0.350 pen0 0.140 R 0.169 sh(5.92,0.698) chest(5.75,0.694) h0(6.513,0.645): S angle 40 deg S(5.88,0.802) hand move (-0.03,0.08) chord 0.615 pen 0.025
+bar 4.6 land 0.450 pen0 0.136 R 0.169 sh(5.92,0.698) chest(5.75,0.694) h0(6.528,0.657): S angle 54 deg S(5.85,0.830) hand move (-0.07,0.10) chord 0.615 pen 0.029
+bar 4.6 land 0.600 pen0 0.098 R 0.169 sh(5.92,0.698) chest(5.75,0.694) h0(6.536,0.663): NONE on the shoulder circle
+bar 4.9 land 0.150 pen0 0.049 R 0.169 sh(6.00,0.837) chest(5.83,0.827) h0(6.552,0.835): S angle -15 deg S(5.99,0.783) hand move (0.03,-0.05) chord 0.590 pen 0.029
+bar 4.9 land 0.200 pen0 0.079 R 0.169 sh(5.99,0.825) chest(5.82,0.819) h0(6.541,0.808): S angle -19 deg S(5.98,0.764) hand move (-0.00,-0.05) chord 0.560 pen 0.029
+bar 4.9 land 0.250 pen0 0.104 R 0.169 sh(5.99,0.822) chest(5.82,0.817) h0(6.547,0.778): S angle -19 deg S(5.98,0.762) hand move (-0.05,-0.04) chord 0.521 pen 0.028
+bar 4.9 land 0.283 pen0 0.128 R 0.169 sh(5.99,0.820) chest(5.82,0.816) h0(6.558,0.755): S angle -19 deg S(5.98,0.761) hand move (-0.08,-0.05) chord 0.503 pen 0.029
+bar 4.9 land 0.350 pen0 0.161 R 0.169 sh(5.99,0.816) chest(5.82,0.814) h0(6.564,0.654): S angle 15 deg S(5.98,0.857) hand move (-0.17,-0.05) chord 0.481 pen 0.027
+bar 4.9 land 0.450 pen0 0.084 R 0.169 sh(5.99,0.816) chest(5.82,0.814) h0(6.576,0.638): S angle 30 deg S(5.96,0.898) hand move (-0.03,0.06) chord 0.615 pen 0.028
+bar 4.9 land 0.600 pen0 -0.002 R 0.169 sh(5.99,0.816) chest(5.82,0.814) h0(6.582,0.642): S angle 0 deg S(5.99,0.814) hand move (-0.00,0.00) chord 0.613 pen 0.025
+bar 5.5 land 0.150 pen0 0.032 R 0.169 sh(6.41,0.738) chest(6.24,0.726) h0(6.959,0.735): S angle -4 deg S(6.41,0.715) hand move (-0.00,0.00) chord 0.550 pen 0.019
+bar 5.5 land 0.200 pen0 0.074 R 0.169 sh(6.39,0.725) chest(6.22,0.718) h0(6.948,0.709): S angle 29 deg S(6.37,0.800) hand move (-0.10,-0.03) chord 0.496 pen 0.030
+bar 5.5 land 0.250 pen0 0.105 R 0.169 sh(6.39,0.723) chest(6.22,0.717) h0(6.954,0.679): S angle 114 deg S(6.16,0.871) hand move (-0.35,-0.12) chord 0.549 pen 0.030
+bar 5.5 land 0.283 pen0 0.130 R 0.169 sh(6.39,0.721) chest(6.23,0.715) h0(6.965,0.658): NONE on the shoulder circle
+bar 5.5 land 0.350 pen0 0.138 R 0.169 sh(6.39,0.717) chest(6.23,0.713) h0(6.988,0.652): S angle 34 deg S(6.37,0.807) hand move (-0.01,0.08) chord 0.615 pen 0.028
+bar 5.5 land 0.450 pen0 0.119 R 0.169 sh(6.39,0.717) chest(6.23,0.713) h0(7.005,0.655): S angle 39 deg S(6.36,0.819) hand move (-0.04,0.09) chord 0.615 pen 0.029
+bar 5.5 land 0.600 pen0 0.082 R 0.169 sh(6.39,0.717) chest(6.23,0.713) h0(7.011,0.660): NONE on the shoulder circle
+bar 6 land 0.150 pen0 0.031 R 0.169 sh(6.43,0.759) chest(6.26,0.748) h0(6.979,0.758): S angle -19 deg S(6.42,0.693) hand move (-0.00,0.00) chord 0.564 pen -0.003
+bar 6 land 0.200 pen0 0.073 R 0.169 sh(6.41,0.747) chest(6.25,0.740) h0(6.969,0.732): S angle -20 deg S(6.40,0.682) hand move (-0.01,-0.01) chord 0.551 pen 0.029
+bar 6 land 0.250 pen0 0.106 R 0.169 sh(6.41,0.744) chest(6.25,0.738) h0(6.974,0.703): S angle 29 deg S(6.39,0.820) hand move (-0.11,-0.10) chord 0.518 pen 0.029
+bar 6 land 0.283 pen0 0.130 R 0.169 sh(6.41,0.742) chest(6.25,0.737) h0(6.985,0.681): S angle 111 deg S(6.18,0.895) hand move (-0.37,-0.12) chord 0.547 pen 0.030
+bar 6 land 0.350 pen0 0.136 R 0.169 sh(6.41,0.738) chest(6.25,0.734) h0(7.007,0.656): S angle 45 deg S(6.37,0.854) hand move (-0.04,0.06) chord 0.615 pen 0.029
+bar 6 land 0.450 pen0 0.100 R 0.169 sh(6.41,0.738) chest(6.25,0.734) h0(7.024,0.653): S angle 41 deg S(6.37,0.845) hand move (-0.05,0.06) chord 0.614 pen 0.030
+bar 6 land 0.600 pen0 0.064 R 0.169 sh(6.41,0.738) chest(6.25,0.734) h0(7.029,0.657): NONE on the shoulder circle

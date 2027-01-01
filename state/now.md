@@ -1,5 +1,11 @@
 # now
 
+## W.466 (2027-01-01) on wland — NOT LANDED: far shoulder girdle offset (fourth path) measured infeasible as specified; nothing changed (tree = W.464, live index-BlQQXcaR.js).
+- Solver built (chord-normal lambda lift in refineLand), then reverted: the rigid-bone pass pins chest->shoulderF at 0.169 m (R = 0.169 every land row), so the shoulder circle radius is 0.169 m and the block's output is overwritten by the rig.
+- Required per-frame lambda 0.35-0.50 m at bar 4.60 land 0.15-0.28 (2-3x the circle); on the circle (angle free) + free hand the gated frames are infeasible (NONE: 4.6 0.25/0.283/0.60, 5.5 0.283/0.60, 6.0 0.60) and feasible only with shoulder down (-19 deg) and hand 0.10-0.37 m off its seat (audit/w466/shoulder_circle.txt).
+- Air mirror elbow real (pen -0.019..-0.030) but land mirror above shoulder/side +1 breaks catchshape/landelbow; chord-normal flip crosses the chord and the head -> no ramp holds both. Nothing switched.
+- Numbers unchanged: drawnheadarm visible >0.03 41/49/52/54 = 196, all-pen >0 263; 3D clearance worst air 0.006/0.005/0.000/0.016, land 0.002/0.003/0.002/0.007 (need 0.194). Steps and neck/shoulder items in audit/w466/{NOTES.md, shoulder_circle.txt, steps.txt}.
+- Next: the far HAND path in land 0.09-0.30 (hand arrives on the far side of the head) or a head/neck change — both outside this turn's seat/head rules.
 ## W.465 (2027-01-01) on wland — NOT LANDED: far upper arm out of the head ball; lever 1 measured and geometrically bounded, fourth path measured read-only. No code change; tree = W.464.
 - Air: the mirror IK elbow about the shoulder-hand chord clears the head at all air crossing frames (mirror pen -0.019/-0.019/-0.023/-0.030 at the worst frames; fixes 14/16/19/20 of 15/17/19/20 air >0.03 m frames). Air-only flip conflicts with the land's mat-side elbow at the seam and with airarmcheck/armswingcheck. Not applied.
 - Land: seat hand chord 0.552-0.599 m -> elbow at most 0.071-0.098 m off the chord (17-18 deg) -> upper arm within 18 deg of the chord, head 0.23 m from the shoulder ON the chord -> max clearance 0.071 m vs 0.194 needed (0.123 m short) for ANY elbow. Mirror elbow: pen 0.025/0.053/0.025/0.030 m but elbow y 0.768 > shoulder 0.700 and side +1 -> catchshape/landelbow fail.
