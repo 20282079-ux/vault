@@ -8,6 +8,9 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.450 (2027-01-01) on wland — seamcheck root step FIXED: the W.281 barLift fade was 0.055 s (1.47 m/s root drop in one 60 Hz frame at air 0.33). Both ramps now 0.16 s (up 0.10-0.26, down 0.34-0.50), peak 0.045 unchanged.
+- Gates: motioncheck 0; airstepcheck PASS; seamcheck: root vy step at frame 364 GONE (the only root path step left: frame 365 -1.20 -> -1.64, reported); seamcheck now FAILS on one other fact: frame 353 t 5.900 air attitude -1.35 -> -6.07 deg/frame (70%): the flight roll starts too fast (ruled motion should start from rest, <= 2.63 deg/frame^2). NEXT for seamcheck: ease the flight roll's start (the roll/attitude curve in stepAir, not the root).
+
 ## W.449 (2027-01-01) on wland — FULL 69-gate run on 86cbfb5 (W.447) + strips; no code change
 - PASS 50, FAIL 19: armcheck, chaincheck, crosscheck, drawnairfeet, drawnheadarm, fallarmcheck, footcheck, flightcheck, kneedir, matcheck, posecheck, runcheck, seamcheck, settlecheck, seamwalk, simcheck, tuckcheck, turncheck, w178glitch.
 - Details saved in tmp/gres/FULL86/<gate>.txt and rc.txt.

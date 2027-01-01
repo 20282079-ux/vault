@@ -6381,10 +6381,13 @@ export class VaultSim {
       // ceiling bars (whose closest pass is the late lay-out at ~0.42) are
       // unchanged.
       if (st === 'air') {
+        // W.450 (owner): the 0.055 s fade dropped the root 1.47 m/s in one 60 Hz frame at air
+        // 0.33 (seamcheck pole->air step). Both ramps now take 0.16 s, so the lift's own
+        // acceleration stays ~10 m/s^2 (~0.18 m/s a frame) and the peak is the same.
         const barLift =
           0.045 *
-          smooth(clamp((this.airTime - 0.14) / 0.12, 0, 1)) *
-          (1 - smooth(clamp((this.airTime - 0.34) / 0.055, 0, 1)));
+          smooth(clamp((this.airTime - 0.10) / 0.16, 0, 1)) *
+          (1 - smooth(clamp((this.airTime - 0.34) / 0.16, 0, 1)));
         if (barLift > 0) root = { x: root.x, y: root.y + barLift };
       }
       this.drawnRootX = root.x;
