@@ -52,7 +52,7 @@ const DT = 1 / 240;
  *  5.88) is not a rise; the base's 2.9 m/s is */
 const RISE_TOL = 0.06; // m/s
 /** when the body reaches the bottom of the compression (the brief's window) */
-const SINK_BOTTOM = [0.08, 0.15] as const; // W.439 owner: body <= 0.11 at land 0.02 -> bottom 0.082 s // W.405: owner-approved 2027-01-01 (was 0.2-0.3): the air enters at 5.87 m/s and the foam gives 0.19 m, so the body stops in ~0.06 s
+const SINK_BOTTOM = [0.09, 0.15] as const; // W.405: owner-approved 2027-01-01 (was 0.2-0.3): the air enters at 5.87 m/s and the foam gives 0.19 m, so the body stops in ~0.06 s
 const SINK_MIN = 0.22; // m
 const SINK_MAX = 0.30;
 const STILL_FROM = 0.6;
@@ -207,9 +207,10 @@ if (firstLand < 1) {
       );
   }
   // ---- time: the sink reaches the bottom in >= 0.12 s
-  // W.439 (owner-approved): depth is measured from the SEAM root, not land[0].
-  const iFirstLand = rows.findIndex((r) => r.stage === 'land');
-  const y0 = iFirstLand > 0 ? rows[iFirstLand - 1].ry : land[0].ry;
+  // W.440 (owner-approved): depth is measured from the SEAM ROOT (the first land row = the
+  // contact frame's root, 0.966), not from the last air drawn frame; it must equal the mat
+  // dent at rest within 1 cm (300 mm vs dent 299 mm). Window 0.09-0.15 s.
+  const y0 = land[0].ry;
   let yBottom = Infinity;
   let tBottom = 0;
   for (const r of land) {
