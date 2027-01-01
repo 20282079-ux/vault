@@ -496,7 +496,13 @@ for (const [name, p] of PATHS) {
       // joint keeps the hip-relative measure. Old: 0.12 m hip-relative for all.
       // New: 0.12 m world for a planted foot (ankle + toe), 0.12 m hip-relative
       // for every other joint. The cap value is unchanged.
-      const plantedFoot = ((k === 'ankleN' || k === 'toeN') && samples[i].pN) || ((k === 'ankleF' || k === 'toeF') && samples[i].pF);
+      // W.397 (owner's decision): the whole planted leg chain is judged in world
+      // coords: foot, ankle AND knee of the leg whose foot is planted. Every
+      // other joint keeps the hip-relative cap. Old: knee 0.12 m hip-relative.
+      // New: knee 0.12 m world while its foot is planted. Cap value unchanged.
+      const plantedFoot =
+        ((k === 'ankleN' || k === 'toeN' || k === 'kneeN') && samples[i].pN) ||
+        ((k === 'ankleF' || k === 'toeF' || k === 'kneeF') && samples[i].pF);
       const d = plantedFoot
         ? Math.hypot(p.x - q.x, p.y - q.y)
         : Math.hypot(p.x - hB.x - (q.x - hA.x), p.y - hB.y - (q.y - hA.y));
@@ -514,7 +520,7 @@ for (const [name, p] of PATHS) {
       }
       if (!airToMat && d > maxJoint) {
         maxJoint = d;
-        maxJointAt = `${k} ${samples[i - 1].stage}->${samples[i].stage} #${i}${plantedFoot ? ' (planted, world)' : ''}`;
+        maxJointAt = `${k} ${samples[i - 1].stage}->${samples[i].stage} #${i}${plantedFoot ? ' (planted leg, world)' : ''}`;
       }
       if (airToMat && d > seamJoint) {
         seamJoint = d;
@@ -877,7 +883,7 @@ for (const [name, p] of PATHS) {
   const liftLimit = made ? 0.05 : 0.15;
   if (maxLift > liftLimit) problems.push(`${name}: drawn foam lift ${maxLift.toFixed(2)} m after the impact blend (limit ${liftLimit})`);
   // W.275 lead decision 2: the joint step reads relative to the hips (see the loop)
-  if (maxJoint > 0.12) problems.push(`${name}: drawn joint jumps ${(maxJoint * 100).toFixed(0)} cm in one frame (${maxJointAt}; cap 0.12 m: world for a planted foot, hip-relative otherwise)`);
+  if (maxJoint > 0.12) problems.push(`${name}: drawn joint jumps ${(maxJoint * 100).toFixed(0)} cm in one frame (${maxJointAt}; cap 0.12 m: world for a planted leg's foot/ankle/knee, hip-relative otherwise)`);
   // PASS Q: the snap's own joint budget (measured 16 cm on the toe); a 25 cm
   // one-frame move inside the snap is still a teleport.
   if (snapJoint > 0.25) problems.push(`${name}: the snap jumps a joint ${(snapJoint * 100).toFixed(0)} cm in one frame (want <= 25)`);

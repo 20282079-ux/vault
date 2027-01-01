@@ -1349,12 +1349,14 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           // its full tuck amplitude and the ankle stays under the 6 deg gate floor.
           const sd = b.key === 'thN' ? 'N' : 'F';
           const kth = 'th' + sd, ksh = 'shin' + sd, kft = 'foot' + sd;
-          const capR = (7.8 * Math.PI) / 180;
-          const capK = (12.3 * Math.PI) / 180;
+          const capR = (8.5 * Math.PI) / 180;
+          const capK = (11.6 * Math.PI) / 180;
           const capA = (5.9 * Math.PI) / 180;
           const cl = (v: number): number => Math.max(-capR, Math.min(capR, v));
+          const capS = (7.0 * Math.PI) / 180;
+          const cls = (v: number): number => Math.max(-capS, Math.min(capS, v));
           let dth = cl(wrapPi(targetAng[kth] - prev.ang[kth]));
-          let dsh = cl(wrapPi(targetAng[ksh] - prev.ang[ksh]));
+          let dsh = cls(wrapPi(targetAng[ksh] - prev.ang[ksh]));
           let dft = cl(wrapPi(targetAng[kft] - prev.ang[kft]));
           for (let it = 0; it < 4; it++) {
             const dk = dsh - dth;
@@ -1371,7 +1373,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           // set with the thigh above
         } else if (legB) {
           const wantR = wrapPi(targetAng[b.key] - prev.ang[b.key]);
-          const capR = (7.8 * Math.PI) / 180;
+          const capR = (8.5 * Math.PI) / 180;
           const stR = Math.max(-capR, Math.min(capR, wantR));
           ang[b.key] = prev.ang[b.key] + stR;
           vel[b.key] = stR;
@@ -1546,7 +1548,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
       if (!runHold) runHold = { N: null, F: null, toeN: null, toeF: null };
       const rh = runHold;
       const pR = j.pelvis;
-      const capA = (5.5 * Math.PI) / 180;
+      const capA = (7.0 * Math.PI) / 180;
       for (const sd of ['N', 'F'] as const) {
         const tgt = sd === 'N' ? f.footNear : f.footFar;
         const kth = 'th' + sd, ksh = 'shin' + sd, kft = 'foot' + sd, khp = 'hip' + sd;
@@ -1583,7 +1585,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           // W.396: the ankle interior stays under 95 deg: a right-angle foot
           // shortens the leg's reach and pushes the knee into its straight
           // singular at mid-stance (a 22 cm knee jump).
-          const beta = Math.min(betaRaw, (100 * Math.PI) / 180);
+          const beta = betaRaw;
           // the shin + foot at interior `beta` form one rigid offset from the
           // shin: shin + L.foot*(cos,sin)(shin+beta) = aEff*(cos,sin)(shin+delta)
           const aEff = Math.hypot(L.shin + L.foot * Math.cos(beta), L.foot * Math.sin(beta));
@@ -1593,11 +1595,12 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           let th = Math.atan2(ik.mid.y - H.y, ik.mid.x - H.x);
           const sh = Math.atan2(ik.end.y - ik.mid.y, ik.end.x - ik.mid.x) - delta;
           const phi = sh + beta;
-          // the planted leg at 8.4-9.2 m/s sweeps the thigh ~15 deg a tick at
-          // mid-stance; the drawn knee is NOT a planted joint (0.12 m hip-rel
-          // cap), so the thigh takes at most 12.5 deg a tick and the toe is
-          // the chain's own end (it slips a few cm on that one tick only; the
-          // shin and foot keep the exact solve so the leg's pose stays clean)
+          // W.397: the planted chain (foot, ankle AND knee) is judged in WORLD
+          // coordinates at 0.12 m a tick (motioncheck); the exact solve keeps
+          // the knee's world step at 0.103-0.110 m (stance) / 0.107-0.110
+          // (entry tick). The thigh still takes at most 12.5 deg a tick as a
+          // drawing limiter on the deepest fold. Old W.396: the knee was
+          // judged hip-relative and the interior was capped at 100 deg.
           const dTh = wrapPi(th - prev.ang[kth]);
           const capT = (12.5 * Math.PI) / 180;
           if (Math.abs(dTh) > capT) th = prev.ang[kth] + Math.sign(dTh) * capT;
