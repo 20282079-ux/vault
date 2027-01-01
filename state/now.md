@@ -13,3 +13,5 @@
 ## W.472 attempt (2026-01-01): motioncheck/landsteps NOT fixed; src/rig.ts restored to 6d597b5 (shipped); no push. Notes audit/w471/NOTES_W472.md. Live index-DITfKi30.js.
 
 ## W.472b: grip-pinned far arm tried+rejected (motioncheck still red: the drawn hip midpoint itself shifts 0.2-0.3 m in the pole, 0.16 m/frame through the run->pole seam; pole/air steps worse). src=6d597b5. No push.
+
+## W.472c (diagnosis only): run body = W.464 exactly; pole body identical until 0.037 then drifts to 0.28 m ONLY because the solver's arm override feeds back into the next buildRig (0 diffs when the override is off). Link not yet found. src=6d597b5, no push.

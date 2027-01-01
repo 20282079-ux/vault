@@ -21,3 +21,16 @@
   walk keeps the arm reachable), and the pole body inherits it through the seam pose.
 - Also worse: pole elbow step 5.5 0.261, 6.0 0.301 (W.464 0.217 / 0.250); air elbow/hand up to 0.234.
 - Rejected and reverted: src/rig.ts = 6d597b5 (shipped). No push; live bundle index-DITfKi30.js.
+
+## W.472c — body fixed by construction: diagnosis only (no fix landed)
+- Probe tmp/q580.ts prints the drawn root and hip midpoint for the run's last 22 frames (f1125-1147 at 240 Hz,
+  the 60 Hz frames before the pole; the run row offset f270-f295 was wrong in the first try) and the first 21 pole
+  frames, W.464 vs the solver: audit/w471/q580_base.txt, q580_now.txt, q580_off.txt.
+- RUN: root and hip midpoint identical to W.464 on every frame (0 diffs).
+- POLE: root identical on every frame; hip midpoint identical for 0.021-0.033, then differs: 0.037 8 cm,
+  0.054 22 cm (W.471 -2.9079,0.9664 vs W.464 -3.1095,1.0590), 0.071 28 cm (W.471 -2.8616,0.9295 vs -3.1302,1.0802).
+- With the solver's joint writes disabled (state still updated): 0 diffs over all 43 frames. So the drawn body
+  moves ONLY because the solver's arm override feeds back into the next frame's buildRig. The link is one of the
+  caller-owned prevArms fields (handN/F, elbowN/F, dn/df or seam.pose=prevJoints); prevArms.hn/hf are only read
+  by the rate guard and seam.pose is not read in the pole, so the link is not yet identified.
+- Not landed: a fix that keeps the body = W.464 while the solver still draws its arm. src/rig.ts = 6d597b5. No push.
