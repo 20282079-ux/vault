@@ -1411,3 +1411,5 @@ src/rig.ts (uJ=1, W.425 join ease off), src/landpose.ts (HXN/HYN rows 1-3; far a
 ## W.468 NOT LANDED — arms up and out prototype: land pose holds (visible far pen -0.060..-0.092, steps at baseline) but the air let-go ramp fails (4.60 f354 air 0.116 far pen 0.142 m visible; upper-arm step 14-21 deg/frame vs 13 because the torso turns ~10 deg/frame while the arm swings 103-134 deg from the release pose); seam couples air+land so neither ships. audit/w468/, tmp/W468_arm_upout_attempt.patch. src = W.464
 
 ## W.468b NOT LANDED — pole let-go arm moved (far -80, near -145) + air residual 35/30 deg over 12 frames + land up-out to 0.45 s: clears 4.60 pole/air and 4.90 air; tall bars fail in the pole let-go swing (0.101-0.161 m visible) and early air (0.059-0.067 m); land settle 4.60 0.053 / 5.50 0.039 at 0.833. Gate rewrites not reached. audit/w468b/, tmp/W468b_letgo_attempt.patch
+
+## W.469 NOT LANDED — clearance solver prototype: let-go window and settle hold 0.194 on all 4 bars (min 0.194-0.232); pole-pre (0.080-0.116) and first air frame (0.138-0.194) still cross; gates/plant/suite/strips/push not reached. audit/w469/

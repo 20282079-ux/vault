@@ -726,3 +726,6 @@ is not lowered. motioncheck pops stay at 2.
 
 ## W.468b (no change)
 - Moving the pole let-go to far -80 / near -145 deg and ramping 35/30 deg over 12 frames fixes the 4.60 and 4.90 early air; the let-go swing still passes the head in the pole on the tall bars (start angle differs per bar) and the land settle blend re-enters the head at 0.833 on 4.60/5.50. Patch kept; gate rewrites not done.
+
+## W.469
+- Solve the arm in the safe corridor around the head (angle coordinate p in [0, 2pi-2d0]) with the aim travelling the corridor; per-arm hysteresis 3 deg on the corridor end; world 13 deg/frame with the signed body turn; upper arm 0.194, forearm 0.172. Settle aim +20/-10 deg. The pole before the let-go window needs the pipeline's own pole pose cleared first (it starts inside the cone).
