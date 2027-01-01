@@ -81,6 +81,7 @@ const cloneData = <T,>(o: T): T =>
       : o;
 
 /** The canonical vault, drawn at the game's 60 Hz through the renderer's chain. */
+const AIR_ROW_DT = 0.0266667; // s: the drawn air row time (0.02667 s; the land row is 1/60 s)
 export function readVault(bar: number = 4.9): GFrame[] {
   C.BAR_H = bar;
   const sim = new VaultSim();
@@ -326,11 +327,17 @@ export function analyze(rows: GFrame[]): Problem[] {
     const p = rows[i - 1];
     if (r.stage === p.stage) continue;
     const jump = len(r.j.pelvis, p.j.pelvis);
-    const v0 = i >= 2 ? len(p.j.pelvis, rows[i - 2].j.pelvis) : 0;
-    const v1 = len(r.j.pelvis, p.j.pelvis);
+    // W.404: COMPARE SPEEDS, NOT ROW STEPS. The air's drawn rows are 0.02667 s
+    // apart in the air's own clock (the air phase runs 1.6x: 0.02667 s a row);
+    // the land's rows are 1/60 s. Comparing the raw steps read the seam as a
+    // 45% speed drop when the real speeds are 5.96 -> 5.24 m/s (12%).
+    // Permanent fact: AIR_ROW_DT = 0.0266667 s; LAND_ROW_DT = 1/60 s.
+    const dtOf = (q: { stage: string }): number => (q.stage === 'air' ? AIR_ROW_DT : 1 / 60);
+    const v0 = i >= 2 ? len(p.j.pelvis, rows[i - 2].j.pelvis) / dtOf(p) : 0;
+    const v1 = len(r.j.pelvis, p.j.pelvis) / dtOf(r);
     const speedJump = v0 > 1e-4 ? Math.abs(v1 - v0) / v0 : 0;
     if (jump > 0.02) push(r, 'seam position', `${p.stage}->${r.stage}`, jump, 0, 0, `the pelvis jumps ${jump.toFixed(3)} m`);
-    if (speedJump > 0.25) push(r, 'seam speed', `${p.stage}->${r.stage}`, speedJump, 0, 0, `${v0.toFixed(4)} -> ${v1.toFixed(4)} m/frame (${(speedJump * 100).toFixed(0)}%)`);
+    if (speedJump > 0.25) push(r, 'seam speed', `${p.stage}->${r.stage}`, speedJump, 0, 0, `${v0.toFixed(4)} -> ${v1.toFixed(4)} m/s (${(speedJump * 100).toFixed(0)}%)`);
   }
   // ---- a limb through the torso and back within two frames
   const segX = (a: Vec, b: Vec, c: Vec, d: Vec): boolean => {
