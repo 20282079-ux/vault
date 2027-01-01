@@ -8,6 +8,11 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.416-418 (2027-01-01) on wland — STEP 3 DONE: near hand rest line
+- Near hand table (HXN/HYN) rebuilt from the W.399 base: descends 0.367-0.50 (rows k=22..30, 0.9 linear + 0.1 smooth, dy -0.095, dx +0.036, chord 0.618 kept), holds to 0.75 (k=45), returns to the rest by 0.80 (k=48).
+- W418a settlecheck: near hand 0.45-0.55 facts PASS, near hand skin 0.50 PASS (0.024 -> <= 0.02). Remaining settlecheck: far hand skin 0.031 at 0.50, far calf 0.09 at rest (borderline, want <= 0.09), elbowF 9.4 at 0.42.
+- landsteps: near hand 0.094 ok, far hand 0.100 RED (next: far hand first two rows world seam), feet 0.066/0.067 ok. matcheck: upperarmf 2.1 at 0.16, landread 60 Hz footn 1.5 cm at 0.63; depth 300 = dent 299, bottom 0.112, rest knees PASS, landknee PASS.
+
 ## W.414/415 (2027-01-01) on wland — STEP 1 DONE: rest legs PASS
 - Rest root stays 0.666 (depth 300 = dent 299, bottom 0.112, follow 299 vs 300).
 - Rest leg re-authored at that level: ankles moved 18 mm closer to the hip (anT N x px-0.737 y 0.5382; F x px-0.719 y 0.5562), far ankle 33 mm up so the shoe sits on the foam (footf radius 0.053), toes follow (N px-0.9453, F px-0.9093, y 0.634).
