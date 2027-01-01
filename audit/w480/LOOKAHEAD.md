@@ -1,0 +1,67 @@
+# W.480 — rig split + exact T..T+12 look-ahead (branch w480-smallest-change)
+
+## Piece 1 — split (commit 9b77ee2)
+
+- `src/rig.ts`: `buildRig` is now a thin wrapper over
+  - `baseRig(f, prevArms, drawn)` — the base pose for one tick, returns a `BasePose`
+    (joints + the outputs the caller needs + a copy of the caller's `prevArms`);
+  - `solveDrawn(base, state)` — runs the W.501 solver on a copy of the base joints
+    and returns the drawn `Rig`.
+- `W469S` moved into a solver-only state object (`SolverState`) passed to `solveDrawn`.
+- `airNeckLim`, `tickRig`, `bareTick` moved from single variables to `tickStore`:
+  `Map<number>` keyed by tick for the air neck limiter and the drawn tick cache,
+  `Map<string>` keyed `tick:stage` for the first bare row. `resetDrawLimit` clears them.
+- Identity check (tools/w480ident.ts, every joint of all 1808 frames on the four bars,
+  joint arrays compared element by element):
+  - solver off vs W.464 (ccb4cce): 0 joint differences, 1808/1808 frames;
+  - solver on vs a25a309: 0 joint differences, 1808/1808 frames.
+
+## Piece 2 — exact look-ahead ring (this commit)
+
+- `src/sim.ts`: every `Frame` carries a non-enumerable `__sim`; `VaultSim.futureFrame(f, k)`
+  returns the exact frame of tick T+k from a rolling shadow sim (a state clone stepped
+  with the same 1/240 steps, swing/turn auto-triggered at their ideal beat, re-cloned
+  when its frame disagrees with the real one).
+- `src/rig.ts`: `ensureLook(base)` keeps the base poses of ticks T..T+12 in a ring buffer
+  (`lookRing`). T is the real base pose; one new future tick is built per frame from the
+  previous ring entry's saved module state and chained `prevArms` (the chain is advanced
+  with each tick's own base elbow/shoulder/hand and the stage seam), in a sandbox that
+  saves and restores all base-pipeline per-tick state. The tick-keyed store is swapped
+  separately so the current tick's entries are never overwritten.
+  The solver's free-arm look-ahead reads `head`, `shoulder`, `elbow`, `hand` of the real
+  future base pose at each tick instead of projecting the head from the current velocity
+  (the projection remains the fallback when no future frame exists).
+- `resetDrawLimit` also clears the ring and the solver state, so each bar/attempt starts clean.
+
+### Ring exactness (tools/w480look.ts, 4 bars)
+
+1804 ticks; 1578 future poses were already in the ring when their tick arrived and
+matched the real base head/shoulders; 6 ticks (0.3 %) disagreed (small: pole shoulder
+1.5 mm, air 2 mm, first land frame ~2 cm because the land seam state is predicted) and
+rebuilt the ring, 15 shadow re-clones. The rest are exact.
+
+### Added cost per frame (tools/w480look.ts)
+
+- look-ahead total (future frame steps + the one new future base pose + sandbox
+  save/restore): **about 6.6 ms per drawn frame** on average over the four bars
+  (one run: 4.60 7.05, 4.90 5.08, 5.50 6.30, 6.00 5.31 ms/frame; runs on this VM
+  vary between 5.7 and 7.5 ms/frame).
+- most of that is the shadow sim steps (4 x 1/240 per frame, ~5.7 ms/frame); one
+  future base pose + sandbox save/restore is ~0.9 ms/frame.
+
+## Gate table (before = a25a309, after = this commit)
+
+| gate | before | after |
+|---|---|---|
+| drawnheadarm visible >0.03 m (per bar 4.6/4.9/5.5/6.0) | 28/34/34/31 = 127 (all pen>0 frames 63/58/60/65) | 30/37/33/31 = 131 (all pen>0 frames 66/65/64/58) |
+| drawnheadarm hidden >0.03 m | 55 | 54 |
+| airlegcheck | FAIL: 3 gates, 0 mutants | FAIL: 3 gates, 1 mutant |
+| airshape | FAIL: 4 gates, 0 mutants | FAIL: 4 gates, 0 mutants |
+| letgoarm | FAIL (seat worst 1.0068 m) | FAIL (seat worst 1.0068 m) |
+| motioncheck | FAIL: 15 problems | FAIL: 20 problems |
+| seamcheck | FAIL: 1 position step | PASS |
+| landsteps | FAIL (toe step 0.067/0.068 over cap) | FAIL (same) |
+| w178glitch | FAIL: 607 problems (168/153/131/155) | FAIL: 566 problems (168/141/120/137) |
+
+`tsc --noEmit` and `npm run build` are clean. Solver off still equals W.464 on all
+1808 frames (0 joint differences). No cap, step cap or tolerance was changed.

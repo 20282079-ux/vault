@@ -2777,6 +2777,10 @@ export function resetDrawLimit(): void {
   poleFoldLim = null;
   airTrunkLim = null;
   tickStore.airNeck.clear();
+  lookRing.clear();
+  lookFrameTick = -1;
+  lookSim = null;
+  solverState.s = null;
   airLateStart = null;
   airPrevChain = null;
   tickStore.rig.clear();
@@ -2979,6 +2983,154 @@ export function w469State(): { bN?: string; bF?: string } | null {
   const S = solverState.s;
   return S ? { bN: S.bN, bF: S.bF } : null;
 }
+// W.480: the look-ahead sandbox. The base pipeline keeps per-tick sequential
+// state; the look-ahead pass saves it, builds the future base poses in tick
+// order, and restores it, so the real chain sees no change. The tick-keyed
+// store (airNeck / rig / bare) is swapped separately, so the current tick's
+// entries are never overwritten.
+const cloneState = (v: any, seen = new Map<any, any>()): any => {
+  if (v === null || typeof v !== 'object') return v;
+  if (seen.has(v)) return seen.get(v);
+  if (Array.isArray(v)) { const a: any[] = []; seen.set(v, a); for (const x of v) a.push(cloneState(x, seen)); return a; }
+  if (v instanceof Map) { const m = new Map(); seen.set(v, m); for (const [k, x] of v) m.set(k, cloneState(x, seen)); return m; }
+  const proto = Object.getPrototypeOf(v);
+  if (proto !== Object.prototype && proto !== null) return v;
+  const o: any = {}; seen.set(v, o);
+  for (const k of Object.keys(v)) o[k] = cloneState(v[k], seen);
+  return o;
+};
+function saveRigState(): any {
+  return cloneState({
+    torsoDirPole, torsoDirT, torsoDirVel, poleChestTgt, dodgePrev, dodgeCur, crownRun, crownRunDrawn,
+    azTick, azPrev, azVal, azDir, azFlipTick, hTickPrev, hDlPrev, hPhPrev, hDlCur, hPhCur, hHave,
+    hpTick, hpOff, hpBase, azT0, letgoSign, azPlanOverride, poleFarCarry, poleRampFrom, curSide,
+    poleNearCarry, dlState, dlFrames, airArmLastT, w355PoleP, w355O, airArmSideN, airArmSideF,
+    gvState, runHold, runKn, airPrevChain, w271LowPlant, w271Latched, w271LastT, w271Fine,
+    airLateStart, airClockExtra, armNElbowLim, armFFoldLim, airTrunkLim, poleFoldLim,
+    landPrevHand, airHeadHd, airArmOpen, airGuardPrev, airGuardOut, airGuardWorst, airGuardClamps,
+    airGuardClampLog, solverState, W469D,
+  });
+}
+function restoreRigState(s: any): void {
+  const c = cloneState(s);
+  torsoDirPole = c.torsoDirPole; torsoDirT = c.torsoDirT; torsoDirVel = c.torsoDirVel; poleChestTgt = c.poleChestTgt;
+  dodgePrev = c.dodgePrev; dodgeCur = c.dodgeCur; crownRun = c.crownRun; crownRunDrawn = c.crownRunDrawn;
+  azTick = c.azTick; azPrev = c.azPrev; azVal = c.azVal; azDir = c.azDir; azFlipTick = c.azFlipTick;
+  hTickPrev = c.hTickPrev; hDlPrev = c.hDlPrev; hPhPrev = c.hPhPrev; hDlCur = c.hDlCur; hPhCur = c.hPhCur; hHave = c.hHave;
+  hpTick = c.hpTick; hpOff = c.hpOff; hpBase = c.hpBase; azT0 = c.azT0; letgoSign = c.letgoSign; azPlanOverride = c.azPlanOverride;
+  poleFarCarry = c.poleFarCarry; poleRampFrom = c.poleRampFrom; curSide = c.curSide; poleNearCarry = c.poleNearCarry;
+  dlState = c.dlState; dlFrames = c.dlFrames; airArmLastT = c.airArmLastT; w355PoleP = c.w355PoleP; w355O = c.w355O;
+  airArmSideN = c.airArmSideN; airArmSideF = c.airArmSideF; gvState = c.gvState; runHold = c.runHold;
+  runKn.N = c.runKn.N; runKn.F = c.runKn.F; airPrevChain = c.airPrevChain;
+  w271LowPlant = c.w271LowPlant; w271Latched = c.w271Latched; w271LastT = c.w271LastT; w271Fine = c.w271Fine;
+  airLateStart = c.airLateStart; airClockExtra = c.airClockExtra; armNElbowLim = c.armNElbowLim; armFFoldLim = c.armFFoldLim;
+  airTrunkLim = c.airTrunkLim; poleFoldLim = c.poleFoldLim; landPrevHand = c.landPrevHand; airHeadHd = c.airHeadHd;
+  airArmOpen = c.airArmOpen; airGuardPrev = c.airGuardPrev; airGuardOut = c.airGuardOut; airGuardWorst = c.airGuardWorst;
+  airGuardClamps = c.airGuardClamps; airGuardClampLog = c.airGuardClampLog;
+  solverState.s = c.solverState.s;
+  W469D = c.W469D;
+}
+
+type LookPose = { tick: number; head: Vec; sN: Vec; eN: Vec; hN: Vec; sF: Vec; eF: Vec; hF: Vec };
+type LookEntry = { pose: LookPose; state?: any; chain?: any; prevStage?: string; prevJ?: Joints; prevF?: Frame; air?: { iL: number; clamped: number } };
+const lookRing = new Map<number, LookEntry>();
+let lookFrameTick = -1;
+let lookSim: unknown = null;
+const lookStats = { ticks: 0, frames: 0, frameMs: 0, baseMs: 0, baseCalls: 0, rebuilds: 0, mismatch: 0, ahead: 0 };
+export function lookStatsOut(): typeof lookStats { return { ...lookStats }; }
+export function lookStatsReset(): void {
+  lookStats.ticks = 0; lookStats.frames = 0; lookStats.frameMs = 0; lookStats.baseMs = 0; lookStats.baseCalls = 0;
+  lookStats.rebuilds = 0; lookStats.mismatch = 0; lookStats.ahead = 0;
+  lookRing.clear(); lookFrameTick = -1;
+}
+export function lookReset(): void { lookRing.clear(); lookFrameTick = -1; lookSim = null; }
+
+const poseOfBase = (bp: BasePose): LookPose => {
+  const j = bp.j;
+  return {
+    tick: bp.tick,
+    head: { x: j.head.x, y: j.head.y },
+    sN: { x: j.shoulderN.x, y: j.shoulderN.y }, eN: { x: j.elbowN.x, y: j.elbowN.y }, hN: { x: j.handN.x, y: j.handN.y },
+    sF: { x: j.shoulderF.x, y: j.shoulderF.y }, eF: { x: j.elbowF.x, y: j.elbowF.y }, hF: { x: j.handF.x, y: j.handF.y },
+  };
+};
+// W.480: the bits the solver reads are the REAL future head and shoulders.
+const sameLookPose = (a: LookPose, b: LookPose): boolean =>
+  a.head.x === b.head.x && a.head.y === b.head.y &&
+  a.sN.x === b.sN.x && a.sN.y === b.sN.y && a.sF.x === b.sF.x && a.sF.y === b.sF.y;
+
+/** W.480: the ring holds the base pose of ticks T..T+12. One new tick per
+ *  frame is built in the sandbox (the sim's shadow gives the future frames,
+ *  with the chained prevArms of each tick). The ring is refilled when the
+ *  real base pose of a tick disagrees with its stored head/shoulders. */
+function ensureLook(base: BasePose): void {
+  const f = base.f;
+  const T = base.tick;
+  const sim = (f as any).__sim;
+  if (sim !== lookSim) { lookSim = sim; lookRing.clear(); lookFrameTick = -1; }
+  if (lookFrameTick === T) return;
+  lookFrameTick = T;
+  lookStats.ticks++;
+  const t0 = performance.now();
+  const snap = saveRigState();
+  const getFrame = (k: number): Frame | null => {
+    if (!sim || typeof sim.futureFrame !== 'function' || f.stage === 'done') return null;
+    return sim.futureFrame(f, k) as Frame | null;
+  };
+  const cur = poseOfBase(base);
+  const had = lookRing.get(T)?.pose;
+  if (had) {
+    if (!sameLookPose(had, cur)) { lookStats.mismatch++; lookRing.clear(); lookStats.rebuilds++; }
+    else lookStats.ahead++;
+  }
+  const savedAir = tickStore.airNeck, savedBare = tickStore.bare;
+  tickStore.airNeck = new Map(savedAir);
+  tickStore.bare = new Map();
+  lookRing.set(T, { pose: cur, state: cloneState(snap), chain: base.arms ? cloneState(base.arms) : undefined, prevStage: f.stage, prevJ: base.j, prevF: f, air: savedAir.get(T) });
+  let restored = false;
+  let anyBuilt = false;
+  const tb0 = performance.now();
+  for (let k = 1; k <= 12; k++) {
+    const fr = getFrame(k);
+    if (!fr) continue;
+    lookStats.frames++;
+    const kt = Math.floor(fr.time * 60 + 1e-6);
+    if (kt <= T || kt > T + 12 || lookRing.has(kt)) continue;
+    const prev = lookRing.get(kt - 1);
+    if (!prev || !prev.state || !prev.chain) continue;
+    restoreRigState(prev.state);
+    restored = true;
+    tickStore.airNeck = prev.air ? new Map([[kt - 1, prev.air]]) : new Map();
+    tickStore.bare = new Map();
+    const chain = cloneState(prev.chain);
+    if (prev.prevStage !== fr.stage && prev.prevF && prev.prevJ) {
+      chain.seam = { stage: prev.prevStage, pose: { ...prev.prevJ }, root: prev.prevF.root, up: prev.prevF.up, fwd: prev.prevF.fwd, curl: prev.prevF.curl };
+    }
+    if (fr.stage === 'run' && prev.prevStage !== 'run') {
+      chain.hn = undefined; chain.hf = undefined; chain.hnPrev = undefined; chain.hfPrev = undefined;
+    }
+    const bp = baseRig(fr, chain, true);
+    anyBuilt = true;
+    lookStats.baseCalls++;
+    const j = bp.j;
+    const dN = { x: j.elbowN.x - j.shoulderN.x, y: j.elbowN.y - j.shoulderN.y };
+    const dF = { x: j.elbowF.x - j.shoulderF.x, y: j.elbowF.y - j.shoulderF.y };
+    const lN = Math.hypot(dN.x, dN.y) || 1, lF = Math.hypot(dF.x, dF.y) || 1;
+    chain.n = { x: j.elbowN.x, y: j.elbowN.y };
+    chain.f = { x: j.elbowF.x, y: j.elbowF.y };
+    chain.dn = { x: dN.x / lN, y: dN.y / lN };
+    chain.df = { x: dF.x / lF, y: dF.y / lF };
+    const air = tickStore.airNeck.get(kt);
+    lookRing.set(kt, { pose: poseOfBase(bp), state: saveRigState(), chain: cloneState(chain), prevStage: fr.stage, prevJ: bp.j, prevF: fr, air });
+  }
+  if (anyBuilt || restored) restoreRigState(snap);
+  tickStore.airNeck = savedAir;
+  tickStore.bare = savedBare;
+  lookStats.frameMs += performance.now() - t0;
+  lookStats.baseMs += performance.now() - tb0;
+  for (const key of [...lookRing.keys()]) if (key < T) lookRing.delete(key);
+}
+
 /** W.480: everything the base pose produces, before the drawn solver runs. */
 export interface BasePose {
   f: Frame;
@@ -2997,6 +3149,8 @@ export interface BasePose {
   gripping: boolean;
   spineBow: number;
   airTilt: number;
+  /** W.480: the caller's prevArms after this tick's base pass (for the look-ahead chain). */
+  arms?: unknown;
 }
 
 /** W.480: the base pose for one tick (the base pipeline, stopping before the solver). */
@@ -7703,6 +7857,7 @@ export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Ve
     gripping,
     spineBow: foldBow,
     airTilt,
+    arms: prevArms ? cloneState(prevArms) : undefined,
   };
 }
 
@@ -7752,6 +7907,7 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
     st.hp = { x: H0.x, y: H0.y }; st.ht = fTick;
     const LA = 12;
     const inPole = f.stage === 'pole' || f.stage === 'run';
+    ensureLook(base);
     for (const sd of ['N', 'F'] as const) {
       const S = sd === 'N' ? joints.shoulderN : joints.shoulderF;
       const Eb = sd === 'N' ? joints.elbowN : joints.elbowF;
@@ -7792,12 +7948,12 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
         wAT = Math.atan2(P.E.y - S.y, P.E.x - S.x);
         wBT = Math.atan2(Hb.y - P.E.y, Hb.x - P.E.x);
       } else {
-        // W.501 (1): look-ahead. For each of the next LA frames, head at H0 + vh*k/60: the smallest
-        // rotation from today's base upper-arm angle that holds both rules. Target the largest of
-        // those rotations; the rate limiter below spends it over the frames that are left.
-        const foreFor = (wA: number, Hp: Vec): number => {
-          const E2 = { x: S.x + Math.cos(wA) * L.upperArm, y: S.y + Math.sin(wA) * L.upperArm };
-          const bd = Math.atan2(Hb.y - E2.y, Hb.x - E2.x);
+        // W.501 (1): look-ahead. For each of the next LA frames the smallest rotation from the
+        // base upper-arm angle that holds both rules. W.480: the real future base head, shoulder
+        // and arm come from the ring (pose at that tick); the velocity projection is the fallback.
+        const foreForAt = (wA: number, Hp: Vec, S0: Vec, Hb0: Vec): number => {
+          const E2 = { x: S0.x + Math.cos(wA) * L.upperArm, y: S0.y + Math.sin(wA) * L.upperArm };
+          const bd = Math.atan2(Hb0.y - E2.y, Hb0.x - E2.x);
           if (clrAt(E2, bd, L.foreArm, Hp) >= C1) return bd;
           for (let ang = 0.5; ang <= 180; ang += 0.5) {
             for (const sgn of [1, -1]) {
@@ -7807,23 +7963,24 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
           }
           return bd;
         };
-        const rotFor = (Hp: Vec): number => {
+        const rotForAt = (Hp: Vec, S0: Vec, Eb0: Vec, Hb0: Vec): number => {
+          const wa0 = Math.atan2(Eb0.y - S0.y, Eb0.x - S0.x);
           const okAt = (wA: number): boolean => {
-            if (clrAt(S, wA, L.upperArm, Hp) < C0 - 1e-9) return false;
-            const E2 = { x: S.x + Math.cos(wA) * L.upperArm, y: S.y + Math.sin(wA) * L.upperArm };
-            const bd = Math.atan2(Hb.y - E2.y, Hb.x - E2.x);
+            if (clrAt(S0, wA, L.upperArm, Hp) < C0 - 1e-9) return false;
+            const E2 = { x: S0.x + Math.cos(wA) * L.upperArm, y: S0.y + Math.sin(wA) * L.upperArm };
+            const bd = Math.atan2(Hb0.y - E2.y, Hb0.x - E2.x);
             if (clrAt(E2, bd, L.foreArm, Hp) >= C1 - 1e-9) return true;
-            return clrAt(E2, foreFor(wA, Hp), L.foreArm, Hp) >= C1 - 1e-9;
+            return clrAt(E2, foreForAt(wA, Hp, S0, Hb0), L.foreArm, Hp) >= C1 - 1e-9;
           };
           let best = 1e9, bR = 0;
           const rotAt = (sg: number, ang: number): number => sg * ang * D2R;
           for (let ang = 0; ang <= 180; ang += 0.5) {
             for (const sgn of ang === 0 ? [0] : [1, -1]) {
               const r = rotAt(sgn, ang);
-              if (okAt(wA0 + r)) {
-                const E1 = { x: S.x + Math.cos(wA0 + r) * L.upperArm, y: S.y + Math.sin(wA0 + r) * L.upperArm };
-                const b = foreFor(wA0 + r, Hp);
-                const hd = Math.hypot(E1.x + Math.cos(b) * L.foreArm - Hb.x, E1.y + Math.sin(b) * L.foreArm - Hb.y);
+              if (okAt(wa0 + r)) {
+                const E1 = { x: S0.x + Math.cos(wa0 + r) * L.upperArm, y: S0.y + Math.sin(wa0 + r) * L.upperArm };
+                const b = foreForAt(wa0 + r, Hp, S0, Hb0);
+                const hd = Math.hypot(E1.x + Math.cos(b) * L.foreArm - Hb0.x, E1.y + Math.sin(b) * L.foreArm - Hb0.y);
                 if (ang < best - 1e-6 || (Math.abs(ang - best) < 1e-6 && hd < 1e9)) { best = ang; bR = r; }
                 if (ang < 1e-9) break;
               }
@@ -7832,10 +7989,14 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
           }
           return best < 1e8 ? bR : 0;
         };
+        const foreFor = (wA: number, Hp: Vec): number => foreForAt(wA, Hp, S, Hb);
+        const rotFor = (Hp: Vec): number => rotForAt(Hp, S, Eb, Hb);
         let rmax = 0;
         for (let k = 0; k <= LA; k++) {
-          const Hk = { x: H0.x + vh.x * (k / 60), y: H0.y + vh.y * (k / 60) };
-          const r = rotFor(Hk);
+          const pk = lookRing.get(fTick + k)?.pose;
+          const r = pk
+            ? rotForAt(pk.head, sd === 'N' ? pk.sN : pk.sF, sd === 'N' ? pk.eN : pk.eF, sd === 'N' ? pk.hN : pk.hF)
+            : rotFor({ x: H0.x + vh.x * (k / 60), y: H0.y + vh.y * (k / 60) });
           if (Math.abs(r) > Math.abs(rmax)) rmax = r;
         }
         // keep the direction of the nearest needed rotation when both sides are needed at once

@@ -8066,6 +8066,9 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       f.up = { x: f.up.x * c - f.up.y * sn, y: f.up.x * sn + f.up.y * c };
       f.fwd = { x: f.fwd.x * c - f.fwd.y * sn, y: f.fwd.x * sn + f.fwd.y * c };
     }
+    // W.480: the frame knows the sim that made it, so the rig can ask for the
+    // exact next frames (futureFrame) for its look-ahead.
+    Object.defineProperty(f, '__sim', { value: this, enumerable: false, configurable: true });
     return f;
   }
 
@@ -8661,6 +8664,68 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       f.thighNear -= 0.21 * wl;
       f.thighFar -= 0.21 * wl;
     }
+  }
+
+  /** W.480: rolling shadow sim for the rig's exact look-ahead: the frame of
+   *  tick T+k, stepped with the same 1/240 steps (swing/turn auto-trigger at
+   *  their ideal beat). The shadow is cloned from this sim on first use and
+   *  re-cloned whenever its frame at the current tick disagrees with f. */
+  private laShadow: VaultSim | null = null;
+  private laTick = -1;
+  private laFrames: Map<number, Frame> = new Map();
+  laResyncs = 0; laSteps = 0; laMs = 0;
+  futureFrame(f: Frame, k: number): Frame | null {
+    const T = Math.floor(f.time * 60 + 1e-6);
+    const t0 = performance.now();
+    const same = (a: Frame | undefined): boolean =>
+      !!a && Math.abs(a.time - f.time) < 1e-9 && a.stage === f.stage &&
+      Math.abs(a.root.x - f.root.x) < 1e-6 && Math.abs(a.root.y - f.root.y) < 1e-6;
+    if (!this.laShadow || !same(this.laFrames.get(T))) {
+      this.laResyncs++;
+      const seen = new Map<any, any>();
+      const cloneVal = (v: any): any => {
+        if (v === null || typeof v !== 'object') return v;
+        if (seen.has(v)) return seen.get(v);
+        if (Array.isArray(v)) { const a: any[] = []; seen.set(v, a); for (const x of v) a.push(cloneVal(x)); return a; }
+        if (v instanceof Map) { const m = new Map(); seen.set(v, m); for (const [key, x] of v) m.set(key, cloneVal(x)); return m; }
+        if (v instanceof VaultSim) {
+          const o: any = {}; seen.set(v, o);
+          for (const key of Object.keys(v)) o[key] = cloneVal((v as any)[key]);
+          return o;
+        }
+        const proto = Object.getPrototypeOf(v);
+        if (proto !== Object.prototype && proto !== null) return v;
+        const o: any = {}; seen.set(v, o);
+        for (const key of Object.keys(v)) o[key] = cloneVal(v[key]);
+        return o;
+      };
+      const c = cloneVal(this) as VaultSim;
+      Object.setPrototypeOf(c, VaultSim.prototype);
+      c.laShadow = null; c.laTick = -1; c.laFrames = new Map();
+      this.laShadow = c;
+      this.laFrames = new Map([[T, f]]);
+      this.laTick = T;
+    }
+    const sh = this.laShadow;
+    const target = T + k;
+    while (this.laTick < target) {
+      const want = this.laTick + 1;
+      let guard = 0;
+      while (Math.floor(sh.time * 60 + 1e-6) < want && sh.stage !== 'done' && guard++ < 16) {
+        if (sh.stage === 'pole') {
+          if (!sh.clickedSwing && sh.stageTime >= C.SWING_IDEAL) sh.swing();
+          if (!sh.clickedTurn && sh.stageTime >= C.TURN_IDEAL) sh.turn();
+        }
+        sh.step(1 / 240);
+        this.laSteps++;
+      }
+      if (sh.stage === 'done') break;
+      this.laFrames.set(want, sh.frame());
+      this.laTick = want;
+    }
+    for (const key of [...this.laFrames.keys()]) if (key < T) this.laFrames.delete(key);
+    this.laMs += performance.now() - t0;
+    return this.laFrames.get(target) ?? null;
   }
 
   frame(): Frame {

@@ -33,3 +33,9 @@
   - landelbow: 181 facts, every type is an old target: far elbow side/want -1 (mat-side) 22, far elbow above shoulder 22, near elbow above shoulder 16, near elbow side 16,0 early cross, far hand fwd >=0.4 22, near hand above shoulder 45, near rest bend >=170 14, near rest skin 14, hand rises 8. No pose-only fault found in the printed types.
   - airarmcheck: MIXED. Target: elbow 0.32 above shoulder at contact. POSE FAULTS: hands come within 0.000 m at air 1.32 (want > 0.1) - same fault as airlegcheck; elbow bend 162.8 > 150 (new bend target 15-150 also fails).
 - Cause of the 0.000 m hand gap: the solver's far arm goes to a fixed let-go aim so that the two drawn hands meet in the air (letgoarm far hand 1.229 m off seat; airlegcheck gapMin 0.000 at f401; airarmcheck gap at air 1.32). Fix = smallest-change clamp in the solver (agent not yet done).
+
+## W.480 restructure (branch w480-smallest-change, not pushed)
+- Piece 1 (commit 9b77ee2): buildRig split into baseRig(f, prevArms) + solveDrawn(base, state); W469S in a solver state object; airNeckLim/tickRig/bareTick in a tick-keyed store. Identity: solver off = W.464 drawn joints, solver on = a25a309 drawn joints, 0 joint differences on 1808 frames x 4 bars.
+- Piece 2: exact T..T+12 look-ahead ring (sim shadow frames via VaultSim.futureFrame; future base poses in a state sandbox with chained prevArms; solver reads real future head/shoulder/elbow/hand). resetDrawLimit now clears the ring and solver state.
+- Ring: 1578/1584 ticks exact, 6 small mismatches (<=2 cm, rebuilt); added cost ~6.6 ms/drawn frame (5.7-7.5 on this VM), mostly the 4 shadow sim steps.
+- Gates (a25a309 -> now): drawnheadarm 127 -> 131 visible >0.03; airlegcheck 3g/0m -> 3g/1m; airshape 4g/0m -> 4g/0m; letgoarm FAIL same; motioncheck 15 -> 20; seamcheck FAIL -> PASS; landsteps FAIL same; w178glitch 607 -> 566. Details audit/w480/LOOKAHEAD.md.
