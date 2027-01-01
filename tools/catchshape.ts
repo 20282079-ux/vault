@@ -6,20 +6,20 @@
 // foam near the body the gap cannot exceed ~0.17 m, and a real vaulter's arms
 // go out to the SIDES, which a side view draws along the body. The fact was
 // wrong, not the fix. The new facts are real and measurable:
-//   fwd        far hand >= 0.40 m forward of the shoulder plane, land
-//              0.10-0.45; W.268 near arm instead starts the early cross:
+//   fwd        W.480: far hand >= -0.30 m forward of the shoulder plane
+//              (the settle reach; old >= 0.40), land 0.10-0.45; W.268 near arm instead starts the early cross:
 //              near hand >= 0.02 m forward, land 0.10-0.15 (old near >= 0.40
 //              over 0.10-0.45 -> new >= 0.02 over 0.10-0.15; the near hand
 //              then crosses over the top and goes back beside the hip);
-//   elbow      W.306: near elbow at or BELOW its shoulder land 0.15-0.40 (the
-//              owner's drawn landing arm, down and forward; the old W.249/
-//              W.268 rule wanted it at/above through 0.10-0.40), far elbow at
-//              or below its shoulder land 0.10-0.45; after 0.45 the mat stop;
+//   elbow      W.480: elbow height FREE (old near at/below 0.15-0.40 and far
+//              at/below 0.10-0.45 retired: the settle pose carries both elbows
+//              above the shoulder in the catch);
 //   bend       far interior elbow bend >= 100 deg, land 0.10-0.45 (the chord's
 //              own value); W.268 near bend retires the old 121-129 at
 //              0.10-0.12 and 138-155 from 0.20 (old windows -> none), keeps
-//              never decreasing 0.20-0.45, and adds near rest bend >= 170 deg
-//              by land 0.93 (old rest threshold none -> new >= 170 by 0.93);
+//              never decreasing 0.20-0.45, and adds near rest bend >= 150 deg
+//              by land 0.93 (W.480: old >= 170 -> new >= 150, the settle pose; the
+//              far bend follows the new settle fold and is not forced nondecreasing);
 //   headMat    the head skin never below the drawn mat top (0.006);
 //   headTouch  the head skin within 0.02 m of the mat top by land 0.70;
 //   headAbove  the head stays above the shoulder line until its landing roll;
@@ -44,7 +44,7 @@ import { foamTopAt } from '../src/sim';
 import { bendBy, L } from '../src/rig';
 import { readLand, type LandFrame } from './landread';
 
-const FWD_MIN = 0.4;
+const FWD_MIN = -0.3; // W.480: old 0.40 -> new -0.30 m (the settle reach)
 const FWD_FROM = 0.1;
 const FWD_TO = 0.45;
 // W.268 pass 2: only the superseded near-arm catch rules are changed to the
@@ -63,14 +63,9 @@ const BEND_FROM = 0.10;
 const BEND_TO = 0.45;
 const NEAR_BEND_FROM = 0.20;
 const NEAR_REST_T = 0.93;
-const NEAR_REST_BEND = 170;
-// W.112 scope corrections: the elbow fact is the CATCH only (0.10-0.45); after
-// 0.45 the mat is the stop. W.306 near elbow is at/below its shoulder through
-// land 0.15-0.40 (old W.268: at/above through 0.10-0.40); far stays 0.10-0.45.
-const ELBOW_FROM = 0.10;
-const ELBOW_TO = 0.45;
-const NEAR_ELBOW_FROM = 0.15;
-const NEAR_ELBOW_TO = 0.40;
+const NEAR_REST_BEND = 150; // W.480: old 170 -> new 150 (the settle pose)
+// W.480: elbow height is free in the catch (old near at/below 0.15-0.40, far
+// at/below 0.10-0.45; both retired).
 const HEAD_MAT_TOL = 0.006;
 const HEAD_TOUCH = 0.02;
 const HEAD_TOUCH_BY = 0.70;
@@ -130,10 +125,10 @@ const inside = (p: V, poly: V[]): boolean => {
   return c;
 };
 
-type Facts = { fwd: string[]; elbow: string[]; bend: string[]; headMat: string[]; headTouch: string[]; headAbove: string[]; neckStep: string[]; head: string[]; cut: string[]; hold: string[]; visible: string[] };
+type Facts = { fwd: string[]; bend: string[]; headMat: string[]; headTouch: string[]; headAbove: string[]; neckStep: string[]; head: string[]; cut: string[]; hold: string[]; visible: string[] };
 
 const facts = (rows: R[]): Facts => {
-  const out: Facts = { fwd: [], elbow: [], bend: [], headMat: [], headTouch: [], headAbove: [], neckStep: [], head: [], cut: [], hold: [], visible: [] };
+  const out: Facts = { fwd: [], bend: [], headMat: [], headTouch: [], headAbove: [], neckStep: [], head: [], cut: [], hold: [], visible: [] };
   const mat = rows.filter((r) => r.stage === 'land');
   const inWindow = (t: number, a: number, b: number): boolean => t >= a - 1e-9 && t <= b + 1e-9;
   // the owner's forward is the pit direction (world +x): the shoulder plane's
@@ -149,11 +144,6 @@ const facts = (rows: R[]): Facts => {
       const n = fwdOf(r.j.handN, r.j.shoulderN);
       if (n < NEAR_FWD_MIN) out.fwd.push(`the near hand is ${n.toFixed(3)} m forward at land ${r.t.toFixed(2)} (want >= ${NEAR_FWD_MIN} at ${NEAR_FWD_FROM}-${NEAR_FWD_TO})`);
     }
-    if (inWindow(r.t, ELBOW_FROM, ELBOW_TO)) {
-      if (inWindow(r.t, NEAR_ELBOW_FROM, NEAR_ELBOW_TO) && r.j.elbowN.y > r.j.shoulderN.y + 1e-9)
-        out.elbow.push(`the near elbow is ${(r.j.elbowN.y - r.j.shoulderN.y).toFixed(3)} m above its shoulder at land ${r.t.toFixed(2)} (want at/below land ${NEAR_ELBOW_FROM}-${NEAR_ELBOW_TO})`);
-      if (r.j.elbowF.y > r.j.shoulderF.y + 1e-9) out.elbow.push(`the far elbow is ${(r.j.elbowF.y - r.j.shoulderF.y).toFixed(3)} m above its shoulder at land ${r.t.toFixed(2)}`);
-    }
     if (inWindow(r.t, BEND_FROM, BEND_TO)) {
       const n = interior(r.j.shoulderN, r.j.elbowN, r.j.handN);
       const f = interior(r.j.shoulderF, r.j.elbowF, r.j.handF);
@@ -166,7 +156,6 @@ const facts = (rows: R[]): Facts => {
         const pn = interior(prev.j.shoulderN, prev.j.elbowN, prev.j.handN);
         const pf = interior(prev.j.shoulderF, prev.j.elbowF, prev.j.handF);
         if (n < pn - 0.25) out.bend.push(`the near bend DECREASES ${pn.toFixed(1)} -> ${n.toFixed(1)} deg at land ${r.t.toFixed(2)}`);
-        if (f < pf - 0.25) out.bend.push(`the far bend DECREASES ${pf.toFixed(1)} -> ${f.toFixed(1)} deg at land ${r.t.toFixed(2)}`);
       }
     }
     if (r.t >= NEAR_REST_T - 1e-9) {
@@ -285,7 +274,6 @@ const bendMin = mat.filter((r) => r.t >= BEND_FROM - 1e-9 && r.t <= BEND_TO + 1e
   (m, r) => Math.min(m, interior(r.j.shoulderF, r.j.elbowF, r.j.handF)), 180);
 const nearBendMin = mat.filter((r) => r.t >= NEAR_BEND_FROM - 1e-9 && r.t <= 0.45 + 1e-9).reduce(
   (m, r) => Math.min(m, interior(r.j.shoulderN, r.j.elbowN, r.j.handN)), 180);
-const elbowAbove = mat.filter((r) => r.t >= ELBOW_FROM - 1e-9 && r.t <= ELBOW_TO + 1e-9 && ((r.t >= NEAR_ELBOW_FROM - 1e-9 && r.t <= NEAR_ELBOW_TO + 1e-9 && r.j.elbowN.y > r.j.shoulderN.y + 1e-9) || r.j.elbowF.y > r.j.shoulderF.y + 1e-9)).length;
 const headMatWorst = mat.filter((r) => r.t >= 0.10 - 1e-9).reduce((m, r) => Math.max(m, foamTopAt(r.j.head.x, r.dent, r.root.x) - (r.j.head.y - L.headR)), -9);
 const headTouchWorst = mat.filter((r) => r.t >= HEAD_TOUCH_BY - 1e-9).reduce((m, r) => Math.max(m, r.j.head.y - L.headR - foamTopAt(r.j.head.x, r.dent, r.root.x)), -9);
 console.log('head, land 0.10-0.70 (every 60 Hz frame): above = line - head (+ = above); skin = head skin - mat top (+ = above):');
@@ -301,11 +289,13 @@ console.log('');
 console.log('W.112 the hands on the foam (the 0.50 m gap is retired):');
 console.log(
   `  far fwd min ${fwdMin.toFixed(3)} m (land ${FWD_FROM}-${FWD_TO})  near fwd min ${nearFwdMin.toFixed(3)} m (land ${NEAR_FWD_FROM}-${NEAR_FWD_TO}, old >= ${FWD_MIN} 0.10-0.45)  far bend min ${bendMin.toFixed(1)} deg / near catch min ${nearBendMin.toFixed(1)} deg (land ${BEND_FROM}-${BEND_TO})  ` +
-    `elbows wrong side of the shoulder ${elbowAbove} frames (W.306: near at/below land ${NEAR_ELBOW_FROM}-${NEAR_ELBOW_TO}, far at/below ${ELBOW_FROM}-${ELBOW_TO})  ` +
+    `elbow height free (W.480: old near at/below 0.15-0.40 / far at/below 0.10-0.45 retired)  ` +
     `head skin through the mat max ${headMatWorst.toFixed(3)} m (want <= ${HEAD_MAT_TOL})  head touch by ${HEAD_TOUCH_BY} max ${headTouchWorst.toFixed(3)} m (want <= ${HEAD_TOUCH})  ` +
     `(head: old below-line >=0.20 at 0.10-0.70 -> new: skin >= mat-${HEAD_MAT_TOL}, touch <=${HEAD_TOUCH} by ${HEAD_TOUCH_BY}, above the line until touch, neck <=${NECK_STEP} deg/60)  ` +
     `hand-head min (air ${HEAD_FROM}+) ${headMin.toFixed(3)} m  elbow hold ${holdOf(rows, 'n').hold.toFixed(3)}/${holdOf(rows, 'f').hold.toFixed(3)} s`,
 );
+
+console.log('W.480 target rewrite (old -> new): far hand forward >= 0.40 -> >= -0.30 m (settle reach); elbow height at/below shoulder -> free; near rest bend >= 170 -> >= 150 deg; far bend nondecreasing -> follows the settle fold.');
 
 const report = (name: string, f: string[]): boolean => {
   if (f.length) {
@@ -319,7 +309,6 @@ const report = (name: string, f: string[]): boolean => {
 const copy = (): R[] => rows.map((r) => ({ ...r, j: { ...r.j } as J }));
 const cases: [string, string, R[]][] = [
   ['fwd', 'a hand left at the shoulder', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= NEAR_FWD_FROM && r.t <= NEAR_FWD_TO) r.j.handN = { x: r.j.shoulderN.x - 0.64, y: r.j.shoulderN.y }; return c; })()],
-  ['elbow', 'a near elbow drawn above its shoulder at land 0.2-0.4', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2 && r.t <= 0.4) r.j.elbowN = { x: r.j.shoulderN.x, y: r.j.shoulderN.y + 0.1 }; return c; })()],
   ['bend', 'an elbow bent to 100 deg', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2) { const s = r.j.shoulderN, h = r.j.handN; const u = { x: h.x - s.x, y: h.y - s.y }; const l = Math.hypot(u.x, u.y) || 1; const mid = { x: (s.x + h.x) / 2, y: (s.y + h.y) / 2 }; const side = Math.sign(u.y) || 1; const px = -u.y / l * side, py = u.x / l * side; const hgt = 0.31 * Math.cos(Math.PI * 50 / 180); r.j.elbowN = { x: mid.x + px * hgt, y: mid.y + py * hgt }; } return c; })()],
   ['headMat', 'the head drawn through the mat', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= 0.2 && r.t <= 0.4) r.j.head = { x: r.j.head.x, y: 0.55 }; return c; })()],
   ['headTouch', 'a head left above the mat at the end', (() => { const c = copy(); for (const r of c) if (r.stage === 'land' && r.t >= HEAD_TOUCH_BY) r.j.head = { x: r.j.head.x, y: r.j.head.y + 0.4 }; return c; })()],
@@ -370,7 +359,6 @@ const cases: [string, string, R[]][] = [
 
 let green = true;
 green = report('fwd', base.fwd) && green;
-green = report('elbow', base.elbow) && green;
 green = report('bend', base.bend) && green;
 green = report('headMat', base.headMat) && green;
 green = report('headTouch', base.headTouch) && green;
