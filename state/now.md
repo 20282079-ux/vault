@@ -8,6 +8,13 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.432 (2027-01-01) on wland — far calf 0.09 at rest: analysed, no safe change found; NOT published
+- settlecheck calfSkin = (knee.y + ankle.y)/2 - 0.076 - surfAt(mid x); far calf reads 0.09 (want <= 0.09).
+- Lowering the far rest ankle is capped: shoe radius 0.050, pad 0.501 -> ankle >= 0.551 (currently 0.5535, 2.5 mm clear): max gain 1 mm at the calf midpoint.
+- Moving the far ankle target x (px-0.719) away from the hip would lengthen the chord (0.900 = straight) and lose the rest-knee/landknee pass; moving it closer raises the knee and the calf.
+- NEXT IDEA: seat the far calf the way the arms are seated (a small rigid rotation of the shin about the knee or a small knee-lowering via the hip/chord), or lower the rest root by the same 5-10 mm with the ankle targets lowered only where the shoe allows; needs the drawn far knee/ankle dump at rest to quantify.
+- Nothing else changed this turn; live stays index-CRj4v_GG.js, main = w120 = wland = 2869c4c.
+
 ## W.431 (2027-01-01) on wland — near hand rides the pad from land 0.36 (chord 0.618 kept): matcheck handn PASS
 - Near arm block: from t 0.36, if the table hand is under pad(x)+HAND_R+0.012, raise y to that line and re-centre x on the SAME chord (rigid rotation about the shoulder): matcheck handn 2.9 cm at 0.42 GONE, no clamp, no elbow pop.
 - W431a: matcheck: upperarmf 2.1 cm at 0.16 (drawn 60 Hz) + drawn footn 1.5 cm at 0.63; depth 300 = dent 299, bottom 0.112 hold. settlecheck 3 fails: far calf 0.09 at rest, elbowN 6.5 at 0.03, elbowF 3.7 at 0.37. landsteps clean (worst 6.52 elbowN 0.033, hands 0.094/0.094, feet 0.066/0.067). landelbow PASS.
