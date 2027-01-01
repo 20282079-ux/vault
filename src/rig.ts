@@ -200,6 +200,8 @@ export function rayReach(shoulder: Vec, hand: Vec, dir: Vec, reach = GRIP_TARGET
 
 export interface Rig {
   j: Joints;
+  /** W.473: the state the next frame reads (the base pipeline's joints, solver off); j is the drawn copy */
+  jBase?: Joints;
   up: Vec;
   fwd: Vec;
   /** the drawn chest normal's component along `fwd` (+1 chest on the fwd side,
@@ -7673,6 +7675,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   // so it goes round the head on the side it came from; the arm follows it and returns
   // to the aim as soon as it can (3 deg hysteresis on the side). Rate: world <= 13
   // deg/frame; elbow and hand steps <= the W.464 per-bar maxima.
+  // W.473: the solver is a DRAWING LAYER. It runs on a copy of the joints and never writes
+  // the rig state; jBase is the base pipeline's pose, and the next frame, the seams and the
+  // body walk all read that, so the solver cannot move the body (root, hips, chest).
+  const jBase = { ...joints };
+  const jD: Joints = { ...joints }; // the drawn copy the solver writes; joints itself is never touched
   if (drawn && W469_ON && (f.stage === 'run' || f.stage === 'pole' || f.stage === 'air' || f.stage === 'land' || f.stage === 'done')) {
     const C0 = 0.194; // upper-arm axis to head centre
     const C1 = 0.172; // forearm segment to head centre (headR 0.112 + forearm radius + margin)
@@ -7866,14 +7873,15 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         pv.a = aOut; pv.b = bOut; pv.endA = endA[0]; pv.endB = endB[0];
         pv.pe = { x: E.x, y: E.y }; pv.ph = { x: Hp.x, y: Hp.y }; pv.ps = { x: S.x, y: S.y };
         pv.wu = downA + aOut; pv.wf = downA + bOut;
-        if (sd === 'N') { st.bN = bound; joints.elbowN = E; joints.handN = Hp; } else { st.bF = bound; joints.elbowF = E; joints.handF = Hp; }
+        if (sd === 'N') { st.bN = bound; jD.elbowN = E; jD.handN = Hp; } else { st.bF = bound; jD.elbowF = E; jD.handF = Hp; }
       }
       W469S = st;
       W469D = dbg;
     }
   }
   const rigOut: Rig = {
-    j: joints,
+    j: jD,
+    jBase,
     up: trunkUp,
     fwd: trunkFwd,
     front: f.front,

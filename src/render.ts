@@ -123,6 +123,8 @@ export class Renderer {
   private seamRef?: { stage: string; pose: Record<string, { x: number; y: number }>; root?: { x: number; y: number }; up?: { x: number; y: number }; fwd?: { x: number; y: number }; curl?: number };
   private prevFrame?: Frame;
   private prevJoints?: Record<string, { x: number; y: number }>;
+  /** W.473: the drawn pose the solver layer produced (the gates read this, not prevJoints) */
+  drawnJoints?: Record<string, { x: number; y: number }>;
   /** W.147: the game's one persistent rig state (the arm hand-over and the
    *  drawn-hand guard's own memory live here, across frames). */
   private rigState: { n: { x: number; y: number }; f: { x: number; y: number }; hn?: { x: number; y: number }; hf?: { x: number; y: number }; hnPrev?: { x: number; y: number }; hfPrev?: { x: number; y: number }; dn?: { x: number; y: number }; df?: { x: number; y: number }; seam?: { stage: string; pose: Record<string, { x: number; y: number }>; root?: { x: number; y: number }; up?: { x: number; y: number }; fwd?: { x: number; y: number }; curl?: number } } = { n: { x: 0, y: 0 }, f: { x: 0, y: 0 } };
@@ -1158,11 +1160,15 @@ export class Renderer {
     }
     this.rigState.seam = this.seamRef;
     const rig = buildRig(f, havePrev || this.seamRef ? this.rigState : undefined);
-    this.prevJoints = rig.j as unknown as Record<string, { x: number; y: number }>;
-    this.prevElbowN = rig.j.elbowN;
-    this.prevElbowF = rig.j.elbowF;
-    this.prevElbowDirN = norm2(rig.j.elbowN, rig.j.shoulderN);
-    this.prevElbowDirF = norm2(rig.j.elbowF, rig.j.shoulderF);
+    // W.473: the rig state (seam pose, elbow chain) is the BASE pipeline's pose; the drawing
+    // keeps rig.j (the solver's copy) and the gates read drawnJoints.
+    this.drawnJoints = rig.j as unknown as Record<string, { x: number; y: number }>;
+    const jb = (rig.jBase ?? rig.j) as unknown as Record<string, { x: number; y: number }>;
+    this.prevJoints = jb;
+    this.prevElbowN = jb.elbowN as { x: number; y: number };
+    this.prevElbowF = jb.elbowF as { x: number; y: number };
+    this.prevElbowDirN = norm2(jb.elbowN as { x: number; y: number }, jb.shoulderN as { x: number; y: number });
+    this.prevElbowDirF = norm2(jb.elbowF as { x: number; y: number }, jb.shoulderF as { x: number; y: number });
     this.side = rig.front;
     return rig;
   }

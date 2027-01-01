@@ -231,12 +231,13 @@ export function readLand(every: number = DRAW_EVERY, includePole: boolean = fals
           ? { n: f.root, f: f.root, dn: undefined, df: undefined, seam: seamRef, landKnee: landKneeState }
           : undefined,
     );
-    prevJoints = rig.j as unknown as Record<string, Vec>;
+    const rb = (rig.jBase ?? rig.j) as unknown as Record<string, Vec>; // W.473: state = base pose
+    prevJoints = rb;
     prev = {
-      n: rig.j.elbowN,
-      f: rig.j.elbowF,
-      dn: dirOf(rig.j.elbowN, rig.j.shoulderN),
-      df: dirOf(rig.j.elbowF, rig.j.shoulderF),
+      n: rb.elbowN,
+      f: rb.elbowF,
+      dn: dirOf(rb.elbowN, rb.shoulderN),
+      df: dirOf(rb.elbowF, rb.shoulderF),
     };
     const stage = f.stage === 'air' || f.stage === 'land' || (includePole && f.stage === 'pole') ? f.stage : undefined;
     if (!stage) continue;

@@ -34,3 +34,25 @@
   caller-owned prevArms fields (handN/F, elbowN/F, dn/df or seam.pose=prevJoints); prevArms.hn/hf are only read
   by the rate guard and seam.pose is not read in the pole, so the link is not yet identified.
 - Not landed: a fix that keeps the body = W.464 while the solver still draws its arm. src/rig.ts = 6d597b5. No push.
+
+## W.473 — solver is a DRAWING LAYER (landed, local commit)
+- src/rig.ts: `jBase = { ...joints }` (the base pipeline's pose) and `jD = { ...joints }` (the drawn copy); the
+  solver writes ONLY jD; Rig.j = jD (drawing, gates), Rig.jBase = base (state).
+- src/render.ts: prevJoints / prevElbowN/F / elbow dirs = rig.jBase; new public `drawnJoints` = rig.j.
+- tools/landread.ts, tools/motioncheck.ts: chain state (prevJoints, prevArms.n/f/hn/hf/dn/df, seam pose) = jBase;
+  the measured/drawn pts stay rig.j. tools/drawnheadarm.ts reads rend.drawnJoints.
+- Body (tmp/q580.ts, W.464 vs W.473): root and hip midpoint - 0 differences over the run f1125-1147 and the first
+  21 pole frames (43 rows). motioncheck chain far-hand hip-relative step, first pole frames, 240 Hz (tmp/q579.ts):
+  0.004: 7.8 (W.464 7.2), 0.021: 3.4 (0.4), 0.037: 0.4 (1.1), 0.054: 1.6 (3.3), 0.071: 10.3 (5.1), 0.087: 6.6 (4.5),
+  0.104: 3.3 (1.5), 0.121: 8.1 (4.2) cm.
+- tools/motioncheck.ts STILL FAILS: handF pole->pole #1163 (pole 0.071): its own samples show the drawn far hand
+  moving 14.5 cm in world (hip midpoint 7.0 cm) -> 21 cm hip-relative. The solver's far arm in the pole lags the
+  base grip pose (its 13 deg/frame cap + step budget), so the drawn far hand is not on the pole there.
+- drawnheadarm (real gate, drawn copy): visible >0.03 = 0 all bars; hidden >0.03 = 0; flips 0; visible pen>0:
+  4.60 1 frame (f355 air 0.142, pen 0.001), 4.90 1 frame (f357 air 0.142, pen 0.008), 5.50 0, 6.00 0.
+- Clearance (tmp/q575.ts): cu pp 0.198/0.218/0.221/0.221; lg 0.233/0.232/0.232/0.232; air 0.170/0.160/0.194/0.159;
+  land 0.205/0.204/0.196/0.195. Steps: pole e 0.190/0.188/0.222/0.223, h 0.198/0.247/0.280/0.252; air0 0.176/0.207/
+  0.334/0.226; land e 0.075/0.101/0.091/0.091, h 0.088/0.104/0.101/0.101.
+- Grip-pinned far arm on top of the drawing layer: tried and rejected - clearance collapses (lg 0.097/0.059/0.022/
+  0.008, pp 0.185/0.066/0.067) because the pinned far arm cannot clear the head in the let-go.
+- Not done: landsteps (hand 0.104), 10 gate rewrites, suite, strips, push.

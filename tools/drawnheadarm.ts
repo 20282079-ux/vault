@@ -88,7 +88,7 @@ for (const bar of BARS) {
     const f = sim.frame();
     const pg = { x: f.root.x, y: f.root.y + 0.25 };
     rend.draw(f, { x: pg.x - 0.02, y: pg.y + 0.05, scale: H / 2.05, shake: 0 }, extras);
-    const j = (rend as any).prevJoints;
+    const j = (rend as any).drawnJoints ?? (rend as any).prevJoints;
     const arms: [string, Vec, Vec, readonly [number, number]][] = [
       ['upperN', j.shoulderN, j.elbowN, LIMB.upperArm],
       ['foreN', j.elbowN, j.handN, LIMB.foreArm],

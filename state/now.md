@@ -15,3 +15,5 @@
 ## W.472b: grip-pinned far arm tried+rejected (motioncheck still red: the drawn hip midpoint itself shifts 0.2-0.3 m in the pole, 0.16 m/frame through the run->pole seam; pole/air steps worse). src=6d597b5. No push.
 
 ## W.472c (diagnosis only): run body = W.464 exactly; pole body identical until 0.037 then drifts to 0.28 m ONLY because the solver's arm override feeds back into the next buildRig (0 diffs when the override is off). Link not yet found. src=6d597b5, no push.
+
+## W.473: solver = drawing layer (jD drawn copy, jBase state; render/landread/motioncheck state=base, drawnheadarm reads drawnJoints). Body = W.464 (0 diffs, 43 rows). motioncheck still red (handF pole #1163 21 cm; far arm lags the grip in the pole). drawnheadarm 1/1/0/0 pen frames, >0.03 = 0. Pinning rejected (clearance collapse). Not pushed.

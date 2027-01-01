@@ -158,11 +158,12 @@ function poseMsg(why: string): string {
 }
 
 /** Every drawn joint, so a one-frame pop at a stage seam cannot hide. */
-function jointPts(f: Frame, prevArms?: PrevArms): { pts: Record<string, Vec2>; j: Rig['j'] } {
+function jointPts(f: Frame, prevArms?: PrevArms): { pts: Record<string, Vec2>; j: Rig['j']; jBase: Rig['j'] } {
   const rig = buildRig(f, prevArms);
   const j = rig.j;
   return {
     j,
+    jBase: (rig.jBase ?? rig.j) as Rig['j'],
     pts: {
       pelvis: j.pelvis, chest: j.chest, head: j.head,
       hipN: j.hipN, hipF: j.hipF, kneeN: j.kneeN, kneeF: j.kneeF,
@@ -336,17 +337,19 @@ for (const [name, p] of PATHS) {
     // so the change frame itself uses the new seam; assigning it after the build
     // lagged one frame and drew the air's first frame with the run's seam.
     if (prevArms) prevArms.seam = seamRef;
-    const { pts, j: rigJ } = jointPts(f, prevArms);
+    const { pts, j: rigJ, jBase: rJ } = jointPts(f, prevArms);
     // W.149a (audit): the state is MUTATED, never replaced - buildRig keeps the
     // crossing snapshot on this same object, so the re-seed must survive.
-    if (!prevArms) prevArms = { n: pts.elbowN, f: pts.elbowF, hn: pts.handN, hf: pts.handF };
-    else { prevArms.n = pts.elbowN; prevArms.f = pts.elbowF; prevArms.hn = pts.handN; prevArms.hf = pts.handF; }
+    // W.473: the chain state is the BASE pose (the solver is a drawing layer on a copy)
+    const rb = ((rJ as any).jBase ?? rigJ) as Record<string, Vec2>;
+    if (!prevArms) prevArms = { n: rb.elbowN, f: rb.elbowF, hn: rb.handN, hf: rb.handF };
+    else { prevArms.n = rb.elbowN; prevArms.f = rb.elbowF; prevArms.hn = rb.handN; prevArms.hf = rb.handF; }
     // W.193 (audit): the elbow's previous DIRECTION, as readVault passes it. Without
     // it capElbowTurn returns the raw solve, so the run's, the air's and the land's
     // elbow caps never ran in this tool and its arm figures were not the player's.
-    prevArms.dn = dirOf(rigJ.elbowN, rigJ.shoulderN);
-    prevArms.df = dirOf(rigJ.elbowF, rigJ.shoulderF);
-    prevJoints = rigJ as unknown as Record<string, Vec2>;
+    prevArms.dn = dirOf(rb.elbowN, rb.shoulderN);
+    prevArms.df = dirOf(rb.elbowF, rb.shoulderF);
+    prevJoints = rb as unknown as Record<string, Vec2>;
     // W.274 join (D): the DRAWN hand's own step (rigJ, the arm render.ts draws
     // with prevArms threaded and tick-held). Seed at air 0.10 (the release
     // hand-over belongs to seamwalk), then every 240 Hz air frame.
