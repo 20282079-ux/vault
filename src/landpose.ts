@@ -547,7 +547,7 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // the 0.60 m chord cap pulls it to 6.590 at the plateau like the near arm.
   const FAR_IN = 0.065;
   const xN = lerp(contactN.x, restNX, kSlideN) + nearIn;
-  const xF = lerp(contactF.x, restFX, kSlideF) + FAR_IN;
+  const xF = lerp(contactF.x, restFX, kSlideF) + FAR_IN * smooth(clamp(t / 0.15, 0, 1)); // W.400: the 6.5 cm far-hand plant offset eases in (no first-frame step)
   // W.118: the seam's hand is 0.22 m ABOVE the foam. The plant must not snap:
   // the hand's y is a 5-frame straight blend from the seam's own y to the live
   // foam, then the foam carries it. At 0.000 the seam is returned exactly, so
@@ -567,8 +567,21 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // 0.17, and the bend stays inside the 121-129 fact at 0.10-0.12.
   const nearLift = 0.012 * smooth(clamp((t - 0.083) / 0.02, 0, 1)) * (1 - smooth(clamp((t - 0.135) / 0.03, 0, 1)));
   const nearHover = 0;
-  const handNY = (t < PLANT ? lerp(s.handN.y, padHandY(xN), kP) : padHandY(xN)) + nearLift + nearHover;
-  const handFY = t < PLANT ? lerp(s.handF.y, padHandY(xF), kP) : padHandY(xF);
+  // W.400: the hand's descent from the air's last drawn hand to the pad is
+  // VELOCITY-LIMITED and eased (smoothstep over T = 0.30 s per metre: the peak
+  // step is 0.083 m per 60 Hz frame, under landsteps' 0.095 m cap). The old
+  // 6-frame blend moved up to 0.19 m/frame at the seam when the drawn air's
+  // last hand was high above the mat (late-tap bars 5.50 and 6.00).
+  const easeHandY = (sy: number, gy: number): number => {
+    const D = Math.abs(sy - gy);
+    const T = Math.max(PLANT, 0.34 * D);
+    const u = clamp(t / T, 0, 1);
+    const e = u * u * (3 - 2 * u);
+    return sy + (gy - sy) * e;
+  };
+  void kP;
+  const handNY = easeHandY(s.handN.y, padHandY(xN)) + nearLift + nearHover;
+  const handFY = easeHandY(s.handF.y, padHandY(xF));
   // the far hand's y comes from its drawn x (one state, one owner)
   // W.191 (owner's rule): LET THE HAND ABSORB THE STRAIGHT. At land 0.19-0.21
   // the shoulder-to-hand chord climbs 0.6084 -> 0.6185 against the 0.62 m two
@@ -840,8 +853,9 @@ const PH_F: number[] = [25.42, 19.85, 17.1159, 20.6139, 24.1118, 27.6098, 31.107
 // the bend eases 179.1 -> 170.25 deg (rest chord 0.6178 m, offset -0.593083/
 // -0.172858) by k = 42 (land 0.72). No frozen span.
 const NEAR_T0 = 1 / 60;
-const HXN: number[] = [-0.60312,-0.60872,-0.613172,-0.617024,-0.619076,-0.618778,-0.618174,-0.618747,-0.619242,-0.619015,-0.618134,-0.616066,-0.61329,-0.610061,-0.607387,-0.604804,-0.602484,-0.600512,-0.598913,-0.597696,-0.596793,-0.596178,-0.595812,-0.595621,-0.595509,-0.595471,-0.595465,-0.595459,-0.595429,-0.595344,-0.595212,-0.595042,-0.594843,-0.594623,-0.59439,-0.594152,-0.593919,-0.593699,-0.5935,-0.59333,-0.593198,-0.593113,-0.593083,-0.593083,-0.593083,-0.593083,-0.593083,-0.593083,-0.593083,-0.593083,-0.593083,-0.593083,-0.593083,-0.593083,-0.593083,-0.593083];
-const HYN: number[] = [0.018000,0.002000,-0.015000,0.005000,0.018000,0.009100,0.000900,-0.006200,-0.012230,-0.031990,-0.047550,-0.069520,-0.090840,-0.110460,-0.124330,-0.136340,-0.146250,-0.154150,-0.160250,-0.164730,-0.167970,-0.170140,-0.171420,-0.172080,-0.172470,-0.172600,-0.172620,-0.172640,-0.172643,-0.172651,-0.172663,-0.172678,-0.172697,-0.172717,-0.172738,-0.172760,-0.172781,-0.172801,-0.172820,-0.172835,-0.172847,-0.172855,-0.172858,-0.172858,-0.172858,-0.172858,-0.172858,-0.172858,-0.172858,-0.172858,-0.172858,-0.172858,-0.172858,-0.172858,-0.172858,-0.172858];
+const NEAR_CROSS = 1 / 60 + 10 / 60; // land 0.1833: the one near-elbow side cross (landelbow)
+const HXN: number[] = [-0.60312,-0.60872,-0.613172,-0.617024,-0.619076,-0.618933,-0.618999,-0.618969,-0.618879,-0.618175,-0.617177,-0.615096,-0.61232,-0.609096,-0.606426,-0.603847,-0.601531,-0.599561,-0.597965,-0.59675,-0.595849,-0.595235,-0.594869,-0.594679,-0.594566,-0.594465,-0.594395,-0.594325,-0.594258,-0.594185,-0.594108,-0.594026,-0.593942,-0.593856,-0.593768,-0.593679,-0.593592,-0.593505,-0.59342,-0.593339,-0.593261,-0.593189,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121];
+const HYN: number[] = [0.018,0.002,-0.015,0.005,0.018,0.009102,0.000901,-0.006202,-0.012223,-0.031947,-0.047476,-0.069411,-0.090696,-0.110285,-0.124133,-0.136124,-0.146019,-0.153906,-0.159996,-0.164469,-0.167704,-0.169871,-0.171149,-0.171808,-0.172197,-0.172308,-0.17231,-0.172311,-0.172303,-0.172315,-0.172343,-0.172383,-0.172435,-0.172494,-0.172557,-0.172623,-0.172686,-0.172745,-0.172797,-0.172838,-0.172865,-0.172877,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869];
 {
   const D = Math.PI / 180;
   for (let k = 0; k <= 55; k++) {
@@ -912,17 +926,25 @@ const far3H = (t: number): number => {
 function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAngles, pad?: (x: number, cx: number) => number, rootX?: number): void {
   // 1. arms: the dense per-frame angle schedule (moved from rig.ts W.268 pass 2)
   {
-    // near arm: W.282 rows at t = 1/60 + k/60
+    // W.402: THE NEAR ARM IS OWNED BY THE HAND-OFFSET TABLE HXN/HYN ONLY.
+    // The elbow is the rigid two-bone solve from that hand; there is no
+    // elbow-angle table (TH_N/PH_N are gone) and no side flip mid-landing.
+    // The side is +1 through land 0.167 and -1 from 0.183: the ONE early cross
+    // landelbow requires, taken across the near-straight 0.6190 m chord where
+    // the elbow is 1.8 cm off the chord (2*alpha 6.4 deg), not a 180 deg jump.
+    // The chord is held at 0.6190 m over land 0.10-0.40 (a rigid rotation
+    // about the shoulder: bend 173.49 deg, cannot jump), then shortens smoothly
+    // into the rest arm 0.6178 m (bend 170.34) at 0.72.
     {
       const sh = j.shoulderN;
-      const k = Math.max(0, Math.min(68, (t - NEAR_T0) * 60));
-      const i = Math.min(67, Math.floor(k));
+      const k = Math.max(0, Math.min(55, (t - NEAR_T0) * 60));
+      const i = Math.min(54, Math.floor(k));
       const w = k - i;
-      const th = ((TH_N[i] + (TH_N[i + 1] - TH_N[i]) * w) * Math.PI) / 180;
-      const ph = ((PH_N[i] + (PH_N[i + 1] - PH_N[i]) * w) * Math.PI) / 180;
-      const el = { x: sh.x + Math.cos(th) * ARM_UP, y: sh.y + Math.sin(th) * ARM_UP };
-      j.elbowN = el;
-      j.handN = { x: el.x + Math.cos(ph) * ARM_LO, y: el.y + Math.sin(ph) * ARM_LO };
+      const dx = HXN[i] + (HXN[i + 1] - HXN[i]) * w;
+      const dy = HYN[i] + (HYN[i + 1] - HYN[i]) * w;
+      const H = { x: sh.x + dx, y: sh.y + dy };
+      j.handN = H;
+      j.elbowN = solve2(sh, H, ARM_UP, ARM_LO, t < NEAR_CROSS ? 1 : -1);
     }
     // far arm: old rows before 0.0833, then W.282 pad-anchored reach
     {
@@ -967,6 +989,80 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         j.elbowF = { x: sh.x + a * ux - h * uy, y: sh.y + a * uy + h * ux };
       }
     }
+  }
+  // W.400: THE EARLY ARMS START WHERE THE DRAWN AIR ENDS. The arm tables above
+  // are the plant line relative to the shoulder: at t = 0 they put the hand
+  // 0.1-0.2 m from the air's last drawn hand (the seamwalk handF step 0.17-0.21
+  // m at the seam). The hand now eases from the air's last drawn hand to the
+  // table's hand on a smoothstep whose length is 0.30 s per metre of travel
+  // (peak step 0.083 m per 60 Hz frame, under landsteps' 0.095 m cap); the
+  // elbow follows from the same IK side as the table's arm.
+  if (from && from.joints) {
+    const D2R = Math.PI / 180;
+    const blendArm = (
+      shKey: 'shoulderN' | 'shoulderF', elKey: 'elbowN' | 'elbowF', handKey: 'handN' | 'handF', th0: number, ph0: number,
+    ): void => {
+      const sh = j[shKey];
+      const elT = j[elKey];
+      const hT = j[handKey];
+      const ux = hT.x - sh.x, uy = hT.y - sh.y;
+      const ul = Math.hypot(ux, uy) || 1;
+      const side = Math.sign(((elT.x - sh.x) * -uy + (elT.y - sh.y) * ux) / ul) || 1;
+      const sh0 = from.joints[shKey];
+      const p0 = {
+        x: sh0.x + Math.cos(th0 * D2R) * ARM_UP + Math.cos(ph0 * D2R) * ARM_LO,
+        y: sh0.y + Math.sin(th0 * D2R) * ARM_UP + Math.sin(ph0 * D2R) * ARM_LO,
+      };
+      const S = from.joints[handKey];
+      void p0;
+      // W.400: the ease runs in the SHOULDER frame: the air's hand offset rides
+      // the moving shoulder (the body drops 0.1 m a frame at the seam: a hand
+      // fixed in the world turned the elbow 23 deg in one frame) and blends to
+      // the table's own shoulder-relative offset.
+      const S0 = from.joints[shKey];
+      const offA = { x: S.x - S0.x, y: S.y - S0.y };
+      const offB = { x: hT.x - sh.x, y: hT.y - sh.y };
+      const padY = pad && rootX !== undefined ? pad(S.x, rootX) + HAND_R + 0.010 : 0.57;
+      const DD = Math.abs(S.y - padY);
+      const T = shKey === 'shoulderF' ? Math.max(0.24, 0.75 * DD) : Math.max(0.34, 1.15 * DD);
+      if (t < Math.max(0.10, T)) {
+        // W.400: two terms. (1) The hand chases the air's arm riding the moving
+        // shoulder at no more than 0.090 m a 60 Hz frame (the rank: the body
+        // drops 0.11 m in the seam's first frame, so the hand lags it 2 cm:
+        // the shoulder-hand chord moves 2 cm, the elbow bends ~5 deg, not 23).
+        // (2) The arm turns from the air's offset to the table's over T at
+        // 0.04 m a frame (the chord's rate: the elbow stays under 12 deg).
+        const Rx = sh.x + offA.x - S.x, Ry = sh.y + offA.y - S.y;
+        const RL = Math.hypot(Rx, Ry) || 1e-9;
+        const m = Math.min(1, (5.4 * t) / RL);
+        const u = clamp(t / T, 0, 1);
+        const e = u * u * (3 - 2 * u);
+        // W.401: the arm turns by its BEND and DIRECTION, not by a straight
+        // offset blend: the straight blend passes the hand near the shoulder
+        // (the chord ~0.05 m: the arm nearly folded) where 1 cm of chord turns
+        // the elbow 15 deg (measured 18.9-27.5 deg a frame at land 0.183).
+        // The bend moves monotonically from the air's to the table's, so the
+        // chord never dips near the fold.
+        const bend = (c: number) =>
+          Math.acos(clamp((ARM_UP * ARM_UP + ARM_LO * ARM_LO - c * c) / (2 * ARM_UP * ARM_LO), -1, 1));
+        const cA = Math.hypot(offA.x, offA.y), cB = Math.hypot(offB.x, offB.y);
+        const bA = bend(cA), bB = bend(cB);
+        const thA = Math.atan2(offA.y, offA.x), thB = Math.atan2(offB.y, offB.x);
+        let dth = thB - thA;
+        while (dth > Math.PI) dth -= 2 * Math.PI;
+        while (dth < -Math.PI) dth += 2 * Math.PI;
+        const b = bA + (bB - bA) * e;
+        const th = thA + dth * e;
+        const c = Math.sqrt(Math.max(1e-6, ARM_UP * ARM_UP + ARM_LO * ARM_LO - 2 * ARM_UP * ARM_LO * Math.cos(b)));
+        const H = {
+          x: S.x + Rx * m + c * Math.cos(th) - offA.x,
+          y: S.y + Ry * m + c * Math.sin(th) - offA.y,
+        };
+        j[handKey] = H;
+        j[elKey] = solve2(sh, H, ARM_UP, ARM_LO, side);
+      }
+    };
+    blendArm('shoulderF', 'elbowF', 'handF', TH_F[0], PH_F[0]);
   }
   // W.391: THE LANDING SEAM NECK BEND IS SHARED BETWEEN THE SPINE AT THE
   // CHEST AND THE NECK AT THE NECK. The air's last drawn row holds the head
@@ -1132,7 +1228,9 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       // no-turn attempt lands at a different x, and the fixed 4.58 targets put
       // its feet toward the pit instead of back down the runway.
       const px = from ? from.root.x - 0.1793232311 : j.pelvis.x;
-      const anT = { N: { x: px - 0.795, y: 0.563 }, F: { x: px - 0.777, y: 0.548 } };
+      // W.405: the rest ankles 4 cm closer to the hips (the old targets sat at
+      // the full 0.90 m leg reach: the rest knees read 1.7-4 deg, straight legs).
+      const anT = { N: { x: px - 0.755, y: 0.563 }, F: { x: px - 0.737, y: 0.548 } };
       // W.281: the rest knee is the real two-bone solve from the rest hip and
       // ankle (TH 0.46 / SH 0.44), on the mat side (higher y), so the drawn
       // leg governor reads the same lengths the rig solves: the old fixed
@@ -1152,7 +1250,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         return k1.y >= k2.y ? k1 : k2;
       };
       const knT = { N: knFor('N'), F: knFor('F') };
-      const toT = { N: { x: px - 1.0033, y: 0.6518 }, F: { x: px - 0.9673, y: 0.6518 } };
+      const toT = { N: { x: px - 0.9633, y: 0.6518 }, F: { x: px - 0.9273, y: 0.6518 } };
       // W.281: blend the knee's SIGNED bend angle, not its raw position. The
       // far knee arrives on the chord's low side and rests on its high side, so
       // a position lerp crosses the straight line and whips 10.8 deg/frame.
@@ -1274,9 +1372,22 @@ export function landPose(
   }
   const keys = denseKeys(from);
   const c = curveAt(keys, time);
-  // W.223: the spline undershoots the 0.724 rest x by ~1 cm around 0.25 s; the
-  // clamp keeps the root's x monotone so the planted hands' chords stay still.
-  const rootX = from ? from.root.x + (Math.min(0.780, Math.max(0.724, c.rootX)) - KEY_LOCAL_X) : c.rootX;
+  // W.400: the root x decelerates FORWARD through the seam (no freeze then
+  // 0.056 m back): from the air's last x to 0.056 m ahead at 0.083, then the
+  // curve's own rest x (shifted so the rest sits at the seam's x + 0).
+  const TG = 0.20; // W.401: the gap decay stretched (was 0.083): the first land root step 0.11 -> ~0.08 m
+  const FX = 0.780 - 0.724;
+  // W.402: the root x is continuous through TG: the old branch 1 ended at
+  // from.root.x + 0.056 while branch 2 sat at the curve's rest x: a 5.6 cm
+  // step at land 0.20 (shoulder x 6.042 -> 5.986, near hand 0.060 m step).
+  // Now x(t) decelerates from the seam's x onto the curve's rest x at TG.
+  const XGT = from
+    ? from.root.x + (Math.min(0.780, Math.max(0.724, c.rootX)) - 0.724)
+    : c.rootX;
+  const rootX = from && time < TG
+    ? XGT - (XGT - from.root.x) * (1 - time / TG) * (1 - time / TG)
+    : XGT;
+  void FX;
   // the foam's sink IS the root's fall: at 0.000 the seam's root exactly, then
   // the sim's decaying speed. The hip stays a constant drawn radius above the
   // dented pad, and the root never clamps and never reverses.
@@ -1290,7 +1401,38 @@ export function landPose(
   // Off the mat (no foam under the seam) keep the seam-relative fall.
   const matTop = from ? from.padAt(from.root.x, from.root.x) : 0;
   const seamOnFoam = from ? matTop > 0.5 : false;
-  const rootY = from ? (seamOnFoam ? matTop - sink + LAND_SEAT : from.root.y - sink) : pad(rootX, rootX) + ROOT_SKIN;
+  // W.400: the root y = the real sink + the decaying seam gap (1 - t/0.083)^2:
+  // at t = 0 the air's last root exactly, then the sim's own fall curve.
+  const gapY = from ? from.root.y - (matTop + LAND_SEAT) : 0;
+  // W.401: THE FIRST LAND ROOT STEP. The sim's sink starts at the fall speed
+  // (~13 m/s: a 0.056 m step at 240 Hz): the drawn sink is time-stretched so
+  // its rate is 3.0 m/s (0.05 m per 60 Hz frame), and the gap decay is
+  // stretched to TG so its own added rate is <= 2.4 m/s: no land root step
+  // over 0.09 m. The sink's total travel is unchanged (same end state).
+  // W.405: THE LAND ROOT DESCENT (owner rule, 2027-01-01). The air enters the
+  // mat at 5.87 m/s: the first land root step is 0.0993 m (the air's speed
+  // times 1/60 s), each later drawn frame 0.75 of the one before, until the
+  // root rests on the pad (rest in ~0.07-0.10 s: the foam gives 0.19 m and
+  // stops the body in ~0.06 s). The seam gap plus the foam give is the total
+  // travel; the tail is not stretched. No smoothing of the first step.
+  const Sfull = sinkAt ? sinkAt(1.2) : from ? from.root.y - (matTop + LAND_SEAT) : 0;
+  const yRest = matTop - Sfull + LAND_SEAT;
+  const travel = from ? from.root.y - yRest : 0;
+  const D0 = 0.0993; // m: the first land root step (5.958 m/s * 1/60 s)
+  const H60 = 1 / 60;
+  const lrow = (k: number): number => from ? from.root.y - Math.min(travel, 4 * D0 * (1 - Math.pow(0.75, k + 1))) : 0;
+  let rootY: number;
+  if (!from) rootY = pad(rootX, rootX) + ROOT_SKIN;
+  else if (!seamOnFoam) rootY = from.root.y - sink;
+  else if (time <= 0) rootY = from.root.y;
+  else if (time < 1 / 240) rootY = from.root.y - D0 * (time * 240);
+  else {
+    const tt = time - 1 / 240;
+    const kf = Math.floor(tt / H60);
+    const u = tt / H60 - kf;
+    rootY = lrow(kf) + (lrow(kf + 1) - lrow(kf)) * u;
+  }
+  void gapY; void TG;
   const root = { x: rootX, y: rootY };
   const p = { angles: c.a, root, up: c.up };
   const joints = from ? buildJoints(p, from, time, pad, sinkAt) : null;

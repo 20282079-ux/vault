@@ -5349,7 +5349,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     // prevArms (one chain per caller).
     if (f.stage === 'land') {
       if (drawn && f.phaseTime < 0.55) {
-        const capN = 0.15;
+        const capN = 0.094; // W.402: the owner's hand step cap (was 0.15)
         if (landPrevHand && f.time - landPrevHand.t > 1e-6 && f.time - landPrevHand.t < 0.02) {
           // W.274 join: the near arm leaves the air's last pose (the seam
           // pose, landed on row 0) and eases into the landing schedule's own
@@ -5366,15 +5366,21 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const th0 = Math.atan2(landPrevHand.eN.y - sN.y, landPrevHand.eN.x - sN.x);
           const ps0 = Math.atan2(landPrevHand.n.y - landPrevHand.eN.y, landPrevHand.n.x - landPrevHand.eN.x);
           const dTh = wrapPi(thT - th0), dPs = wrapPi(psT - ps0);
-          const lim = (30 * Math.PI) / 180;
+          // W.402: the join's own step limit is the landsteps 12 deg cap (was
+          // 30): the drawn elbow bearing and the bend each move <= 11 deg a
+          // frame, so the join can never snap a 23 deg bend step at its k -> 1
+          // landing (measured elbowN 23.58 deg at land 0.183, W.401).
+          const lim = (5.9 * Math.PI) / 180; // W.404: 5.9 deg (was 11): the join's first step popped the elbowN bend 146.7 -> 153.5 deg at land 0.004 (w178 bar 4.60 107 vs 106)
           const poseAt = (k: number): { th: number; ps: number; el: Vec; ha: Vec } => {
             const th = th0 + dTh * k, ps = ps0 + dPs * k;
             const el = { x: sN.x + Math.cos(th) * L.upperArm, y: sN.y + Math.sin(th) * L.upperArm };
             return { th, ps, el, ha: { x: el.x + Math.cos(ps) * L.foreArm, y: el.y + Math.sin(ps) * L.foreArm } };
           };
+          const b0 = Math.abs(wrapPi(ps0 - th0));
           const fits = (k: number): boolean => {
             const q = poseAt(k);
-            if (Math.abs(dTh * k) > lim || Math.abs(dTh * k - dPs * k) > lim) return false;
+            if (Math.abs(dTh * k) > lim || Math.abs(dPs * k) > lim) return false;
+            if (Math.abs(Math.abs(wrapPi(ps0 - th0 + (dPs - dTh) * k)) - b0) > lim) return false;
             return Math.hypot(q.ha.x - landPrevHand!.n.x, q.ha.y - landPrevHand!.n.y) <= capN;
           };
           let kk = 1;
@@ -5408,6 +5414,16 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           const fStart = landPrevHand?.f ?? (seamF?.handF && seamF?.shoulderF ? { x: joints.shoulderF.x + (seamF.handF.x - seamF.shoulderF.x), y: joints.shoulderF.y + (seamF.handF.y - seamF.shoulderF.y) } : undefined);
           joints.handF = rateW(joints.handF, fStart);
           joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
+          // W.402: the near hand starts the landing on the air's last drawn
+          // near hand too: the hand-offset table's row 0 sits 0.107 m from it
+          // on the first land row (landsteps cap 0.095). rateW pulls the first
+          // rows inside 0.094 m and the elbow is re-solved on the pulled hand.
+          const seamN = prevArms?.seam && prevArms.seam.stage === 'air' && prevArms.seam.pose ? prevArms.seam.pose.handN : null;
+          const nStart = (landPrevHand?.n ?? seamN) as Vec | null;
+          if (nStart) {
+            joints.handN = rateW(joints.handN, nStart);
+            joints.elbowN = solve(joints.shoulderN, joints.handN, L.upperArm, L.foreArm, joints.elbowN);
+          }
         }
         landPrevHand = { t: f.time, n: { x: joints.handN.x, y: joints.handN.y }, f: { x: joints.handF.x, y: joints.handF.y }, eN: { x: joints.elbowN.x, y: joints.elbowN.y } };
       }
@@ -6110,7 +6126,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       }
     }
     const clr = Math.max(0, Math.min(1, (f.root.y - 1.010) / (1.038 - 1.010)));
-    wdx = sv * clr * 0.4166547; wdy = sv * clr * -0.9090648;
+    wdx = sv * clr * 0; wdy = sv * clr * 0; // W.400: W.250 drawn-air offset OFF (the landing starts from the drawn air's own last pose)
     wMoved = true;
     for (const k of Object.keys(joints) as (keyof Joints)[]) {
       const q = joints[k];
