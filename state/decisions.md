@@ -739,3 +739,6 @@ is not lowered. motioncheck pops stay at 2.
 ## W.475
 - motioncheck OPEN: the far hand moves 14.5 cm in one 1/60 s frame at pole 0.071 s while the hip midpoint moves 7.0 cm (21 cm hip-relative, cap 0.12 m, pole #1163); the one thing that would fix it is the early-drift swing: start the far arm's move in the slow pole 0.35-0.60 s with up to 4 cm of grip slack, spending 0.12 m/frame evenly.
 - W.475: the land phase caps the drawn hand's own step at 0.094 m (landsteps 0.104 -> 0.094, cap 0.095); elbow budget unchanged, head clearance unchanged.
+
+## W.480
+- Live rolled back to W.464 build (index-BlQQXcaR.js, gh-pages 3988c59) until the 8 W.464-passing gates are green again.

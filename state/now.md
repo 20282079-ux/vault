@@ -25,3 +25,11 @@
 ## W.474 PUBLISHED: main/w120/wland 30fb3c1 (drawing layer db55178 + publish record 75c5d27), gh-pages 64a5e3f, live index-BTlSWVZp.js (200, 338773 bytes, cache-buster). Key deleted. OPEN: motioncheck handF 21 cm pole #1163; landsteps hand 0.104; gate rewrites, suite, strips not done.
 
 ## W.475: landsteps fixed by the pose (land hand budget 0.094): hand step 0.104 -> 0.094 (cap 0.095), landsteps PASS, drawnheadarm unchanged (1/1/0/0, >0.03 = 0). Gate rewrites (10), suite table and strips NOT done. motioncheck open (21 cm pole #1163) recorded in decisions.md.
+
+## W.480 rollback + gate triage (branch w480-smallest-change, not pushed)
+- gh-pages rolled back: commit 3988c59 restores the W.464 tree; live = index-BlQQXcaR.js (cache-buster verified, 200, 332846 bytes). Working branches untouched (main/w120/wland = 0e07c0a).
+- Triage of the 3 old-target gates (failures at 0e07c0a):
+  - catchshape: ALL 3 facts are old targets (far hand fwd 0.284 vs >=0.4; far elbow 0.311 above shoulder = elbow-height fact; near rest bend 150.0 vs >=170, new settle -20 gives 150). Pose fits new targets.
+  - landelbow: 181 facts, every type is an old target: far elbow side/want -1 (mat-side) 22, far elbow above shoulder 22, near elbow above shoulder 16, near elbow side 16,0 early cross, far hand fwd >=0.4 22, near hand above shoulder 45, near rest bend >=170 14, near rest skin 14, hand rises 8. No pose-only fault found in the printed types.
+  - airarmcheck: MIXED. Target: elbow 0.32 above shoulder at contact. POSE FAULTS: hands come within 0.000 m at air 1.32 (want > 0.1) - same fault as airlegcheck; elbow bend 162.8 > 150 (new bend target 15-150 also fails).
+- Cause of the 0.000 m hand gap: the solver's far arm goes to a fixed let-go aim so that the two drawn hands meet in the air (letgoarm far hand 1.229 m off seat; airlegcheck gapMin 0.000 at f401; airarmcheck gap at air 1.32). Fix = smallest-change clamp in the solver (agent not yet done).
