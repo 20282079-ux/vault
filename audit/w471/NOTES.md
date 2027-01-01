@@ -36,3 +36,8 @@ lg entry world step 27.3 deg on 4.6 (0.62): the arm re-joins the let-go ramp fro
 ## Not done (finish list)
 - 10 gate rewrites (catchshape, landelbow, settlecheck, matcheck, landsteps, motioncheck, drawnlandarm, airarmcheck, armswingcheck, gripcheck).
 - Full suite side by side, parked checks, w178glitch, strips (audit/w471 has probes + gate log only), steps commits, pushes, gh-pages. Nothing pushed; live bundle index-BlQQXcaR.js. Key not used.
+
+## W.471 fix (uncommitted at first, now committed): keep fallback respects the 13 deg/frame world cap in the let-go
+- The keep-the-elbow/hand fallback is unclamped in the run+pole (the pipeline's own pole arm swings up to ~30 deg/frame to hold the pole) and clamped to 13 deg/frame (upper arm and forearm) in the let-go.
+- Result: 4.60 pole elbow 0.190 (W.464 0.212), hand 0.198 (W.464 0.116); the drawn far-hand path in the pole now matches W.464's own (0.504-0.654 s identical). drawnheadarm unchanged (PASS, 2/2/0/0 frames, flips 0).
+- STILL OPEN: motioncheck reports handF 21 cm at pole #1163 (8 attempts, same). W.464 motioncheck: 0 problems. Cause: the drawn far hand in the first pole frames (renderer chain jointPts) takes a 0.21 m step relative to the hip midpoint where the sim's hip itself moves ~0.1 m/frame; the base rig does not. Not fixed this turn.

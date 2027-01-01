@@ -7850,9 +7850,12 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
               const u = Math.max(0, Math.min(1, (hx * abx + hy * aby) / l2));
               return Math.hypot(hx - abx * u, hy - aby * u) >= Cc;
             };
-            const aK = wrap(Math.atan2(pv.pe.y - S.y, pv.pe.x - S.x) - downA);
+            const aKr = wrap(Math.atan2(pv.pe.y - S.y, pv.pe.x - S.x) - downA);
+            const kg = phase === 'pp' ? 1e9 : 13 * D2R; // the let-go keeps the 13 deg/frame world cap
+            const aK = wrap(wrap(pv.wu + Math.max(-kg, Math.min(kg, wrap(downA + aKr - pv.wu)))) - downA);
             const EK = { x: S.x + Math.cos(downA + aK) * L.upperArm, y: S.y + Math.sin(downA + aK) * L.upperArm };
-            const bK = wrap(Math.atan2(pv.ph.y - EK.y, pv.ph.x - EK.x) - downA);
+            const bKr = wrap(Math.atan2(pv.ph.y - EK.y, pv.ph.x - EK.x) - downA);
+            const bK = wrap(wrap(pv.wf + Math.max(-kg, Math.min(kg, wrap(downA + bKr - pv.wf)))) - downA);
             const HK = { x: EK.x + Math.cos(downA + bK) * L.foreArm, y: EK.y + Math.sin(downA + bK) * L.foreArm };
             const Cu = C0 + (phase === 'pp' ? 0.08 : 0), Cf = C1 + (phase === 'pp' ? 0.08 : 0);
             if (Math.hypot(EK.x - pv.pe.x, EK.y - pv.pe.y) <= eb && Math.hypot(HK.x - pv.ph.x, HK.y - pv.ph.y) <= hb && clr(S, aK, L.upperArm, Cu) && clr(EK, bK, L.foreArm, Cf)) {

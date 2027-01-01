@@ -5,3 +5,5 @@
 - Min upper-arm clear (run+pole / lg / air / land): 4.6 0.198/0.233/0.170/0.205; 4.9 0.218/0.232/0.160/0.204; 5.5 0.221/0.232/0.194/0.196; 6.0 0.221/0.232/0.159/0.195. Plant frames 4.750/4.767 now clear.
 - Steps: per-bar max all at/below W.464. Per-stage over W.464: 6.0 pole hand 0.252 (+0.005), 5.5 pole elbow 0.235 (+0.018), 5.5/6.0 land hand 0.101 (+0.008).
 - Not done: 10 gate rewrites, suite, parked, w178glitch, strips, pushes, gh-pages. Live index-BlQQXcaR.js.
+
+## W.471 fix (same session): keep fallback clamped to 13 deg/frame in the let-go; 4.6 pole e 0.190 h 0.198; drawnheadarm PASS; motioncheck OPEN (handF 21 cm pole #1163, 8 attempts).
