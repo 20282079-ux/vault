@@ -8,6 +8,13 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.438 (2027-01-01) on wland — APPROVED matcheck depth change + body-at-0.02 target; analysis, no edit
+- Owner approved: matcheck depth is measured from the SEAM root (not land[0]); it must equal the mat dent at rest within 1 cm; bottom 0.09-0.15 s, no frame dropping more than 25% in speed. If body <= 0.11 at 0.02 cannot hold, lower the body anyway and use bottom 0.08-0.15 s (say so in the commit message).
+- Numbers: seam root y0 = 0.9908 (land[0] 0.966, rest 0.666). depth from the seam today = 0.3248 vs dent 0.299 (26 mm off, > 1 cm). So the rest root must rise to 0.691 +/- 0.01 (seam - 0.299). That re-authors the rest pose AGAIN: rest hip +25 mm -> near ankle x px-0.723 (was -0.737), near toe px-0.9313; far ankle x px-0.706 (was -0.719), far toe px-0.8963; near hand must stay pad-following (table would sit 25 mm high); far hand rest floor sh.y-0.180 would sit 25 mm high -> far hand skin fails unless re-anchored to the pad.
+- Body at 0.02: root must reach seam-0.128 by t=0.02 (now seam-0.0977, body 0.14). Constant decel over travel 0.299: v0 = 7.3 m/s -> root(0.02)=0.128, bottom TS = 2*0.299/7.3 = 0.082 s (inside the 0.08-0.15 fallback window, below 0.09).
+- Not built, not verified: nothing changed this turn.
+- Live unchanged: index-CRj4v_GG.js; main = w120 = wland = 2869c4c (+ state commits on main).
+
 ## W.437 (2027-01-01) on wland — TARGET RESET (owner): w178 landing goal = base level or better 117/109/130/139, no landing pop
 - w178glitch goal for the landing piece is now 117 / 109 / 130 / 139 (base level). The earlier 107/92/119/124 was from a build with different pole-arm work.
 - POLE (next piece, NOT landing): w178 pole angle pops elbowF 120->164 at pole f325, shoulderN 144->122 at pole f318; posecheck free hand 0.17 m from the head in the air (>=0.26 wanted) is base-level too. Leave both alone during the landing work; write them with the crosscheck pole note.
