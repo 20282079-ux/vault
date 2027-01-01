@@ -1419,3 +1419,5 @@ src/rig.ts (uJ=1, W.425 join ease off), src/landpose.ts (HXN/HYN rows 1-3; far a
 ## W.471 — keep-the-elbow fallback + margin 0.08: drawnheadarm PASS (visible>0.03 = 0, hidden>0.03 = 0, flips 0; pen>0 frames 2/2/0/0, max 0.023); min clear pp/lg/air/land 0.198-0.221 / 0.232-0.233 / 0.159-0.194 / 0.195-0.205; steps at W.464 per-bar max; gates/suite/strips/push not done. audit/w471/
 
 ## W.471 publish: solver with keep fallback (13 deg/frame in let-go) pushed main/w120/wland 6d597b5; gh-pages 120d500 index-DITfKi30.js live; drawnheadarm PASS 2/2/0/0 frames, flips 0. Not done: 10 gate rewrites, full suite, strips. motioncheck open (8 attempts).
+
+## W.474 publish: pushed db55178 (solver drawing layer: body = W.464 0 diffs; drawnheadarm 1+1 frames pen 0.001/0.008, visible >0.03 = 0, hidden 0, flips 0). gh-pages 64a5e3f index-BTlSWVZp.js live. Open: motioncheck 21 cm at pole #1163 (0.12 m cap vs 0.194 m clearance conflict in the let-go/plant); landsteps 0.104; gate rewrites, suite table, strips not done.

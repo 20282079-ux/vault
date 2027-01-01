@@ -21,3 +21,5 @@
 ## W.473b: far arm = base in the pole tried+rejected (drawnheadarm 6.00: 12 visible frames over 0.03, worst 0.161 m; motioncheck handF 23 cm at pole 0.054). src=db55178. No push.
 
 ## W.474: 0.12 m hand-step budget rule tried+rejected (clearance collapses: pp 0.004-0.030, lg 0.005-0.021 in the let-go; the solver needs >0.12 m per frame at the plant and in the let-go). src=db55178. No push.
+
+## W.474 PUBLISHED: main/w120/wland 30fb3c1 (drawing layer db55178 + publish record 75c5d27), gh-pages 64a5e3f, live index-BTlSWVZp.js (200, 338773 bytes, cache-buster). Key deleted. OPEN: motioncheck handF 21 cm pole #1163; landsteps hand 0.104; gate rewrites, suite, strips not done.
