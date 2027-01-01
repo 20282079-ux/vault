@@ -206,6 +206,16 @@ const PIKE_WINDOW: [number, number] = [0.08, 0.20];
 const FLY_FROM = 0.12;
 /** 0.6 m of air under the lowest drawn point: above this the trunk is level. */
 const HOLD_CLEAR = 0.6;
+/** W.458b: the head is AT THE PLANE when its drawn centre is this close to the
+ *  bar's plane in x: a 0.5 m band, the head's own radius (0.11) plus half a
+ *  frame of travel each side (0.29 m a frame, measured 0.33-0.41 s), so the
+ *  window is the 5-6 frames the head takes to pass the plane. The guard's own
+ *  cap: the trunk may not be upright (|up.y| > 0.7) at that moment. */
+const HEAD_AT_PLANE = 0.25;
+const HOLD_UPRIGHT = 0.7;
+/** the hold clause's predicate: an upright trunk while the head is at the plane */
+const holdUprightAtPlane = (headPlane: number, upY: number): boolean =>
+  Math.abs(headPlane) <= HEAD_AT_PLANE && Math.abs(upY) > HOLD_UPRIGHT;
 
 // PASS W.3: the input is taken BEFORE the step, the canonical driver every other
 // pose tool and tools/ladder.ts use ("runQ and plantQ at 1, the swing taken at
@@ -502,16 +512,28 @@ while (sim.time < 14) {
       // when the whole body is 0.6 m past it. The flyaway roll starts once
       // every capsule is clear, and a guard that still called that "at the
       // plane" would fail the very turn this pass exists to draw.
-      // PASS W.24: the hold window is the CROSSING - it ends when the pelvis has
-      // carried the body past the plane (the head's own x stays behind the plane
-      // through the roll, which made the old window run into the flyaway).
-      const atPlane = r.j.head.x < C.BAR_X + 0.02 && r.j.pelvis.x < C.BAR_X + 0.02;
+      // W.458b: THE CONDITION IS THE CROSSING MOMENT THE CLAUSE WAS WRITTEN FOR:
+      // the HEAD at the bar's plane (|head.x - BAR_X| <= HEAD_AT_PLANE), the
+      // body over the bar and clear of the foam. Measured with the W.458 roll
+      // at air 0.14 s on the four bars: the head-to-bar gap is +0.01 / 0.00 /
+      // -0.18 / -0.13 m and the head is still 0.76 / 0.67 / 0.53 / 0.61 m
+      // SHORT of the plane, so the old trigger (t >= 0.12 AND not yet past:
+      // head.x < BAR_X + 0.02 && pelvis.x < BAR_X + 0.02) was judging the whole
+      // approach 0.4-0.8 m before the bar. The old window only worked while the
+      // roll came down at ~6.8 deg/frame straight off the release (W.457: 131 deg
+      // at 0.14 s); the owner's one-curve roll is 147 deg there by design.
+      // The head's HEIGHT cannot be the condition: head.y = pelvis.y + up.y * L
+      // and the pelvis sits 0.38-0.46 m above the bar, so the head is within
+      // 0.10 m of the bar height only while |up.y| is 0.67-1.00 - a head-height
+      // window would contradict the 0.70 cap itself. The head crosses the plane
+      // at air 0.34-0.37 s, when the trunk is laid out (|up.y| 0.07-0.32).
+      const atHeadPlane = Math.abs(r.j.head.x - C.BAR_X) <= HEAD_AT_PLANE;
       // ...and the body is still AT THE BAR: the pelvis is above the bar's own
       // height. Geometry, not attitude - a level trunk at the plane has its
       // pelvis up there too, so this window cannot be dodged by the pose the
       // clause judges.
       const atBar = r.j.pelvis.y > C.BAR_H;
-      if (low > C.MAT_TOP + HOLD_CLEAR && atPlane && atBar) {
+      if (low > C.MAT_TOP + HOLD_CLEAR && atHeadPlane && atBar) {
         flyaway.holdN++;
         // PASS W.3: the release is inverted (|up.y| 0.97), so the hold can only be
         // judged once the body HAS laid out: after air 0.45.
@@ -831,7 +853,7 @@ console.log(
 );
 console.log(
   `flight (air >= ${FLY_FROM}): ${flyaway.n} frames, sweep ${(flyaway.sweep * 180 / Math.PI).toFixed(0)} deg; ` +
-    `level hold ${flyaway.holdN} fr, worst |up.y| ${flyaway.holdY.toFixed(2)} at ${flyaway.holdAt}; ` +
+    `head-at-plane hold ${flyaway.holdN} fr, worst |up.y| ${flyaway.holdMax.toFixed(2)} at ${flyaway.holdMaxAt} (cap ${HOLD_UPRIGHT.toFixed(2)}); ` +
     `post-cross arc ${arcSamples.length} fr, up.y ${Math.min(...arcSamples.map((s) => s.y)).toFixed(2)}..${Math.max(...arcSamples.map((s) => s.y)).toFixed(2)}, ` +
     `${arcFaults(arcSamples).length ? 'FAULTS' : `one ${arcFacts(arcSamples).sweepDeg.toFixed(0)} deg in-plane pitch, head-down pass ${arcFacts(arcSamples).minY.toFixed(2)} at ${arcFacts(arcSamples).minAt}`}; ` +
     `roll's last 60%: ${flyaway.rollN} fr, highest ${flyaway.rollHigh.toFixed(2)} m, pelvis x ${flyaway.rollX.toFixed(2)}; ` +
@@ -1082,7 +1104,13 @@ if (flyaway.holdN < 5) problems.push(`the level flight window was not sampled ($
 // UPRIGHT trunk there: |up.y| <= 0.70. Measured at 4.90: 0.19 at the crossing;
 // the window opens while the trunk is still coming down (0.61 at air 0.12).
 // Old limit: |up.y| >= 0.64, the inverted crossing the owner discarded.
-if (flyaway.holdN < 3 || flyaway.holdMax > 0.7) problems.push(`the trunk is drawn upright while the head is at the plane (|up.y| peaks at ${flyaway.holdMax.toFixed(2)} at ${flyaway.holdMaxAt}; want <= 0.70: the layout crossing, neither a handstand nor a stand in mid-air)`);
+if (flyaway.holdN < 3 || flyaway.holdMax > HOLD_UPRIGHT) problems.push(`the trunk is drawn upright while the head is at the plane (|up.y| peaks at ${flyaway.holdMax.toFixed(2)} at ${flyaway.holdMaxAt} over ${flyaway.holdN} frames; want <= ${HOLD_UPRIGHT.toFixed(2)}: the layout crossing, neither a handstand nor a stand in mid-air)`);
+// W.458b: the guard's own mutant: an upright trunk while the head crosses the
+// plane must be rejected, a laid-out one accepted, and the window must not
+// reach frames where the head is away from the plane.
+if (!holdUprightAtPlane(0.02, 0.9) || holdUprightAtPlane(0.02, -0.5) || holdUprightAtPlane(0.4, 0.9)) {
+  problems.push('the hold guard accepts an upright trunk at the plane (or rejects a laid-out one)');
+}
 // the outcome the whole flyaway exists for: the body arrives on the mat the
 // right way round. It used to be printed only, so a regression to head-back
 // toward the runway would have shown beside a green run.

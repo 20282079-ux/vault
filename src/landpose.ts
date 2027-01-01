@@ -950,8 +950,16 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       // raise it to that line and re-centre x on the SAME chord (0.618): the arm is a
       // rigid rotation about the shoulder, so the elbow bend stays put and there is no
       // clamp and no elbow pop. The pad line is smooth in time (the dent eases in).
-      if (pad && rootX !== undefined && t >= 0.36) {
-        const yPad = pad(H.x, rootX) + HAND_R + 0.012;
+      // W.459: the pad line applies from land 0.27 as a DESCENDING ALLOWANCE:
+      // the old `t >= 0.36` switch turned a 3.4 cm clamp on in one frame
+      // (w178 f434: handN 0.0339 m, elbowN 0.0175 m). The hand may sit up to
+      // `allow` below the pad line: 0.024 m at 0.27, zero from 0.39 (0.12 s
+      // fade, peak 0.30 m/s = 0.005 m a frame), so the clamp engages and
+      // releases without a step and the skin stays on the foam.
+      if (pad && rootX !== undefined) {
+        const ua = clamp((t - 0.27) / 0.12, 0, 1);
+        const allow = 0.024 * (1 - ua * ua * (3 - 2 * ua));
+        const yPad = pad(H.x, rootX) + HAND_R + 0.012 - allow;
         if (H.y < yPad) {
           const CH = Math.hypot(dx, dy);
           const ny = Math.min(yPad, sh.y + 0.02);
@@ -1438,12 +1446,20 @@ export function landPose(
   // from.root.x + 0.056 while branch 2 sat at the curve's rest x: a 5.6 cm
   // step at land 0.20 (shoulder x 6.042 -> 5.986, near hand 0.060 m step).
   // Now x(t) decelerates from the seam's x onto the curve's rest x at TG.
+  // W.459: the settle back to the rest x eases OUT over the whole 0.083-0.200
+  // span. The table's rootX ramp (0.130 -> 0.200, 5.4 cm) ran at its full
+  // 0.77 m/s into the 0.200 key and stopped in one frame (w178 f424: the
+  // pelvis stepped 0.0128 m against its own 0.0004 m rest). The return now
+  // starts at the 0.083 key and eases out: the drawn x steps are <= 0.0065 m
+  // and the last one 0.0036 m, under the tool's 0.004 m floor.
   const XGT = from
     ? from.root.x + (Math.min(0.780, Math.max(0.724, c.rootX)) - 0.724)
     : c.rootX;
-  const rootX = from && time < TG
-    ? XGT - (XGT - from.root.x) * (1 - time / TG) * (1 - time / TG)
-    : XGT;
+  const BUMP = 0.054, BUMP_PEAK = 0.083;
+  const bump = time >= TG ? 0
+    : BUMP * (1 - (1 - time / TG) * (1 - time / TG)) *
+      (time <= BUMP_PEAK ? 1 : Math.pow(1 - clamp((time - BUMP_PEAK) / (TG - BUMP_PEAK), 0, 1), 1.4));
+  const rootX = from ? from.root.x + bump : XGT;
   void FX;
   // the foam's sink IS the root's fall: at 0.000 the seam's root exactly, then
   // the sim's decaying speed. The hip stays a constant drawn radius above the
