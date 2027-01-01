@@ -1,4 +1,5 @@
-// W.117: THE LANDING IS DRIVEN BY THE FOAM.
+
+const tagVal = (o: any, k: string, v: any): void => { Object.defineProperty(o, k, { value: v, writable: true, configurable: true, enumerable: false }); };// W.117: THE LANDING IS DRIVEN BY THE FOAM.
 //
 // The 0.000 key is the air's last drawn frame (registered by buildRig). The
 // authored table is the shape; the root and the contacts are measured:
@@ -975,6 +976,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         }
       }
       j.handN = H;
+      tagVal(j, 'handNSource', 'landpose:L977');
       j.elbowN = solve2(sh, H, ARM_UP, ARM_LO, t < NEAR_CROSS ? 1 : -1);
     }
     // far arm: old rows before 0.0833, then W.282 pad-anchored reach
@@ -989,7 +991,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         const el = { x: sh.x + Math.cos(th) * ARM_UP, y: sh.y + Math.sin(th) * ARM_UP };
         j.elbowF = el;
         j.handF = { x: el.x + Math.cos(ph) * ARM_LO, y: el.y + Math.sin(ph) * ARM_LO };
-        (j as any).handFSource = 'landpose:L991';
+        tagVal(j, 'handFSource', 'landpose:L991');
       } else if (t <= 0.30) {
         const [dx, dy] = farAt(t);
         const hx = sh.x + dx;
@@ -1011,7 +1013,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
           }
         }
         j.handF = ha;
-        (j as any).handFSource = 'landpose:L1012';
+        tagVal(j, 'handFSource', 'landpose:L1012');
         j.elbowF = solve2(sh, ha, ARM_UP, ARM_LO, -1);
       } else {
         // W.461: ONE SMOOTH FOLD OVER THE WHOLE SETTLE (settlecheck: elbowF 6.5 deg
@@ -1055,7 +1057,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         const uy = (hy - sh.y) / ch;
         const a = Math.sqrt(Math.max(0, ARM_UP * ARM_UP - h * h));
         j.handF = { x: hx, y: hy };
-        (j as any).handFSource = 'landpose:L1055';
+        tagVal(j, 'handFSource', 'landpose:L1055');
         j.elbowF = { x: sh.x + a * ux - h * uy, y: sh.y + a * uy + h * ux };
       }
     }

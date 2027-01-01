@@ -472,6 +472,7 @@ for (const [name, p] of PATHS) {
   let maxJoint = 0;
   let maxJointAt = '';
   let snapJoint = 0;
+  let snapJointK = '';
   // the air->mat hand-over's own figure (see the seam comment below)
   let seamJoint = 0;
   let seamJointAt = '';
@@ -518,7 +519,7 @@ for (const [name, p] of PATHS) {
       // PASS Q: inside the snap the toe rides the 43 deg / 0.06 s turn (16 cm
       // per 1/240 frame); it is the snap's own arc, not a joint re-solve.
       if (inSnap(samples[i])) {
-        snapJoint = Math.max(snapJoint, d);
+        if (d > snapJoint) { snapJoint = d; snapJointK = k; }
         continue;
       }
       if (!airToMat && d > maxJoint) {
@@ -889,7 +890,7 @@ for (const [name, p] of PATHS) {
   if (maxJoint > 0.12) problems.push(`${name}: drawn joint jumps ${(maxJoint * 100).toFixed(0)} cm in one frame (${maxJointAt}; cap 0.12 m: world for a planted leg's foot/ankle/knee, hip-relative otherwise)`);
   // PASS Q: the snap's own joint budget (measured 16 cm on the toe); a 25 cm
   // one-frame move inside the snap is still a teleport.
-  if (snapJoint > 0.25) problems.push(`${name}: the snap jumps a joint ${(snapJoint * 100).toFixed(0)} cm in one frame (want <= 25)`);
+  if (snapJoint > 0.25) problems.push(`${name}: the snap jumps a joint ${(snapJoint * 100).toFixed(0)} cm in one frame (${snapJointK}; want <= 25)`);
   // the hand-over's chord can be short (the roll tucks the legs, so the flight
   // hands the feet over near the hips), and the knee's position on a short
   // chord is ill-conditioned: 0.35 m in the one seam frame is the measured
