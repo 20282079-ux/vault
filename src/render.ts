@@ -115,6 +115,8 @@ export class Renderer {
   lastArmOrder: PoleOrder | null = null;
   /** W.463: which arms were actually drawn AFTER the head on the last drawn frame. */
   lastDrawnOver: { N: boolean; F: boolean } = { N: false, F: false };
+  /** W.464: the layer each arm was drawn in on the last drawn frame (0 torso, 1 head/hair, 2 over head). */
+  lastArmLayer: { N: number; F: number } = { N: 0, F: 0 };
   // the last drawn elbows, so the arm IK keeps the elbow on its side from frame
   // to frame instead of flipping when the shoulder->hand chord crosses an axis
   /** W.94: the last frame before the current stage (the seam walk's source). */
@@ -1212,16 +1214,22 @@ export class Renderer {
     // jump behind the torso); 2 = over the head.
     const lateFar = f.stage === 'pole' && f.phaseTime > 0.48 && f.phaseTime < 0.82;
     const layer = (near: boolean): number => {
-      if (f.stage === 'pole') return over(near) || (lateFar && !near) ? 2 : 0;
+      // W.464 B: in the pole the camera-side arm (the `last` arm) is no longer
+      // skipped when it is not over the head: it is drawn in the under-torso
+      // layer, like the other arm there. The torso then covers its shoulder
+      // seam; the over-torso-under-head layer put skin over the collar and the
+      // jersey bottom instead (4.60 f300, f315 strips), so it is not used here.
+      if (f.stage === 'pole') {
+        if (over(near) || (lateFar && !near)) return 2;
+        return 0;
+      }
       if (over(near)) return 2;
       return near === last ? 1 : 0;
     };
     const lvF = layer(!last), lvN = layer(last);
     this.drawLeg(f, rig, !last);
     if (lvF === 0) this.drawArm(f, rig, !last);
-    // the pole keeps its own under-layer exactly: only the !last arm is drawn
-    // before the torso there (the `last` arm is drawn only when over the head)
-    if (lvN === 0 && f.stage !== 'pole') this.drawArm(f, rig, last);
+    if (lvN === 0) this.drawArm(f, rig, last);
     this.drawTorso(f, rig);
     this.drawLeg(f, rig, last);
     this.drawShorts(rig, last);
@@ -1235,6 +1243,7 @@ export class Renderer {
       N: (last ? lvN : lvF) === 2,
       F: (last ? lvF : lvN) === 2,
     };
+    this.lastArmLayer = { N: last ? lvN : lvF, F: last ? lvF : lvN };
     ctx.restore();
     void ex;
   }
