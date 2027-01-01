@@ -8,6 +8,12 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.414/415 (2027-01-01) on wland — STEP 1 DONE: rest legs PASS
+- Rest root stays 0.666 (depth 300 = dent 299, bottom 0.112, follow 299 vs 300).
+- Rest leg re-authored at that level: ankles moved 18 mm closer to the hip (anT N x px-0.737 y 0.5382; F x px-0.719 y 0.5562), far ankle 33 mm up so the shoe sits on the foam (footf radius 0.053), toes follow (N px-0.9453, F px-0.9093, y 0.634).
+- Result W415a: landknee PASS (no FAIL), settlecheck rest-knee facts PASS (0 'straight at rest'), matcheck footf/footn PASS.
+- Remaining: matcheck upperarmf 2.1 cm at land 0.16 (still there: the seat at 0.16 does not fire); settlecheck near hand 0.14 at 0.45-0.55.
+
 ## W.412/413 (2027-01-01) on wland — depth 300 = dent 299 PASS; NOT published
 - W.412a (tried rig far-hand world fStart from W.408): it fixed far hand 0.105 -> 0.094 but caused a large arm regression (settlecheck 22 fails: near/far hand heights 0.17/0.11 at 0.45-0.55, handF skin 0.055, elbowF 9.41 at 0.417): reverted the rig change.
 - W.413a (current): rest root = seam.root.y - sinkAt(1.2) - 0.0248 (0.666) in buildJoints; landpose root rest = from.root.y - (Sfull + 0.0248); rest ankle targets lowered 24.8 mm (N y 0.5382, F 0.5232), toes y 0.634.

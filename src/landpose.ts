@@ -1231,7 +1231,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       const px = from ? from.root.x - 0.1793232311 : j.pelvis.x;
       // W.405: the rest ankles 4 cm closer to the hips (the old targets sat at
       // the full 0.90 m leg reach: the rest knees read 1.7-4 deg, straight legs).
-      const anT = { N: { x: px - 0.755, y: 0.5382 }, F: { x: px - 0.737, y: 0.5232 } }; // W.412: 24.8 mm lower with the rest root
+      const anT = { N: { x: px - 0.737, y: 0.5382 }, F: { x: px - 0.719, y: 0.5562 } }; // W.415: far ankle 33 mm up so the shoe sits on the foam (footf radius 0.053) to the hip: rest knee ~22 deg at the 0.666 rest root, sole never leaves the foam
       // W.281: the rest knee is the real two-bone solve from the rest hip and
       // ankle (TH 0.46 / SH 0.44), on the mat side (higher y), so the drawn
       // leg governor reads the same lengths the rig solves: the old fixed
@@ -1251,7 +1251,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         return k1.y >= k2.y ? k1 : k2;
       };
       const knT = { N: knFor('N'), F: knFor('F') };
-      const toT = { N: { x: px - 0.9633, y: 0.634 }, F: { x: px - 0.9273, y: 0.634 } }; // W.412: with the rest root, 7 mm above the clip
+      const toT = { N: { x: px - 0.9453, y: 0.634 }, F: { x: px - 0.9093, y: 0.634 } }; // W.414: follows the ankle 18 mm closer
       // W.281: blend the knee's SIGNED bend angle, not its raw position. The
       // far knee arrives on the chord's low side and rests on its high side, so
       // a position lerp crosses the straight line and whips 10.8 deg/frame.
