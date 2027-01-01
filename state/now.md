@@ -8,6 +8,15 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.412/413 (2027-01-01) on wland — depth 300 = dent 299 PASS; NOT published
+- W.412a (tried rig far-hand world fStart from W.408): it fixed far hand 0.105 -> 0.094 but caused a large arm regression (settlecheck 22 fails: near/far hand heights 0.17/0.11 at 0.45-0.55, handF skin 0.055, elbowF 9.41 at 0.417): reverted the rig change.
+- W.413a (current): rest root = seam.root.y - sinkAt(1.2) - 0.0248 (0.666) in buildJoints; landpose root rest = from.root.y - (Sfull + 0.0248); rest ankle targets lowered 24.8 mm (N y 0.5382, F 0.5232), toes y 0.634.
+  matcheck: depth 300 mm = dent 299 ✓, bottom 0.112 ✓, follow ✓; 1 FAIL: footf 2.8 cm inside the foam at 0.62 (the far foot lowered too much).
+  settlecheck 15 fails: near hand 0.14 above the mat at 0.45-0.55 (NOT following the root: the near arm shoulder does not drop with the root), rest knees 4/2 deg at 0.60/0.62 (want >= 12) even with the ankles lowered with the root, near hand skin 0.096 at 0.50, far hand skin 0.031, elbowF 9.4 at 0.42.
+  landknee: 1 FAIL: a drawn knee/shin 0.014 m below the mat at 0.625 (the lowered feet).
+- Insight: the rest knees are very sensitive to the rest root (W.405a head 0.691 gave >= 12; 0.666 gives 4/2): the knee flex must be re-authored at the 0.666 rest level: keep the feet ON the foam (ankles back to ~0.563/0.548, toes ~0.6518 + pitch) and get the >= 12 bend from the ankle X (the chord/leg direction), since the hip is 25 mm lower. Note W.411b (0.690, ankles 0.563) had knees OK.
+- src = tmp/landpose_w413a.ts (uncommitted in src); no publish.
+
 ## W.411 (2027-01-01) on wland — W.405a base + 3 owner fixes; WIP commit (not published)
 - wland branch created from main (ec82ab5 = W.405a src on top of main's tool fixes) and pushed.
 - Fix 1 (root): root rest = yRest = matTop - sinkAt(1.2) + LAND_SEAT; constant decel from 5.958 m/s, TS = 2*travel/v0. Result: matcheck bottom 0.104 s ✓ in window; settlecheck rest knees GONE (knees OK); BUT matcheck depth 275 mm vs dent 299 mm (rest 0.691 is 24 mm above the W.407 rest 0.671 that gave depth 300): the seam root 0.966 is already inside the gap, so the travel is 275 not 300. NEEDED: rest = from.root.y - 0.300 (depth 300 = dent 299) AND the knees >= 12: the 5/4 deg knees at rest 0.671 in W.410a came from something else (W.410a also had the near hand table/upper-arm changes) - re-test rest 0.671-0.672 on this W.411 base.

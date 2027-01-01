@@ -497,7 +497,8 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   // far knee 17 deg until the root settled at 0.15).
   const restUp = norm({ x: 0.995, y: 0.10 });
   const restRootX = seam.root.x + (0.724 - KEY_LOCAL_X);
-  const restRootY = sinkAt ? seam.root.y - sinkAt(1.2) : padAt(restRootX, restRootX) + ROOT_SKIN;
+  // W.412: the rest root sits so the measured sink (from land[0], 0.0248 below the seam) is 0.300 = the dent 0.299.
+  const restRootY = sinkAt ? seam.root.y - sinkAt(1.2) - 0.0248 : padAt(restRootX, restRootX) + ROOT_SKIN;
   const restPelvis = add({ x: restRootX, y: restRootY }, restUp, 0.01);
   const restHipN = add(restPelvis, rot(sHipN, at(seam.up, restUp)), REST_HIP);
   const restHipF = add(restPelvis, rot(sHipF, at(seam.up, restUp)), REST_HIP);
@@ -1230,7 +1231,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       const px = from ? from.root.x - 0.1793232311 : j.pelvis.x;
       // W.405: the rest ankles 4 cm closer to the hips (the old targets sat at
       // the full 0.90 m leg reach: the rest knees read 1.7-4 deg, straight legs).
-      const anT = { N: { x: px - 0.755, y: 0.563 }, F: { x: px - 0.737, y: 0.548 } };
+      const anT = { N: { x: px - 0.755, y: 0.5382 }, F: { x: px - 0.737, y: 0.5232 } }; // W.412: 24.8 mm lower with the rest root
       // W.281: the rest knee is the real two-bone solve from the rest hip and
       // ankle (TH 0.46 / SH 0.44), on the mat side (higher y), so the drawn
       // leg governor reads the same lengths the rig solves: the old fixed
@@ -1250,7 +1251,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         return k1.y >= k2.y ? k1 : k2;
       };
       const knT = { N: knFor('N'), F: knFor('F') };
-      const toT = { N: { x: px - 0.9633, y: 0.6518 }, F: { x: px - 0.9273, y: 0.6518 } };
+      const toT = { N: { x: px - 0.9633, y: 0.634 }, F: { x: px - 0.9273, y: 0.634 } }; // W.412: with the rest root, 7 mm above the clip
       // W.281: blend the knee's SIGNED bend angle, not its raw position. The
       // far knee arrives on the chord's low side and rests on its high side, so
       // a position lerp crosses the straight line and whips 10.8 deg/frame.
@@ -1447,12 +1448,14 @@ export function landPose(
   // the level that bends the rest knees); constant deceleration from 5.958 m/s
   // (0.0993 m/60 Hz frame) to the rest in TS = 2*travel/v0 (bottom ~0.11 s).
   const v0 = 0.0993 * 60;
-  const TS = travel > 0 ? (2 * travel) / v0 : 0;
+  const TRAVEL = from ? Sfull + 0.0248 : 0; // = 0.3248: rest lands 0.300 below land[0]
+  const TS = TRAVEL > 0 ? (2 * TRAVEL) / v0 : 0;
+  void travel;
   let rootY: number;
   if (!from) rootY = pad(rootX, rootX) + ROOT_SKIN;
   else if (!seamOnFoam) rootY = from.root.y - sink;
   else if (time <= 0) rootY = from.root.y;
-  else if (TS <= 0 || time >= TS) rootY = yRest;
+  else if (TS <= 0 || time >= TS) rootY = from.root.y - TRAVEL;
   else rootY = from.root.y - (v0 * time - (v0 / (2 * TS)) * time * time);
   void gapY; void TG;
   const root = { x: rootX, y: rootY };
