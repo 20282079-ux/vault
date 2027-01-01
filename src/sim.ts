@@ -8524,6 +8524,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
    *  of the drawn head. Pure secondary motion: it adds follow-through and weight
    *  to the head without touching anything the vault physics reads. */
   private updateHair(dt: number, f: Frame): void {
+    (this as any).hairFrame = f; // W.480: the exact frame the bare base build of this substep reads
     const up = f.up;
     const fwd = f.fwd;
     // the ponytail hangs off the back of the head, so it sits opposite the
@@ -8673,6 +8674,8 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
   private laShadow: VaultSim | null = null;
   private laTick = -1;
   private laFrames: Map<number, Frame> = new Map();
+  /** W.480: the 1/240 s frames of each future tick (for the base pipeline's bare builds). */
+  laSubFrames: Map<number, Frame[]> = new Map();
   laResyncs = 0; laSteps = 0; laMs = 0;
   futureFrame(f: Frame, k: number): Frame | null {
     const T = Math.floor(f.time * 60 + 1e-6);
@@ -8701,7 +8704,8 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
       };
       const c = cloneVal(this) as VaultSim;
       Object.setPrototypeOf(c, VaultSim.prototype);
-      c.laShadow = null; c.laTick = -1; c.laFrames = new Map();
+      c.laShadow = null; c.laTick = -1; c.laFrames = new Map(); c.laSubFrames = new Map();
+      (c as any).laRoot = this; // W.480: shadow frames belong to the real sim's tick store
       this.laShadow = c;
       this.laFrames = new Map([[T, f]]);
       this.laTick = T;
@@ -8711,15 +8715,18 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     while (this.laTick < target) {
       const want = this.laTick + 1;
       let guard = 0;
+      const subs: Frame[] = [];
       while (Math.floor(sh.time * 60 + 1e-6) < want && sh.stage !== 'done' && guard++ < 16) {
         if (sh.stage === 'pole') {
           if (!sh.clickedSwing && sh.stageTime >= C.SWING_IDEAL) sh.swing();
           if (!sh.clickedTurn && sh.stageTime >= C.TURN_IDEAL) sh.turn();
         }
         sh.step(1 / 240);
+        subs.push(((sh as any).hairFrame as Frame) ?? sh.frame());
         this.laSteps++;
       }
       if (sh.stage === 'done') break;
+      this.laSubFrames.set(want, subs);
       const fr = sh.frame();
       // W.480: a future frame belongs to the real sim's chain, not the shadow's.
       Object.defineProperty(fr, '__sim', { value: this, enumerable: false, configurable: true });

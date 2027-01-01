@@ -1421,3 +1421,4 @@ src/rig.ts (uJ=1, W.425 join ease off), src/landpose.ts (HXN/HYN rows 1-3; far a
 ## W.471 publish: solver with keep fallback (13 deg/frame in let-go) pushed main/w120/wland 6d597b5; gh-pages 120d500 index-DITfKi30.js live; drawnheadarm PASS 2/2/0/0 frames, flips 0. Not done: 10 gate rewrites, full suite, strips. motioncheck open (8 attempts).
 
 ## W.474 publish: pushed db55178 (solver drawing layer: body = W.464 0 diffs; drawnheadarm 1+1 frames pen 0.001/0.008, visible >0.03 = 0, hidden 0, flips 0). gh-pages 64a5e3f index-BTlSWVZp.js live. Open: motioncheck 21 cm at pole #1163 (0.12 m cap vs 0.194 m clearance conflict in the let-go/plant); landsteps 0.104; gate rewrites, suite table, strips not done.
+- W.480 turn 3: exact look-ahead ring (1584/1584), let-go seat exact, landsteps PASS, drawnheadarm 62 visible, w178glitch 550, tsc/build clean, solver-off identical W.464. audit/w480/LOOKAHEAD.md.

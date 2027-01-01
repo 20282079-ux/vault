@@ -106,3 +106,11 @@ the frame's sim changes; future frames carry the real sim's __sim.
 Look-ahead ~6.2 ms per drawn frame (one run 7.14/6.17 ms on bars 4.6/4.9; 6.23 ms/frame
 overall, of which shadow sim ~5.4 ms/frame). Ring: 1558 of 1584 ticks ahead and exact,
 26 mismatches rebuilt.
+
+## W.480 turn 3 (branch w480-smallest-change)
+- Ring exact: the shadow replays the 1/240 s bare base builds (updateHair) per future tick before the drawn tick, keeps the tick-keyed air-neck history, and seeds each ring entry's prevArms from the base pose joints (the renderer's rigState overwrite). `tools/w480look.ts`: ahead 1584, mismatch 0.
+- Let-go seat: far hand follows f.handLow (W.96 seat path) through the pole let-go; hand clamped to arm reach and blended with the 13 cm step cap, elbow recomputed on the chosen circle side from the actual hand so both bones keep exact length. `letgoarm`: PASS, seat 0.0001 m, bend 144.0..165.4 deg, side 0, steps 0.140 m.
+- Land steps: predictive reach limiter over the ring + 0.094 m land hand budget + hand blend. `landsteps`: PASS, hand near/far 0.094/0.094 m, toes 0.067/0.068 m.
+- drawnheadarm: two-joint fallback (upper arm + forearm, smallest total |rA|+|rB| over today's ring) when no single offset holds, plus a capped head-avoidance step that keeps each upper arm/forearm segment as far from the head as the geometry allows. Visible >0.03 m: 12/16/14/20 = 62 (limit 103; bar limits 22/26/33/22); hidden 48; flips 0.
+- Gates (turn 2 -> now): letgoarm FAIL 1.21 m -> PASS; landsteps FAIL -> PASS; ring 1558/1584 -> 1584/1584 exact; drawnheadarm 103 -> 62 visible; motioncheck 8 -> 8 (same count; baseline run #1 hand jump and pole hand jump remain); seamcheck PASS; w178glitch 561 -> 550 (limit 561); tsc and npm run build clean; solver off = W.464 on 1808 frames (cmp identical). airlegcheck 2 gates / airshape 3 gates changed as side effects of the arm-step changes (not in this turn's acceptance list).
+- No cap, tolerance or gate rule changed.
