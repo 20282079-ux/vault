@@ -720,3 +720,6 @@ is not lowered. motioncheck pops stay at 2.
 
 ## W.467 (no change)
 - The far-hand target freedom on the mat and a 12 deg chest twist do not clear the head in the land: the upper-arm corridor from the shoulder to the head ball is closed between elbow <= shoulder and elbow >= foam + 0.048. The air mirror cannot join the land side: the seam is 1 frame after a visible offender and the chord cross needs full reach (0.6198) which the air reach clamp (0.596) forbids.
+
+## W.468 (no change)
+- Arms up and out: the land half (up-out to 0.45 s, elbow free, bend 150) clears the head and keeps land steps. The air half cannot ramp from the let-go pose (+111/+142 deg from the down axis) to the clearing side (-115 deg) inside the 13 deg/frame cap while the torso turns ~10 deg/frame; the seam requires both halves to match, so the land half cannot ship alone.
