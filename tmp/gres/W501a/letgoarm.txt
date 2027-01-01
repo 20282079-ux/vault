@@ -1,0 +1,27 @@
+=== PASS W.98: THE DRAWN BOTTOM ARM AFTER THE LET-GO, EVERY 60 Hz DRAWN FRAME ===
+  window: pole 0.73 (the let-go's first frame) to the release; drawn through the renderer's {n,f,dn,df} chain
+  ideal          22 rows, pole 0.737..1.087; interior 85.1..163.5 deg
+  late tap       22 rows, pole 0.737..1.087; interior 85.1..163.5 deg
+  weak           22 rows, pole 0.737..1.087; interior 85.1..163.5 deg
+  default plant  22 rows, pole 0.737..1.087; interior 85.1..163.5 deg
+
+=== W.98 LET-GO ARM FACTS ===
+  ok   bend   drawn far elbow interior 85.1..163.5 deg (ideal at t 5.617 (pole 0.837); ideal at t 5.750 (pole 0.971)); want 20..170
+  ok   side   0 frames of the drawn far elbow on the wrong side of its chord; want 0
+  ok   steps  worst drawn far elbow step 0.124 m a 60 Hz frame (ideal at t 5.533 (pole 0.754)); hand/shoulder 0.140 m (ideal at t 5.550 (pole 0.771)); want <= 0.4
+  FAIL seat   worst drawn far hand off W.96's seat path 1.0068 m (ideal at t 5.517 (pole 0.737)); want <= 0.0005
+
+=== ZEROING MUTANTS ===
+  caught  the arm locked straight (interior 180)  [also breaks: side, seat]
+          bend: drawn far elbow interior 180.0..180.0 deg (ideal at t 5.550 (pole 0.771) | side: 40 frames of the drawn far elbow on the wrong side of its chord (ideal at t 5.517 (pole 0.737), side 0.000 vs the plant's -0.224) | seat: worst drawn far hand off W.96's seat path 1.0068 m (ideal at t 5.517 (pole 0.737))
+  caught  the elbow mirrored across its chord  [also breaks: seat]
+          side: 88 frames of the drawn far elbow on the wrong side of its chord (ideal at t 5.517 (pole 0.737), side 0.224 vs the plant's -0.224) | seat: worst drawn far hand off W.96's seat path 1.0068 m (ideal at t 5.517 (pole 0.737))
+  caught  a 0.48 m elbow step in one 60 Hz frame  [also breaks: seat]
+          steps: worst drawn far elbow step 0.523 m a 60 Hz frame (ideal at t 5.567 (pole 0.787)) | seat: worst drawn far hand off W.96's seat path 1.0068 m (ideal at t 5.517 (pole 0.737))
+  caught  the hand 0.02 m off its seat
+          seat: worst drawn far hand off W.96's seat path 1.0258 m (ideal at t 5.517 (pole 0.737))
+
+
+=== LET-GO ARM PROBLEMS (1) ===
+ - seat: worst drawn far hand off W.96's seat path 1.0068 m (ideal at t 5.517 (pole 0.737)); want <= 0.0005
+LETGOARM FAIL

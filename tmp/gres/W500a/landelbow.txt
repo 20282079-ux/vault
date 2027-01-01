@@ -1,0 +1,71 @@
+SEAMN 0.0090 nFr 1 gapm 0.0362
+SEAMV air v0 0.0356 step0 0.0362 O0 0.000 w0 0.059
+=== LANDELBOW W.113: the owner's limits on tools/landread.ts's drawn 60 Hz chain ===
+  land   shN y   elN y   foamN   elN-sh   sideN  bendN  fwdN   shF y   elF y   foamF   elF-sh   sideF  bendF  fwdF   gap   chestN/F
+  0.017  1.130  1.041  0.800  -0.089      1     96  -0.42  1.130  1.248  0.800   0.118     -1    119  0.33  0.79  -0.27/-0.34
+  0.050  1.000  0.961  0.556  -0.039      1    128  -0.53  1.000  1.083  0.556   0.083     -1    119  0.38  0.93  -0.23/-0.34
+  0.100  0.856  0.842  0.506  -0.014      1    164  -0.61  0.856  0.855  0.506  -0.000     -1    119  0.46  1.10  -0.12/-0.21
+  0.150  0.837  0.816  0.500  -0.020      1    175  -0.62  0.837  0.678  0.500  -0.159     -1    114  0.52  1.14  -0.04/0.05
+  0.200  0.825  0.791  0.500  -0.033     -1    179  -0.62  0.825  0.540  0.500  -0.284     -1     84  0.40  1.01  0.02/0.17
+  0.250  0.822  0.760  0.500  -0.062     -1    179  -0.61  0.822  0.520  0.500  -0.302     -1     84  0.38  0.99  0.07/0.22
+  0.300  0.819  0.742  0.500  -0.077     -1    179  -0.60  0.819  0.505  0.500  -0.314     -1     83  0.35  0.95  0.10/0.27
+  0.350  0.816  0.732  0.500  -0.084     -1    179  -0.60  0.816  0.496  0.500  -0.320     -1     83  0.31  0.91  0.12/0.32
+  0.400  0.816  0.724  0.500  -0.092     -1    179  -0.59  0.816  0.572  0.500  -0.245     -1    158  0.47  1.08  0.14/0.45
+  0.450  0.816  0.705  0.500  -0.111     -1    179  -0.58  0.816  0.756  0.500  -0.060      1    148  0.53  1.11  0.17/0.33
+  0.500  0.816  0.690  0.500  -0.126     -1    178  -0.56  0.816  0.862  0.500   0.046      1    133  0.55  1.12  0.21/0.21
+  0.550  0.816  0.696  0.500  -0.120     -1    175  -0.56  0.816  0.825  0.500   0.009      1    145  0.57  1.14  0.21/0.23
+  0.600  0.816  0.702  0.500  -0.114     -1    173  -0.56  0.816  0.805  0.500  -0.011      1    151  0.58  1.14  0.21/0.24
+  0.650  0.816  0.706  0.500  -0.110     -1    171  -0.56  0.816  0.810  0.500  -0.006      1    149  0.57  1.14  0.21/0.24
+  0.700  0.816  0.708  0.500  -0.108     -1    170  -0.56  0.816  0.810  0.500  -0.006      1    148  0.57  1.14  0.21/0.24
+
+W.117 the two chords (shoulder -> hand), metres:
+  land 0.10  near 0.614  far 0.534
+  land 0.20  near 0.620  far 0.415
+  land 0.35  near 0.620  far 0.410
+  land 0.45  near 0.620  far 0.596
+
+the near and far sides, per drawn 60 Hz frame (air 2.00 -> air last -> land 0.10):
+land@0.017:N+1/F-1  land@0.033:N+1/F-1  land@0.050:N+1/F-1  land@0.067:N+1/F-1  land@0.083:N+1/F-1  land@0.100:N+1/F-1
+
+W.113 reach start: near 1.91 -> 1.86 s (old -> new); the near catch radius 0.65 (kept), angle 0.05 -> 0.10 rad (old -> new).
+land 0.15: near hand -0.62 m forward, bend 175 deg, far 0.52 m forward, far bend 114 deg, chest line -0.04/0.05 m
+
+=== LANDELBOW FAIL (38) ===
+ - 1 far side crossings in land 0.10-0.45 (want 0)
+ - far bend 90.3 deg at land 0.18 (want >= 100: the chord's own value)
+ - far hand 0.40 m forward at land 0.20 (want >= 0.4)
+ - far bend 84.0 deg at land 0.20 (want >= 100: the chord's own value)
+ - far hand 0.39 m forward at land 0.22 (want >= 0.4)
+ - far bend 84.0 deg at land 0.22 (want >= 100: the chord's own value)
+ - far hand 0.38 m forward at land 0.23 (want >= 0.4)
+ - far bend 84.0 deg at land 0.23 (want >= 100: the chord's own value)
+ - far hand 0.38 m forward at land 0.25 (want >= 0.4)
+ - far bend 83.7 deg at land 0.25 (want >= 100: the chord's own value)
+ - far bend DECREASES 84.0 -> 83.7 deg at land 0.25
+ - far hand 0.37 m forward at land 0.27 (want >= 0.4)
+ - far bend 83.3 deg at land 0.27 (want >= 100: the chord's own value)
+ - far bend DECREASES 83.7 -> 83.3 deg at land 0.27
+ - far hand 0.36 m forward at land 0.28 (want >= 0.4)
+ - far bend 83.5 deg at land 0.28 (want >= 100: the chord's own value)
+ - far hand 0.35 m forward at land 0.30 (want >= 0.4)
+ - far bend 83.3 deg at land 0.30 (want >= 100: the chord's own value)
+ - far hand 0.34 m forward at land 0.32 (want >= 0.4)
+ - far bend 83.3 deg at land 0.32 (want >= 100: the chord's own value)
+ - far hand 0.32 m forward at land 0.33 (want >= 0.4)
+ - far bend 83.0 deg at land 0.33 (want >= 100: the chord's own value)
+ - far bend DECREASES 83.3 -> 83.0 deg at land 0.33
+ - far hand 0.31 m forward at land 0.35 (want >= 0.4)
+ - far bend 82.8 deg at land 0.35 (want >= 100: the chord's own value)
+ - far hand 0.38 m forward at land 0.37 (want >= 0.4)
+ - far elbow side 1 at land 0.417 (want -1 mat-side)
+ - far elbow side 1 at land 0.433 (want -1 mat-side)
+ - far bend DECREASES 175.8 -> 159.4 deg at land 0.43
+ - far elbow side 1 at land 0.450 (want -1 mat-side)
+ - far bend DECREASES 159.4 -> 147.7 deg at land 0.45
+ - near hand 0.189 m above its shoulder at land 0.017 (want <= 0.04: no upward wave)
+ - near hand 0.196 m above its shoulder at land 0.033 (want <= 0.04: no upward wave)
+ - near hand 0.174 m above its shoulder at land 0.050 (want <= 0.04: no upward wave)
+ - near hand 0.150 m above its shoulder at land 0.067 (want <= 0.04: no upward wave)
+ - near hand 0.123 m above its shoulder at land 0.083 (want <= 0.04: no upward wave)
+ - near hand 0.054 m above its shoulder at land 0.100 (want <= 0.04: no upward wave)
+ - far hand 0.05 m in front of the chest line at land 0.15 (want >= 0.06)

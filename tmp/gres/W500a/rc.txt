@@ -1,0 +1,11 @@
+airshape rc=1
+airlegcheck rc=1
+catchshape rc=1
+seamcheck rc=1
+letgoarm rc=1
+landelbow rc=1
+airarmcheck rc=1
+landsteps rc=1
+drawnheadarm rc=1
+motioncheck rc=1
+ALLDONE

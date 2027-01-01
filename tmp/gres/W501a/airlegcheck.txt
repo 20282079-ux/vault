@@ -1,0 +1,33 @@
+SEAMN 0.0090 nFr 1 gapm 0.0362
+SEAMV air v0 0.0356 step0 0.0362 O0 0.000 w0 0.059
+W.83/W.84 the knees through the air (from the crossing):
+ideal  hold 0.080 s  step 5.70 deg  fold 9 deg, foot +0.00 m, extend 18  near 8-42 far 8-47  last ankle-hip -0.06/-0.14
+lock 0 frame(s) under 3 deg (whole air, min 4.0 deg)
+W.271 drawn f382-414 (old f400-452): longest trunk 60..120 run 0 drawn frames (limit 12, ends f0); vertical frames 0; lowest near ankle on them n/a (limit >= -0.05 m); the old laid-back question is replaced by the one-way descent (W.271(c))
+W.272 drawn turn f382-414 (old f400-452): one-way descent: least step +2.00 deg/frame at f392 (reverse limit -0.5), drop 0.00 deg below the running high at f0 (limit 0.5), hold no (want >= +0.5 deg/frame f382-f410); peak |step| 2.00 deg/frame at f396 (limit 19); longest stall |step| < 0.4 for 0 frame(s) (limit 3, f382-f410)
+W.272/W.273 drawn arms f382-406 (old f400-440) (25 frames), hand gap f382-f410 (old f400-f446) (29 frames): hands min 0.480 m apart at f403 (min 0.3); forearm-head min 0.087 m (near) at f384 (min 0.15); elbow interior bend min 1.6 deg (near) at f401 (min 110); near hand alone between elbows above chest 6 frame(s) from f397, far hand alone 0 frame(s) from f0 (want 0 each; both 0 from f0)
+FAIL W.273(g) drawn near forearm is 0.087 m from the head centre at f384 (want >= 0.15 m on f382-406)
+FAIL W.273(g) drawn near hand alone is between the elbows above the chest for 6 frames from f397 (want neither hand alone on f382-406)
+FAIL W.273(g) drawn near elbow interior bend is 1.6 deg at f401 (want >= 110 deg on f382-406)
+
+the mutants:
+ok   a frozen knee through the fall
+ok   a knee that flaps
+ok   a knee that teleports
+ok   the old W.269 tuck through the late fall
+ok   W.271(a) a long standing trunk run
+ok   a roll pose frozen for 0.15 s (the W.271 roll-freeze glitch)
+ok   W.271(c) a reversed trunk step (the chest turns back)
+ok   W.271(c) a trunk drop below its running high
+ok   W.272(d) a held trunk (no progress)
+ok   W.272(e) a trunk whip
+ok   W.272(f) a stalled trunk
+ok   W.272(g) hands together
+ok   W.272(g) a forearm through the head
+ok   W.272(g) both hands between the elbows
+ok   W.273(g) near hand alone between the elbows
+ok   W.273(g) far hand alone between the elbows
+ok   W.273(g) a folded elbow
+ok   a knee that locks straight
+
+=== AIRLEGCHECK FAIL: 3 gate(s), 0 mutant(s) ===

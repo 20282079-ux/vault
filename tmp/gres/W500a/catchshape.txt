@@ -1,0 +1,70 @@
+SEAMN 0.0090 nFr 1 gapm 0.0362
+SEAMV air v0 0.0356 step0 0.0362 O0 0.000 w0 0.059
+head, land 0.10-0.70 (every 60 Hz frame): above = line - head (+ = above); skin = head skin - mat top (+ = above):
+  land   above m   skin-above m   head y   line y   neck deg
+  0.100   -0.033        0.271  0.889  0.856     2.0
+  0.117   -0.027        0.261  0.875  0.848     2.0
+  0.133   -0.021        0.249  0.862  0.841     2.0
+  0.150   -0.014        0.239  0.851  0.837     1.9
+  0.167    0.002        0.219  0.831  0.833    -0.8
+  0.183    0.012        0.204  0.816  0.829    -3.5
+  0.200    0.022        0.190  0.802  0.825    -6.2
+  0.217    0.033        0.179  0.791  0.824    -8.9
+  0.233    0.043        0.167  0.779  0.823   -11.6
+  0.250    0.054        0.156  0.768  0.822   -14.3
+  0.267    0.064        0.145  0.757  0.821   -17.0
+  0.283    0.074        0.134  0.746  0.820   -19.7
+  0.300    0.084        0.123  0.735  0.819   -22.4
+  0.317    0.094        0.112  0.724  0.818   -25.1
+  0.333    0.103        0.102  0.714  0.817   -27.8
+  0.350    0.112        0.092  0.704  0.816   -30.5
+  0.367    0.121        0.083  0.695  0.816   -33.2
+  0.383    0.129        0.075  0.687  0.816   -35.9
+  0.400    0.137        0.067  0.679  0.816   -38.6
+  0.417    0.144        0.060  0.672  0.816   -41.3
+  0.433    0.152        0.052  0.664  0.816   -44.0
+  0.450    0.159        0.046  0.658  0.816   -46.7
+  0.467    0.165        0.039  0.651  0.816   -49.4
+  0.483    0.171        0.033  0.645  0.816   -52.1
+  0.500    0.177        0.027  0.639  0.816   -54.8
+  0.517    0.182        0.022  0.634  0.816   -57.5
+  0.533    0.187        0.017  0.629  0.816   -60.2
+  0.550    0.192        0.012  0.624  0.816   -62.9
+  0.567    0.196        0.009  0.621  0.816   -65.6
+  0.583    0.199        0.005  0.617  0.816   -68.3
+  0.600    0.197        0.007  0.619  0.816   -67.5
+  0.617    0.196        0.008  0.620  0.816   -66.9
+  0.633    0.196        0.008  0.620  0.816   -66.9
+  0.650    0.196        0.008  0.620  0.816   -66.9
+  0.667    0.196        0.008  0.620  0.816   -66.9
+  0.683    0.196        0.008  0.620  0.816   -66.9
+  0.700    0.196        0.008  0.620  0.816   -66.9
+
+W.112 the hands on the foam (the 0.50 m gap is retired):
+  far fwd min 0.309 m (land 0.1-0.45)  near fwd min -0.619 m (land 0.1-0.15, old >= 0.4 0.10-0.45)  far bend min 82.8 deg / near catch min 179.0 deg (land 0.1-0.45)  elbows wrong side of the shoulder 0 frames (W.306: near at/below land 0.15-0.4, far at/below 0.1-0.45)  head skin through the mat max -0.005 m (want <= 0.006)  head touch by 0.7 max 0.008 m (want <= 0.02)  (head: old below-line >=0.20 at 0.10-0.70 -> new: skin >= mat-0.006, touch <=0.02 by 0.7, above the line until touch, neck <=3 deg/60)  hand-head min (air 1.6+) 0.501 m  elbow hold 0.150/0.367 s
+FAIL fwd: the far hand is 0.397 m forward at land 0.20 (want >= 0.4)
+ok   elbow
+FAIL bend: the far bend is 90.3 deg at land 0.18 (want >= 100: the chord's own value)
+ok   headMat
+ok   headTouch
+ok   headAbove
+ok   neckStep
+ok   head
+ok   cut
+FAIL hold: the far elbow holds inside a 2 deg band for 0.37 s at pole 0.54 (want <= 0.15)
+ok   visible
+
+the mutants:
+ok   fwd: a hand left at the shoulder
+ok   elbow: a near elbow drawn above its shoulder at land 0.2-0.4
+ok   bend: an elbow bent to 100 deg
+ok   headMat: the head drawn through the mat
+ok   headTouch: a head left above the mat at the end
+ok   headAbove: a head below the line before it touches
+ok   neckStep: a 20 deg neck turn in one frame
+ok   head: a hand drawn onto the head
+ok   cut: a forearm drawn across the chest
+ok   visible: the far hand drawn inside the torso
+ok   hold: a frozen near elbow
+
+FAIL W.112 the catch shape

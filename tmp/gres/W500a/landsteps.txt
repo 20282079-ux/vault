@@ -1,0 +1,11 @@
+SEAMN 0.0090 nFr 1 gapm 0.0362
+SEAMV air v0 0.0356 step0 0.0362 O0 0.000 w0 0.059
+limits, per drawn 60 Hz frame: a joint turns <= 12 deg; a limb point moves <= 0.05 m; the plant hand-overs keep hands 0.095 m and feet 0.07 m (land < 0.10) and print every run. 240 Hz shown beside them.
+[RATE] worst joint turn: 240 Hz 26.00 deg (elbowF at land 0.383) | 60 Hz 26.00 deg (elbowF at land 0.400)
+[RATE] air: 240 Hz 35.16 (shoulderF at 0.062) | 60 Hz 35.01 (shoulderF at 0.062)
+[RATE] pole: not sampled by readLand (no pole rows); the pole is gated by posecheck and invertcheck
+hand step near 0.100 m at land 0.017 (near hand) [cap 0.095] RED
+hand step far  0.100 m at land 0.017 (far hand) [cap 0.095] RED
+foot step near 0.067 m at land 0.017 (near toe) [cap 0.07]
+foot step far  0.068 m at land 0.017 (far toe) [cap 0.07]
+ - landsteps: the drawn land moves faster than the owner allows at 60 Hz

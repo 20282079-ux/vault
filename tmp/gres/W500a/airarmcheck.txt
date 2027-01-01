@@ -1,0 +1,17 @@
+SEAMN 0.0090 nFr 1 gapm 0.0362
+SEAMV air v0 0.0356 step0 0.0362 O0 0.000 w0 0.059
+W.113 the elbows through the air, on tools/landread.ts:
+ideal  flips 3  step 13.00 deg  seam 0.00 deg  elbow-shoulder 0.12 m  hold 0.027 s (near elbow at air 0.04)  hands 0.424 m at 0.01  elbows 4.4-175.5 deg
+FAIL the elbow crosses the chord 3 times (air)
+FAIL an elbow bends 4.4..175.5 deg (want 5-150, a real arm)
+
+the mutants:
+ok   a flipping elbow
+ok   an elbow that crosses the chord
+ok   an elbow held above the shoulder at the contact
+ok   a frozen hand in the air
+ok   an upper-arm jump at the mat's seam
+MISS the far hand drawn inside the near one
+ok   an elbow folded past a real arm
+
+=== AIRARMCHECK FAIL: 2 gate(s), 1 mutant(s) ===

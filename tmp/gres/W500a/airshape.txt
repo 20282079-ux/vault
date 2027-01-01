@@ -1,0 +1,17 @@
+SEAMN 0.0090 nFr 1 gapm 0.0350
+SEAMV air v0 0.0357 step0 0.0350 O0 0.000 w0 0.108
+W.103 the fall's silhouette:
+ideal  near elbow 175.7 deg at air 1.34  far elbow 65.1 deg at air 1.20  hand-shoulder min 0.03 m at 1.34  hand-head min 0.15 m at 1.32  hold 0.300 s
+contact  near elbow 83.1 deg  far elbow 41.4 deg  near hand-shoulder 0.46 m  far hand-shoulder 0.58 m
+FAIL the near elbow bends 175.7 deg at air 1.34 (want <= 72: the lead arm stays long)
+FAIL a hand is only 0.03 m from its shoulder at air 1.34 (want >= 0.44: the arm is drawn out, not folded)
+FAIL a hand is only 0.15 m from the head at air 1.32 (want >= 0.3)
+FAIL elbow hold 0.30 s at air 1.30 (want <= 0.15: no elbow freezes)
+
+the mutants:
+ok   the far arm folded to the face again
+ok   a far hand drawn inside the guard
+ok   a hand drawn onto the face
+ok   a frozen elbow through the fall
+
+=== AIRSHAPE FAIL: 4 gate(s), 0 mutant(s) ===

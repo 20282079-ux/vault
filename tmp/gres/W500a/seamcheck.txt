@@ -1,0 +1,243 @@
+SEAMN 0.0090 nFr 1 gapm 0.0380
+SEAMV air v0 0.0374 step0 0.0380 O0 0.000 w0 0.071
+
+=== VAULT SEAMS (60 Hz drawn frames) ===
+
+frames 486, 8.10 s; seams at run->pole @4.77, pole->air @5.87, air->land @6.93, land->done @8.08
+
+speeds are m/s; the rate is deg per 60 Hz frame (the Pass J unit)
+
+--- run -> pole at t 4.767 (frame 285 -> 286) ---
+    t     stage  st    root x   root y   vx     vy     cm x     cm y     cvx    cvy    att deg  deg/fr
+4.667 run   4.67-4.649 0.961 8.85 1.52 0.000 0.000 0.00 0.00-0.84 0.92
+4.683 run   4.68-4.504 0.974 8.73 0.77 0.000 0.000 0.00 0.00 0.03 0.87
+4.700 run   4.70-4.359 0.980 8.67 0.36 0.000 0.000 0.00 0.00 0.82 0.79
+4.717 run   4.72-4.215 0.954 8.65-1.56 0.000 0.000 0.00 0.00 1.50 0.68
+4.733 run   4.73-4.071 0.928 8.66-1.56 0.000 0.000 0.00 0.00 2.05 0.55
+4.750 run   4.75-3.926 0.924 8.69-0.22 0.000 0.000 0.00 0.00 2.45 0.40
+4.767 run   4.77-3.781 0.936 8.72 0.71 0.000 0.000 0.00 0.00 2.66 0.21 <-- last run
+4.783 pole  0.00-3.658 0.973 7.36 2.21-3.700 1.120-221.98 67.19 2.74 0.08 <-- first pole
+4.800 pole  0.02-3.552 1.021 6.34 2.91-3.662 1.139 2.25 1.18 4.15 1.41
+4.817 pole  0.04-3.458 1.075 5.69 3.20-3.606 1.158 3.35 1.09 7.67 3.52
+4.833 pole  0.05-3.371 1.131 5.21 3.36-3.542 1.178 3.87 1.25 12.73 5.06
+4.850 pole  0.07-3.289 1.189 4.89 3.48-3.473 1.204 4.12 1.52 17.50 4.76
+4.867 pole  0.09-3.211 1.248 4.71 3.53-3.400 1.233 4.37 1.76 21.28 3.78
+4.883 pole  0.10-3.133 1.306 4.64 3.51-3.323 1.266 4.64 1.95 23.54 2.27
+4.900 pole  0.12-3.055 1.363 4.70 3.39-3.240 1.300 4.98 2.06 25.62 2.07
+
+--- pole -> air at t 5.867 (frame 351 -> 352) ---
+    t     stage  st    root x   root y   vx     vy     cm x     cm y     cvx    cvy    att deg  deg/fr
+5.767 pole  0.99 0.897 5.259 5.18 2.27 1.000 5.216 1.05 2.94 166.84-0.59
+5.783 pole  1.00 0.977 5.288 4.82 1.78 1.020 5.257 1.23 2.49 166.24-0.59
+5.800 pole  1.02 1.051 5.311 4.39 1.36 1.043 5.291 1.39 2.03 165.61-0.63
+5.817 pole  1.04 1.115 5.328 3.89 1.01 1.068 5.300 1.49 0.58 165.17-0.44
+5.833 pole  1.05 1.171 5.340 3.33 0.72 1.095 5.302 1.59 0.09 165.41 0.24
+5.850 pole  1.07 1.216 5.348 2.70 0.49 1.123 5.303 1.69 0.08 165.50 0.09
+5.867 pole  1.09 1.253 5.344 2.24-0.23 1.152 5.305 1.78 0.09 165.50 0.00 <-- last pole
+5.883 air   0.01 1.291 5.341 2.27-0.17 1.187 5.308 2.06 0.19 164.34-1.16 <-- first air
+5.900 air   0.04 1.332 5.341 2.47-0.04 1.241 5.318 3.24 0.62 162.46-1.88
+5.917 air   0.06 1.377 5.342 2.70 0.06 1.310 5.333 4.18 0.91 159.90-2.56
+5.933 air   0.09 1.426 5.344 2.94 0.13 1.390 5.351 4.78 1.04 156.49-3.42
+5.950 air   0.12 1.480 5.350 3.20 0.36 1.474 5.368 5.04 1.01 152.19-4.29
+5.967 air   0.14 1.537 5.361 3.46 0.65 1.557 5.381 4.95 0.80 147.16-5.03
+5.983 air   0.17 1.599 5.373 3.73 0.74 1.632 5.388 4.52 0.43 141.69-5.47
+6.000 air   0.20 1.666 5.384 3.97 0.65 1.702 5.390 4.19 0.10 136.14-5.55
+
+--- air -> land at t 6.933 (frame 415 -> 416) ---
+    t     stage  st    root x   root y   vx     vy     cm x     cm y     cvx    cvy    att deg  deg/fr
+6.833 air   1.53 5.093 1.920 3.92-7.80 5.158 2.027 4.09-7.97-54.80-3.43
+6.850 air   1.56 5.158 1.789 3.93-7.89 5.226 1.891 4.09-8.13-58.23-3.43
+6.867 air   1.58 5.224 1.655 3.94-8.03 5.295 1.753 4.09-8.28-61.66-3.43
+6.883 air   1.61 5.290 1.519 3.96-8.18 5.363 1.612 4.09-8.44-65.09-3.43
+6.900 air   1.64 5.356 1.380 3.97-8.33 5.431 1.469 4.08-8.60-68.52-3.43
+6.917 air   1.66 5.423 1.238 3.98-8.48 5.499 1.323 4.08-8.76-71.94-3.43
+6.933 air   1.69 5.489 1.094 4.00-8.64 5.567 1.175 4.08-8.91-75.37-3.43 <-- last air
+6.950 land  0.02 5.498 1.003 0.52-5.50 5.635 1.023 4.07-9.07-77.15-1.78 <-- first land
+6.967 land  0.03 5.506 0.926 0.47-4.59 5.643 0.826 0.49-11.87-78.94-1.79
+6.983 land  0.05 5.513 0.865 0.43-3.68 5.650 0.779 0.46-2.81-80.73-1.79
+7.000 land  0.07 5.519 0.819 0.38-2.77 5.657 0.752 0.43-1.63-82.52-1.79
+7.017 land  0.08 5.525 0.788 0.33-1.86 5.664 0.737 0.40-0.89-84.26-1.75
+7.033 land  0.10 5.522 0.772-0.18-0.95 5.670 0.729 0.37-0.45-84.26 0.00
+7.050 land  0.12 5.517 0.770-0.29-0.13 5.676 0.726 0.35-0.21-84.26 0.00
+7.067 land  0.13 5.511 0.770-0.35 0.00 5.681 0.724 0.32-0.09-84.26 0.00
+
+--- land -> done at t 8.083 (frame 484 -> 485) ---
+    t     stage  st    root x   root y   vx     vy     cm x     cm y     cvx    cvy    att deg  deg/fr
+7.983 land  1.05 5.489 0.770 0.00 0.00 5.754 0.723 0.01 0.00-84.26 0.00
+8.000 land  1.07 5.489 0.770 0.00 0.00 5.754 0.723 0.01 0.00-84.26 0.00
+8.017 land  1.08 5.489 0.770 0.00 0.00 5.754 0.723 0.01 0.00-84.26 0.00
+8.033 land  1.10 5.489 0.770 0.00 0.00 5.754 0.723 0.01 0.00-84.26 0.00
+8.050 land  1.12 5.489 0.770 0.00 0.00 5.754 0.723 0.01 0.00-84.26 0.00
+8.067 land  1.13 5.489 0.770 0.00 0.00 5.755 0.723 0.00 0.00-84.26 0.00
+8.083 land  1.15 5.489 0.770 0.00 0.00 5.755 0.723 0.00 0.00-84.26 0.00 <-- last land
+8.100 done  1.17 5.489 0.770 0.00 0.00 5.755 0.723 0.00 0.00-84.26 0.00 <-- first done
+
+--- the root-write log, the flight's first 12 frames (the pole line = the last pole frame at t 5.867 continued at its own drawn speed 2.24/-0.23 m/s) ---
+ frame    t      root x   root y   vx     vy     gap to the pole line   line
+   352 5.883 1.291 5.341 2.27-0.17     0.001 m            pole line
+   353 5.900 1.332 5.341 2.47-0.04     0.006 m            pole line
+   354 5.917 1.377 5.342 2.70 0.06     0.015 m            pole line
+   355 5.933 1.426 5.344 2.94 0.13     0.028 m            hand-over
+   356 5.950 1.480 5.350 3.20 0.36     0.047 m            hand-over
+   357 5.967 1.537 5.361 3.46 0.65     0.072 m            hand-over
+   358 5.983 1.599 5.373 3.73 0.74     0.102 m            hand-over
+   359 6.000 1.666 5.384 3.97 0.65     0.134 m            own path
+   360 6.017 1.736 5.390 4.19 0.39     0.167 m            own path
+   361 6.033 1.809 5.389 4.39-0.05     0.201 m            own path
+   362 6.050 1.884 5.383 4.55-0.41     0.235 m            own path
+   363 6.067 1.962 5.373 4.67-0.58     0.272 m            own path
+  across the release: attitude 0.00 -> -1.16 deg/frame, drawn cm x 1.78 -> 2.06 m/s (the flight's own roll rate after the ease: -5.48 deg/frame; attitude 165.50 -> 164.34 deg)
+
+=== EVERY DRAWN POINT, EVERY FRAME (one-frame moves, metres) ===
+  pelvis       max 0.260 m at frame 319 t 5.333 pole st 0.55
+  knee near    max 0.286 m at frame 319 t 5.333 pole st 0.55
+  knee far     max 0.302 m at frame 319 t 5.333 pole st 0.55
+  ankle near   max 0.322 m at frame 319 t 5.333 pole st 0.55
+  ankle far    max 0.340 m at frame 319 t 5.333 pole st 0.55
+  toe near     max 0.327 m at frame 319 t 5.333 pole st 0.55
+  toe far      max 0.347 m at frame 319 t 5.333 pole st 0.55
+  hand near    max 0.257 m at frame 321 t 5.367 pole st 0.59
+  hand far     max 0.280 m at frame 321 t 5.367 pole st 0.59
+  62 move(s) over 0.25 m that are a ruled sweep, not a step (all of them):
+    frame 318 t 5.317 pole st 0.54 pelvis 0.250 m (already sweeping)
+    frame 319 t 5.333 pole st 0.55 pelvis 0.260 m (already sweeping)
+    frame 318 t 5.317 pole st 0.54 knee near 0.277 m (already sweeping)
+    frame 319 t 5.333 pole st 0.55 knee near 0.286 m (already sweeping)
+    frame 320 t 5.350 pole st 0.57 knee near 0.268 m (already sweeping)
+    frame 321 t 5.367 pole st 0.59 knee near 0.260 m (already sweeping)
+    frame 317 t 5.300 pole st 0.52 knee far 0.252 m (already sweeping)
+    frame 318 t 5.317 pole st 0.54 knee far 0.293 m (already sweeping)
+    frame 319 t 5.333 pole st 0.55 knee far 0.302 m (already sweeping)
+    frame 320 t 5.350 pole st 0.57 knee far 0.289 m (already sweeping)
+    frame 321 t 5.367 pole st 0.59 knee far 0.276 m (already sweeping)
+    frame 322 t 5.383 pole st 0.60 knee far 0.255 m (already sweeping)
+    frame 317 t 5.300 pole st 0.52 ankle near 0.272 m (already sweeping)
+    frame 318 t 5.317 pole st 0.54 ankle near 0.313 m (already sweeping)
+    frame 319 t 5.333 pole st 0.55 ankle near 0.322 m (already sweeping)
+    frame 320 t 5.350 pole st 0.57 ankle near 0.306 m (already sweeping)
+    frame 321 t 5.367 pole st 0.59 ankle near 0.299 m (already sweeping)
+    frame 322 t 5.383 pole st 0.60 ankle near 0.281 m (already sweeping)
+    frame 323 t 5.400 pole st 0.62 ankle near 0.273 m (already sweeping)
+    frame 324 t 5.417 pole st 0.64 ankle near 0.279 m (already sweeping)
+    frame 325 t 5.433 pole st 0.65 ankle near 0.272 m (already sweeping)
+    frame 317 t 5.300 pole st 0.52 ankle far 0.290 m (already sweeping)
+    frame 318 t 5.317 pole st 0.54 ankle far 0.330 m (already sweeping)
+    frame 319 t 5.333 pole st 0.55 ankle far 0.340 m (already sweeping)
+    frame 320 t 5.350 pole st 0.57 ankle far 0.327 m (already sweeping)
+    frame 321 t 5.367 pole st 0.59 ankle far 0.315 m (already sweeping)
+    frame 322 t 5.383 pole st 0.60 ankle far 0.293 m (already sweeping)
+    frame 323 t 5.400 pole st 0.62 ankle far 0.282 m (already sweeping)
+    frame 324 t 5.417 pole st 0.64 ankle far 0.285 m (already sweeping)
+    frame 325 t 5.433 pole st 0.65 ankle far 0.277 m (already sweeping)
+    frame 166 t 2.783 run st 2.78 toe near 0.256 m (already sweeping)
+    frame 217 t 3.633 run st 3.63 toe near 0.260 m (already sweeping)
+    frame 242 t 4.050 run st 4.05 toe near 0.261 m (already sweeping)
+    frame 267 t 4.467 run st 4.47 toe near 0.260 m (already sweeping)
+    frame 272 t 4.550 run st 4.55 toe near 0.270 m (already sweeping)
+    frame 317 t 5.300 pole st 0.52 toe near 0.276 m (already sweeping)
+    frame 318 t 5.317 pole st 0.54 toe near 0.318 m (already sweeping)
+    frame 319 t 5.333 pole st 0.55 toe near 0.327 m (already sweeping)
+    frame 320 t 5.350 pole st 0.57 toe near 0.308 m (already sweeping)
+    frame 321 t 5.367 pole st 0.59 toe near 0.301 m (already sweeping)
+    frame 322 t 5.383 pole st 0.60 toe near 0.285 m (already sweeping)
+    frame 323 t 5.400 pole st 0.62 toe near 0.279 m (already sweeping)
+    frame 324 t 5.417 pole st 0.64 toe near 0.286 m (already sweeping)
+    frame 325 t 5.433 pole st 0.65 toe near 0.282 m (already sweeping)
+    frame 153 t 2.567 run st 2.57 toe far 0.251 m (already sweeping)
+    frame 179 t 3.000 run st 3.00 toe far 0.258 m (already sweeping)
+    frame 204 t 3.417 run st 3.42 toe far 0.256 m (already sweeping)
+    frame 255 t 4.267 run st 4.27 toe far 0.255 m (already sweeping)
+    frame 280 t 4.683 run st 4.68 toe far 0.259 m (already sweeping)
+    frame 317 t 5.300 pole st 0.52 toe far 0.297 m (already sweeping)
+    frame 318 t 5.317 pole st 0.54 toe far 0.338 m (already sweeping)
+    frame 319 t 5.333 pole st 0.55 toe far 0.347 m (already sweeping)
+    frame 320 t 5.350 pole st 0.57 toe far 0.331 m (already sweeping)
+    frame 321 t 5.367 pole st 0.59 toe far 0.318 m (already sweeping)
+    frame 322 t 5.383 pole st 0.60 toe far 0.299 m (already sweeping)
+    frame 323 t 5.400 pole st 0.62 toe far 0.290 m (already sweeping)
+    frame 324 t 5.417 pole st 0.64 toe far 0.294 m (already sweeping)
+    frame 325 t 5.433 pole st 0.65 toe far 0.286 m (already sweeping)
+    frame 326 t 5.450 pole st 0.67 toe far 0.252 m (already sweeping)
+    frame 320 t 5.350 pole st 0.57 hand far 0.274 m (already sweeping)
+    frame 321 t 5.367 pole st 0.59 hand far 0.280 m (already sweeping)
+    frame 322 t 5.383 pole st 0.60 hand far 0.259 m (already sweeping)
+
+=== POSITION TELEPORTS (1) ===
+  frame 321 t 5.367 pole st 0.59 hand near: 0.257 m in one frame, neighbours under 0.17
+
+=== THE HIP'S VERTICAL SPEED (drawn pelvis, pole stage) ===
+  peak climb 8.98 m/s at t 5.450 (st 0.67)
+  the physical CM peaks at 9.00 m/s on the same vault
+  release: frame 351 t 5.867 st 1.09 0.49 -> -0.23 m/s (0.72 m/s spent on the arc's own apex frame, bound 1)
+  the top hand peaks at 5.31 m/s; the pelvis covers 1.50 m in the 0.23 s turn-over (6.4 m/s average). A 6 m/s hip climb is not reachable without a different press pose, release beat or arc — all protected; see NOTES.
+=== SEAM VERDICTS ===
+  run -> pole  smooth: no velocity step above 25% around the seam
+  pole -> air  smooth: no velocity step above 25% around the seam
+  air -> land  smooth: no velocity step above 25% around the seam
+  land -> done smooth: no velocity step above 25% around the seam
+
+=== THE POLE'S TURN-OVER (Pass J's own swing shift, not a seam; unchanged from 8f6ed54) ===
+  frame 317 t 5.300 attitude: 4.94 -> 22.00 (78%)
+  frame 320 t 5.350 attitude: 22.00 -> 10.21 (54%)
+  frame 340 t 5.683 attitude: -1.71 -> 2.90 (127%)
+  frame 341 t 5.700 attitude: 2.90 -> -2.83 (159%)
+  frame 344 t 5.750 cm x: 5.40 -> 2.06 (62%)
+  frame 345 t 5.767 attitude: -2.68 -> -0.59 (58%)
+  frame 348 t 5.817 cm y: 2.03 -> 0.58 (37%)
+  frame 351 t 5.867 root y: 0.49 -> -0.23 (40%)
+  ruled start/end at frame 421 t 7.033 attitude: -1.75 -> 0.00 (a ruled motion begins or ends at rest; the flight's 239 deg roll starts and finishes at 0, <= 2.63 deg/frame in between)
+
+=== PASS R: THE FIVE PHASE BEATS (+-3 drawn frames at 60 Hz) ===
+--- run -> plant at t 4.788 (stage time 0.01) ---
+     t     st    root vx   root vy   root ax   root ay   trunk deg  hip deg   hand x    hand y   hand step (vs root)
+  4.738  4.74     8.67     -0.48      0.01      2.29       -2.2    146.3    -3.689     1.850   0.0067
+  4.754  4.75     8.69     -0.06      0.03      0.42       -2.5    129.3    -3.541     1.838   0.0113
+  4.771  4.77     8.73      0.95      0.04      1.00       -2.7    111.5    -3.391     1.829   0.0246
+  4.788  0.01     6.78      2.60     -1.95      1.66       -2.9    110.1    -3.299     1.900   0.0340
+  4.804  0.02     6.21      2.97     -0.56      0.37       -4.8    104.4    -3.315     1.901   0.1292
+  4.821  0.04     5.55      3.25     -0.66      0.27       -8.9    102.3    -3.296     1.937   0.0762
+  4.838  0.06     5.11      3.40     -0.44      0.15      -14.0    105.1    -3.267     1.989   0.0556
+
+--- plant -> takeoff at t 4.854 (stage time 0.07) ---
+     t     st    root vx   root vy   root ax   root ay   trunk deg  hip deg   hand x    hand y   hand step (vs root)
+  4.804  0.02     6.21      2.97     -0.56      0.37       -4.8    104.4    -3.315     1.901   0.1292
+  4.821  0.04     5.55      3.25     -0.66      0.27       -8.9    102.3    -3.296     1.937   0.0762
+  4.838  0.06     5.11      3.40     -0.44      0.15      -14.0    105.1    -3.267     1.989   0.0556
+  4.854  0.07     4.84      3.50     -0.27      0.10      -18.5    113.4    -3.233     2.043   0.0474
+  4.871  0.09     4.68      3.54     -0.16      0.04      -21.9    129.0    -3.196     2.097   0.0406
+  4.888  0.11     4.64      3.49     -0.04     -0.05      -24.5    128.9    -3.153     2.152   0.0353
+  4.904  0.12     4.74      3.35      0.10     -0.14      -26.1    127.8    -3.104     2.207   0.0299
+
+--- takeoff -> swing at t 5.171 (stage time 0.39) ---
+     t     st    root vx   root vy   root ax   root ay   trunk deg  hip deg   hand x    hand y   hand step (vs root)
+  5.121  0.34     6.44      2.61     -0.21      0.19      -55.8    116.7    -2.446     2.552   0.0451
+  5.138  0.36     6.18      2.83     -0.26      0.22      -59.3    116.5    -2.350     2.552   0.0476
+  5.154  0.37     5.86      3.06     -0.32      0.23      -62.8    116.3    -2.258     2.554   0.0496
+  5.171  0.39     5.49      3.16     -0.37      0.09      -66.3    116.1    -2.169     2.557   0.0491
+  5.188  0.41     5.06      2.90     -0.43     -0.26      -69.8    116.9    -2.081     2.561   0.0448
+  5.204  0.42     4.60      2.79     -0.46     -0.11      -73.3    118.7    -1.996     2.566   0.0422
+  5.221  0.44     4.12      2.76     -0.47     -0.03      -76.8    120.4    -1.914     2.574   0.0399
+
+--- swing -> turn at t 5.737 (stage time 0.96) ---
+     t     st    root vx   root vy   root ax   root ay   trunk deg  hip deg   hand x    hand y   hand step (vs root)
+  5.687  0.91     6.39      6.28      0.44     -0.48      180.0    155.7     0.267     4.063   0.0472
+  5.704  0.92     7.62      5.33      1.23     -0.95     -176.3    162.9     0.337     4.147   0.0575
+  5.721  0.94     7.29      4.34     -0.33     -0.99     -172.7    170.5     0.412     4.222   0.0467
+  5.737  0.96     6.25      3.50     -1.04     -0.84     -169.2    178.1     0.389     4.329   0.1358
+  5.754  0.97     5.62      2.81     -0.63     -0.69     -167.3    177.2     0.370     4.438   0.1283
+  5.771  0.99     5.31      2.24     -0.30     -0.57     -166.7    175.9     0.491     4.543   0.0752
+  5.787  1.01     4.93      1.70     -0.39     -0.54     -166.1    175.6     0.526     4.578   0.0467
+
+--- turn -> crossing: never reached in this attempt (printed as a gap, not a fault)
+  worst hand step across a beat 0.1358 m/frame of body-relative travel (swing -> turn).
+  The pop the owner saw at this beat is the LOWER HAND sliding on the shaft, which
+  this table cannot separate from the body slide toward the grip; the fact that owns
+  it is tools/gripcheck.ts "carry split smooth": 0.0220 m per frame on ce57c7d,
+  0.0091 m now, cap 0.012. The trunk beat it also changed is tools/swingtime.ts.
+
+=== THE DRAWN ROOT'S OWN APEXES (2: a speed through zero is the arc's peak, not a snap) ===
+  apex frame 350 t 5.850 pole 1.07 root vy: 0.49 -> -0.23 m/s
+  apex frame 360 t 6.017 air 0.22 root vy: 0.39 -> -0.05 m/s
+=== THE DRAWN ROOT'S OWN PATH: smooth over the whole pole and air stage, no backward travel in flight ===
+
+=== SEAMCHECK FAIL: 0 velocity step(s), 0 dead stop(s), 0 teleport(s), 1 position step(s), 0 hip-envelope fault(s), 0 root-path step(s); 0 seam(s) bad ===

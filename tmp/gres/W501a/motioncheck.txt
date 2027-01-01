@@ -1,0 +1,71 @@
+SEAMN 0.0090 nFr 1 gapm 0.0350
+SEAMV air v0 0.0357 step0 0.0350 O0 0.000 w0 0.108
+  W.196 the run knee at the toe-off (#1114-#1126), drawn thigh angle and step:
+    #     t      thigh deg  step deg  knee step m
+    1114 4.6458     -97.5      0.0     0.000
+    1115 4.6500    -107.4    -10.0     0.088
+    1116 4.6542    -107.4      0.0     0.000
+    1117 4.6583    -107.4      0.0     0.000
+    1118 4.6625    -107.4      0.0     0.000
+    1119 4.6667    -117.3     -9.8     0.094
+    1120 4.6708    -117.3      0.0     0.000
+    1121 4.6750    -117.3      0.0     0.000
+    1122 4.6792    -117.3      0.0     0.000
+    1123 4.6833    -107.4      9.9     0.220
+    1124 4.6875    -107.4      0.0     0.000
+    1125 4.6917    -107.4      0.0     0.000
+    1126 4.6958    -107.4      0.0     0.000
+  W.193 the run->pole seam, five drawn frames (the blended near leg):
+    #     stage t  thigh deg  knee deg   kneeN x,y        worst joint step
+    1146  0.0000     -47.9    123.5   -3.391,0.577     0.0 cm 
+    1147  0.0042     -47.9    123.5   -3.270,0.614    13.1 cm elbowN
+    1148  0.0083     -47.9    123.5   -3.270,0.614     0.0 cm 
+    1149  0.0125     -47.9    123.5   -3.270,0.614     0.0 cm 
+    1150  0.0167     -47.9    123.5   -3.270,0.614     0.0 cm 
+  W.202 POPS (step > 3x the joint's stage median AND > both neighbours by 0.03 m): 6122
+    pop #3 pelvis run 3.4 cm (median 0.0, prev 0.0, next 0.0)
+    pop #3 chest run 3.4 cm (median 0.0, prev 0.0, next 0.0)
+    pop #3 head run 3.4 cm (median 0.0, prev 0.0, next 0.0)
+    pop #3 hipN run 3.4 cm (median 0.0, prev 0.0, next 0.0)
+    pop #3 hipF run 3.4 cm (median 0.0, prev 0.0, next 0.0)
+    pop #3 kneeF run 4.8 cm (median 0.0, prev 0.0, next 0.0)
+    pop #3 ankleF run 4.4 cm (median 0.0, prev 0.0, next 0.0)
+    pop #3 toeF run 4.1 cm (median 0.0, prev 0.0, next 0.0)
+  the far ankle, land, #1818-#1828 (step, stage median, pop?):
+    #1818 land 0.0 cm  median 0.0  motion
+    #1819 land 0.0 cm  median 0.0  motion
+    #1820 land 0.0 cm  median 0.0  motion
+    #1821 land 0.0 cm  median 0.0  motion
+    #1822 land 0.0 cm  median 0.0  motion
+    #1823 land 0.0 cm  median 0.0  motion
+    #1824 land 0.0 cm  median 0.0  motion
+    #1825 land 0.0 cm  median 0.0  motion
+    #1826 land 0.0 cm  median 0.0  motion
+    #1827 land 0.0 cm  median 0.0  motion
+    #1828 land 0.0 cm  median 0.0  motion
+path             body motion (drawn)                     knees / foam
+ideal            step 3.3 deg @air #1408  rate 6.1 rad/s  snap 5.5 deg @0.54 / 23.0 rad/s  turn 240 deg (-)  flip 2.9 deg  settle 13 deg  roll +-0.05s 60Hz 5.8deg even 1.55  cross ok   land ok     rest ok     headbal 0.00s  knee 1.8 deg@#1683  lift 0.00 m  joint 20 cm@handN pole->pole #1159  settle 1 deg  hand 13.21 cm@air 1.396 near (drawn world 15.13 @air 1.689 near, stateless 6.36 @air 0.149 near, sim target world 152.52 @air 1.056 near, info only) root 4.03 cm@air 1.709  clean
+early swing 0.25 step 3.3 deg @air #1408  rate 6.1 rad/s  snap 5.5 deg @0.54 / 23.0 rad/s  turn 240 deg (-)  flip 2.9 deg  settle 12 deg  roll +-0.05s 60Hz 5.8deg even 1.54  cross ok   land ok     rest ok     headbal 0.00s  knee 1.6 deg@#1683  lift 0.00 m  joint 75 cm@handN run->run #1  settle 1 deg  hand 13.19 cm@air 1.396 near (drawn world 15.20 @air 1.689 near, stateless 6.36 @air 0.149 near, sim target world 151.62 @air 1.056 near, info only) root 4.03 cm@air 1.702  clean
+late swing 0.62  step 3.3 deg @air #1408  rate 6.1 rad/s  snap 5.5 deg @0.54 / 23.0 rad/s  turn 240 deg (-)  flip 2.9 deg  settle 13 deg  roll +-0.05s 60Hz 5.8deg even 1.52  cross ok   land ok     rest ok     headbal 0.00s  knee 1.8 deg@#1679  lift 0.00 m  joint 75 cm@handN run->run #1  settle 1 deg  hand 13.19 cm@air 1.449 near (drawn world 14.05 @air 1.662 near, stateless 6.36 @air 0.149 near, sim target world 149.77 @air 1.056 near, info only) root 4.03 cm@air 1.682  clean
+no swing         step 3.3 deg @air #1408  rate 5.4 rad/s  snap 5.5 deg @0.54 / 23.0 rad/s  turn 240 deg (-)  flip 2.9 deg  settle 14 deg  roll — 60Hz —deg even —  cross BAD  land ok     rest ok     headbal 0.00s  knee 5.5 deg@#1659  lift 0.00 m  joint 75 cm@handN run->run #1  settle 2 deg  hand 13.78 cm@air 0.836 near (drawn world 13.62 @air 1.529 near, stateless 6.36 @air 0.149 near, sim target world 109.25 @air 0.929 near, info only) root 3.70 cm@air 1.549  bar
+no turn          step 3.3 deg @air #1408  rate 5.4 rad/s  snap 5.5 deg @0.54 / 23.0 rad/s  turn 240 deg (-)  flip 2.9 deg  settle 13 deg  roll — 60Hz —deg even —  cross ok   land ok     rest ok     headbal 0.00s  knee 2.0 deg@#1663  lift 0.00 m  joint 75 cm@handN run->run #1  settle 1 deg  hand 13.17 cm@air 1.236 near (drawn world 14.47 @air 1.476 near, stateless 6.36 @air 0.149 near, sim target world 133.29 @air 1.056 near, info only) root 3.87 cm@air 1.569  bar
+late turn 1.08   step 3.3 deg @air #1408  rate 6.1 rad/s  snap 5.5 deg @0.54 / 23.0 rad/s  turn 240 deg (-)  flip 2.9 deg  settle 13 deg  roll +-0.05s 60Hz 5.8deg even 1.52  cross ok   land ok     rest ok     headbal 0.00s  knee 1.8 deg@#1679  lift 0.00 m  joint 75 cm@handN run->run #1  settle 0 deg  hand 13.19 cm@air 1.369 near (drawn world 13.88 @air 1.662 far, stateless 6.36 @air 0.149 near, sim target world 149.52 @air 1.056 near, info only) root 4.01 cm@air 1.676  clean
+weak plant 0.6   step 3.3 deg @air #1408  rate 6.1 rad/s  snap 5.5 deg @0.54 / 23.0 rad/s  turn 240 deg (-)  flip 2.9 deg  settle 13 deg  roll +-0.05s 60Hz 5.8deg even 1.52  cross ok   land ok     rest ok     headbal 0.00s  knee 1.8 deg@#1679  lift 0.00 m  joint 75 cm@handN run->run #1  settle 1 deg  hand 13.19 cm@air 1.476 near (drawn world 14.04 @air 1.662 near, stateless 6.36 @air 0.149 near, sim target world 149.86 @air 1.056 near, info only) root 4.02 cm@air 1.682  clean
+poor plant 0.45  step 3.3 deg @air #1408  rate 6.1 rad/s  snap 5.5 deg @0.54 / 23.0 rad/s  turn 240 deg (-)  flip 2.9 deg  settle 13 deg  roll +-0.05s 60Hz 5.8deg even 1.51  cross ok   land ok     rest ok     headbal 0.00s  knee 1.5 deg@#1679  lift 0.00 m  joint 75 cm@handN run->run #1  settle 0 deg  hand 10.48 cm@air 0.169 near (drawn world 14.00 @air 1.662 near, stateless 6.36 @air 0.149 near, sim target world 149.12 @air 1.056 near, info only) root 4.01 cm@air 1.669  clean
+
+=== MOTION PROBLEMS (15) ===
+ - ideal: the drawn hand steps 13.21 cm in one 240 Hz frame relative to its own shoulder at air 1.396 near (want <= 13)
+ - ideal: drawn joint jumps 20 cm in one frame (handN pole->pole #1159; cap 0.12 m: world for a planted leg's foot/ankle/knee, hip-relative otherwise)
+ - early swing 0.25: the drawn hand steps 13.19 cm in one 240 Hz frame relative to its own shoulder at air 1.396 near (want <= 13)
+ - early swing 0.25: drawn joint jumps 75 cm in one frame (handN run->run #1; cap 0.12 m: world for a planted leg's foot/ankle/knee, hip-relative otherwise)
+ - late swing 0.62: the drawn hand steps 13.19 cm in one 240 Hz frame relative to its own shoulder at air 1.449 near (want <= 13)
+ - late swing 0.62: drawn joint jumps 75 cm in one frame (handN run->run #1; cap 0.12 m: world for a planted leg's foot/ankle/knee, hip-relative otherwise)
+ - no swing: the drawn hand steps 13.78 cm in one 240 Hz frame relative to its own shoulder at air 0.836 near (want <= 13)
+ - no swing: drawn joint jumps 75 cm in one frame (handN run->run #1; cap 0.12 m: world for a planted leg's foot/ankle/knee, hip-relative otherwise)
+ - no turn: the drawn hand steps 13.17 cm in one 240 Hz frame relative to its own shoulder at air 1.236 near (want <= 13)
+ - no turn: drawn joint jumps 75 cm in one frame (handN run->run #1; cap 0.12 m: world for a planted leg's foot/ankle/knee, hip-relative otherwise)
+ - late turn 1.08: the drawn hand steps 13.19 cm in one 240 Hz frame relative to its own shoulder at air 1.369 near (want <= 13)
+ - late turn 1.08: drawn joint jumps 75 cm in one frame (handN run->run #1; cap 0.12 m: world for a planted leg's foot/ankle/knee, hip-relative otherwise)
+ - weak plant 0.6: the drawn hand steps 13.19 cm in one 240 Hz frame relative to its own shoulder at air 1.476 near (want <= 13)
+ - weak plant 0.6: drawn joint jumps 75 cm in one frame (handN run->run #1; cap 0.12 m: world for a planted leg's foot/ankle/knee, hip-relative otherwise)
+ - poor plant 0.45: drawn joint jumps 75 cm in one frame (handN run->run #1; cap 0.12 m: world for a planted leg's foot/ankle/knee, hip-relative otherwise)
