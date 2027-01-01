@@ -729,3 +729,6 @@ is not lowered. motioncheck pops stay at 2.
 
 ## W.469
 - Solve the arm in the safe corridor around the head (angle coordinate p in [0, 2pi-2d0]) with the aim travelling the corridor; per-arm hysteresis 3 deg on the corridor end; world 13 deg/frame with the signed body turn; upper arm 0.194, forearm 0.172. Settle aim +20/-10 deg. The pole before the let-go window needs the pipeline's own pole pose cleared first (it starts inside the cone).
+
+## W.470
+- Run+pole pre-phase in the solver with a capped 2-frame look-ahead of the head cone and +0.04 m margin; near let-go target -105. The remaining pen>0 frames are the plant collapse (4 frames, 13 deg/frame cap) and release frames where head-to-shoulder r < 0.194.

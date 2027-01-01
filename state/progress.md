@@ -1413,3 +1413,5 @@ src/rig.ts (uJ=1, W.425 join ease off), src/landpose.ts (HXN/HYN rows 1-3; far a
 ## W.468b NOT LANDED — pole let-go arm moved (far -80, near -145) + air residual 35/30 deg over 12 frames + land up-out to 0.45 s: clears 4.60 pole/air and 4.90 air; tall bars fail in the pole let-go swing (0.101-0.161 m visible) and early air (0.059-0.067 m); land settle 4.60 0.053 / 5.50 0.039 at 0.833. Gate rewrites not reached. audit/w468b/, tmp/W468b_letgo_attempt.patch
 
 ## W.469 NOT LANDED — clearance solver prototype: let-go window and settle hold 0.194 on all 4 bars (min 0.194-0.232); pole-pre (0.080-0.116) and first air frame (0.138-0.194) still cross; gates/plant/suite/strips/push not reached. audit/w469/
+
+## W.470 — solver over run/pole/air/land: visible pen>0.03 = 0 all bars; pen>0 frames 3/2/0/2 (max 0.015 m); min upper-arm clear pp 0.152-0.213, lg 0.225-0.233, air 0.159-0.194 (r<0.194 geometry frames), land 0.195-0.205; pole steps over W.464 on 4.6 (+0.030 elbow) and 6.0 (+0.006 hand). Gates/suite/strips/push not done. audit/w470/

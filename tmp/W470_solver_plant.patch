@@ -1,0 +1,216 @@
+diff --git a/src/rig.ts b/src/rig.ts
+index 054b36d..8c647a6 100644
+--- a/src/rig.ts
++++ b/src/rig.ts
+@@ -2951,6 +2951,21 @@ function w291BarePose(kf: number): { rN: number; pN: number; rF: number; pF: num
+   return { rN: w291Tab(W291_BARE_RN, kf), pN: w291Tab(W291_BARE_PN, kf, true), rF: w291Tab(W291_BARE_RF, kf), pF: w291Tab(W291_BARE_PF, kf, true) };
+ }
+ 
++// W.469: clearance-constrained arm solver state (one run at a time; cleared on a run frame)
++type W469Arm = { a: number; b: number; endA: number; endB: number; pe: Vec; ph: Vec; ps: Vec; wu: number; wf: number };
++let W469S: {
++  phase: string; t0: number; T: number; N: W469Arm | null; F: W469Arm | null;
++  sN?: [number, number]; sF?: [number, number]; bN?: string; bF?: string;
++} | null = null;
++export let W469D: unknown = null;
++let W469_ON = true;
++export function setW469(on: boolean): void {
++  W469_ON = on;
++  W469S = null;
++}
++export function w469State(): { bN?: string; bF?: string } | null {
++  return W469S ? { bN: W469S.bN, bF: W469S.bF } : null;
++}
+ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Vec; hnRoot?: Vec; hfRoot?: Vec; cross?: { j: Record<string, Vec>; ang: number; pelvis: Vec }; dn?: Vec; df?: Vec; seam?: { stage: string; pose: Record<string, Vec>; root?: Vec; up?: Vec; fwd?: Vec; curl?: number };
+     /** W.232: the no-swing re-seed's unwrapped target angles, per bone, so a
+      *  hip/limb direction passing its crossing pose's antipode cannot flip the
+@@ -7650,6 +7665,189 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
+     joints.head = { x: joints.neck.x + Math.cos(thP) * 0.232, y: joints.neck.y + Math.sin(thP) * 0.232 };
+     headAng -= nod;
+   }
++  // W.469: clearance-constrained arm solver (drawn pass). In the pole let-go window (last
++  // 0.45 s), the air and the land: follow the arm aim (up and out: upper arm -115 deg,
++  // forearm -145 deg, bend 150; let-go far -80 / near -145; settle beside the torso on
++  // the mat) through the safe corridor around the head. The upper-arm and forearm
++  // segments stay >= 0.194 m from the head centre. The aim itself travels the corridor,
++  // so it goes round the head on the side it came from; the arm follows it and returns
++  // to the aim as soon as it can (3 deg hysteresis on the side). Rate: world <= 13
++  // deg/frame; elbow and hand steps <= the W.464 per-bar maxima.
++  if (drawn && W469_ON && (f.stage === 'run' || f.stage === 'pole' || f.stage === 'air' || f.stage === 'land' || f.stage === 'done')) {
++    const C0 = 0.194; // upper-arm axis to head centre
++    const C1 = 0.172; // forearm segment to head centre (headR 0.112 + forearm radius + margin)
++    const D2R = Math.PI / 180;
++    const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
++    const dx = joints.pelvis.x - joints.chest.x, dy = joints.pelvis.y - joints.chest.y;
++    const dl = Math.hypot(dx, dy) || 1;
++    const downA = Math.atan2(dy / dl, dx / dl);
++    const tRel = C.TURN_IDEAL + C.RELEASE_DELAY;
++    const PW = 0.45;
++    const RAMP = 0.20;
++    const tP0 = tRel - PW;
++    const head = joints.head;
++    // W.464 per-bar max drawn steps (elbow, hand) over pole, air and land: never exceed
++    const BUD: Record<string, [number, number]> = { '4.6': [0.212, 0.198], '4.9': [0.24, 0.262], '5.5': [0.371, 0.406], '6': [0.25, 0.253] };
++    const bud = BUD[String(C.BAR_H)] ?? [0.212, 0.198];
++    const phase: 'pp' | 'lg' | 'air' | 'land' = f.stage === 'run' ? 'pp' : f.stage === 'pole' ? (f.phaseTime > tP0 ? 'lg' : 'pp') : f.stage === 'air' ? 'air' : 'land';
++    {
++      const cont = W469S !== null && !(phase === 'pp' && W469S.phase !== 'pp');
++      const st: any = cont ? W469S! : { phase, t0: 0, T: RAMP, N: null, F: null };
++      const aL: Record<string, number> = { N: -105 * D2R, F: -80 * D2R };
++      const bL: Record<string, number> = { N: -135 * D2R, F: -116 * D2R };
++      const aU = -115 * D2R, bU = -145 * D2R;
++      const aS = 20 * D2R, bS = -10 * D2R;
++      const start: Record<string, [number, number]> = { N: [0, 0], F: [0, 0] };
++      const goal: Record<string, [number, number]> = { N: [0, 0], F: [0, 0] };
++      let w = 0;
++      if (phase === 'pp') {
++        w = 1;
++        for (const sd of ['N', 'F'] as const) {
++          const S = sd === 'N' ? joints.shoulderN : joints.shoulderF;
++          const E = sd === 'N' ? joints.elbowN : joints.elbowF;
++          const H = sd === 'N' ? joints.handN : joints.handF;
++          const a0 = wrap(Math.atan2(E.y - S.y, E.x - S.x) - downA);
++          const b0 = wrap(Math.atan2(H.y - E.y, H.x - E.x) - downA);
++          if (!st[sd]) st[sd] = { a: a0, b: b0, endA: NaN, endB: NaN, pe: { x: E.x, y: E.y }, ph: { x: H.x, y: H.y }, ps: { x: S.x, y: S.y }, wu: downA + a0, wf: downA + b0 };
++          start[sd] = [a0, b0];
++          goal[sd] = [a0, b0];
++        }
++      } else if (phase === 'lg') {
++        w = Math.max(0, Math.min(1, (f.phaseTime - tP0) / PW));
++        for (const sd of ['N', 'F'] as const) {
++          if (!st[sd]) {
++            const S = sd === 'N' ? joints.shoulderN : joints.shoulderF;
++            const E = sd === 'N' ? joints.elbowN : joints.elbowF;
++            const H = sd === 'N' ? joints.handN : joints.handF;
++            const a0 = wrap(Math.atan2(E.y - S.y, E.x - S.x) - downA);
++            const b0 = wrap(Math.atan2(H.y - E.y, H.x - E.x) - downA);
++            st[sd] = { a: a0, b: b0, endA: NaN, endB: NaN, pe: { x: E.x, y: E.y }, ph: { x: H.x, y: H.y }, ps: { x: S.x, y: S.y }, wu: downA + a0, wf: downA + b0 };
++          }
++        }
++        if (!st.lgS) st.lgS = { N: [st.N.a, st.N.b], F: [st.F.a, st.F.b] };
++        for (const sd of ['N', 'F'] as const) { start[sd] = [st.lgS[sd][0], st.lgS[sd][1]]; goal[sd] = [aL[sd], bL[sd]]; }
++      } else if (phase === 'air') {
++        if (st.phase !== 'air') {
++          st.phase = 'air';
++          st.t0 = f.phaseTime;
++          let res = 0;
++          st.airS = {};
++          for (const sd of ['N', 'F'] as const) {
++            const a0 = st[sd] ? st[sd].a : aL[sd], b0 = st[sd] ? st[sd].b : bL[sd];
++            st.airS[sd] = [a0, b0];
++            res = Math.max(res, Math.abs(wrap(aU - a0)), Math.abs(wrap(bU - b0)));
++            if (st[sd]) { st[sd].endA = NaN; st[sd].endB = NaN; }
++          }
++          st.T = Math.max(RAMP, res / (3 * 60));
++        }
++        w = Math.max(0, Math.min(1, (f.phaseTime - st.t0) / st.T));
++        for (const sd of ['N', 'F'] as const) { start[sd] = [st.airS[sd][0], st.airS[sd][1]]; goal[sd] = [aU, bU]; }
++      } else {
++        const t = f.stage === 'land' ? f.phaseTime : 1.2;
++        const v = Math.max(0, Math.min(1, (t - 0.45) / 0.4));
++        w = v * v * (3 - 2 * v);
++        for (const sd of ['N', 'F'] as const) { start[sd] = [aU, bU]; goal[sd] = [aS, bS]; }
++      }
++      // one segment from O: aim travels the safe corridor from aStart to aGoal (fraction
++      // w), the segment follows it within the rate cap. endRef[0] = remembered side.
++      const dbg: Record<string, unknown> = {};
++      const seg = (O: Vec, aStart: number, aGoal: number, cur: number, curW: number, endRef: [number], maxDeg: number, segLen: number, tag: string, C0: number): [number, string] => {
++        const hx = head.x - O.x, hy = head.y - O.y;
++        const r = Math.hypot(hx, hy);
++        const th = Math.atan2(hy, hx) - downA;
++        let d0 = 0;
++        if (r <= C0) d0 = segLen - r >= C0 ? 0 : Math.PI / 2;
++        else if (Math.abs(r - segLen) < C0) {
++          const cJ = r > segLen ? Math.sqrt(Math.max(0, r * r - segLen * segLen)) : 0;
++          if (C0 <= cJ && r > segLen) d0 = Math.acos(Math.max(-1, Math.min(1, (r * r + segLen * segLen - C0 * C0) / (2 * r * segLen))));
++          else d0 = Math.asin(Math.max(-1, Math.min(1, C0 / r)));
++        }
++        // look-ahead: the head cone at the plant swings fast; clamp the aim against the cone
++        // four frames ahead so the arm enters the corridor before the head gets there
++        if (!st.pr) st.pr = {};
++        const pr = st.pr[tag] as [number, number] | undefined;
++        const prTh = pr ? pr[0] : th, prD0 = pr ? pr[1] : d0;
++        st.pr[tag] = [th, d0];
++        const thF = th + Math.max(-10 * D2R, Math.min(10 * D2R, 2 * wrap(th - prTh)));
++        const d0F = Math.max(0, d0 + Math.max(-12 * D2R, Math.min(12 * D2R, 2 * (d0 - prD0))));
++        const bodyD = wrap(downA - (curW - cur)); // body rotation since the last frame
++        const lo = -maxDeg * D2R - bodyD, hi = maxDeg * D2R - bodyD; // world step <= maxDeg
++        const sideOf = (x: number): number => { if (!Number.isFinite(endRef[0])) endRef[0] = wrap(x - th) > 0 ? 0 : 1; const dA = wrap(x - th); if (dA > 3 * D2R) endRef[0] = 0; else if (dA < -3 * D2R) endRef[0] = 1; return endRef[0] === 0 ? 0 : 1; };
++        let out: number, bound = 'aim';
++        if (d0 <= 0 && phase === 'pp') {
++          out = wrap(aGoal);
++          dbg[tag] = { open: 1 };
++          return [out, bound];
++        }
++        if (d0 <= 0) d0 = 1e-4;
++        {
++          const W = 2 * Math.PI - 2 * d0;
++          const pOf = (x: number): number => { let p = wrap(x - th - d0); if (p < 0) p += 2 * Math.PI; return p; };
++          const clampP = (x: number, isGoal: boolean): number => {
++            const p = pOf(x);
++            if (p <= W) return p;
++            if (isGoal) { sideOf(x); return endRef[0] === 0 ? 0 : W; }
++            return p - W < 2 * Math.PI - p ? W : 0;
++          };
++          let g = aGoal;
++          {
++            const dGF = wrap(g - thF);
++            if (d0F > 0 && Math.abs(dGF) < d0F) g = thF + (sideOf(g) === 0 ? d0F : -d0F);
++          }
++          const pA = clampP(aStart, false), pG = clampP(g, true);
++          const pAim = pA + (pG - pA) * w;
++          let pC = pOf(cur);
++          let dp: number;
++          if (pC > W) {
++            const exit = pC - W <= 2 * Math.PI - pC ? W : 2 * Math.PI;
++            dp = exit - pC;
++            bound = 'clear';
++          } else {
++            dp = pAim - pC;
++          }
++          if (dp > hi) dp = hi; else if (dp < lo) dp = lo;
++          out = wrap(th + d0 + pC + dp);
++          dbg[tag] = { r: +r.toFixed(3), th: +(th / D2R).toFixed(1), d0: +(d0 / D2R).toFixed(1), pC: +(pC / D2R).toFixed(1), pAim: +(pAim / D2R).toFixed(1), end: endRef[0], lo: +(lo / D2R).toFixed(1), hi: +(hi / D2R).toFixed(1) };
++        }
++        return [out, bound];
++      };
++      for (const sd of ['N', 'F'] as const) {
++        const S = sd === 'N' ? joints.shoulderN : joints.shoulderF;
++        const pv = st[sd] as W469Arm;
++        if (!pv) continue;
++        const endA: [number] = [pv.endA];
++        const endB: [number] = [pv.endB];
++        let [aOut, bdA] = seg(S, start[sd][0], goal[sd][0], pv.a, pv.wu, endA, 13, L.upperArm, sd + 'u', C0 + (phase === 'pp' ? 0.04 : 0));
++        let E = { x: S.x + Math.cos(downA + aOut) * L.upperArm, y: S.y + Math.sin(downA + aOut) * L.upperArm };
++        let [bOut, bdB] = seg(E, start[sd][1], goal[sd][1], pv.b, pv.wf, endB, 13, L.foreArm, sd + 'f', C1 + (phase === 'pp' ? 0.04 : 0));
++        let Hp = { x: E.x + Math.cos(downA + bOut) * L.foreArm, y: E.y + Math.sin(downA + bOut) * L.foreArm };
++        let bound = bdA === 'clear' || bdB === 'clear' ? 'clear' : 'aim';
++        const da = wrap(aOut - pv.a), db = wrap(bOut - pv.b);
++        const eb = bud[0], hb = bud[1];
++        let k = 1;
++        for (let j = 0; j < 60; j++) {
++          const aa = pv.a + da * k, bb = pv.b + db * k;
++          const E2 = { x: S.x + Math.cos(downA + aa) * L.upperArm, y: S.y + Math.sin(downA + aa) * L.upperArm };
++          const H2 = { x: E2.x + Math.cos(downA + bb) * L.foreArm, y: E2.y + Math.sin(downA + bb) * L.foreArm };
++          if (Math.hypot(E2.x - pv.pe.x, E2.y - pv.pe.y) <= eb && Math.hypot(H2.x - pv.ph.x, H2.y - pv.ph.y) <= hb) break;
++          k *= 0.9;
++          if (k < 0.02) { k = 0; break; }
++        }
++        if (k < 1) {
++          aOut = wrap(pv.a + da * k); bOut = wrap(pv.b + db * k);
++          E = { x: S.x + Math.cos(downA + aOut) * L.upperArm, y: S.y + Math.sin(downA + aOut) * L.upperArm };
++          Hp = { x: E.x + Math.cos(downA + bOut) * L.foreArm, y: E.y + Math.sin(downA + bOut) * L.foreArm };
++          if (bound === 'aim') bound = 'step';
++        }
++        pv.a = aOut; pv.b = bOut; pv.endA = endA[0]; pv.endB = endB[0];
++        pv.pe = { x: E.x, y: E.y }; pv.ph = { x: Hp.x, y: Hp.y }; pv.ps = { x: S.x, y: S.y };
++        pv.wu = downA + aOut; pv.wf = downA + bOut;
++        if (sd === 'N') { st.bN = bound; joints.elbowN = E; joints.handN = Hp; } else { st.bF = bound; joints.elbowF = E; joints.handF = Hp; }
++      }
++      W469S = st;
++      W469D = dbg;
++    }
++  }
+   const rigOut: Rig = {
+     j: joints,
+     up: trunkUp,

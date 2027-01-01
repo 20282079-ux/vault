@@ -1,7 +1,9 @@
 # now
 
-## W.469 (2027-01-01) — NOT LANDED: clearance-constrained arm solver prototype
-- Built (drawn pass, before rigOut): corridor around the head (upper arm >= 0.194 m, forearm >= 0.172 m), corridor-travelling aim, 3 deg side hysteresis, world 13 deg/frame, elbow/hand budgets outside the pole, phases pp/lg/air/land, new settle aim (+20/-10 deg beside the torso). Patch tmp/W469_solver_attempt.patch; probe audit/w469/probe_solver.ts; numbers audit/w469/solver_measure.txt; notes audit/w469/NOTES.md.
-- Holds: let-go window (min upper arm 0.221/0.229/0.232/0.194) and settle land (0.205/0.204/0.196/0.195); seam 0.4/0.7/1.0/1.0 deg; land elbow/hand steps 0.075-0.104.
-- Fails: pole before the window (min upper arm 0.116/0.114/0.080/0.088; the pipeline's pole pose starts inside the cone, ~3 frame exit); first air frame (0.151/0.141/0.194/0.138; cone sweeps over the arm at the release); pen > 0 frames 5/6/3/5; air elbow/hand steps at the pole->air launch frame equal the shoulder step (0.176-0.336).
-- Not reached: 10 gate rewrites, plant near arm, suite, strips, commit, push. Tree = W.464 (tsc clean).
+## W.470 (2027-01-01) — solver over run/pole/air/land; local commit, NOT pushed
+- Solver in src/rig.ts (drawn pass): corridor around the head (upper arm 0.194, forearm 0.172), run+pole pre-phase with 10-frame look-ahead + 0.04 margin, let-go near -105 / far -80, air ramp, settle +20/-10. Patch tmp/W470_solver_plant.patch; probes audit/w470/probe_solver.ts, probe_steps.ts; notes audit/w470/NOTES.md.
+- Result: visible pen > 0.03 = 0 on all 4 bars; pen > 0 frames 3/2/0/2 (4.6 run 4.750 pen 0.006, run 4.767 pen 0.014, air 0.169 pen 0.004; 4.9 air 0.142 0.000, 0.169 0.014; 6.0 air 0.009 0.015, 0.036 0.010).
+- Min upper-arm clearance pp/lg/air/land: 4.6 0.152/0.233/0.170/0.205; 4.9 0.191/0.232/0.160/0.204; 5.5 0.207/0.228/0.194/0.196; 6.0 0.213/0.225/0.159/0.195. Air minima are where head-to-shoulder r < 0.194 (geometry limit).
+- Seam 0.4/0.7/1.0/1.0 deg. Pole->air shoulder step 0.176/0.207/0.332/0.270 = W.464's own.
+- Step excess vs W.464: 4.6 pole elbow +0.030, hand +0.017; 6.0 pole hand +0.006; land hand +0.008 (5.5, 6.0).
+- Not done: 10 gate rewrites, suite, parked, w178glitch, strips, pushes, gh-pages. Live index-BlQQXcaR.js.
