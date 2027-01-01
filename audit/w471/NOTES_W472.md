@@ -66,3 +66,17 @@
   0.625-0.808, worst pen 0.161 m (upperF/foreF). The base far arm passes through the head in the let-go on the tall
   bars; the pole clearance drops to 0.004/0.003 m on 5.50/6.00. Not acceptable.
 - Reverted: src/rig.ts = db55178 (drawing layer, far arm solved in the pole). No push.
+
+## W.474 — 0.12 m hand-step budget rule (tried, rejected)
+- Rule literal implementation: budget = max(0, 0.12 - base world hand step); the growth of the drawn hand's
+  deviation from the BASE hand per frame capped at budget (two-bone re-solve to the clamped hand point).
+- Result (src tmp run, tmp/q575.ts): clearance collapses. min upper-arm clearance pp/lg/air/land:
+  4.60 0.030/0.005/0.023/0.100; 4.90 0.009/0.010/0.131/0.081; 5.50 0.019/0.020/0.009/0.094; 6.00 0.004/0.158/0.019/0.094 m.
+  Also tried the simpler cap (total drawn hand step <= 0.12, land 0.094): pp 0.221/0.221/0.211/0.205 but lg 0.194/0.211/
+  0.141/0.129 and air 0.091/0.160/0.043/0.057; with the let-go ramp started 0.15 s earlier (PW 0.60) even worse
+  (4.6 air 0.023, 4.9 lg 0.002, 6.0 air 0.062).
+- Cause: the solver's own hand motion needed to keep the head clear is larger than 0.12 m per frame: at the plant
+  collapse the near arm must move ~0.35 m in 3 frames, and in the let-go the far arm must carry the hand around the
+  head faster than the 0.12 m/frame budget allows. With the budget the head passes the arm (0.003-0.03 m clearance,
+  visible pen up to 0.19 m). motioncheck's 0.12 m cap and the 0.194 m clearance cannot both hold on these bars.
+- Reverted: src/rig.ts = db55178. No push. Live index-DITfKi30.js.

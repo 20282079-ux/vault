@@ -19,3 +19,5 @@
 ## W.473: solver = drawing layer (jD drawn copy, jBase state; render/landread/motioncheck state=base, drawnheadarm reads drawnJoints). Body = W.464 (0 diffs, 43 rows). motioncheck still red (handF pole #1163 21 cm; far arm lags the grip in the pole). drawnheadarm 1/1/0/0 pen frames, >0.03 = 0. Pinning rejected (clearance collapse). Not pushed.
 
 ## W.473b: far arm = base in the pole tried+rejected (drawnheadarm 6.00: 12 visible frames over 0.03, worst 0.161 m; motioncheck handF 23 cm at pole 0.054). src=db55178. No push.
+
+## W.474: 0.12 m hand-step budget rule tried+rejected (clearance collapses: pp 0.004-0.030, lg 0.005-0.021 in the let-go; the solver needs >0.12 m per frame at the plant and in the let-go). src=db55178. No push.
