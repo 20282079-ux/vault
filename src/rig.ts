@@ -1613,7 +1613,14 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           } else aK = Math.atan2(kd.y - H.y, kd.x - H.x);
           let th = aK;
           const dTh = wrapPi(th - prev.ang[kth]);
-          const capT = (12.5 * Math.PI) / 180;
+          // W.457: the thigh turns up to 45 deg a tick here. The W.397 12.5 deg
+          // cap sat below the rate the W.399 knee chase needs at push-off: the
+          // hip advances 0.13 m a tick, so the hip-to-knee direction moves
+          // ~16 deg a tick by itself, plus the 0.113 m knee chase (up to
+          // ~6 deg) = ~22 deg. The 12.5 deg cap held the drawn thigh back and
+          // kept the drawn support knee at 126-142 deg (runcheck). The knee
+          // stays bounded by the W.399 chase: its world step reads 0.065 m.
+          const capT = (45 * Math.PI) / 180;
           if (Math.abs(dTh) > capT) th = prev.ang[kth] + Math.sign(dTh) * capT;
           const knH = { x: H.x + Math.cos(th) * L.thigh, y: H.y + Math.sin(th) * L.thigh };
           // W.399: the fold is the geometric one for the drawn knee-to-ball
