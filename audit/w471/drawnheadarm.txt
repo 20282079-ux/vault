@@ -1,0 +1,31 @@
+=== DRAWN HEAD-ARM: the renderer chain (rend.prevJoints), 60 Hz, 4 bars ===
+  bar   frames pen>0   VISIBLE >0.03 m   worst visible outside (m) @ frame stage t part     parked frames / max (m)   handN-head min (m)
+SEAMN 0.0090 nFr 1 gapm 0.0335
+SEAMV air v0 0.0326 step0 0.0335 O0 0.000 w0 0.073
+  4.60     2           0    0.000 @ f0 - 0.000 -         0 / 0.000                0.263
+         bar 4.60: visible frames with pen>0: 2; visible >0.03 m: 0; hidden >0.03 m: 0; worst hidden 0.000 m
+    VISIBLE f356 air 0.169 upperF pen 0.006  (over N under F over)
+    VISIBLE f357 air 0.196 upperF pen 0.011  (over N under F over)
+         bar 4.60: over/under flips under 4 frames apart: 0
+SEAMN 0.0090 nFr 1 gapm 0.0362
+SEAMV air v0 0.0356 step0 0.0362 O0 0.000 w0 0.059
+  4.90     2           0    0.000 @ f0 - 0.000 -         0 / 0.000                0.263
+         bar 4.90: visible frames with pen>0: 2; visible >0.03 m: 0; hidden >0.03 m: 0; worst hidden 0.000 m
+    VISIBLE f358 air 0.169 upperF pen 0.023  (over N under F over)
+    VISIBLE f359 air 0.196 upperF pen 0.017  (over N under F over)
+         bar 4.90: over/under flips under 4 frames apart: 0
+SEAMN -0.0043 nFr 1 gapm 0.0429
+SEAMV air v0 0.0434 step0 0.0429 O0 0.000 w0 0.037
+  5.50     0           0    0.000 @ f0 - 0.000 -         0 / 0.000                0.252
+         bar 5.50: visible frames with pen>0: 0; visible >0.03 m: 0; hidden >0.03 m: 0; worst hidden 0.000 m
+         bar 5.50: over/under flips under 4 frames apart: 0
+SEAMN 0.0090 nFr 1 gapm 0.0465
+SEAMV air v0 0.0467 step0 0.0465 O0 0.000 w0 0.041
+  6.00     0           0    0.000 @ f0 - 0.000 -         0 / 0.000                0.316
+         bar 6.00: visible frames with pen>0: 0; visible >0.03 m: 0; hidden >0.03 m: 0; worst hidden 0.000 m
+         bar 6.00: over/under flips under 4 frames apart: 0
+
+ VISIBLE outside-parked frames above 0.03 m: 0
+ HIDDEN frames above 0.03 m (arm drawn under the head, not visible): 0
+ over/under flips under 4 frames apart: 0
+=== DRAWN HEAD-ARM PASS: no VISIBLE drawn arm passes through the head outside the parked landing slice ===

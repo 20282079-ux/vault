@@ -1,0 +1,44 @@
+diff --git a/src/rig.ts b/src/rig.ts
+index 8c647a6..d967338 100644
+--- a/src/rig.ts
++++ b/src/rig.ts
+@@ -7817,9 +7817,9 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
+         if (!pv) continue;
+         const endA: [number] = [pv.endA];
+         const endB: [number] = [pv.endB];
+-        let [aOut, bdA] = seg(S, start[sd][0], goal[sd][0], pv.a, pv.wu, endA, 13, L.upperArm, sd + 'u', C0 + (phase === 'pp' ? 0.04 : 0));
++        let [aOut, bdA] = seg(S, start[sd][0], goal[sd][0], pv.a, pv.wu, endA, 13, L.upperArm, sd + 'u', C0 + (phase === 'pp' ? 0.08 : 0));
+         let E = { x: S.x + Math.cos(downA + aOut) * L.upperArm, y: S.y + Math.sin(downA + aOut) * L.upperArm };
+-        let [bOut, bdB] = seg(E, start[sd][1], goal[sd][1], pv.b, pv.wf, endB, 13, L.foreArm, sd + 'f', C1 + (phase === 'pp' ? 0.04 : 0));
++        let [bOut, bdB] = seg(E, start[sd][1], goal[sd][1], pv.b, pv.wf, endB, 13, L.foreArm, sd + 'f', C1 + (phase === 'pp' ? 0.08 : 0));
+         let Hp = { x: E.x + Math.cos(downA + bOut) * L.foreArm, y: E.y + Math.sin(downA + bOut) * L.foreArm };
+         let bound = bdA === 'clear' || bdB === 'clear' ? 'clear' : 'aim';
+         const da = wrap(aOut - pv.a), db = wrap(bOut - pv.b);
+@@ -7838,6 +7838,27 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
+           E = { x: S.x + Math.cos(downA + aOut) * L.upperArm, y: S.y + Math.sin(downA + aOut) * L.upperArm };
+           Hp = { x: E.x + Math.cos(downA + bOut) * L.foreArm, y: E.y + Math.sin(downA + bOut) * L.foreArm };
+           if (bound === 'aim') bound = 'step';
++          // W.471 keep-the-elbow fallback: when freezing cannot hold the cap (the shoulder's
++          // own step is over it), point the arm at the previous elbow and the hand at the
++          // previous hand, so the elbow and hand follow the shoulder instead of being left behind
++          if (k < 0.15) {
++            const clr = (O: Vec, ang: number, len: number, Cc: number): boolean => {
++              const ux = Math.cos(downA + ang), uy = Math.sin(ang + downA);
++              const ex = O.x + ux * len - O.x, ey = O.y + uy * len - O.y;
++              const abx = ex, aby = ey; const l2 = abx * abx + aby * aby || 1e-12;
++              const hx = head.x - O.x, hy = head.y - O.y;
++              const u = Math.max(0, Math.min(1, (hx * abx + hy * aby) / l2));
++              return Math.hypot(hx - abx * u, hy - aby * u) >= Cc;
++            };
++            const aK = wrap(Math.atan2(pv.pe.y - S.y, pv.pe.x - S.x) - downA);
++            const EK = { x: S.x + Math.cos(downA + aK) * L.upperArm, y: S.y + Math.sin(downA + aK) * L.upperArm };
++            const bK = wrap(Math.atan2(pv.ph.y - EK.y, pv.ph.x - EK.x) - downA);
++            const HK = { x: EK.x + Math.cos(downA + bK) * L.foreArm, y: EK.y + Math.sin(downA + bK) * L.foreArm };
++            const Cu = C0 + (phase === 'pp' ? 0.08 : 0), Cf = C1 + (phase === 'pp' ? 0.08 : 0);
++            if (Math.hypot(EK.x - pv.pe.x, EK.y - pv.pe.y) <= eb && Math.hypot(HK.x - pv.ph.x, HK.y - pv.ph.y) <= hb && clr(S, aK, L.upperArm, Cu) && clr(EK, bK, L.foreArm, Cf)) {
++              aOut = aK; bOut = bK; E = EK; Hp = HK; bound = 'keep';
++            }
++          }
+         }
+         pv.a = aOut; pv.b = bOut; pv.endA = endA[0]; pv.endB = endB[0];
+         pv.pe = { x: E.x, y: E.y }; pv.ph = { x: Hp.x, y: Hp.y }; pv.ps = { x: S.x, y: S.y };

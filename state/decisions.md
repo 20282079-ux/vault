@@ -732,3 +732,6 @@ is not lowered. motioncheck pops stay at 2.
 
 ## W.470
 - Run+pole pre-phase in the solver with a capped 2-frame look-ahead of the head cone and +0.04 m margin; near let-go target -105. The remaining pen>0 frames are the plant collapse (4 frames, 13 deg/frame cap) and release frames where head-to-shoulder r < 0.194.
+
+## W.471
+- Keep-the-elbow/hand fallback (k < 0.15) when the shoulder step alone exceeds the cap; run/pole margin 0.08 m gives the plant collapse enough lead (4.750/4.767 now clear). Remaining pen > 0 frames = release frames with head-to-shoulder r < 0.194.
