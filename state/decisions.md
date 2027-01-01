@@ -717,3 +717,6 @@ is not lowered. motioncheck pops stay at 2.
 
 ## W.466 (no change)
 - Far shoulder girdle offset is not the fourth path: the chest->shoulderF bone is 0.169 m, so the shoulder circle caps the lift at 0.17 m, while the seat-hand land needs 0.20-0.50 m (and even free-hand on-circle poses are infeasible at 4.6 0.25-0.28, 5.5 0.28, 6.0 0.60). The real lever left is the far HAND path in land 0.09-0.30.
+
+## W.467 (no change)
+- The far-hand target freedom on the mat and a 12 deg chest twist do not clear the head in the land: the upper-arm corridor from the shoulder to the head ball is closed between elbow <= shoulder and elbow >= foam + 0.048. The air mirror cannot join the land side: the seam is 1 frame after a visible offender and the chord cross needs full reach (0.6198) which the air reach clamp (0.596) forbids.
