@@ -1389,3 +1389,6 @@ W.458 (2027-01-01): flight roll = one curve of air time (1.5 start, 5.6-5.9 by 0
 
 ## W.459 LANDED — posecheck trigger = head at the bar plane (parked 2); w178 land root-x settle eased 0.083->0.200, near-hand pad line faded 0.27->0.39 (w178 joint pops 16/14/15/15 -> 7/6/6/6)
 src/landpose.ts (rootX bump + descending pad allowance), tools/posecheck.ts (HEAD_AT_PLANE 0.25, holdUprightAtPlane, mutant self-test). posecheck 2 parked (hand-over 0.14, free hand 0.16); settlecheck 3 same; matcheck 2 same; w178 98/84/97/116 angle + 7/6/6/6 joint.
+
+## W.460 LANDED — matcheck footn fixed (rest-leg targets pad-seated, near toe 2 cm in); drawnheadarm NOT fixed (all 263 CASE 2, rule reverted; 52 shaft-locked frames conflict with gripcheck)
+src/landpose.ts refineLand step 3: anT/toT y = pad(x, rootX) + capsule r (0.05 / 0.045) + 0.003; near toe target x px - 0.9253. matcheck 1 fact (parked upperarmf 1.7 cm); footn -0.2 cm at 0.62; posecheck 2, settlecheck 3, footcheck 1, seamwalk same; anatomy/armswingcheck/airarmcheck/letgoarm/carrycheck/landsteps/drawnlandarm PASS; w178glitch 451 (pops 420) unchanged; drawnheadarm 263 unchanged. Rule attempt in tmp/W460_headarm_rule_attempt.patch (best 75/263, reverted).

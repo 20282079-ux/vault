@@ -1270,7 +1270,19 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       const px = from ? from.root.x - 0.1793232311 : j.pelvis.x;
       // W.405: the rest ankles 4 cm closer to the hips (the old targets sat at
       // the full 0.90 m leg reach: the rest knees read 1.7-4 deg, straight legs).
-      const anT = { N: { x: px - 0.737, y: 0.5382 }, F: { x: px - 0.719, y: 0.5535 } }; // W.429: far ankle down 2.7 mm: far calf onto the mat, shoe still 2.5 mm clear to the hip: rest knee ~22 deg at the 0.666 rest root, sole never leaves the foam
+      // W.460 (matcheck footn 1.5 cm at land 0.62): the rest targets used to be
+      // FIXED heights (ankle 0.5382 / 0.5535, toe 0.634). The planted-foot seat
+      // (W.204, the toe's sole on the pad) runs BEFORE this block, so these
+      // overwrote it and the near foot went 1.5 cm into the dented foam (the
+      // pad under the rest ankle is 0.5033, not 0.555). The targets now take
+      // their height from the pad at their own x: ankle capsule (r 0.05) and
+      // toe capsule (r 0.045) sit 3 mm clear of the foam, on every bar. The x
+      // targets are unchanged.
+      const seat = (x: number, r: number, y0: number): number => (pad && rootX !== undefined ? pad(x, rootX) + r + 0.003 : y0);
+      const anT = {
+        N: { x: px - 0.737, y: seat(px - 0.737, 0.05, 0.5382) },
+        F: { x: px - 0.719, y: seat(px - 0.719, 0.05, 0.5535) },
+      };
       // W.281: the rest knee is the real two-bone solve from the rest hip and
       // ankle (TH 0.46 / SH 0.44), on the mat side (higher y), so the drawn
       // leg governor reads the same lengths the rig solves: the old fixed
@@ -1290,7 +1302,14 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         return k1.y >= k2.y ? k1 : k2;
       };
       const knT = { N: knFor('N'), F: knFor('F') };
-      const toT = { N: { x: px - 0.9453, y: 0.634 }, F: { x: px - 0.9093, y: 0.634 } }; // W.414: follows the ankle 18 mm closer
+      // W.460: the near toe sits 2 cm closer to the ankle (px - 0.9253, was
+      // px - 0.9453): with both capsule ends on the rising foam the old 0.208 m
+      // foot needed a 25.6 deg pitch, whose world x was -0.897 (posecheck wants
+      // <= -0.90). The shoe now keeps the rest -0.908 it always had.
+      const toT = {
+        N: { x: px - 0.9253, y: seat(px - 0.9253, 0.045, 0.634) },
+        F: { x: px - 0.9093, y: seat(px - 0.9093, 0.045, 0.634) },
+      };
       // W.281: blend the knee's SIGNED bend angle, not its raw position. The
       // far knee arrives on the chord's low side and rests on its high side, so
       // a position lerp crosses the straight line and whips 10.8 deg/frame.
