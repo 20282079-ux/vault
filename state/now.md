@@ -8,6 +8,14 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.419-421 (2027-01-01) on wland — far hand step FIXED; elbowF 9.4 -> 4.6; catchshape PASS
+- W.419 (67d0a50): rig far hand world-seam start in the first two land rows (t<0.02) only -> landsteps far hand 0.094 (cap 0.095) PASS, settlecheck unchanged. Committed.
+- W.420/421: FAR3_KH rows 0..10 (0.40..0.5667) replaced by a linear ramp from the catch's actual offset -0.039 to 0 (step 0.0039/row; the old -0.0704 start did not match the catch at 0.40: the elbow jumped 9.4 deg at 0.42). Near hand table rebuilt with CONSTANT chord (dx = -sqrt(CH^2-dy^2)): the linear-dx table had shortened the chord and broken catchshape (near bend 179.1->173.9 at 0.40); now catchshape PASS.
+- W421a: settlecheck 4 fails: far calf 0.09 at rest (borderline, want <= 0.09), far hand skin 0.029 at 0.50 (want <= 0.02), elbowN 8.4 at 0.03 (want <= 6), elbowF 4.6 at 0.40 (want <= 3 after 0.35; was 9.4). landsteps: hands 0.094/0.094, feet 0.066/0.067, worst joint 8.39 (elbowN at 0.033).
+- landelbow: FAIL (26) in W421a — NOT verified whether this predates the near hand change (W.415a run did not include landelbow); needs a look.
+- matcheck (last run W415a): upperarmf 2.1 cm at 0.16, landread 60 Hz footn 1.5 cm at 0.63; depth 300 = dent 299, bottom 0.112. Not re-run.
+- Not run: posecheck, w178glitch, pelvis, 69 gates, strips, publish.
+
 ## W.416-418 (2027-01-01) on wland — STEP 3 DONE: near hand rest line
 - Near hand table (HXN/HYN) rebuilt from the W.399 base: descends 0.367-0.50 (rows k=22..30, 0.9 linear + 0.1 smooth, dy -0.095, dx +0.036, chord 0.618 kept), holds to 0.75 (k=45), returns to the rest by 0.80 (k=48).
 - W418a settlecheck: near hand 0.45-0.55 facts PASS, near hand skin 0.50 PASS (0.024 -> <= 0.02). Remaining settlecheck: far hand skin 0.031 at 0.50, far calf 0.09 at rest (borderline, want <= 0.09), elbowF 9.4 at 0.42.
