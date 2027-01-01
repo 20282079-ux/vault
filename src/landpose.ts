@@ -944,6 +944,22 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       const dx = HXN[i] + (HXN[i + 1] - HXN[i]) * w;
       const dy = HYN[i] + (HYN[i + 1] - HYN[i]) * w;
       const H = { x: sh.x + dx, y: sh.y + dy };
+      // W.431: the near hand rides the pad from land 0.36 (matcheck handn was 2.9 cm
+      // inside the foam at 0.42): if the table's hand is under pad + hand radius + 12 mm,
+      // raise it to that line and re-centre x on the SAME chord (0.618): the arm is a
+      // rigid rotation about the shoulder, so the elbow bend stays put and there is no
+      // clamp and no elbow pop. The pad line is smooth in time (the dent eases in).
+      if (pad && rootX !== undefined && t >= 0.36) {
+        const yPad = pad(H.x, rootX) + HAND_R + 0.012;
+        if (H.y < yPad) {
+          const CH = Math.hypot(dx, dy);
+          const ny = Math.min(yPad, sh.y + 0.02);
+          const dyN = ny - sh.y;
+          const xr = Math.sqrt(Math.max(0, CH * CH - dyN * dyN));
+          H.y = ny;
+          H.x = sh.x - xr;
+        }
+      }
       j.handN = H;
       j.elbowN = solve2(sh, H, ARM_UP, ARM_LO, t < NEAR_CROSS ? 1 : -1);
     }
