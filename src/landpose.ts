@@ -498,7 +498,7 @@ function buildJoints(p: { angles: LandAngles; root: Vec; up: Vec }, seam: LandSe
   const restUp = norm({ x: 0.995, y: 0.10 });
   const restRootX = seam.root.x + (0.724 - KEY_LOCAL_X);
   // W.412: the rest root sits so the measured sink (from land[0], 0.0248 below the seam) is 0.300 = the dent 0.299.
-  const restRootY = sinkAt ? seam.root.y - sinkAt(1.2) - 0.0248 : padAt(restRootX, restRootX) + ROOT_SKIN;
+  const restRootY = sinkAt ? seam.root.y - sinkAt(1.2) : padAt(restRootX, restRootX) + ROOT_SKIN;
   const restPelvis = add({ x: restRootX, y: restRootY }, restUp, 0.01);
   const restHipN = add(restPelvis, rot(sHipN, at(seam.up, restUp)), REST_HIP);
   const restHipF = add(restPelvis, rot(sHipF, at(seam.up, restUp)), REST_HIP);
@@ -856,7 +856,7 @@ const PH_F: number[] = [25.42, 19.85, 17.1159, 20.6139, 24.1118, 27.6098, 31.107
 const NEAR_T0 = 1 / 60;
 const NEAR_CROSS = 1 / 60 + 10 / 60; // land 0.1833: the one near-elbow side cross (landelbow)
 const HXN: number[] = [-0.60312,-0.60872,-0.613172,-0.617024,-0.619076,-0.618778,-0.618174,-0.618747,-0.619242,-0.619015,-0.618134,-0.616066,-0.61329,-0.610061,-0.607387,-0.604804,-0.602484,-0.600512,-0.598913,-0.597696,-0.596793,-0.596178,-0.595812,-0.592303,-0.588407,-0.584166,-0.579589,-0.574706,-0.569581,-0.564289,-0.558969,-0.558785,-0.55857,-0.558333,-0.558081,-0.557824,-0.557572,-0.557334,-0.557119,-0.556935,-0.556793,-0.556701,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668];
-const HYN: number[] = [0.018,0.002,-0.015,0.005,0.018,0.0091,0.0009,-0.0062,-0.01223,-0.03199,-0.04755,-0.06952,-0.09084,-0.11046,-0.12433,-0.13634,-0.14625,-0.15415,-0.16025,-0.16473,-0.16797,-0.17014,-0.17142,-0.183176,-0.195329,-0.207668,-0.22012,-0.232572,-0.244784,-0.256555,-0.267663,-0.267678,-0.267697,-0.267717,-0.267738,-0.26776,-0.267781,-0.267801,-0.26782,-0.267835,-0.267847,-0.267855,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858];
+const HYN: number[] = [0.018,0.002,-0.015,0.005,0.018,0.0091,0.0009,-0.0062,-0.01223,-0.03199,-0.04755,-0.06952,-0.09084,-0.11046,-0.12433,-0.13634,-0.14625,-0.15415,-0.16025,-0.16473,-0.16797,-0.17014,-0.17142,-0.186276,-0.201529,-0.216968,-0.23252,-0.248072,-0.263384,-0.278255,-0.292463,-0.292478,-0.292497,-0.292517,-0.292538,-0.29256,-0.292581,-0.292601,-0.29262,-0.292635,-0.292647,-0.292655,-0.292658,-0.292658,-0.292658,-0.292658,-0.292658,-0.292658,-0.292658,-0.292658,-0.292658,-0.292658,-0.292658,-0.292658,-0.292658,-0.292658];
 {
   const D = Math.PI / 180;
   for (let k = 0; k <= 55; k++) {
@@ -991,10 +991,10 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
           Math.sqrt(Math.max(0, ARM_UP * ARM_UP - h * h)) +
           Math.sqrt(Math.max(0, ARM_LO * ARM_LO - h * h));
         let dx = Math.min(0.62, ch);
-        let hy = sh.y - 0.180; // W.429: far hand rest line down 3 cm onto the foam (skin was 0.029 at 0.50)
+        let hy = sh.y - 0.2048; // W.439: rest floor re-anchored to the pad at the 0.691 rest root
         for (let it = 0; it < 8; it++) {
           const hx = sh.x + dx;
-          hy = Math.max(sh.y - 0.180, pad && rootX !== undefined ? pad(hx, rootX) + HAND_R + 0.010 : sh.y - 0.180);
+          hy = Math.max(sh.y - 0.2048, pad && rootX !== undefined ? pad(hx, rootX) + HAND_R + 0.012 : sh.y - 0.2048);
           const vy = hy - sh.y;
           dx = Math.sqrt(Math.max(0, ch * ch - vy * vy));
         }
@@ -1247,7 +1247,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
       const px = from ? from.root.x - 0.1793232311 : j.pelvis.x;
       // W.405: the rest ankles 4 cm closer to the hips (the old targets sat at
       // the full 0.90 m leg reach: the rest knees read 1.7-4 deg, straight legs).
-      const anT = { N: { x: px - 0.737, y: 0.5382 }, F: { x: px - 0.719, y: 0.5535 } }; // W.429: far ankle down 2.7 mm: far calf onto the mat, shoe still 2.5 mm clear to the hip: rest knee ~22 deg at the 0.666 rest root, sole never leaves the foam
+      const anT = { N: { x: px - 0.723, y: 0.5382 }, F: { x: px - 0.706, y: 0.5535 } }; // W.429: far ankle down 2.7 mm: far calf onto the mat, shoe still 2.5 mm clear to the hip: rest knee ~22 deg at the 0.666 rest root, sole never leaves the foam
       // W.281: the rest knee is the real two-bone solve from the rest hip and
       // ankle (TH 0.46 / SH 0.44), on the mat side (higher y), so the drawn
       // leg governor reads the same lengths the rig solves: the old fixed
@@ -1267,7 +1267,7 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         return k1.y >= k2.y ? k1 : k2;
       };
       const knT = { N: knFor('N'), F: knFor('F') };
-      const toT = { N: { x: px - 0.9453, y: 0.634 }, F: { x: px - 0.9093, y: 0.634 } }; // W.414: follows the ankle 18 mm closer
+      const toT = { N: { x: px - 0.9313, y: 0.634 }, F: { x: px - 0.8963, y: 0.634 } }; // W.414: follows the ankle 18 mm closer
       // W.281: blend the knee's SIGNED bend angle, not its raw position. The
       // far knee arrives on the chord's low side and rests on its high side, so
       // a position lerp crosses the straight line and whips 10.8 deg/frame.
@@ -1463,8 +1463,8 @@ export function landPose(
   // W.411 (owner rule): root rest = yRest (matTop - sinkAt(1.2) + LAND_SEAT,
   // the level that bends the rest knees); constant deceleration from 5.958 m/s
   // (0.0993 m/60 Hz frame) to the rest in TS = 2*travel/v0 (bottom ~0.11 s).
-  const v0 = 0.0993 * 60;
-  const TRAVEL = from ? Sfull + 0.0248 : 0; // = 0.3248: rest lands 0.300 below land[0]
+  const v0 = 7.3; // W.439: owner: body <= 0.11 above the foam at land 0.02, bottom 0.082 s (window 0.08-0.15)
+  const TRAVEL = from ? Sfull : 0; // = 0.299 = the mat dent at rest
   const TS = TRAVEL > 0 ? (2 * TRAVEL) / v0 : 0;
   void travel;
   let rootY: number;

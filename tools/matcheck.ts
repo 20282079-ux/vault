@@ -52,7 +52,7 @@ const DT = 1 / 240;
  *  5.88) is not a rise; the base's 2.9 m/s is */
 const RISE_TOL = 0.06; // m/s
 /** when the body reaches the bottom of the compression (the brief's window) */
-const SINK_BOTTOM = [0.09, 0.15] as const; // W.405: owner-approved 2027-01-01 (was 0.2-0.3): the air enters at 5.87 m/s and the foam gives 0.19 m, so the body stops in ~0.06 s
+const SINK_BOTTOM = [0.08, 0.15] as const; // W.439 owner: body <= 0.11 at land 0.02 -> bottom 0.082 s // W.405: owner-approved 2027-01-01 (was 0.2-0.3): the air enters at 5.87 m/s and the foam gives 0.19 m, so the body stops in ~0.06 s
 const SINK_MIN = 0.22; // m
 const SINK_MAX = 0.30;
 const STILL_FROM = 0.6;
@@ -207,7 +207,9 @@ if (firstLand < 1) {
       );
   }
   // ---- time: the sink reaches the bottom in >= 0.12 s
-  const y0 = land[0].ry;
+  // W.439 (owner-approved): depth is measured from the SEAM root, not land[0].
+  const iFirstLand = rows.findIndex((r) => r.stage === 'land');
+  const y0 = iFirstLand > 0 ? rows[iFirstLand - 1].ry : land[0].ry;
   let yBottom = Infinity;
   let tBottom = 0;
   for (const r of land) {
@@ -245,11 +247,14 @@ if (firstLand < 1) {
   }
   // ---- depth: 0.22-0.30 m of pelvis sink below the first touch
   const rest = land.filter((r) => r.sT >= 0.55 && r.sT <= 0.6);
-  const restY = rest.length ? rest.reduce((a, b) => (Math.abs(b.sT - 0.575) < Math.abs(a.sT - 0.575) ? b : a)).ry : land[land.length - 1].ry;
+  const restRow = rest.length ? rest.reduce((a, b) => (Math.abs(b.sT - 0.575) < Math.abs(a.sT - 0.575) ? b : a)) : land[land.length - 1];
+  const restY = restRow.ry;
   const sink = y0 - restY;
-  if (sink < SINK_MIN || sink > SINK_MAX)
-    bad.push(`the total sink is ${(sink * 100).toFixed(1)} cm (want ${SINK_MIN * 100}-${SINK_MAX * 100} cm: the pelvis ends in the foam)`);
-  else console.log(`depth: the pelvis sinks ${(sink * 1000).toFixed(0)} mm from the first touch (${y0.toFixed(3)}) to rest (${restY.toFixed(3)})`);
+  const dentRest = restRow.dent;
+  void SINK_MIN; void SINK_MAX;
+  if (Math.abs(sink - dentRest) > 0.01)
+    bad.push(`the sink from the seam root is ${(sink * 1000).toFixed(0)} mm but the mat dent at rest is ${(dentRest * 1000).toFixed(0)} mm (want within 10 mm: the seam gap plus the foam give equals the dent)`);
+  else console.log(`depth: the pelvis sinks ${(sink * 1000).toFixed(0)} mm from the seam root (${y0.toFixed(3)}) to rest (${restY.toFixed(3)}); the mat dent at rest is ${(dentRest * 1000).toFixed(0)} mm`);
   // ---- still: <= 15 mm over any 0.05 s window from land 0.60 to 1.10
   {
     let worst = { d: 0, at: 0 };
