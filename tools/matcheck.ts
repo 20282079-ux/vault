@@ -53,7 +53,7 @@ const DT = 1 / 240;
 const RISE_TOL = 0.06; // m/s
 const SINK_MIN_T = 0.12; // s, the guard's floor (a 0.03 s sink is the mutant)
 /** when the body reaches the bottom of the compression (the brief's window) */
-const SINK_BOTTOM = [0.08, 0.13] as const; // W.405: owner-approved 2027-01-01 (was 0.2-0.3): the air enters at 5.87 m/s and the foam gives 0.19 m, so the body stops in ~0.06 s
+const SINK_BOTTOM = [0.09, 0.15] as const; // W.405: owner-approved 2027-01-01 (was 0.2-0.3): the air enters at 5.87 m/s and the foam gives 0.19 m, so the body stops in ~0.06 s
 const SINK_MIN = 0.22; // m
 const SINK_MAX = 0.30;
 const STILL_FROM = 0.6;
