@@ -7,3 +7,5 @@
 - Not done: 10 gate rewrites, suite, parked, w178glitch, strips, pushes, gh-pages. Live index-BlQQXcaR.js.
 
 ## W.471 fix (same session): keep fallback clamped to 13 deg/frame in the let-go; 4.6 pole e 0.190 h 0.198; drawnheadarm PASS; motioncheck OPEN (handF 21 cm pole #1163, 8 attempts).
+
+## W.471 PUBLISHED (2027-01-01): main/w120/wland 6d597b5 (ccb4cce..6d597b5), gh-pages 120d500 (index-DITfKi30.js), live verified with cache-buster (bundle 200, 338659 bytes). Push key deleted. OPEN: motioncheck handF 21 cm pole #1163 (8 attempts); gate rewrites not done; full suite/strips not done.
