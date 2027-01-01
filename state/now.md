@@ -8,6 +8,11 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.433 (2027-01-01) on wland — far calf exact values; upper-arm seat branch test removed: no effect (reverted)
+- Far calf max at rest (drawn 60 Hz, land 0.55-0.70): bar 4.6: far calf max 0.0899 bar 4.9: far calf max 0.0991 bar 5.5: far calf max 0.0958 bar 6: far calf max 0.0983 -> over 0.090 by 6-8 mm on 5.5/6.0 (more than a millimetre): BORDERLINE FACT, left as is (owner rule).
+- W.433: removed the `branch` test from the far upper-arm seat (it is false at 0.16 because the far elbow sits beside the shoulder): matcheck upperarmf STILL 2.1 cm at land 0.16 (surface 0.501 vs skin 0.480 at x 0.75 m from the press). So the seat's own skin test (segment midpoint) reads clear (0.28 m) at 0.16: the matcheck "upperarmf" segment is NOT the shoulder->elbow midpoint the seat tests (its lowest skin is at x 0.75 from the press, i.e. near the far hand region). NEXT: read bodySegmentsOf/armSkin in tools/matcheck.ts to see which segment is named upperarmf and where its lowest skin is computed. Reverted the branch tweak.
+- Unchanged: elbowN 6.5 at 0.03, elbowF 3.7 at 0.37, drawn footn 1.5 cm at 0.63; landsteps/catchshape PASS; live index-CRj4v_GG.js, wland 2869c4c.
+
 ## W.432 (2027-01-01) on wland — far calf 0.09 at rest: analysed, no safe change found; NOT published
 - settlecheck calfSkin = (knee.y + ankle.y)/2 - 0.076 - surfAt(mid x); far calf reads 0.09 (want <= 0.09).
 - Lowering the far rest ankle is capped: shoe radius 0.050, pad 0.501 -> ankle >= 0.551 (currently 0.5535, 2.5 mm clear): max gain 1 mm at the calf midpoint.
