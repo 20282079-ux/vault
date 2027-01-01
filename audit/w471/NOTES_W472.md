@@ -56,3 +56,13 @@
 - Grip-pinned far arm on top of the drawing layer: tried and rejected - clearance collapses (lg 0.097/0.059/0.022/
   0.008, pp 0.185/0.066/0.067) because the pinned far arm cannot clear the head in the let-go.
 - Not done: landsteps (hand 0.104), 10 gate rewrites, suite, strips, push.
+
+## W.473b — far arm left at the base pose in the pole (tried, rejected)
+- Rule tried: no solver writes to the far arm on any pole frame (state follows the base only); near arm = solver.
+- motioncheck: the handF pole->pole jump moved to pole 0.054, 23 cm (the run->pole seam first-frame hand step: the
+  run's drawn far hand is 0.24 m from the base grip because the run's near-arm lead... no: the far arm in the run
+  is the base too; the seam's first pole frame hand vs the run's last drawn hand differs by 23.7 cm vs W.464's 7.2).
+- drawnheadarm FAILS: bar 4.60/4.90/5.50/6.00 -> see tmp/gres/W473b; 6.00: 12 visible frames over 0.03 m, pole
+  0.625-0.808, worst pen 0.161 m (upperF/foreF). The base far arm passes through the head in the let-go on the tall
+  bars; the pole clearance drops to 0.004/0.003 m on 5.50/6.00. Not acceptable.
+- Reverted: src/rig.ts = db55178 (drawing layer, far arm solved in the pole). No push.

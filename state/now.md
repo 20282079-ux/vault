@@ -17,3 +17,5 @@
 ## W.472c (diagnosis only): run body = W.464 exactly; pole body identical until 0.037 then drifts to 0.28 m ONLY because the solver's arm override feeds back into the next buildRig (0 diffs when the override is off). Link not yet found. src=6d597b5, no push.
 
 ## W.473: solver = drawing layer (jD drawn copy, jBase state; render/landread/motioncheck state=base, drawnheadarm reads drawnJoints). Body = W.464 (0 diffs, 43 rows). motioncheck still red (handF pole #1163 21 cm; far arm lags the grip in the pole). drawnheadarm 1/1/0/0 pen frames, >0.03 = 0. Pinning rejected (clearance collapse). Not pushed.
+
+## W.473b: far arm = base in the pole tried+rejected (drawnheadarm 6.00: 12 visible frames over 0.03, worst 0.161 m; motioncheck handF 23 cm at pole 0.054). src=db55178. No push.
