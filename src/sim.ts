@@ -1236,7 +1236,6 @@ export function rollProgress(u: number): number {
  *  it crosses, which a weak attempt cannot clear (simcheck measured the head
  *  -0.05 m through the bar on the mediocre ladder); 10 deg of head-up lifts it
  *  0.10 m and still reads as a laid-out body, not a stand. */
-const AIR_LAYOUT_DEG = 90;
 /** The cosine of the head's lever arm, pelvis -> crown, on the trunk's line. */
 const HEAD_LEVER = 0.575;
 /** PASS P: how far the DRAWN body sinks relative to the CM as it reaches the
@@ -2075,6 +2074,9 @@ export class VaultSim {
    *  at the release from that vault's own fall, so the even roll always
    *  finishes at the contact. */
   airTurnT = 0.95;
+  /** W.458: the roll curve's bar-crossing anchor, in wall 60 Hz frames from the
+   *  release (solved from the release state, see the release code). */
+  rollCross = 0;
   /** the turn-over's own drawn clock: it only runs once the drawn head is clear
    *  of the bar's plane (see AIR_HEAD_CLEAR) */
   airTurnClock = 0;
@@ -2199,9 +2201,7 @@ export class VaultSim {
 
   private airFromAng = 0;
   /** the drawn attitude's last emitted angle, for the fall's own rate guard */
-  private attPrev: number | null = null;
   /** W.282: the last air step's rotation step (deg), carried through the arrival step */
-  private attRatePrev = 0;
   /** W.282: the previous air frame, the last pose the air drew (the seam) */
   private prevAirFrame: Frame | null = null;
   /** the drawn root's x once both feet are down (W.145) */
@@ -4318,6 +4318,13 @@ export class VaultSim {
         this.rollSeam = null;
         this.cmSeam = null;
       }
+      // W.458: the roll curve's crossing anchor, in wall 60 Hz frames. The drawn
+      // root reaches the bar plane with the CM's own x (the hip offset is at most
+      // 0.14 m and is carried in the numerator); the straight-line estimate from
+      // the release state runs 0.040 s early on all four bars (the CM eases onto
+      // its ballistic x), measured +-0.003 s, which is +-1 deg at the crossing.
+      const tCross = clamp((C.BAR_X - (this.cm.x + (this.seamHip?.x ?? 0))) / Math.max(0.1, this.cmVel.x) + 0.040, 0.06, 0.7 * fallT);
+      this.rollCross = 60 * tCross;
       this.stepFrames.length = 0;
       this.airRootPrevX = null;
     }
@@ -4405,190 +4412,55 @@ export class VaultSim {
     // somersault), never goes near head-down after the head is past the bar's
     // plane, and arrives at AIR_ARRIVE before the contact so the landing only
     // supplies its own settle (<= 6 deg).
-    const turnU = clamp(this.airTime / this.airTurnT, 0, 1);
-    const laid = AIR_LAYOUT_DEG * D2R;
-    // PASS W.4: HOLD the invert through the bar's plane, THEN lay out. The old
-    // curve started laying the body out on the release frame and was 56% of
-    // the way to flat by the time the pelvis reached the bar, which is the
-    // 20 deg trunk: the crossing was a horizontal body by construction. The
-    // reference hangs: the trunk is 70 deg below horizontal over the bar and
-    // the lay-out happens after it, on the way down. The hold is crossAng less
-    // 6 deg (the reference's 70, not the release's 76), eased in over the
-    // first tenth of a second so the release frame is still the pose the pole
-    // handed over; the lay-out then keeps AIR_LAYOUT_U's end, compressed into
-    // the shorter window, and the back roll is unchanged.
-    // PASS W.5: the hold ends at the CROSSING, not at a fixed 0.30 of the
-    // drawn air. Holding 0.27 s past the bar then sweeping 84 deg in 20 frames
-    // was the 4.97 deg/frame burst (and read as a hang over the bar). From the
-    // crossing the same 84 deg gets 36 frames: 2.3 deg/frame, one readable
-    // rate, and the trunk leaves bar height while the hips are still over it.
-    // PASS W.7: the hold ends at the frame the drawn pelvis ACTUALLY crosses the
-    // bar's plane (latched in checkBar), never before the authored 0.284. The
-    // ideal vault's crossing (0.274) is inside the authored hold, so its pose is
-    // unchanged; a weaker or higher vault, whose drawn root reaches the plane
-    // later in the drawn fall, keeps the invert until the bar and only then lays
-    // out - instead of being flat at the bar with an arm inside it.
-    // PASS W.7: the hold ends at the frame the drawn PELVIS actually crossed the
-    // bar's plane (latched in checkBar), never before the authored 0.284. One
-    // latch, taken once and never extended: a second latch that arrives after
-    // the lay-out has begun turned the trunk 50 deg backwards mid-flight.
-    // the lay-out keeps the ideal vault's own span (0.451 - 0.284) after this
-    // vault's crossing, so a lower launch lays out over a shorter but equally
-    // readable window instead of starting its sweep before the bar
-    // PASS W.54: NO HANDSTAND HOLD. The W.4 hold kept the drawn body inverted
-    // (crossAng - 12 deg = 153.6) from the release to the bar's plane, so the
-    // torso sat vertical over the bar and the crossing read as a handstand on
-    // the pole. The lay-out now starts on the release frame: at the hips' plane
-    // the trunk is ~124 deg (33 deg behind straight down), the legs are past
-    // horizontal ahead of it, and the arch follows them over.
-    const LAY_START = 0.0;
-    // PASS W.54: the body is FLAT AT THE PLANE and never holds. The lay-out runs
-    // from the release to the frame the drawn pelvis reaches the bar (crossU +
-    // 0.02), so at the hips' crossing the trunk is level, the legs are over the
-    // bar, and the shoulders are half a metre behind: the crossing is a layout,
-    // not a handstand. From there ONE rotation to the mat - no hold at the
-    // plane, no second owner of the attitude.
-    // W.121: the lay-out completes 0.02 of the air BEFORE the drawn pelvis
-    // reaches the bar, so the trunk IS planeAtt at the crossing (the old code
-    // finished it 0.02 after, which left the crossing mid-roll: measured up.y
-    // -0.48 at the plane and a 5.4 deg/frame whip to reach the layout).
-    const FLAT_AT = 0.10;
-    // PASS W.121: THE CROSSING IS A LAYOUT. OLD 140 deg (the trunk 56 deg
-    // head-down, the chest 0.29 m under the hips, the near arm 0.37 m under
-    // them: "a rigid handstand", the owner). NEW 106 deg: up.y -0.18, the head
-    // and chest about 0.13 m under the hips and both ABOVE the bar, the legs in
-    // line and leading at +0.62. Measured at 4.60-5.90: up.y -0.18..-0.24,
-    // chest +0.29..+0.32, head +0.30..+0.34, toes +0.62..+0.66 (over the bar).
-    const planeAtt = 106 * D2R;
-    // the flight's own attitude schedule, one function: the seam below reads its
-    // rate at u=0 exactly instead of guessing a slope from two frames
-    const attAt = (uu: number): number => {
-      const u = clamp(uu, 0, 1);
-      let a = u <= LAY_START ? this.crossAng : lerp(this.crossAng, planeAtt, clamp((u - LAY_START) / Math.max(1e-3, FLAT_AT - LAY_START), 0, 1));
-      // PASS W.120: the lay-out after the plane is a WINDOW of its own, not a
-      // fixed 0.47 of the air. The W.119 flight reached the plane at p 0.26 and
-      // had 0.47-0.26 of the fall to lay out; the real 4.95 m grip hands the
-      // body over 0.37 m higher, the plane arrives at p 0.12, and the head
-      // (0.5 m behind the pelvis) crossed while the trunk was still 65 deg
-      // head-down and grazed the bar (-0.003 m). The lay-out keeps its own
-      // 0.14 of the air after the plane, so the body is flat when the head
-      // follows it over.
-      const layEnd = Math.min(0.47, FLAT_AT + 0.14);
-      if (u > FLAT_AT) {
-        // W.274 JOB J: the lay-out's 16 deg (planeAtt -> laid) is drawn under
-        // the attitude boost's taper (p 0.13..0.225). Smoothed, the taper's
-        // 7.26 deg/frame peak plus the lay-out's 1.77 summed to 9.02 deg/frame
-        // at air 0.32 (tuckcheck's cap 9.00). The taper and the pose at every
-        // bar's crossing are untouched: the lay-out keeps its linear speed
-        // until u 0.155 (the last crossing, bar 6.05, is at u 0.151), runs at
-        // half speed through the taper window and catches up after it.
-        const span = Math.max(1e-3, layEnd - FLAT_AT);
-        const sl = clamp((u - FLAT_AT) / span, 0, 1);
-        const S0 = clamp((0.155 - FLAT_AT) / span, 0, 1);
-        const S1 = Math.max(S0, clamp((0.225 - FLAT_AT) / span, 0, 1));
-        const M = 0.5;
-        const M2 = S1 < 1 - 1e-9 ? (1 - (S0 + M * (S1 - S0))) / (1 - S1) : 1;
-        const Sq = sl <= S0 ? sl : sl <= S1 ? S0 + M * (sl - S0) : S0 + M * (S1 - S0) + M2 * (sl - S1);
-        a = lerp(planeAtt, laid, clamp(Sq, 0, 1));
-        // one continuous roll from the plane to the mat, a hair under the roll
-        // guard's own ceiling.
-        if (u > layEnd) a = lerp(laid, AIR_ARRIVE, clamp((u - layEnd) / Math.max(1e-3, 1 - layEnd), 0, 1));
-      }
-      return a;
-    };
-    const att = attAt(turnU);
-    this.bodyAng = att;
-    // PASS W.89: THE ROLL LEAVES THE POLE ON THE POLE'S OWN RATE, on the air's
-    // own clock. The old offset decay put the whole 1 deg release gap into the
-    // first frame (attitude -0.18 -> +0.99 deg/frame) and only then settled on
-    // the flight's -0.39: the body snapped into its rotation on the frame the
-    // pole left. Now the drawn attitude is
-    //   attOwn(t) + off*(1-u)^2 + sv*E*(u - 2u^2 + u^3),  u = t / E,
-    // with off the release gap (the pole's last DRAWN angle less the flight's
-    // crossing angle), E = 0.18 s, and sv chosen so the rate at u=0 is exactly
-    // the pole's last drawn rate: the roll's start is continuous with the
-    // pole's turn-over. (1-u)^2 is 0 in slope at u=1 and the cubic's own
-    // integral is zero, so at u=1 the attitude is exactly attOwn(t) and the
-    // rate is exactly the schedule's: the 239 deg total, its finish, the
-    // crossing order and every band stay. |off| = 1 deg and |sv| = 0.21
-    // deg/frame here, so the whole window moves the attitude by under 1 deg
-    // and no frame's rate is above the flight's own 2.63 deg/frame.
-    if (this.rollSeam && seamMutant !== 'roll') {
-      // W.142: THE ENTRY BLEND'S WINDOW FOLLOWS ITS OWN OFFSET. The ideal vault
-      // reaches the air within a degree of CROSS_ANGLE, so its 0.18 s blend
-      // moves it by under 1 deg. A vault that never swung reaches the air up to
-      // 60 deg away, and the same 0.18 s started at 2*off/E = 11 deg a 60 Hz
-      // frame: motioncheck read 14.5 deg/60 Hz, 6.26x even and 14.1 rad/s on
-      // the no-swing and no-turn paths at the air's second frame. The window now
-      // grows with the offset, so a large hand-over is the same readable speed
-      // as the ideal's and a small one is untouched.
-      const off = Math.atan2(Math.sin(this.rollSeam.att0 - this.crossAng), Math.cos(this.rollSeam.att0 - this.crossAng));
-      // W.142b: EXACTLY 0.18 INSIDE 3 deg, so the ideal vault's own entry is
-      // bit-identical (its |off| is ~1 deg); the window only grows past that.
-      // W.148: the W.145 formula is restored - the fixed 0.18 read the calves
-      // 1 cm high on the planted body (settlecheck), which the live build does
-      // not have. A large hand-over keeps its longer window.
-      const aOff = Math.abs(off);
-      const E = aOff <= 0.10 ? 0.18 : 0.18 + 0.42 * Math.min(1, (aOff - 0.10) / 0.80);
-      const u = clamp(this.airTime / E, 0, 1);
-      if (!this.rollSeam.set) {
-        const own0 = (attAt(1e-4) - attAt(0)) / (1e-4 * Math.max(1e-6, this.airTurnT));
-        this.rollSeam.sv = this.rollSeam.rate - own0 + (2 * off) / E;
-        this.rollSeam.set = true;
-      }
-      this.bodyAng = att + off * (1 - u) * (1 - u) + this.rollSeam.sv * E * (u - 2 * u * u + u * u * u);
-      if (u >= 1) this.rollSeam = null;
-    }
-    // W.143: THE FALL'S OWN GUARDRAIL. The ideal's drawn roll peaks at 6.4 deg a
-    // 60 Hz frame, so a 6.8 deg ceiling never binds it; a vault that never swung
-    // drew 12.9 and a 14.1 rad/s window. The clamp is the owner's own ceiling on
-    // the drawn attitude's rate, not a pose change: whatever the input, the fall
-    // turns no faster than the ideal's approved peak.
-    // W.281: the drawn up angle also carries the W.232 release trim (faded in
-    // buildFrame over pose time 0.18..0.254). Clamp the SUM, so the visible
-    // turn obeys the 6.75 deg / wall-60-Hz ceiling through the trim fade too.
-    const trimU = clamp((this.stageTime - 0.18) / 0.074, 0, 1);
-    const trimA = this.drawnTrim * (1 - trimU) * (1 - trimU);
-    // W.281: the crossing attitude boost (W.232's 30 deg, held to a 134.25 deg
-    // ceiling through the bar plane) folded INTO the clamped drawn angle, so
-    // the head-down crossing pose returns without a post-step turn whip.
-    const pBoost = this.stageTime / Math.max(1e-3, this.airTurnT);
-    let boost = 0;
-    if (this.stageTime > 0 && pBoost < 0.225) {
-      const baseDeg = (this.bodyAng + trimA) * 180 / Math.PI;
-      const B = (30 * Math.PI) / 180;
-      let wB: number;
-      if (this.stageTime < 0.229) wB = clamp((118.5 - baseDeg) / 30, this.attPrev === null ? 0 : -1, 1);
-      else if (pBoost <= 0.13) wB = 1;
-      else wB = 1 - smooth((pBoost - 0.13) / 0.095);
-      // fade the negative part in after the release seam so the first air
-      // frame keeps the pole's hand-over attitude
-      if (wB < 0) wB *= smooth(clamp((this.stageTime - 0.02) / 0.03, 0, 1));
-      boost = B * wB;
-    }
-    let upAng = this.bodyAng + trimA + boost;
-    if (this.attPrev !== null) {
-      // W.227: 6.78 -> 6.75 deg/60Hz.
-      // W.281: the 6.75 deg ceiling is per WALL 60 Hz frame (the drawn turn the
-      // player sees), not per pose frame: motioncheck read 10.8 deg/60 Hz.
-      const maxStep = (6.75 * D2R) * (this.stepDt * 60);
-      let dA = upAng - this.attPrev;
-      if (Math.abs(dA) > maxStep) dA = Math.sign(dA) * maxStep;
-      // W.282: THE ARRIVAL STEP KEEPS ITS RATE. The attitude schedule reaches
-      // AIR_ARRIVE inside the contact step (airTime 1.7267 vs airTurnT 1.7253),
-      // so the last air step's rotation dropped (0.85 -> 0.68 deg) and the drawn
-      // root lost 0.058 m/s of fall there: matcheck read the speed rise 8.80 ->
-      // 8.90 and the sink hit the 0.30 cap. Carry the previous step's rate
-      // through the arrival step (one step, same direction, never over the cap).
-      const prevRate = this.attRatePrev;
-      if (this.airTime >= this.airTurnT && prevRate !== 0 && dA * prevRate > 0 && Math.abs(dA) < Math.abs(prevRate)) dA = prevRate;
-      upAng = this.attPrev + dA;
-      this.attRatePrev = dA;
-    }
-    const prevAtt = this.attPrev ?? (this.airFromAng + trimA);
-    if (upAng > prevAtt) upAng = prevAtt;
-    this.attPrev = upAng;
-    this.bodyAng = upAng - trimA;
+    // W.458: ONE ROLL CURVE (the owner's reshape of the flight attitude). The
+    // old attitude was four stacked pieces (the attAt schedule, the W.89
+    // release-seam blend, the W.232 release-trim fade and the W.232/W.281
+    // crossing boost) under a 6.75 deg/frame clamp with a catch-up. It read
+    // +1.9, -6.1, -6.8 x5, 0, 0, 0, -5.7, -6.7, -6.8, -6.7, -4.9, -3.5: the
+    // release snapped straight into the whip, stalled three frames on the
+    // crossing boost and snapped off it again (seamcheck: air frame 2,
+    // -1.35 -> -6.07 deg/frame).
+    // Now the drawn attitude is ONE monotone curve of the drawn air time:
+    //   start rate R0 (1.5 deg/frame), rising on a smoothstep to the hold rate
+    //   RH (about 5-6 deg/frame) over 0.18 s of air time, holding RH to the bar
+    //   crossing (this vault's own crossing anchor, rollCross: the attitude
+    //   there stays 118.5 deg on every bar, as before), then easing down to
+    //   the finish rate R2 (about 3.5 deg/frame) to the contact.
+    // RH is solved so the curve passes exactly through 118.5 deg at the
+    // crossing, and R2 so it lands exactly on AIR_ARRIVE: the total roll is
+    // unchanged (att0 -> AIR_ARRIVE). The release trim is kept in the start
+    // angle att0 (the pole's last drawn attitude), not as a fade, so no frame
+    // turns backward. No clamp, no catch-up: the shape itself stays under the
+    // rate caps and its own frame-to-frame changes are under 40% of the peak.
+    const att0 = (this.rollSeam ? this.rollSeam.att0 : this.airFromAng) + this.drawnTrim;
+    const DEG = 180 / Math.PI;
+    const A0 = att0 * DEG;
+    const A1 = AIR_ARRIVE * DEG;
+    const total = A0 - A1; // deg of roll over the fall
+    const N = Math.max(8, (60 * this.airTurnT) / AIR_POSE_K); // wall 60 Hz frames in the fall
+    const ph = clamp(this.airTime / Math.max(1e-6, this.airTurnT), 0, 1) * N;
+    const R0 = seamMutant === 'roll' ? 7.0 : 1.5; // deg per wall frame at the release
+    const PHC = this.rollCross > 0 ? this.rollCross : 0.15 * N; // crossing anchor, wall frames
+    const PH1 = Math.min(6.75, 0.75 * PHC); // ramp = 0.18 s of air time
+    const PHD = Math.min(12, 0.30 * Math.max(0.1, N - PHC)); // decay frames
+    const sm = (x: number): number => { const v = clamp(x, 0, 1); return v * v * (3 - 2 * v); };
+    const Gi = (x: number): number => { const v = clamp(x, 0, 1); return v * v * v - (v * v * v * v) / 2; }; // integral of sm
+    // hold rate: the curve reaches 118.5 deg at the crossing anchor
+    const pin = clamp(A0 - 118.5, 0.05 * total, 0.60 * total);
+    const RH = clamp(R0 + (pin - R0 * PHC) / Math.max(0.1, PHC - PH1 * 0.5), R0, 6.3);
+    // finish rate: the curve lands on AIR_ARRIVE at the contact
+    const Ihold = PH1 * (R0 + RH) * 0.5;
+    const Ipre = Ihold + RH * (PHC - PH1); // roll accumulated at the crossing anchor
+    const Itail = total - Ipre - RH * PHD * 0.5;
+    const R2 = clamp(Itail / Math.max(0.1, N - PHC - PHD * 0.5), 0.3, 6.3);
+    let I: number;
+    if (ph <= PH1) I = R0 * ph + (RH - R0) * PH1 * Gi(ph / PH1);
+    else if (ph <= PHC) I = Ihold + RH * (ph - PH1);
+    else if (ph <= PHC + PHD) I = Ipre + RH * (ph - PHC) + (R2 - RH) * PHD * Gi((ph - PHC) / PHD);
+    else I = Ipre + RH * PHD * 0.5 + R2 * (ph - PHC - PHD * 0.5);
+    const upAng = (A0 - I) / DEG;
+    void sm;
+    this.bodyAng = upAng;
 
     this.peak = Math.max(this.peak, this.cm.y);
 
@@ -7929,15 +7801,7 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
     // W.232: the pole's last drawn frame carries the release trim; carry that
     // drawn attitude through the early flight and fade it out over air
     // 0.18-0.254 s (zero at the plane), without feeding the hands/arm targets.
-    if (!raw && st === 'air' && f.up && this.drawnTrim !== 0) {
-      const uSeam = clamp((this.stageTime - 0.18) / 0.074, 0, 1);
-      const seam = this.drawnTrim * (1 - uSeam) * (1 - uSeam);
-      if (seam !== 0) {
-        const c = Math.cos(seam), sn = Math.sin(seam);
-        f.up = { x: f.up.x * c - f.up.y * sn, y: f.up.x * sn + f.up.y * c };
-        f.fwd = { x: f.fwd.x * c - f.fwd.y * sn, y: f.fwd.x * sn + f.fwd.y * c };
-      }
-    }
+    // W.458: the release trim is part of the attitude curve's start angle now.
     // PASS W.38: the ROOT-FIXED trunk pitch that lets the shoulders hold the
     // pinned 0.44 m grip. The pelvis does not move; the trunk pitches about the
     // root so the shoulder girdle swings under the grips, and the hands stay
