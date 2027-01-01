@@ -7681,11 +7681,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
   const jBase = { ...joints };
   const jD: Joints = { ...joints }; // the drawn copy the solver writes; joints itself is never touched
   if (drawn && W469_ON && (f.stage === 'run' || f.stage === 'pole' || f.stage === 'air' || f.stage === 'land' || f.stage === 'done')) {
-    // W.500 smallest-change solver: start from the base arm as it is in jBase; write the base arm
-    // unchanged when both segments are already on their rule; otherwise rotate the upper arm by
-    // the smallest angle that puts it on the 0.194 m rule away from the head, and solve the elbow
-    // so the drawn hand stays as close to the base hand as the arm allows. No aim, no pose.
-    // The body, head, root and seam pose are read from jBase and never written.
+    // W.501 smallest-change solver: base arm when clear; else the smallest upper-arm rotation that
+    // puts it on the 0.194 m rule, with a 12-frame look-ahead on the rate limiter (start the
+    // smallest rotation early at the lowest rate that arrives in time), one elbow side with
+    // hysteresis, and the far hand held on its pole grip through the pole (the elbow carries the
+    // clearance). The body, head, root and seam pose are read from jBase and never written.
     const C0 = 0.194, C1 = 0.172;
     const D2R = Math.PI / 180;
     const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -7694,60 +7694,113 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
     const bud = BUD[String(C.BAR_H)] ?? [0.212, 0.198];
     const eb = bud[0];
     const hb = (f.stage === 'land' || f.stage === 'done') ? Math.min(bud[1], 0.094) : Math.min(bud[1], 0.12);
-    const clr = (O: Vec, wA: number, len: number): number => {
+    const clrAt = (O: Vec, wA: number, len: number, Hp: Vec): number => {
       const bx = O.x + Math.cos(wA) * len, by = O.y + Math.sin(wA) * len;
       const abx = bx - O.x, aby = by - O.y;
-      const u = Math.max(0, Math.min(1, ((H0.x - O.x) * abx + (H0.y - O.y) * aby) / (len * len || 1e-12)));
-      return Math.hypot(H0.x - (O.x + abx * u), H0.y - (O.y + aby * u));
+      const u = Math.max(0, Math.min(1, ((Hp.x - O.x) * abx + (Hp.y - O.y) * aby) / (len * len || 1e-12)));
+      return Math.hypot(Hp.x - (O.x + abx * u), Hp.y - (O.y + aby * u));
     };
-    type W500S = { wu: number; wf: number; pe: Vec; ph: Vec };
+    type W501S = { wu: number; wf: number; pe: Vec; ph: Vec };
     let st = W469S as any;
-    if (!st || st.v !== 500) st = { v: 500, N: null, F: null };
+    if (!st || st.v !== 501) st = { v: 501, N: null, F: null, hp: null, ht: 0, side: {}, flips: [] as string[] };
+    let vh = { x: 0, y: 0 };
+    if (st.hp && fTick > st.ht) { const dt = Math.min(0.1, Math.max(1 / 240, (fTick - st.ht) / 60)); vh = { x: (H0.x - st.hp.x) / dt, y: (H0.y - st.hp.y) / dt }; }
+    st.hp = { x: H0.x, y: H0.y }; st.ht = fTick;
+    const LA = 12;
+    const inPole = f.stage === 'pole' || f.stage === 'run';
     for (const sd of ['N', 'F'] as const) {
       const S = sd === 'N' ? joints.shoulderN : joints.shoulderF;
       const Eb = sd === 'N' ? joints.elbowN : joints.elbowF;
       const Hb = sd === 'N' ? joints.handN : joints.handF;
       const wA0 = Math.atan2(Eb.y - S.y, Eb.x - S.x);
       const wB0 = Math.atan2(Hb.y - Eb.y, Hb.x - Eb.x);
-      const dU = clr(S, wA0, L.upperArm), dF = clr(Eb, wB0, L.foreArm);
+      const holdGrip = sd === 'F' && inPole;
       let wAT = wA0, wBT = wB0;
-      if (dU < C0 || dF < C1) {
-        // forearm world angle for a given upper-arm world angle: the closest hand to the base
-        // hand that keeps the forearm axis on its 0.172 m rule
-        const foreFor = (wA: number): number => {
+      if (holdGrip) {
+        // W.501 (3): the far hand stays on its pole grip (the base hand) through the pole; the elbow
+        // has two circle solutions around S-H: pick the one that clears the head best and keep it
+        // with hysteresis (>= 0.02 m of clearance or 6 deg of elbow angle).
+        const dx = Hb.x - S.x, dy = Hb.y - S.y;
+        const dh = Math.hypot(dx, dy) || 1e-9;
+        const dcl = Math.max(Math.abs(L.upperArm - L.foreArm) + 0.005, Math.min(L.upperArm + L.foreArm - 0.005, dh));
+        const ux = dx / dh, uy = dy / dh;
+        const aa = (dcl * dcl + L.upperArm * L.upperArm - L.foreArm * L.foreArm) / (2 * dcl);
+        const hh = Math.sqrt(Math.max(0, L.upperArm * L.upperArm - aa * aa));
+        const mk = (sg: number): { E: Vec; score: number } => {
+          const E = { x: S.x + ux * aa - uy * hh * sg, y: S.y + uy * aa + ux * hh * sg };
+          const wA = Math.atan2(E.y - S.y, E.x - S.x);
+          const wB = Math.atan2(Hb.y - E.y, Hb.x - E.x);
+          return { E, score: Math.min(clrAt(S, wA, L.upperArm, H0), clrAt(E, wB, L.foreArm, H0)) };
+        };
+        const p1 = mk(1), p2 = mk(-1);
+        const cur = st.side[sd] as number | undefined;
+        let sg = 1;
+        if (cur === undefined) sg = p1.score >= p2.score ? 1 : -1;
+        else {
+          const cs = cur === 1 ? p1.score : p2.score, os = cur === 1 ? p2.score : p1.score;
+          const osE = cur === 1 ? p2.E : p1.E, csE = cur === 1 ? p1.E : p2.E;
+          const angS = Math.abs(wrap(Math.atan2(osE.y - S.y, osE.x - S.x) - Math.atan2(csE.y - S.y, csE.x - S.x))) / D2R;
+          sg = (os > cs + 0.02 && angS > 6) ? -cur : cur;
+        }
+        if (cur !== undefined && sg !== cur) st.flips.push(`${f.stage} ${f.phaseTime.toFixed(3)} ${sd}`);
+        st.side[sd] = sg;
+        const P = sg === 1 ? p1 : p2;
+        wAT = Math.atan2(P.E.y - S.y, P.E.x - S.x);
+        wBT = Math.atan2(Hb.y - P.E.y, Hb.x - P.E.x);
+      } else {
+        // W.501 (1): look-ahead. For each of the next LA frames, head at H0 + vh*k/60: the smallest
+        // rotation from today's base upper-arm angle that holds both rules. Target the largest of
+        // those rotations; the rate limiter below spends it over the frames that are left.
+        const foreFor = (wA: number, Hp: Vec): number => {
           const E2 = { x: S.x + Math.cos(wA) * L.upperArm, y: S.y + Math.sin(wA) * L.upperArm };
           const bd = Math.atan2(Hb.y - E2.y, Hb.x - E2.x);
-          if (clr(E2, bd, L.foreArm) >= C1) return bd;
+          if (clrAt(E2, bd, L.foreArm, Hp) >= C1) return bd;
           for (let ang = 0.5; ang <= 180; ang += 0.5) {
-            for (const sg of [1, -1]) {
-              const b = bd + sg * ang * D2R;
-              if (clr(E2, b, L.foreArm) >= C1) return b;
+            for (const sgn of [1, -1]) {
+              const b = bd + sgn * ang * D2R;
+              if (clrAt(E2, b, L.foreArm, Hp) >= C1) return b;
             }
           }
           return bd;
         };
-        const okA = (wA: number): boolean => {
-          if (clr(S, wA, L.upperArm) < C0 - 1e-9) return false;
-          const E2 = { x: S.x + Math.cos(wA) * L.upperArm, y: S.y + Math.sin(wA) * L.upperArm };
-          const bd = Math.atan2(Hb.y - E2.y, Hb.x - E2.x);
-          if (clr(E2, bd, L.foreArm) >= C1 - 1e-9) return true;
-          return clr(E2, foreFor(wA), L.foreArm) >= C1 - 1e-9;
-        };
-        let best = 1e9, bA = wA0, bB = wB0, bestH = 1e9;
-        for (let ang = 0; ang <= 180; ang += 0.5) {
-          for (const sg of ang === 0 ? [0] : [1, -1]) {
-            const wA = wA0 + sg * ang * D2R;
-            if (!okA(wA)) continue;
-            const b = foreFor(wA);
-            const E1 = { x: S.x + Math.cos(wA) * L.upperArm, y: S.y + Math.sin(wA) * L.upperArm };
-            const hd = Math.hypot(E1.x + Math.cos(b) * L.foreArm - Hb.x, E1.y + Math.sin(b) * L.foreArm - Hb.y);
-            if (ang < best - 1e-6 || (Math.abs(ang - best) < 1e-6 && hd < bestH - 1e-9)) { best = ang; bA = wA; bB = b; bestH = hd; }
+        const rotFor = (Hp: Vec): number => {
+          const okAt = (wA: number): boolean => {
+            if (clrAt(S, wA, L.upperArm, Hp) < C0 - 1e-9) return false;
+            const E2 = { x: S.x + Math.cos(wA) * L.upperArm, y: S.y + Math.sin(wA) * L.upperArm };
+            const bd = Math.atan2(Hb.y - E2.y, Hb.x - E2.x);
+            if (clrAt(E2, bd, L.foreArm, Hp) >= C1 - 1e-9) return true;
+            return clrAt(E2, foreFor(wA, Hp), L.foreArm, Hp) >= C1 - 1e-9;
+          };
+          let best = 1e9, bR = 0;
+          const rotAt = (sg: number, ang: number): number => sg * ang * D2R;
+          for (let ang = 0; ang <= 180; ang += 0.5) {
+            for (const sgn of ang === 0 ? [0] : [1, -1]) {
+              const r = rotAt(sgn, ang);
+              if (okAt(wA0 + r)) {
+                const E1 = { x: S.x + Math.cos(wA0 + r) * L.upperArm, y: S.y + Math.sin(wA0 + r) * L.upperArm };
+                const b = foreFor(wA0 + r, Hp);
+                const hd = Math.hypot(E1.x + Math.cos(b) * L.foreArm - Hb.x, E1.y + Math.sin(b) * L.foreArm - Hb.y);
+                if (ang < best - 1e-6 || (Math.abs(ang - best) < 1e-6 && hd < 1e9)) { best = ang; bR = r; }
+                if (ang < 1e-9) break;
+              }
+            }
+            if (best < 1e8) break;
           }
-          if (best < 1e8) break;
+          return best < 1e8 ? bR : 0;
+        };
+        let rmax = 0;
+        for (let k = 0; k <= LA; k++) {
+          const Hk = { x: H0.x + vh.x * (k / 60), y: H0.y + vh.y * (k / 60) };
+          const r = rotFor(Hk);
+          if (Math.abs(r) > Math.abs(rmax)) rmax = r;
         }
-        wAT = bA; wBT = bB;
+        // keep the direction of the nearest needed rotation when both sides are needed at once
+        const r0 = rotFor(H0);
+        if (r0 !== 0 && Math.sign(r0) !== Math.sign(rmax)) rmax = r0;
+        wAT = wA0 + rmax;
+        wBT = foreFor(wAT, H0);
       }
-      const pv = st[sd] as W500S | null;
+      const pv = st[sd] as W501S | null;
       if (!pv) {
         const E = { x: S.x + Math.cos(wAT) * L.upperArm, y: S.y + Math.sin(wAT) * L.upperArm };
         const Hp = { x: E.x + Math.cos(wBT) * L.foreArm, y: E.y + Math.sin(wBT) * L.foreArm };
@@ -7755,12 +7808,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
         if (sd === 'N') { jD.elbowN = E; jD.handN = Hp; } else { jD.elbowF = E; jD.handF = Hp; }
         continue;
       }
-      // rate: 13 deg/frame world, elbow and hand steps within the caps in force
       const cap = 13 * D2R;
       const da = Math.max(-cap, Math.min(cap, wrap(wAT - pv.wu)));
       const db = Math.max(-cap, Math.min(cap, wrap(wBT - pv.wf)));
       let k = 1;
-      for (let j = 0; j < 80; j++) {
+      for (let q = 0; q < 80; q++) {
         const wA = pv.wu + da * k, wB = pv.wf + db * k;
         const E2 = { x: S.x + Math.cos(wA) * L.upperArm, y: S.y + Math.sin(wA) * L.upperArm };
         const H2 = { x: E2.x + Math.cos(wB) * L.foreArm, y: E2.y + Math.sin(wB) * L.foreArm };
@@ -7775,7 +7827,7 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
       if (sd === 'N') { jD.elbowN = E; jD.handN = Hp; } else { jD.elbowF = E; jD.handF = Hp; }
     }
     W469S = st;
-    W469D = {};
+    W469D = { flips: st.flips.slice(-12) };
   }
   const rigOut: Rig = {
     j: jD,
