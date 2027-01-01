@@ -5389,7 +5389,11 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           // drawn hand up at the seam arm's height (0.055..0.106 m above the
           // shoulder at 0.033..0.083). From 0.05 the near arm is the authored
           // schedule (hand 1-3 cm from the shoulder).
-          const uJ = Math.max(0, Math.min(1, f.phaseTime / 0.05)); void capN; void lim;
+          // W.461: the near arm follows the landing schedule directly from row 0:
+          // settled in one smooth curve instead of the 0.05 s angular ease (settlecheck:
+          // drawn elbowN 6.5-8.1 deg at land 0.03/0.05 because the ease left the hand
+          // 2-3.5 cm behind the schedule while the hand step cap kept it there).
+          const uJ = 1; void capN; void lim;
           const kJoin = uJ * uJ * (3 - 2 * uJ);
           const q = poseAt(kJoin);
           joints.elbowN = q.el;

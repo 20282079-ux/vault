@@ -856,8 +856,12 @@ const PH_F: number[] = [25.42, 19.85, 17.1159, 20.6139, 24.1118, 27.6098, 31.107
 const NEAR_T0 = 1 / 60;
 const NEAR_CROSS = 1 / 60 + 10 / 60;
 const FAR_SLIDE = 0.019; // W.447: far hand slide along the pad (m) over 0.10-0.22, see farAt // land 0.1833: the one near-elbow side cross (landelbow)
-const HXN: number[] = [-0.60312,-0.60872,-0.613172,-0.617024,-0.619076,-0.618778,-0.618174,-0.618747,-0.619242,-0.619015,-0.618134,-0.616066,-0.61329,-0.610061,-0.607387,-0.604804,-0.602484,-0.600512,-0.598913,-0.597696,-0.596793,-0.596178,-0.595812,-0.592303,-0.588407,-0.584166,-0.579589,-0.574706,-0.569581,-0.564289,-0.558969,-0.558785,-0.55857,-0.558333,-0.558081,-0.557824,-0.557572,-0.557334,-0.557119,-0.556935,-0.556793,-0.556701,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668];
-const HYN: number[] = [0.018,0.002,-0.015,0.005,0.018,0.0091,0.0009,-0.0062,-0.01223,-0.03199,-0.04755,-0.06952,-0.09084,-0.11046,-0.12433,-0.13634,-0.14625,-0.15415,-0.16025,-0.16473,-0.16797,-0.17014,-0.17142,-0.183176,-0.195329,-0.207668,-0.22012,-0.232572,-0.244784,-0.256555,-0.267663,-0.267678,-0.267697,-0.267717,-0.267738,-0.26776,-0.267781,-0.267801,-0.26782,-0.267835,-0.267847,-0.267855,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858];
+// W.461: rows 1-3 reshaped (same chords 0.6087/0.6134/0.6170, hand 1.4-0.2 cm
+// higher) so the pose hand step rows 0->3 is <= 0.093 m: the drawn hand cap
+// (0.094) no longer binds on 5.5/6.0 and the drawn near arm follows the
+// schedule's own smooth bend (settlecheck elbowN 6.5-8.1 deg at 0.03/0.05).
+const HXN: number[] = [-0.60312,-0.60849,-0.61324,-0.61696,-0.619076,-0.618778,-0.618174,-0.618747,-0.619242,-0.619015,-0.618134,-0.616066,-0.61329,-0.610061,-0.607387,-0.604804,-0.602484,-0.600512,-0.598913,-0.597696,-0.596793,-0.596178,-0.595812,-0.592303,-0.588407,-0.584166,-0.579589,-0.574706,-0.569581,-0.564289,-0.558969,-0.558785,-0.55857,-0.558333,-0.558081,-0.557824,-0.557572,-0.557334,-0.557119,-0.556935,-0.556793,-0.556701,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668,-0.556668];
+const HYN: number[] = [0.018,0.016,0.014,0.007,0.018,0.0091,0.0009,-0.0062,-0.01223,-0.03199,-0.04755,-0.06952,-0.09084,-0.11046,-0.12433,-0.13634,-0.14625,-0.15415,-0.16025,-0.16473,-0.16797,-0.17014,-0.17142,-0.183176,-0.195329,-0.207668,-0.22012,-0.232572,-0.244784,-0.256555,-0.267663,-0.267678,-0.267697,-0.267717,-0.267738,-0.26776,-0.267781,-0.267801,-0.26782,-0.267835,-0.267847,-0.267855,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858,-0.267858];
 {
   const D = Math.PI / 180;
   for (let k = 0; k <= 55; k++) {
@@ -924,6 +928,7 @@ const far3H = (t: number): number => {
   const u = Math.max(0, Math.min(1, (t - FAR3_KX[i]) / (FAR3_KX[i + 1] - FAR3_KX[i])));
   return FAR3_KH[i] + (FAR3_KH[i + 1] - FAR3_KH[i]) * u;
 };
+void far3H; // W.461: the h-table is no longer read (one straight h-line in refineLand); kept for history
 
 function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAngles, pad?: (x: number, cx: number) => number, rootX?: number): void {
   // 1. arms: the dense per-frame angle schedule (moved from rig.ts W.268 pass 2)
@@ -1007,9 +1012,31 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         j.handF = ha;
         j.elbowF = solve2(sh, ha, ARM_UP, ARM_LO, -1);
       } else {
-        // W.393: elbow offset h(t) from the chord (see FAR3_KH); the hand sits on
-        // the pad at the chord c(h) the elbow offset needs.
-        const h = far3H(t);
+        // W.461: ONE SMOOTH FOLD OVER THE WHOLE SETTLE (settlecheck: elbowF 6.5 deg
+        // at land 0.317 and 3.7 deg at 0.367 on bar 4.90). W.393's h-table started at
+        // -0.096 one row after the catch's own elbow (about -0.107 at the 0.30
+        // hand-over: the 6.5 deg kink at 0.317) and rose at 0.48 m/s (3.6-3.7
+        // deg/frame after 0.35). Now the elbow offset h continues from the catch's
+        // OWN offset at 0.30 (h0 below, the farAt hand at 0.30) at one constant
+        // rate 0.37 m/s through full extension (h = 0 at ~0.59) and on up to the
+        // folded rest h = 0.14 (land ~0.97), then holds: one straight line over the
+        // whole settle, no branch kink, <= 2.4 deg a frame all the way (the bend
+        // is 0.39 deg/mm of h and 0.37 m/s is 6.17 mm a frame).
+        const hx0 = sh.x + 0.580;
+        const hy0 =
+          pad && rootX !== undefined
+            ? Math.max(sh.y - 0.105, pad(hx0, rootX) + HAND_R + 0.010)
+            : sh.y - 0.105;
+        const c0 = Math.hypot(hx0 - sh.x, hy0 - sh.y);
+        const a0 = (c0 * c0 + ARM_UP * ARM_UP - ARM_LO * ARM_LO) / (2 * c0);
+        const h0 = -Math.sqrt(Math.max(0, ARM_UP * ARM_UP - a0 * a0));
+        // W.461: one smooth fold from the catch's own offset h0 at 0.30 to the
+        // rest h = 0.14 at ~0.96, then hold: 0.46 m/s to 0.35 (the old table's
+        // own rise through the arrival, 6 deg limit), 0.345 m/s after (the W.400
+        // arm blend to the air seam is still easing out to ~0.45: +0.75 deg a
+        // frame on top; the elbow bend is 0.375 deg/mm of h, so 0.345 m/s is
+        // 2.16 + 0.75 = 2.9 deg/frame, under the 3 deg rule after 0.35).
+        const h = Math.min(0.14, h0 + 0.46 * Math.min(t - 0.3, 0.05) + 0.345 * Math.max(0, t - 0.35));
         const ch =
           Math.sqrt(Math.max(0, ARM_UP * ARM_UP - h * h)) +
           Math.sqrt(Math.max(0, ARM_LO * ARM_LO - h * h));
