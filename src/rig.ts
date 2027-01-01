@@ -5411,7 +5411,10 @@ export function buildRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: V
           // rate-limited in JOB H, so its seam pose can sit off the native
           // schedule, and the first land frame used to snap to the schedule.
           const seamF = prevArms?.seam && prevArms.seam.stage === 'air' && prevArms.seam.pose ? prevArms.seam.pose : null;
-          const fStart = landPrevHand?.f ?? (seamF?.handF && seamF?.shoulderF ? { x: joints.shoulderF.x + (seamF.handF.x - seamF.shoulderF.x), y: joints.shoulderF.y + (seamF.handF.y - seamF.shoulderF.y) } : undefined);
+          // W.419: the world-seam start for the far hand in the first two land rows only (t < 0.02);
+          // after that the existing (shoulder-relative / previous-row) start is unchanged.
+          const fSeamW = f.phaseTime < 0.02 && seamF?.handF ? { x: seamF.handF.x, y: seamF.handF.y } : null;
+          const fStart = landPrevHand?.f ?? fSeamW ?? (seamF?.handF && seamF?.shoulderF ? { x: joints.shoulderF.x + (seamF.handF.x - seamF.shoulderF.x), y: joints.shoulderF.y + (seamF.handF.y - seamF.shoulderF.y) } : undefined);
           joints.handF = rateW(joints.handF, fStart);
           joints.elbowF = solve(joints.shoulderF, joints.handF, L.upperArm, L.foreArm, joints.elbowF);
           // W.402: the near hand starts the landing on the air's last drawn
