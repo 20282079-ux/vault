@@ -8,6 +8,14 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.411 (2027-01-01) on wland — W.405a base + 3 owner fixes; WIP commit (not published)
+- wland branch created from main (ec82ab5 = W.405a src on top of main's tool fixes) and pushed.
+- Fix 1 (root): root rest = yRest = matTop - sinkAt(1.2) + LAND_SEAT; constant decel from 5.958 m/s, TS = 2*travel/v0. Result: matcheck bottom 0.104 s ✓ in window; settlecheck rest knees GONE (knees OK); BUT matcheck depth 275 mm vs dent 299 mm (rest 0.691 is 24 mm above the W.407 rest 0.671 that gave depth 300): the seam root 0.966 is already inside the gap, so the travel is 275 not 300. NEEDED: rest = from.root.y - 0.300 (depth 300 = dent 299) AND the knees >= 12: the 5/4 deg knees at rest 0.671 in W.410a came from something else (W.410a also had the near hand table/upper-arm changes) - re-test rest 0.671-0.672 on this W.411 base.
+- Fix 2 (far upper arm): lowest point along shoulder->elbow sampled (q 0.15..0.85), own weight wU (0-0.18 ramp). matcheck upperarmf at 0.16: NO LONGER LISTED in W.411b output (matcheck FAILs now: footn 1.2 cm at 0.63 from the yRest +0.024 rest, and depth 275 vs dent 299). Verify upperarmf explicitly next run.
+- Fix 3 (near hand): rows k=32..44, dy -0.045*sin, dx +0.015*sin: settlecheck near hand 0.45-0.55 facts GONE ✓ (no longer failing). landsteps near hand 0.094 ok.
+- Still red in W.411b: settlecheck elbowN 9.7 deg at land 0.03 (want <= 6), elbowF 3.3 deg at land 0.42 (want <= 3 after 0.35); landsteps far hand 0.105 at 0.017 (cap 0.095: the world seam fStart fix from W.408 is NOT in W.405a's rig - re-apply it); matcheck footn 1.2 cm at 0.63 + depth 275 vs dent 299.
+- Not run: posecheck, w178glitch, pelvis, 69 gates, strips, publish.
+
 ## BRANCH RULE (2027-01-01, owner): the landing work lives on branch `wland`. Every turn starts from the `wland` head and ends with a commit on `wland`. Do NOT revert src to W.399 again. `main` and `gh-pages` stay on the shipped W.399 until the landing holds, then publish from `wland`. `wland` first commit = W.405a landing attempt on top of main's tool fixes (w178glitch speed check, matcheck windows [0.09,0.15] with the 0.12 floor deleted).
 
 ## W.410 (2027-01-01) — upper-arm weight + lower near hand: regression, NOT published (tmp/landpose_w410a.ts, tmp/rig_w410a.ts)

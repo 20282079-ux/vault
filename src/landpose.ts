@@ -854,8 +854,8 @@ const PH_F: number[] = [25.42, 19.85, 17.1159, 20.6139, 24.1118, 27.6098, 31.107
 // -0.172858) by k = 42 (land 0.72). No frozen span.
 const NEAR_T0 = 1 / 60;
 const NEAR_CROSS = 1 / 60 + 10 / 60; // land 0.1833: the one near-elbow side cross (landelbow)
-const HXN: number[] = [-0.60312,-0.60872,-0.613172,-0.617024,-0.619076,-0.618933,-0.618999,-0.618969,-0.618879,-0.618175,-0.617177,-0.615096,-0.61232,-0.609096,-0.606426,-0.603847,-0.601531,-0.599561,-0.597965,-0.59675,-0.595849,-0.595235,-0.594869,-0.594679,-0.594566,-0.594465,-0.594395,-0.594325,-0.594258,-0.594185,-0.594108,-0.594026,-0.593942,-0.593856,-0.593768,-0.593679,-0.593592,-0.593505,-0.59342,-0.593339,-0.593261,-0.593189,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121];
-const HYN: number[] = [0.018,0.002,-0.015,0.005,0.018,0.009102,0.000901,-0.006202,-0.012223,-0.031947,-0.047476,-0.069411,-0.090696,-0.110285,-0.124133,-0.136124,-0.146019,-0.153906,-0.159996,-0.164469,-0.167704,-0.169871,-0.171149,-0.171808,-0.172197,-0.172308,-0.17231,-0.172311,-0.172303,-0.172315,-0.172343,-0.172383,-0.172435,-0.172494,-0.172557,-0.172623,-0.172686,-0.172745,-0.172797,-0.172838,-0.172865,-0.172877,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869];
+const HXN: number[] = [-0.60312,-0.60872,-0.613172,-0.617024,-0.619076,-0.618933,-0.618999,-0.618969,-0.618879,-0.618175,-0.617177,-0.615096,-0.61232,-0.609096,-0.606426,-0.603847,-0.601531,-0.599561,-0.597965,-0.59675,-0.595849,-0.595235,-0.594869,-0.594679,-0.594566,-0.594465,-0.594395,-0.594325,-0.594258,-0.594185,-0.594108,-0.594026,-0.593942,-0.590266,-0.586797,-0.583732,-0.581247,-0.57948,-0.578529,-0.578448,-0.579236,-0.580844,-0.583174,-0.58615,-0.589531,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121,-0.593121];
+const HYN: number[] = [0.018,0.002,-0.015,0.005,0.018,0.009102,0.000901,-0.006202,-0.012223,-0.031947,-0.047476,-0.069411,-0.090696,-0.110285,-0.124133,-0.136124,-0.146019,-0.153906,-0.159996,-0.164469,-0.167704,-0.169871,-0.171149,-0.171808,-0.172197,-0.172308,-0.17231,-0.172311,-0.172303,-0.172315,-0.172343,-0.172383,-0.172435,-0.183263,-0.19347,-0.202464,-0.20972,-0.214821,-0.217469,-0.21751,-0.214941,-0.209911,-0.20271,-0.193782,-0.183638,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869,-0.172869];
 {
   const D = Math.PI / 180;
   for (let k = 0; k <= 55; k++) {
@@ -1311,6 +1311,8 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
         const depth = (skin: number): number => clamp((0.004 - skin) / 0.02, 0, 1);
         let d = 0;
         let w = 0;
+        let dU = 0;
+        let wU = 0;
         const skinH = ha.y - HAND_R - pad(ha.x, rootX);
         if (branch && skinH < 0.004) {
           const r = Math.hypot(ha.x - sh.x, ha.y - sh.y) || 1;
@@ -1319,6 +1321,27 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
           const aT = Math.cos(aNow) >= 0 ? Math.asin(s) : Math.PI - Math.asin(s);
           d = Math.atan2(Math.sin(aT - aNow), Math.cos(aT - aNow));
           w = depth(skinH);
+        }
+        // W.411: far upper arm LOWEST point along the shoulder->elbow line,
+        // rotated about the shoulder to clear the foam; own weight wU (the far
+        // arm's u is 0 at land 0.16). Rigid: lengths and bend exact.
+        if (branch && side === 'F' && t > 0.10 && t < 0.30) {
+          const uu = smooth(clamp((t - 0.10) / 0.08, 0, 1));
+          let wskin = 1, ws = 0.5, found = 0;
+          for (let q = 0.15; q <= 0.851; q += 0.1) {
+            const px2 = sh.x + q * (el.x - sh.x), py2 = sh.y + q * (el.y - sh.y);
+            const sk = py2 - 0.045 - pad(px2, rootX);
+            if (sk < wskin) { wskin = sk; ws = q; found = 1; }
+          }
+          if (found && wskin < 0.004) {
+            const mx = sh.x + ws * (el.x - sh.x), my = sh.y + ws * (el.y - sh.y);
+            const r = Math.hypot(mx - sh.x, my - sh.y) || 1;
+            const aNow = Math.atan2(my - sh.y, mx - sh.x);
+            const sU = clamp((pad(mx, rootX) + 0.045 + 0.006 - sh.y) / r, -1, 1);
+            const aT = Math.cos(aNow) >= 0 ? Math.asin(sU) : Math.PI - Math.asin(sU);
+            dU = Math.atan2(Math.sin(aT - aNow), Math.cos(aT - aNow));
+            wU = depth(wskin) * uu;
+          }
         }
         const skinE = el.y - LIMB_ELBOW_R - pad(el.x, rootX);
         if (branch && skinE < 0.004) {
@@ -1331,8 +1354,10 @@ function refineLand(t: number, j: LandJoints, from: LandSeam | null, ang: LandAn
           w = Math.max(w, depth(skinE));
         }
         if (d !== 0) {
+          const aU = clamp(dU, -0.25, 0.25) * wU;
           const a = clamp(d, -0.25, 0.25) * u * w;
-          const cs = Math.cos(a), sn = Math.sin(a);
+          const aTot = Math.abs(aU) > Math.abs(a) ? aU : a;
+          const cs = Math.cos(aTot), sn = Math.sin(aTot);
           const turn = (p: Vec): Vec => ({ x: sh.x + (p.x - sh.x) * cs - (p.y - sh.y) * sn, y: sh.y + (p.x - sh.x) * sn + (p.y - sh.y) * cs });
           j[side === 'N' ? 'elbowN' : 'elbowF'] = turn(el);
           j[side === 'N' ? 'handN' : 'handF'] = turn(ha);
@@ -1418,20 +1443,17 @@ export function landPose(
   const Sfull = sinkAt ? sinkAt(1.2) : from ? from.root.y - (matTop + LAND_SEAT) : 0;
   const yRest = matTop - Sfull + LAND_SEAT;
   const travel = from ? from.root.y - yRest : 0;
-  const D0 = 0.0993; // m: the first land root step (5.958 m/s * 1/60 s)
-  const H60 = 1 / 60;
-  const lrow = (k: number): number => from ? from.root.y - Math.min(travel, 4 * D0 * (1 - Math.pow(0.75, k + 1))) : 0;
+  // W.411 (owner rule): root rest = yRest (matTop - sinkAt(1.2) + LAND_SEAT,
+  // the level that bends the rest knees); constant deceleration from 5.958 m/s
+  // (0.0993 m/60 Hz frame) to the rest in TS = 2*travel/v0 (bottom ~0.11 s).
+  const v0 = 0.0993 * 60;
+  const TS = travel > 0 ? (2 * travel) / v0 : 0;
   let rootY: number;
   if (!from) rootY = pad(rootX, rootX) + ROOT_SKIN;
   else if (!seamOnFoam) rootY = from.root.y - sink;
   else if (time <= 0) rootY = from.root.y;
-  else if (time < 1 / 240) rootY = from.root.y - D0 * (time * 240);
-  else {
-    const tt = time - 1 / 240;
-    const kf = Math.floor(tt / H60);
-    const u = tt / H60 - kf;
-    rootY = lrow(kf) + (lrow(kf + 1) - lrow(kf)) * u;
-  }
+  else if (TS <= 0 || time >= TS) rootY = yRest;
+  else rootY = from.root.y - (v0 * time - (v0 / (2 * TS)) * time * time);
   void gapY; void TG;
   const root = { x: rootX, y: rootY };
   const p = { angles: c.a, root, up: c.up };
