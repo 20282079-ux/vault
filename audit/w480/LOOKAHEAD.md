@@ -65,3 +65,44 @@ rebuilt the ring, 15 shadow re-clones. The rest are exact.
 
 `tsc --noEmit` and `npm run build` are clean. Solver off still equals W.464 on all
 1808 frames (0 joint differences). No cap, step cap or tolerance was changed.
+
+## W.480 turn 2 — retuned solver against the ring (commit pending)
+
+### Target rule
+For each arm and frame, the solver takes the ring poses of ticks T..T+12 and tries
+one offset r from the base upper-arm angle at every tick (arm angle = base_k + r).
+A candidate r holds when, at every ring tick, the upper arm keeps 0.194 m from the
+head and the forearm (from the base hand aim, or the nearest forearm angle that
+keeps 0.172 m from the head) keeps 0.172 m. It picks the smallest |r| that holds at
+all ticks; ties go to the last direction. The target is today's base arm angle + r.
+The velocity projection is removed. The pole hold-grip far arm scores its two elbow
+sides by the worst clearance over the ring (the elbow side carries the clearance),
+with the same hysteresis; the let-go/air arm uses the same offset rule. The step
+budget follows the arm's offset from the base angle: r is spread at |r|/k over the
+k frames before it binds (never above the step cap), the forearm keeps the 13 cm
+hand-relative-shoulder rule, and the budget tightness shrinks the step smoothly
+(binary search) instead of freezing to zero. The upper-arm cap is 13 deg/frame in
+the air and 8.8 deg/frame in run/pole/land (the lower cap holds w178glitch and the
+per-bar drawn arm counts); the elbow bend changes by at most 9 deg/frame.
+
+### Tick cache fix (found this turn)
+The tick-keyed rig/bare/airNeck caches were reused across sims: motioncheck's
+variant configs start again at tick 0 and picked up the previous config's cached
+rigs (hand 85 cm and ankle 213 cm jumps). baseRig now clears the tick store when
+the frame's sim changes; future frames carry the real sim's __sim.
+
+### Gates (a25a309 -> now)
+- drawnheadarm visible >0.03 m: 28/34/34/31 = 127 -> 22/26/33/22 = 103; all pen>0 frames 63/58/60/65 -> 53/53/55/51; hidden >0.03: 55 -> 48.
+- motioncheck: 15 -> 8 problems (the 7 drawn-hand-step problems are gone; the remaining 8 are the baseline start-of-run joint jump and pole hand jump).
+- airlegcheck: 3 gates, 0 mutants -> 3 gates, 0 mutants.
+- airshape: 4 gates, 0 mutants -> 1 gate, 0 mutants.
+- letgoarm: FAIL seat 1.0068 m -> FAIL seat 1.2100 m.
+- seamcheck: FAIL -> PASS.
+- landsteps: FAIL -> FAIL (same).
+- w178glitch: 607 -> 561 problems (140/136/140/145).
+- tsc and npm run build clean; solver off equals W.464 on 1808 frames (0 joint differences).
+
+### Cost (tools/w480look.ts, 4 bars)
+Look-ahead ~6.2 ms per drawn frame (one run 7.14/6.17 ms on bars 4.6/4.9; 6.23 ms/frame
+overall, of which shadow sim ~5.4 ms/frame). Ring: 1558 of 1584 ticks ahead and exact,
+26 mismatches rebuilt.

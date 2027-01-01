@@ -8720,7 +8720,10 @@ const landReady = smooth(clamp((t + 1.07 - 1.86) / 0.19, 0, 1));
         this.laSteps++;
       }
       if (sh.stage === 'done') break;
-      this.laFrames.set(want, sh.frame());
+      const fr = sh.frame();
+      // W.480: a future frame belongs to the real sim's chain, not the shadow's.
+      Object.defineProperty(fr, '__sim', { value: this, enumerable: false, configurable: true });
+      this.laFrames.set(want, fr);
       this.laTick = want;
     }
     for (const key of [...this.laFrames.keys()]) if (key < T) this.laFrames.delete(key);

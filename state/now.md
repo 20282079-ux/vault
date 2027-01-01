@@ -39,3 +39,8 @@
 - Piece 2: exact T..T+12 look-ahead ring (sim shadow frames via VaultSim.futureFrame; future base poses in a state sandbox with chained prevArms; solver reads real future head/shoulder/elbow/hand). resetDrawLimit now clears the ring and solver state.
 - Ring: 1578/1584 ticks exact, 6 small mismatches (<=2 cm, rebuilt); added cost ~6.6 ms/drawn frame (5.7-7.5 on this VM), mostly the 4 shadow sim steps.
 - Gates (a25a309 -> now): drawnheadarm 127 -> 131 visible >0.03; airlegcheck 3g/0m -> 3g/1m; airshape 4g/0m -> 4g/0m; letgoarm FAIL same; motioncheck 15 -> 20; seamcheck FAIL -> PASS; landsteps FAIL same; w178glitch 607 -> 566. Details audit/w480/LOOKAHEAD.md.
+
+## W.480 turn 2 (branch w480-smallest-change)
+- Solver retuned to one offset r over T..T+12 ring poses (no velocity projection); spread offset over frames left; smooth budget (binary search, no freeze); elbow bend <= 9 deg/frame; upper cap 13 deg air / 8.8 deg run-pole-land. Hold-grip elbow side scored over the ring. Tick store now cleared on sim change (fixed cross-config cache hits behind the motioncheck and airlegcheck regressions).
+- Gates: drawnheadarm 103 visible (was 127) / 48 hidden (was 55); motioncheck 8 (was 15); airlegcheck 3 gates 0 mutants; airshape 1 gate 0 mutants; letgoarm FAIL 1.21 m; seamcheck PASS; landsteps FAIL same; w178glitch 561 (limit 566); tsc/build clean; solver-off = W.464.
+- Cost 6.2 ms per drawn frame; ring exact 1558/1584 ticks, 26 mismatch rebuilds. Details audit/w480/LOOKAHEAD.md.
