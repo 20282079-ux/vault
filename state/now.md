@@ -8,6 +8,13 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.409 (2027-01-01) — upper-arm seat attempt + near hand rest line (NOT published; tmp/landpose_w409a.ts, tmp/rig_w409a.ts)
+- Added a far upper-arm midpoint skin check to the W.282 arm rest seat in refineLand (rotate about the shoulder, eased 0.10-0.18) BUT the seat's final rotation is multiplied by its own u (far u = smooth((t-0.33)/0.12) = 0 at 0.16), so the rotation is zero at 0.16: upperarmf still 2.1 cm at land 0.16. Fix: give the upper-arm term its own weight (uu*wu) in the application line.
+- Near rest ankle y back to 0.563 (toe y 0.6648 kept); near hand table rows k=25..36 lowered: dy -0.040*sin, dx +0.038*sin: settlecheck near hand 0.14 at 0.45, 0.13 at 0.47, 0.12 at 0.48, 0.11 at 0.50 (want <= 0.10): better but not enough; needs about -0.05 more dy through 0.42-0.50 (chord still <= 0.62).
+- landsteps: hands 0.094/0.094 ok; elbowN 9.79 deg at land 0.633 (the lowered near hand table rows shifted the near elbow's turn to 0.633; cap 12 ok).
+- matcheck: 1 fail (upperarmf). settlecheck: near hand height 0.45-0.50. Not re-run: posecheck, w178, pelvis, strips.
+- src reverted to W.399.
+
 ## W.408 (2027-01-01) — SINK_MIN_T floor deleted; sink=dent, bottom 0.112 PASS; far hand 0.094 PASS; NOT published
 - tools/matcheck.ts: SINK_MIN_T (0.12 s hard floor) DELETED (owner-approved); the window 0.09-0.15 is the only rule.
 - W408a (src = W.407a + far blend hand pad clamp + near rest ankle y +0.013 / toe y +0.013 + rig far hand world seam fStart): matcheck: rise 0.00, time 0.112 (PASS window), depth 300 vs dent 299, follow PASS; 1 FAIL left: upperarmf 2.1 cm inside the foam at land 0.16 (the far upper arm line, not the hand). landsteps: hands 0.094/0.094 PASS, elbowF 9.41 deg at 0.417 (the far arm's 0.40-0.45 turn; cap 12 ok). settlecheck: 15 gates: NEW near hand 0.14 m above the mat at land 0.45-0.55 (want <= 0.10) and near knee 10 deg at 0.60 (< 12, caused by the +0.013 near ankle y); the rest-knee/elbowF/elbowN facts from W.405a not re-listed here.
