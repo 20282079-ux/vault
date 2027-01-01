@@ -8,6 +8,11 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.423 (2027-01-01) on wland — near-hand hard limit tried in rig.ts rateW block: NO effect, reverted
+- Put the 0.04 m shoulder limit + 0.022 m/tick pull along the shoulder->hand ray into the near rateW block in rig.ts (f.phaseTime < 0.10, next to nStart). landelbow IDENTICAL (26 fails, hand 0.055/0.072 above shoulder at 0.033/0.050, side -1 at 0.100): that block does not set the drawn near hand.
+- So the drawn near hand over 0.017-0.083 is set by another stage after it: candidates rig.ts ~5801 / ~6216 / ~6628 / ~7024 (the 60 Hz governor post-solve) or the rig's own near land targets, not landpose's HXN/HYN table and not the 5425 rateW block. NEXT: print which of those writes joints.handN on the drawn ticks 0.017-0.083 (e.g. add a temp tag in a copy of rig.ts and dump readLand).
+- src reverted to bdb1841 (wland head, already pushed).
+
 ## W.422 (2027-01-01) on wland — landelbow 26 facts read; NOT fixed; no code change
 - Near elbow side on the drawn 60 Hz chain (from tmp/gres/W421a/landelbow.txt): 0.017 +1, 0.033 +1, 0.050 +1, 0.067 +1, 0.083 -1, 0.100 -1, 0.150 +1, 0.200 -1. Wanted: +1 through 0.16, one cross at 0.183, then -1.
 - landelbow facts (26): near side crossed at 0.117 (want ONE early cross in 0.16-0.20); 2 near side crossings in 0.10-0.45; near elbow side -1 at 0.100 (want +1 through 0.16); near hand 0.055/0.072/0.090/0.106 m ABOVE its shoulder at 0.033/0.050/0.067/0.083 (want <= 0.04, no upward wave).
