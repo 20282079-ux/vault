@@ -972,6 +972,7 @@ let gvState: GovState | null = null;
 // track. The planted foot is then judged in world coordinates by motioncheck.
 type RunFootHold = { ball: Vec; tgt: Vec; phi: number; shin: number };
 let runHold: { N: RunFootHold | null; F: RunFootHold | null; toeN: Vec | null; toeF: Vec | null } | null = null;
+const runKn: { N: Vec | null; F: Vec | null } = { N: null, F: null };
 // W.270: the late-air (f400-f454) pose tables, drawn and bare. One row per
 // drawn 60 Hz frame, index fr-376. Angles are degrees in the world frame
 // (torso attitude, thigh angle from +x, knee flexion, upper-arm angle, and
@@ -1298,6 +1299,7 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
     for (const b of GOV_BONES) vel[b.key] = 0;
     gvState = { t, stage: f.stage, ang, vel, sideN: 0, sideF: 0, runInt: {} };
     runHold = null;
+    runKn.N = null; runKn.F = null;
     return { tilt: 0, lag: 0, headOff: 0 };
   }
   // W.274: ONE CADENCE-INDEPENDENT POSE CHAIN. The governor owns the 60 Hz
@@ -1589,21 +1591,47 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           // the shin + foot at interior `beta` form one rigid offset from the
           // shin: shin + L.foot*(cos,sin)(shin+beta) = aEff*(cos,sin)(shin+delta)
           const aEff = Math.hypot(L.shin + L.foot * Math.cos(beta), L.foot * Math.sin(beta));
-          const delta = Math.atan2(L.foot * Math.sin(beta), L.shin + L.foot * Math.cos(beta));
           // the knee keeps the side of the last drawn thigh
           const ik = ik2(H, hold.ball, L.thigh, aEff, { x: Math.cos(prev.ang[kth]), y: Math.sin(prev.ang[kth]) });
-          let th = Math.atan2(ik.mid.y - H.y, ik.mid.x - H.x);
-          const sh = Math.atan2(ik.end.y - ik.mid.y, ik.end.x - ik.mid.x) - delta;
-          const phi = sh + beta;
+          // W.399: the held knee is POSITION-CHASED to the solve's knee in
+          // world coords (cap 0.112 m a tick): the sim's stance knee jumps
+          // 16 cm at the plant tick (the hip passes a near-straight leg), so
+          // the drawn knee eases onto it; the shin+foot then solve from the
+          // drawn knee to the held ball (the toe stays on the ball).
+          const kd = { x: ik.mid.x, y: ik.mid.y };
+          const kp = runKn[sd];
+          let aK: number;
+          if (kp) {
+            // the knee stays on the thigh circle (|knee - hip| = L.thigh) and
+            // moves at most 0.113 m in world coords toward the solve's knee
+            const a0K = Math.atan2(kp.y - H.y, kp.x - H.x);
+            const rK = Math.hypot(kp.x - H.x, kp.y - H.y);
+            const aDK = Math.atan2(kd.y - H.y, kd.x - H.x);
+            const cK = (rK * rK + L.thigh * L.thigh - 0.113 * 0.113) / (2 * rK * L.thigh);
+            const dmax = Math.acos(Math.max(-1, Math.min(1, cK)));
+            aK = a0K + Math.max(-dmax, Math.min(dmax, wrapPi(aDK - a0K)));
+          } else aK = Math.atan2(kd.y - H.y, kd.x - H.x);
+          let th = aK;
+          const dTh = wrapPi(th - prev.ang[kth]);
+          const capT = (12.5 * Math.PI) / 180;
+          if (Math.abs(dTh) > capT) th = prev.ang[kth] + Math.sign(dTh) * capT;
+          const knH = { x: H.x + Math.cos(th) * L.thigh, y: H.y + Math.sin(th) * L.thigh };
+          // W.399: the fold is the geometric one for the drawn knee-to-ball
+          // distance: the toe stays exactly on the held ball (the rate-limited
+          // fold left the toe up to 9 cm off it: the drift).
+          const bd = Math.hypot(hold.ball.x - knH.x, hold.ball.y - knH.y);
+          const cB2 = Math.max(-1, Math.min(1, (bd * bd - L.shin * L.shin - L.foot * L.foot) / (2 * L.shin * L.foot)));
+          const betaG = Math.acos(cB2);
+          const deltaG = Math.atan2(L.foot * Math.sin(betaG), L.shin + L.foot * Math.cos(betaG));
+          const sh = Math.atan2(hold.ball.y - knH.y, hold.ball.x - knH.x) - deltaG;
+          const phi = sh + betaG;
+          runKn[sd] = knH;
           // W.397: the planted chain (foot, ankle AND knee) is judged in WORLD
           // coordinates at 0.12 m a tick (motioncheck); the exact solve keeps
           // the knee's world step at 0.103-0.110 m (stance) / 0.107-0.110
           // (entry tick). The thigh still takes at most 12.5 deg a tick as a
           // drawing limiter on the deepest fold. Old W.396: the knee was
           // judged hip-relative and the interior was capped at 100 deg.
-          const dTh = wrapPi(th - prev.ang[kth]);
-          const capT = (12.5 * Math.PI) / 180;
-          if (Math.abs(dTh) > capT) th = prev.ang[kth] + Math.sign(dTh) * capT;
           ang[kth] = th; ang[ksh] = sh; ang[kft] = phi;
           vel[kth] = wrapPi(th - prev.ang[kth]); vel[ksh] = wrapPi(sh - prev.ang[ksh]); vel[kft] = wrapPi(phi - prev.ang[kft]);
           hold.phi = phi; hold.shin = sh;
@@ -1612,9 +1640,63 @@ function drawGovern(j: Record<string, Vec>, f: Frame, dense = false): {
           rh[sd] = null;
         }
         if (!held) {
-          // the swing keeps the governor's caps; the toe stays on or above the track
+          const kK = 'knee' + sd, kA = 'ankle' + sd, kT = 'toe' + sd;
+          const relT = (q: Vec): Vec => ({ x: q.x - H.x, y: q.y - H.y });
+          const prevK = { x: Math.cos(prev.ang[kth]) * L.thigh, y: Math.sin(prev.ang[kth]) * L.thigh };
+          const prevA = { x: prevK.x + Math.cos(prev.ang[ksh]) * L.shin, y: prevK.y + Math.sin(prev.ang[ksh]) * L.shin };
+          const prevT = { x: prevA.x + Math.cos(prev.ang[kft]) * L.foot, y: prevA.y + Math.sin(prev.ang[kft]) * L.foot };
+          const chase = (q: Vec, w: Vec, cap: number): Vec => {
+            const dx = w.x - q.x, dy = w.y - q.y, d = Math.hypot(dx, dy);
+            if (d <= cap || d < 1e-9) return { x: w.x, y: w.y };
+            return { x: q.x + (dx / d) * cap, y: q.y + (dy / d) * cap };
+          };
+          const capC = 0.095;
+          // near the plant the knee target is the stance solve to the foot
+          // target's ball (the sim's own raw swing knee jumps 16 cm at the
+          // plant tick; the stance solve is where the knee will be)
+          const a0S = tgt.ang ?? 0;
+          const WS = { x: tgt.x + L.foot * Math.cos(a0S), y: Math.max(SHOE_SOLE, tgt.y + L.foot * Math.sin(a0S)) };
+          const intTS = wrapPi(targetAng[kft] - targetAng[ksh]);
+          const pIntS = wrapPi(prev.ang[kft] - prev.ang[ksh]);
+          const betaS = pIntS + Math.max(-capA, Math.min(capA, wrapPi(intTS - pIntS)));
+          const aEffS = Math.hypot(L.shin + L.foot * Math.cos(betaS), L.foot * Math.sin(betaS));
+          const ikS = ik2(H, WS, L.thigh, aEffS, { x: Math.cos(prev.ang[kth]), y: Math.sin(prev.ang[kth]) });
+          const nearS = tgt.y < 0.18;
+          const deltaS = Math.atan2(L.foot * Math.sin(betaS), L.shin + L.foot * Math.cos(betaS));
+          const shKS = Math.atan2(WS.y - ikS.mid.y, WS.x - ikS.mid.x) - deltaS;
+          const aTgtS = nearS ? { x: ikS.mid.x + L.shin * Math.cos(shKS), y: ikS.mid.y + L.shin * Math.sin(shKS) } : j[kA];
+          const kTgtS = nearS ? ikS.mid : j[kK];
+          const tTgtS = nearS ? WS : j[kT];
+          const nK = chase(prevK, relT(kTgtS), capC);
+          const nA = chase(prevA, relT(aTgtS), capC);
+          const nT = chase(prevT, relT(tTgtS), 0.094);
+          const thS = Math.atan2(nK.y, nK.x);
+          const Kxs = { x: Math.cos(thS) * L.thigh, y: Math.sin(thS) * L.thigh };
+          const shR = Math.atan2(nA.y - Kxs.y, nA.x - Kxs.x);
+          // the realized ankle keeps its rel step at or under 0.090 m: the
+          // shin turns about the knee on a 0.44 m arc from the last ankle
+          const pAnk = { x: prevK.x + Math.cos(prev.ang[ksh]) * L.shin, y: prevK.y + Math.sin(prev.ang[ksh]) * L.shin };
+          const rA = Math.hypot(pAnk.x - Kxs.x, pAnk.y - Kxs.y) || 1e-6;
+          const cA = (rA * rA + L.shin * L.shin - 0.097 * 0.097) / (2 * rA * L.shin);
+          const dA2 = Math.acos(Math.max(-1, Math.min(1, cA)));
+          const aA = Math.atan2(pAnk.y - Kxs.y, pAnk.x - Kxs.x);
+          const shS = aA + Math.max(-dA2, Math.min(dA2, wrapPi(shR - aA)));
+          const Axs = { x: Kxs.x + Math.cos(shS) * L.shin, y: Kxs.y + Math.sin(shS) * L.shin };
+          const ftRaw = Math.atan2(nT.y - Axs.y, nT.x - Axs.x);
+          const pIntC = wrapPi(prev.ang[kft] - prev.ang[ksh]);
+          const tIntC = wrapPi(ftRaw - shS);
+          const ftC = shS + pIntC + Math.max(-capA, Math.min(capA, wrapPi(tIntC - pIntC)));
+          // the realized toe keeps its rel step at or under 0.114 m
+          const rT = Math.hypot(prevT.x - Axs.x, prevT.y - Axs.y) || 1e-6;
+          const cT = (rT * rT + L.foot * L.foot - 0.116 * 0.116) / (2 * rT * L.foot);
+          const dT2 = Math.acos(Math.max(-1, Math.min(1, cT)));
+          const aT2 = Math.atan2(prevT.y - Axs.y, prevT.x - Axs.x);
+          const ftS = aT2 + Math.max(-dT2, Math.min(dT2, wrapPi(ftC - aT2)));
+          ang[kth] = thS; ang[ksh] = shS; ang[kft] = ftS;
+          vel[kth] = wrapPi(thS - prev.ang[kth]); vel[ksh] = wrapPi(shS - prev.ang[ksh]); vel[kft] = wrapPi(ftS - prev.ang[kft]);
           const kn = { x: H.x + Math.cos(ang[kth]) * L.thigh, y: H.y + Math.sin(ang[kth]) * L.thigh };
           const an = { x: kn.x + Math.cos(ang[ksh]) * L.shin, y: kn.y + Math.sin(ang[ksh]) * L.shin };
+          runKn[sd] = kn;
           const toeY = an.y + Math.sin(ang[kft]) * L.foot;
           // a swinging foot keeps its toe 3.5 cm clear of the track: runcheck's
           // drawn contact groups every frame with the sole within 2 cm, and a
