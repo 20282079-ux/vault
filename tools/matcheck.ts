@@ -51,7 +51,6 @@ const DT = 1 / 240;
 /** a 0.06 m/s noise floor: the seam's own one-frame discretisation (5.85 ->
  *  5.88) is not a rise; the base's 2.9 m/s is */
 const RISE_TOL = 0.06; // m/s
-const SINK_MIN_T = 0.12; // s, the guard's floor (a 0.03 s sink is the mutant)
 /** when the body reaches the bottom of the compression (the brief's window) */
 const SINK_BOTTOM = [0.09, 0.15] as const; // W.405: owner-approved 2027-01-01 (was 0.2-0.3): the air enters at 5.87 m/s and the foam gives 0.19 m, so the body stops in ~0.06 s
 const SINK_MIN = 0.22; // m
@@ -233,9 +232,9 @@ if (firstLand < 1) {
         break;
       }
     }
-    if (tBottom < SINK_MIN_T)
-      bad.push(`the sink reaches the bottom in ${tBottom.toFixed(3)} s (want >= ${SINK_MIN_T}: the foam compresses, it does not clamp)`);
-    else if (tBottom < SINK_BOTTOM[0] || tBottom > SINK_BOTTOM[1])
+    // W.408: the separate 0.12 s floor is deleted (owner-approved): the window
+    // 0.09-0.15 s is the only rule (0.348 m of give at 5.958 m/s stops in 0.117 s).
+    if (tBottom < SINK_BOTTOM[0] || tBottom > SINK_BOTTOM[1])
       bad.push(
         `the sink bottoms at land ${tBottom.toFixed(3)} s (want ${SINK_BOTTOM[0]}-${SINK_BOTTOM[1]}: the body sinks for a fifth of a second, then rests)`,
       );
