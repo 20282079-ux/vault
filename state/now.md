@@ -8,6 +8,11 @@
 - Strips (viewed): `audit/w399_before/run_4.90.png` vs `audit/w399_after/run_4.90.png`; `audit/w399_before/run_swing_side.png` vs `audit/w399_after/run_swing_side.png` (every 60 Hz frame f264-285, close side view). After: the swing leg drives forward earlier, the swing shoe comes down flat under the hip at the plant; before: the leg swings forward late and the shoe sits behind/toe-down at the plant. A 120 Hz strip is not distinct: the drawn rig is a 60 Hz lattice (cadence-independent), so 120 Hz rows repeat each drawn pose; the side strip is every drawn frame.
 - PUBLISHED as W.399: main+w120 `8584dfc`, gh-pages `a2773c4` (worktree), live bundle `index-CQjKCuNR.js` (curl HTTP 200). Key deleted, not committed.
 
+## W.427 (2027-01-01) on live build f60a880 — verification started, no code change
+- Full 69-gate run STARTED on the live build (f60a880): OUTDIR=tmp/gres/LIVE69, background log tmp/LIVE69.log; at report time 22/69 files done (through drawnheadarm, alphabetical), posecheck/w178glitch NOT yet reached. rc.txt + per-tool txt in tmp/gres/LIVE69.
+- tmp/pelvis_probe.ts written (pairs readLand(4)/readLand(1) per bar) but its output (tmp/pelvis_live.txt) looks unreliable: 240 Hz rows report 100% drops at 0.021 and 15.8 m/s land max (duplicated rows / wrong row pairing suspected); needs rework before its numbers can be trusted (do not quote it).
+- No source change; main = w120 = wland = f60a880 (+ this state commit on main), live bundle still index-CfnuV6dy.js.
+
 ## SHIPPED 2027-01-01 — landing W.426 live: index-CfnuV6dy.js
 - main = w120 = wland = f60a880; gh-pages commit 33ce66d; live bundle index-CfnuV6dy.js (curl cache-buster verified).
 - PASS at publish: landelbow, landsteps (hands 0.094/0.094, feet 0.066/0.067, worst joint 6.55 elbowF 0.317), landknee, catchshape; matcheck depth 300 = dent 299, bottom 0.112 s, rise 0.00; rest knees PASS; near hand 0.45-0.55 PASS.
