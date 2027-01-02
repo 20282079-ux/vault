@@ -2892,6 +2892,8 @@ function drawLimit(j: Record<string, Vec>, f: Frame, drawn: boolean): void {
 // BARE table (!prevArms): the base 869982e37 bare air arm targets, row for row.
 // They are the poses bargap / barplace / apexcheck / formcheck / airhand /
 // tuckcheck read; they pass every bar-plane and reach check on the base.
+/** W.480: drawn air frames used to ramp the near arm out of the last pole pose. */
+const SEAM_ARM_RAMP_FRAMES = 10;
 const W291_RN = [0.5980, 0.5980, 0.5920, 0.5860, 0.5800, 0.5820, 0.5840, 0.5845, 0.5845, 0.5840, 0.5820, 0.5780, 0.5730, 0.5670, 0.5600, 0.5520, 0.5440, 0.5370, 0.5370, 0.5420, 0.5470, 0.5516, 0.5565, 0.5629, 0.5716, 0.5728, 0.5753, 0.5771, 0.5779, 0.5772, 0.5746, 0.5748, 0.5728, 0.5689, 0.5634, 0.5569, 0.5503, 0.5441, 0.5464, 0.5577, 0.5710, 0.5596, 0.5502, 0.5500, 0.5580, 0.5670, 0.5770, 0.5840, 0.5880, 0.5860, 0.5790, 0.5690, 0.5580, 0.5500, 0.5480, 0.5520, 0.5600, 0.5680, 0.5760, 0.5820, 0.5870, 0.5910, 0.5940, 0.5960];
 const W291_PN = [-155.11, -154.88, -153.34, -152.76, -155.53, -156.13, -150.13, -141.13, -131.63, -122.13, -112.63, -103.13, -93.63, -84.13, -74.63, -65.13, -55.63, -46.13, -36.63, -27.13, -17.63, -8.13, 1.37, 10.87, 20.37, 26.87, 30.37, 30.87, 31.04, 33.65, 35.77, 37.98, 40.18, 42.38, 44.58, 46.78, 48.98, 51.18, 53.38, 54.46, 57.52, 62.33, 68.63, 76.17, 84.70, 93.98, 103.76, 113.79, 123.82, 133.60, 142.88, 151.41, 158.95, 165.25, 170.06, 173.12, 174.20, 175.00, 175.60, 176.00, 176.40, 176.70, 176.90, 177.00];
 const W291_RF = [0.5980, 0.5980, 0.5880, 0.5800, 0.5750, 0.5700, 0.5650, 0.5600, 0.5650, 0.5690, 0.5800, 0.5700, 0.5600, 0.5500, 0.5400, 0.5300, 0.5200, 0.5100, 0.5000, 0.4900, 0.4800, 0.4700, 0.4600, 0.4500, 0.4400, 0.4525, 0.4650, 0.4775, 0.4900, 0.5025, 0.5150, 0.5175, 0.5200, 0.5225, 0.5250, 0.5275, 0.5300, 0.5240, 0.5190, 0.5160, 0.5150, 0.5160, 0.5200, 0.5250, 0.5310, 0.5370, 0.5420, 0.5450, 0.5480, 0.5510, 0.5540, 0.5570, 0.5590, 0.5610, 0.5630, 0.5650, 0.5660, 0.5640, 0.5620, 0.5595, 0.5570, 0.5545, 0.5530, 0.5517];
@@ -9422,6 +9424,76 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
       }
     }
   }
+  // W.480: the drawn pole->air near-arm seam. On the tall bars the last pole
+  // near elbow is near straight, while the first air pose is folded; ramp the
+  // near arm out of the last pole angles into the normal air pose over the
+  // first SEAM_ARM_RAMP_FRAMES air frames, keeping both bone lengths exact.
+  if (f.stage === 'air' && C.BAR_H >= 5.2 && (base.arms as { seam?: { stage?: string; pose?: Record<string, Vec> } } | undefined)?.seam?.stage === 'pole') {
+    const kf = (f.phaseTime - 0.009) / (1.6 / 60);
+    if (kf < SEAM_ARM_RAMP_FRAMES) {
+      const sp = (base.arms as { seam?: { stage?: string; pose?: Record<string, Vec> } }).seam?.pose;
+      const sS = sp?.shoulderN, sE = sp?.elbowN, sH = sp?.handN;
+      if (sS && sE && sH) {
+        const poleU = Math.atan2(sE.y - sS.y, sE.x - sS.x);
+        const poleF = Math.atan2(sH.y - sE.y, sH.x - sE.x);
+        const wrapDeg = (a: number): number => { while (a > 180) a -= 360; while (a < -180) a += 360; return a; };
+        const aN = wrapDeg((Math.atan2(sH.y - sS.y, sH.x - sS.x) * 180) / Math.PI - W291_PN[0]);
+        const dN = Math.abs(aN) > 5 ? aN - 2.0 : 0;
+        const ph0 = ((W291_PN[0] + dN) * Math.PI) / 180;
+        const uu = L.upperArm, ff = L.foreArm;
+        const r0 = Math.max(Math.abs(uu - ff) + 0.004, Math.min(uu + ff - 0.004, W291_RN[0]));
+        const a0 = Math.acos(Math.max(-1, Math.min(1, (uu * uu + r0 * r0 - ff * ff) / (2 * uu * r0))));
+        const tu0 = ph0 + a0;
+        const e0 = { x: Math.cos(tu0) * uu, y: Math.sin(tu0) * uu };
+        const h0 = { x: Math.cos(ph0) * r0, y: Math.sin(ph0) * r0 };
+        const f0 = Math.atan2(h0.y - e0.y, h0.x - e0.x);
+        const deltaInt = Math.abs(Math.abs(wrapPi(poleF - poleU)) - Math.abs(wrapPi(f0 - tu0)));
+        if (deltaInt > (12 * Math.PI) / 180) {
+          const t = Math.max(0, kf) / SEAM_ARM_RAMP_FRAMES;
+          const S = jD.shoulderN, E = jD.elbowN, H = jD.handN;
+          const curU = Math.atan2(E.y - S.y, E.x - S.x);
+          const curF = Math.atan2(H.y - E.y, H.x - E.x);
+          const ub = poleU + wrapPi(curU - poleU) * t;
+          const fb = poleF + wrapPi(curF - poleF) * t;
+          const E2 = { x: S.x + Math.cos(ub) * uu, y: S.y + Math.sin(ub) * uu };
+          jD.elbowN = E2;
+          jD.handN = { x: E2.x + Math.cos(fb) * ff, y: E2.y + Math.sin(fb) * ff };
+          // Keep the ramped near arm clear of the head: rotate the whole arm
+          // about its shoulder by the smallest angle that reaches 0.062 m.
+          const P = jD.head;
+          const segD = (a: Vec, b: Vec): number => {
+            const abx = b.x - a.x, aby = b.y - a.y, l2 = abx * abx + aby * aby || 1e-12;
+            const u = Math.max(0, Math.min(1, ((P.x - a.x) * abx + (P.y - a.y) * aby) / l2));
+            return Math.hypot(P.x - (a.x + abx * u), P.y - (a.y + aby * u));
+          };
+          const clrAtDeg = (deg: number): number => {
+            const th = (deg * Math.PI) / 180, c = Math.cos(th), sn = Math.sin(th);
+            const rot = (v: Vec): Vec => ({ x: S.x + (v.x - S.x) * c - (v.y - S.y) * sn, y: S.y + (v.x - S.x) * sn + (v.y - S.y) * c });
+            const e = rot(jD.elbowN), h = rot(jD.handN);
+            return Math.min(segD(S, e), segD(e, h), Math.hypot(P.x - e.x, P.y - e.y));
+          };
+          if (clrAtDeg(0) < 0.06 - 1e-9) {
+            let pick = 0;
+            for (const sg of [1, -1]) {
+              for (let a = 0.05; a <= 18 + 1e-9; a += 0.05) {
+                if (clrAtDeg(sg * a) >= 0.062 - 1e-9) {
+                  if (pick === 0 || Math.abs(a) < Math.abs(pick)) pick = sg * a;
+                  break;
+                }
+              }
+            }
+            if (pick !== 0) {
+              const th = (pick * Math.PI) / 180, c = Math.cos(th), sn = Math.sin(th);
+              const rot = (v: Vec): Vec => ({ x: S.x + (v.x - S.x) * c - (v.y - S.y) * sn, y: S.y + (v.x - S.x) * sn + (v.y - S.y) * c });
+              jD.elbowN = rot(jD.elbowN);
+              jD.handN = rot(jD.handN);
+            }
+          }
+        }
+      }
+    }
+  }
+
   const rigOut: Rig = {
     j: jD,
     jBase,
