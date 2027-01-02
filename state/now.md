@@ -64,3 +64,8 @@
 - Strips: audit/w472/strip_460.png, strip_490.png, strip_550.png, strip_600.png (W.464 left, current right, full figure, gate-named frames). Table audit/w472/SUITE_W480.md.
 - Live verified with cache-buster: https://20282079-ux.github.io/vault/ returns 200, bundle index-BYhwln32.js 200 (364233 bytes), browser console empty, no failed resources, canvas loaded. Push key deleted. gh-pages commit 7e03abe.
 - Remaining visible issue: bar 4.90 early air far/near forearm overlaps head (17 visible frames, limit 16); later landing near arm sits higher than W.464 (new settle pose).
+
+## W.480 follow-up (2027-01-02): bar 4.90 16 -> 13, total 53 -> 43
+- Cause of 16 -> 17 on 4.90 was d20f0a1 (the air side-hold guard changed the far elbow path late in air: f369/f370). Fix in src/rig.ts: air hand steering around the head with chord side kept, solver air upper-arm cap 13 -> 11 deg/frame, per-frame guard step <= 12.7 deg and hip-relative hand step <= 0.112 m. Gap post-guard kept >= 0.32 (mid) / 0.31 (late) and 0.38 pre-gap.
+- drawnheadarm: 4.60 5, 4.90 13, 5.50 11, 6.00 14 = 43 visible (limits 12/16/14/20). Early 4.90 forearm overlap max 0.125 -> 0.062 m (clearly less; not fully gone).
+- motioncheck 0; landsteps, letgoarm, airlegcheck, airshape, seamcheck, catchshape, landelbow PASS; w178glitch 473 <= 550; solver-off identity vs W.464 0 diffs on 1808 frames. Full 53-gate table audit/w472/SUITE_W480.md; strips regenerated.
