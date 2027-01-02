@@ -1082,6 +1082,8 @@ void peekPoleChestDir;
 // W.384: the drawn near elbow clamp's one carried value (see the W.291 air arms block).
 let armNElbowLim: { tick: number; b: number; clamped: number } | null = null;
 const ARM_ELBOW_RATE = (5.9 * Math.PI) / 180;
+/** W.480: drawn run elbow interior rate (degrees): below the 6 deg glitch line. */
+const RUN_ELBOW_INTERIOR_RATE = (5.9 * Math.PI) / 180;
 /** W.480: late-pole drawn leg joint targets (knee near, ankle near, knee far,
  *  ankle far, degrees) at tick 335, easing to the release at tick 351. The
  *  linear ramp keeps every 60 Hz joint step under 5.4 deg (glitch line 6). */
@@ -8404,7 +8406,7 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
         continue;
       }
       const cap = (f.stage === 'air' ? 11 : 8.8) * D2R;
-      const capE = 9 * D2R;
+      const capE = f.stage === 'run' ? RUN_ELBOW_INTERIOR_RATE : 9 * D2R;
       const hbG = f.stage === 'pole' ? Math.min(hb, 0.085) : hb;
       // W.480: the upper-arm step is the offset stance (the arm follows the base arm
       // angle automatically) plus the part of the needed rotation r that fits in the
