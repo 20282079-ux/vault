@@ -1437,3 +1437,6 @@ src/rig.ts (uJ=1, W.425 join ease off), src/landpose.ts (HXN/HYN rows 1-3; far a
 
 ## W.480 follow-up
 - d20f0a1 moved 4.90 drawnheadarm 16 -> 17 (late far elbow side -1 path f369/f370). Added air hand head-steering guard + air cap 11 deg/frame; counts 5/13/11/14 = 43 total. motioncheck 0, required gates PASS, identity 0 diffs / 1808 frames, w178glitch 473.
+
+## W.480 far-arm head-circle fix
+- Added handtrace --head dump; far clearance all air ticks now >0 on all four bars (worst +0.0002 m 4.60 tick9, +0.0042 others). drawnheadarm 7/16/14/11=48. motioncheck 0, required gates PASS, w178glitch 525, identity 0 diffs. Suite + strips updated.

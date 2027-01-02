@@ -5,7 +5,7 @@
 import { readLand } from './landread';
 import { C } from '../src/sim';
 const BARS = [4.6, 4.9, 5.5, 6.0];
-if (!process.argv.includes('--motion')) {
+if (!process.argv.includes('--motion') && !process.argv.includes('--head')) {
 console.log(' bar   frame  stage  phase    handF.x   handF.y   step    source');
 for (const bar of BARS) {
   C.BAR_H = bar;
@@ -22,6 +22,93 @@ for (const bar of BARS) {
     prevPrint = r.j.handF;
   }
 }
+}
+
+
+// `npx tsx tools/handtrace.ts --head`: every drawn air tick on all four bars,
+// with the signed clearance of the far upper arm, the far elbow and the far
+// forearm against the drawn head circle (L.headR = 0.169 m) and the writing
+// source of each far-arm joint. Negative = inside the circle.
+if (process.argv.includes('--head')) {
+  const { createCanvas } = await import('@napi-rs/canvas');
+  const { Renderer } = await import('../src/render');
+  const { resetDrawLimit } = await import('../src/rig');
+  const { C, VaultSim } = await import('../src/sim');
+  const HEAD_R = 0.169;
+  const W = 840, H = 760;
+  (globalThis as any).window = { devicePixelRatio: 1, innerWidth: W, innerHeight: H, addEventListener() {}, removeEventListener() {} };
+  const extras = { rings: [], trail: [], flash: 0, resultFade: 0, intro: 0, slow: 0 } as any;
+  console.log(`head circle radius ${HEAD_R.toFixed(4)} m; clearance = distance - circle radius (negative = inside)`);
+  console.log(' bar   tick  frame  part      clearance   shoulderFSource  elbowFSource  handFSource');
+  type Rec = { bar: number; tick: number; frame: number; up: number; elb: number; fore: number; nup: number; nelb: number; nfore: number; sh: number; ss: string; es: string; hs: string };
+  const recs: Rec[] = [];
+  for (const bar of [4.6, 4.9, 5.5, 6.0]) {
+    C.BAR_H = bar;
+    resetDrawLimit();
+    const canvas = createCanvas(W, H);
+    const rend = new Renderer(canvas as any) as any;
+    rend.W = W; rend.H = H; rend.dpr = 1;
+    const sim = new VaultSim() as any;
+    sim.reset(); sim.runQ = 1; sim.plantQ = 1;
+    let swung = false, turned = false, k = 0, frame = 0, tick = 0;
+    const segPen = (p: any, a: any, b: any): number => {
+      const abx = b.x - a.x, aby = b.y - a.y;
+      const l2 = abx * abx + aby * aby || 1e-12;
+      const u = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / l2));
+      const d = Math.hypot(p.x - (a.x + abx * u), p.y - (a.y + aby * u));
+      return HEAD_R - d;
+    };
+    while (sim.time < 18) {
+      if (sim.stage === 'pole') {
+        if (!swung && sim.stageTime >= C.SWING_IDEAL) { swung = true; sim.swing(); }
+        if (!turned && sim.stageTime >= C.TURN_IDEAL) { turned = true; sim.turn(); }
+      }
+      sim.step(1 / 240); k++;
+      if (sim.stage === 'done') break;
+      if (k % 4 !== 0) continue;
+      const f = sim.frame();
+      const pg = { x: f.root.x, y: f.root.y + 0.25 };
+      rend.draw(f, { x: pg.x - 0.02, y: pg.y + 0.05, scale: H / 2.05, shake: 0 }, extras);
+      const j = rend.drawnJoints ?? rend.prevJoints;
+      if (f.stage === 'air') {
+        const up = -segPen(j.head, j.shoulderF, j.elbowF);
+        const elb = Math.hypot(j.elbowF.x - j.head.x, j.elbowF.y - j.head.y) - HEAD_R;
+        const fore = -segPen(j.head, j.elbowF, j.handF);
+        const nup = -segPen(j.head, j.shoulderN, j.elbowN);
+        const nelb = Math.hypot(j.elbowN.x - j.head.x, j.elbowN.y - j.head.y) - HEAD_R;
+        const nfore = -segPen(j.head, j.elbowN, j.handN);
+        const sh = Math.hypot(j.shoulderF.x - j.head.x, j.shoulderF.y - j.head.y) - HEAD_R;
+        const r: Rec = { bar, tick, frame, up, elb, fore, nup, nelb, nfore, sh,
+          ss: String(j.shoulderFSource ?? '?'), es: String(j.elbowFSource ?? '?'), hs: String(j.handFSource ?? '?') };
+        recs.push(r);
+        const p = (v: number) => v.toFixed(3).padStart(7);
+        console.log(` ${bar.toFixed(2)} ${String(tick).padStart(5)} ${String(frame).padStart(6)}  upF ${p(up)}  elbF ${p(elb)}  foreF ${p(fore)}   ${r.ss}  ${r.es}  ${r.hs}`);
+        tick++;
+      }
+      if (f.stage === 'land' && f.phaseTime > 0.51) break;
+      frame++;
+    }
+  }
+  const flat = recs.flatMap((r) => [
+    { bar: r.bar, tick: r.tick, part: 'upperF', c: r.up, ss: r.ss, es: r.es, hs: r.hs },
+    { bar: r.bar, tick: r.tick, part: 'elbowF', c: r.elb, ss: r.ss, es: r.es, hs: r.hs },
+    { bar: r.bar, tick: r.tick, part: 'foreF', c: r.fore, ss: r.ss, es: r.es, hs: r.hs },
+  ]).sort((a, b) => a.c - b.c);
+  console.log(`\nWORST 10 AIR TICKS (bar, tick, part, signed clearance, sources)`);
+  for (const r of flat.slice(0, 10)) console.log(`  bar ${r.bar.toFixed(2)}  tick ${String(r.tick).padStart(4)}  ${r.part.padEnd(6)}  ${r.c.toFixed(4).padStart(8)}  sh=${r.ss} el=${r.es} hand=${r.hs}`);
+  console.log('\nWORST PER BAR (air ticks):');
+  for (const bar of [4.6, 4.9, 5.5, 6.0]) {
+    const mine = flat.filter((x) => x.bar === bar);
+    const w = mine[0];
+    const nIn = new Set(mine.filter((x) => x.c < 0).map((x) => x.tick)).size;
+    const rr = recs.filter((r) => r.bar === bar);
+    const nw = Math.min(...rr.flatMap((r) => [r.nup, r.nelb, r.nfore]));
+    const allIn = rr.filter((r) => Math.min(r.up, r.elb, r.fore) < 0 || Math.min(r.nup, r.nelb, r.nfore) < 0).length;
+    const shMin = Math.min(...rr.map((r) => r.sh));
+    console.log(`  bar ${bar.toFixed(2)}: far worst ${w.c.toFixed(4)} m ${w.part} at tick ${w.tick}; far-inside ticks ${nIn} / ${rr.length}; near worst ${nw.toFixed(4)}; any-arm-inside ticks ${allIn} / ${rr.length}; shoulderF-head min ${shMin.toFixed(4)}`);
+    for (const r of rr) if (Math.min(r.nup, r.nelb, r.nfore) < 0) console.log(`    near-inside tick ${r.tick} frame ${r.frame}: upN ${r.nup.toFixed(3)} elbN ${r.nelb.toFixed(3)} foreN ${r.nfore.toFixed(3)}`);
+  }
+  process.exit(0);
 }
 
 // `npx tsx tools/handtrace.ts --motion`: dump the frames around the motioncheck
