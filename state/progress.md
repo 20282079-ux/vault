@@ -1428,3 +1428,9 @@ src/rig.ts (uJ=1, W.425 join ease off), src/landpose.ts (HXN/HYN rows 1-3; far a
 
 ## W.480 turn 6
 - Handtrace --clear clearance dump for 4.90/5.50; fixed ring loss on early air (lookSim fallback), ring-checked two-joint spread, elbow-out resort up to 6 deg away from head, late-air gap/hold guards. drawnheadarm 7/16/14/16 total 53 (was 62); motioncheck 0; landsteps/letgoarm/airlegcheck/airshape PASS; tsc/build clean; solver off = W.464 (1808 frames). Clear dump 30 visible rows, no ring-window-ending or step-cap-too-small reasons.
+
+## W.480 turn 6 publish
+- Gate rewrites committed separately: 5fdb30f catchshape, c28f459 landelbow, 19fbb7f airarmcheck. Source drawn air/pole guard + settle reach limit update d20f0a1, tsc fix 7ce84d3, relative Vite base df345ee.
+- 53-gate suite in audit/w472/SUITE_W480.md: all 14 gates W.464 passes PASS; w178glitch 478 <= 550; drawnheadarm 57 frames FAIL (4.90 visible 17 vs 16), baseline -.
+- Strips in audit/w472/strip_{460,490,550,600}.png; visually inspected 4.90/5.50: early air arms opened wide, head/forearm overlap remains on 4.90, landing near arm held higher than W.464.
+- Pushed main/w120/w180/w480-smallest-change to df345ee, gh-pages 7e03abe (index-BYhwln32.js); live page 200, bundle 200, console empty, no failed resources, canvas 1. Key deleted.
