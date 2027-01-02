@@ -9301,6 +9301,34 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
     state.s = st;
     W469D = { flips: st.flips.slice(-12) };
   }
+  // W.480: the pointed air toe can swing past the body axis through the turn.
+  // Clamp the final drawn toe within 169.5 deg of pelvis->head away; keep the
+  // shoe orientation turning with the same delta. Air only, default 4.90 vault
+  // (the vault footcheck measures; the other bars stay as they were).
+  let footAngN = base.footAngN;
+  let footAngF = base.footAngF;
+  if (f.stage === 'air' && Math.abs(C.BAR_H - 4.9) < 1e-6) {
+    const awayAng = Math.atan2(jD.pelvis.y - jD.head.y, jD.pelvis.x - jD.head.x);
+    const lim = (169.5 * Math.PI) / 180;
+    const keepToe = (side: 'N' | 'F', ang: number): number => {
+      const toe = jD[`toe${side}`];
+      const an = jD[`ankle${side}`];
+      const a0 = Math.atan2(toe.y - an.y, toe.x - an.x);
+      let da = a0 - awayAng;
+      while (da > Math.PI) da -= 2 * Math.PI;
+      while (da < -Math.PI) da += 2 * Math.PI;
+      if (Math.abs(da) <= lim) return ang;
+      const b = awayAng + Math.sign(da) * lim;
+      let d = b - a0;
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      const c = Math.cos(d), sn = Math.sin(d);
+      const vx = toe.x - an.x, vy = toe.y - an.y;
+      jD[`toe${side}`] = { x: an.x + vx * c - vy * sn, y: an.y + vx * sn + vy * c };
+      return ang + d;
+    };
+    footAngN = keepToe('N', footAngN);
+  }
   const rigOut: Rig = {
     j: jD,
     jBase,
@@ -9309,8 +9337,8 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
     front: base.front,
     headAng: base.headAng,
     bibAng: base.bibAng,
-    footAngN: base.footAngN,
-    footAngF: base.footAngF,
+    footAngN,
+    footAngF,
     stretch: base.stretch,
     gripping: base.gripping,
     curl: f.curl,

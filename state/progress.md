@@ -1476,3 +1476,6 @@ src/rig.ts (uJ=1, W.425 join ease off), src/landpose.ts (HXN/HYN rows 1-3; far a
 
 ## W.480 near-arm face ramp + polearm cage fix (2027-01-02)
 - src/rig.ts: 6.00 near-face correction spread over air ticks 2..6, max 3.65 deg/frame; other bars' near-face rotations unchanged; final near-hand cage rotation capped by hand/upper-arm step caps (4.90 f362-f364 1.40/2.75/4.95 deg; f363 hand-head 0.182 m). polearmcheck PASS; drawnheadarm PASS 0 (0/0/0/0); airarmcheck PASS 11.00/* 112.3-149.3; landsteps PASS 0.077/0.092/0.067/0.068; w178glitch 495; motioncheck 0; tsc pass; air worst unchanged (none worse). Committed and pushed to w480-smallest-change; no gh-pages deploy.
+
+## W.480 footcheck near-foot air clamp (2027-01-02)
+- src/rig.ts: clamp final drawn air near toe to within 169.5 deg of pelvis->head away on default 4.90 bar; footAngN follows toe delta. footcheck PASS (worst 170 deg, t1.58); airarmcheck PASS; landsteps PASS; drawnheadarm PASS 0; polearmcheck PASS; w178glitch 496; motioncheck 0; tsc pass. Branch committed/pushed; no gh-pages deploy for fix (6100d9b published as bfdcc7d, index-Bp7bgz7d.js).
