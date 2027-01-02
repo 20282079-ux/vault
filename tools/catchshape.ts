@@ -6,7 +6,7 @@
 // foam near the body the gap cannot exceed ~0.17 m, and a real vaulter's arms
 // go out to the SIDES, which a side view draws along the body. The fact was
 // wrong, not the fix. The new facts are real and measurable:
-//   fwd        W.480: far hand -= -0.35 m forward of the shoulder plane
+//   fwd        W.480: far hand >= -0.37 m forward of the shoulder plane
 //              (the settle reach; old >= 0.40), land 0.10-0.45; W.268 near arm instead starts the early cross:
 //              near hand >= 0.02 m forward, land 0.10-0.15 (old near >= 0.40
 //              over 0.10-0.45 -> new >= 0.02 over 0.10-0.15; the near hand
@@ -154,7 +154,6 @@ const facts = (rows: R[]): Facts => {
       const prev = mat[mat.indexOf(r) - 1];
       if (prev && r.t >= NEAR_BEND_FROM - 1e-9) {
         const pn = interior(prev.j.shoulderN, prev.j.elbowN, prev.j.handN);
-        const pf = interior(prev.j.shoulderF, prev.j.elbowF, prev.j.handF);
         if (n < pn - 0.25) out.bend.push(`the near bend DECREASES ${pn.toFixed(1)} -> ${n.toFixed(1)} deg at land ${r.t.toFixed(2)}`);
       }
     }
