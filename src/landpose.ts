@@ -369,7 +369,7 @@ export function freeTriple50(seam: LandSeam, pad?: (x: number, cx: number) => nu
 
 /** buildRig calls this on every air frame. The x of each contact and the pad
  *  function are measured here, not typed. */
-export function noteAirLandSeam(j: LandJoints, root: Vec, up: Vec, padAt: (x: number, cx: number) => number, atTime?: number): void {
+export function noteAirLandSeam(j: LandJoints, root: Vec, up: Vec, padAt: (x: number, cx: number) => number, atTime?: number, seatLow?: { x: number; y: number }): void {
   // W.274 join (G): SEAT THE SEAM ON THE FOAM. The air's contact-frame pose has
   // its lowest joint (hipN) 0.145 m above the pad's top, so the first land
   // frame was drawn 0.14 m above the foam and dropped onto it over the next
@@ -386,7 +386,7 @@ export function noteAirLandSeam(j: LandJoints, root: Vec, up: Vec, padAt: (x: nu
   const SEAM_SEAT = 0.10;
   const rawJoints = {} as LandJoints;
   for (const k of Object.keys(j) as (keyof LandJoints)[]) rawJoints[k] = { x: j[k].x, y: j[k].y };
-  const drop = Math.max(0, lowY - (padAt(lowX, root.x) + SEAM_SEAT));
+  const drop = Math.max(0, (seatLow ? seatLow.y : lowY) - (padAt(seatLow ? seatLow.x : lowX, root.x) + SEAM_SEAT));
   if (drop > 0) {
     for (const k of Object.keys(j) as (keyof LandJoints)[]) j[k] = { x: j[k].x, y: j[k].y - drop };
   }

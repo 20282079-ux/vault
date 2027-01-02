@@ -5284,6 +5284,7 @@ export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Ve
   // the live joints object below is refreshed to the final pre-guard pose
   // before buildRig returns, exactly like the baseline's shared reference.
   let regAir: Record<string, Vec> | null = null;
+  let w480SeatLow: { x: number; y: number } | null = null;
   // W.282: the stateless (contact-frame) seam keeps the arm pose it was tuned
   // with; the seam note itself runs after the contact knee bend below, so the
   // seam carries the bent-knee legs with the hip and ankle where the solve put
@@ -7074,6 +7075,28 @@ export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Ve
         joints.ankleF = rot(joints.ankleF);
         joints.toeF = rot(joints.toeF);
       }
+      // W.480: raise both legs late in the flight so the feet arrive above the
+      // hips at the contact (flightcheck). Rigid leg lift about each hip.
+      const kL = Math.max(0, Math.min(1, (f.phaseTime - 1.60) / 0.09));
+      const wL = kL * kL * (3 - 2 * kL);
+      if (wL > 0) {
+        let lx = 0, ly = Infinity;
+        for (const k of Object.keys(joints) as (keyof typeof joints)[]) {
+          const q = joints[k];
+          if (q && q.y < ly) { ly = q.y; lx = q.x; }
+        }
+        w480SeatLow = { x: lx, y: ly };
+        const ang = (-13 * Math.PI / 180) * wL;
+        const cs = Math.cos(ang), sn = Math.sin(ang);
+        const liftLeg = (hp: Vec, kn: Vec, an: Vec, toe: Vec) => {
+          const rot = (q: Vec): Vec => ({ x: hp.x + (q.x - hp.x) * cs - (q.y - hp.y) * sn, y: hp.y + (q.x - hp.x) * sn + (q.y - hp.y) * cs });
+          return { kn: rot(kn), an: rot(an), toe: rot(toe) };
+        };
+        const ln = liftLeg(joints.hipN, joints.kneeN, joints.ankleN, joints.toeN);
+        joints.kneeN = ln.kn; joints.ankleN = ln.an; joints.toeN = ln.toe;
+        const lf = liftLeg(joints.hipF, joints.kneeF, joints.ankleF, joints.toeF);
+        joints.kneeF = lf.kn; joints.ankleF = lf.an; joints.toeF = lf.toe;
+      }
     }
   }
   // W.291: the drawn air arms: long open arms from the release, wide through the
@@ -7383,7 +7406,7 @@ export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Ve
     for (const k of Object.keys(joints) as (keyof typeof joints)[]) fin[String(k)] = { x: joints[k].x, y: joints[k].y };
     if (!drawn && seamArm) for (const k of Object.keys(seamArm)) fin[k] = { x: seamArm[k].x, y: seamArm[k].y };
     pullNearArm(fin, f.phaseTime);
-    noteAirLandSeam(fin as unknown as typeof joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx), f.time);
+    noteAirLandSeam(fin as unknown as typeof joints, f.root, f.up, (x, cx) => foamTopAt(x, f.matDent, cx), f.time, w480SeatLow ?? undefined);
   }
   // W.240: the air legs are held inside their own interior-angle governor.
   // w277-c: BARE pole rows (no prevArms: the gates' buildRig(f) sample): the
