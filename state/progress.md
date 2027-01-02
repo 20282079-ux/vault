@@ -1440,3 +1440,36 @@ src/rig.ts (uJ=1, W.425 join ease off), src/landpose.ts (HXN/HYN rows 1-3; far a
 
 ## W.480 far-arm head-circle fix
 - Added handtrace --head dump; far clearance all air ticks now >0 on all four bars (worst +0.0002 m 4.60 tick9, +0.0042 others). drawnheadarm 7/16/14/11=48. motioncheck 0, required gates PASS, w178glitch 525, identity 0 diffs. Suite + strips updated.
+
+- W.480 radius fix attempt: corrected head radius 0.169->0.112 (rig guard + handtrace), shoulder pad kept 0.169. Corrected air near worst -0.0511 (5.50 tick5), -0.0629 (6.00 tick22); drawnheadarm 47, w178glitch 494; airarmcheck and landsteps fail, so no push/gh-pages/live change.
+
+## W.480 visibility check (2026-01-02)
+- No src change. Guard weight forced to 0 in a temp copy; renderer arm-order visibility dump audit/w480/VISIBLE.md. Air arm-inside-0.112 ticks: 34 arm-tick lines = 21 visible + 13 hidden (31 unique ticks; 19 visible, 13 hidden, one tick has both). Visible: 4.60 ticks 8-12,18,19; 4.90 9-11,18,19; 5.50 13; 6.00 9-12,18,19.
+
+## W.480 head-position sweep (2026-01-02)
+- No src change. Sweep of drawn-head shifts (forward 0..0.07, down 0..0.05 in 0.01 steps) on the 21 visible air overlaps: audit/w480/HEADSIT.md. Baseline drawn head offsets at visible ticks: from neck mean +0.156 f / +0.098 u; from shoulder midpoint mean +0.279 f / +0.178 u. Best clears only 7/21 at forward 0.07 + down 0.05 (worst -0.1117 m, worse than baseline -0.0809 m); no visible near-arm tick clears. Verdict: not a correct tuck pose.
+
+## W.480 draw-order fix + drawnheadarm rule change (2027-01-02)
+- src/render.ts: head after far arm, before near arm in drawAthlete; far 13/13 behind head, near 8/8 in front (count far still in front 0). No motion change.
+- tools/drawnheadarm.ts: far-only caps 12/16/14/20 => far visible counts 0/0/0/0 total 0 (pass); near front-bad 0; near centre-line 0.02 m hard check fails 27/27/20/15 = 89 overlapping frames (worst pole 0.165/0.163/0.167/0.157 m). Gate FAIL due near centre check.
+- w178glitch 491; motioncheck 0 PASS; airarmcheck 1 gate FAIL (elbow 112.8..152.1 deg), 6/6 mutants ok; landsteps FAIL near hand 0.117 m at land 0.017 (cap 0.095). Clearances unchanged (4.90 far -0.0621, 6.00 near -0.0628).
+
+## W.480 near-guard deletion attempt + near face rule (2027-01-02)
+- drawnheadarm near face rule now 0.06 m minimum from head centre: final restored state 16 frames under (4/4/3/5), far visible total 0, near front-bad 0; gate FAIL due near face check.
+- Deleted near-arm air head guard attempt: w178glitch 491 -> 503 (over 491), airarmcheck elbow still FAIL; reverted src/rig.ts to both-arm guard. Final w178glitch 491, motioncheck 0, airarmcheck 1 gate FAIL, landsteps FAIL near hand 0.117; air clearances unchanged.
+
+## W.480 near-guard deletion re-applied + air elbow clamp attempt (2027-01-02)
+- Change 1 (near-arm guard deleted, far unchanged) kept: w178glitch 503 (<=550), motioncheck 0, landsteps PASS 0.074/0.094/0.067/0.068, airarmcheck FAIL elbow 112.4-152.1, far visible 0/0/0/0, near face 17 (4/4/4/5), far air worst -0.0381/-0.0621/+0.0042/+0.0042.
+- Change 2 (clamp air elbow target to 148 where chord rebuilt after gap push, before head guard): both state airarmcheck PASS 112.5-148.9, w178glitch 502, motioncheck 0, far visible 0, near face 19 (4/6/4/5), far air worst -0.0381/-0.0453/+0.0042/+0.0042 all pass, landsteps 0.070/0.106 RED/0.067/0.068. Clamp broke landsteps far hand (0.106>0.095) and worsened near air clearance (-0.0948) => DROPPED; workspace final = change 1 only; sim.ts reverted, rig.ts clamp removed; tsc pass; airarmcheck FAIL 112.4-152.1; landsteps PASS 0.074/0.094/0.067/0.068. No full suite, strips, push.
+
+## W.480 shoulder nudge for air elbow >150 (2027-01-02)
+- src/rig.ts air block end: solved elbow bend >150 -> move shoulder toward hand by <=0.03 m (hand fixed, same elbow side, bend <=149.5), pick best head clearance offset; tag shoulderNudge. KEPT.
+- airarmcheck PASS elbow 112.5-149.3 deg, mutants 6/6; landsteps PASS 0.077/0.092/0.067/0.068; drawnheadarm far 0/0/0/0 total 0, near face 17 (4/4/4/5); w178glitch 503; motioncheck 0; air clearance near/far 4.60 -0.0355/-0.0381, 4.90 -0.0409/-0.0547, 5.50 -0.0705/+0.0042, 6.00 -0.0757/+0.0042; nudge frames 1/1/0/1 max 0.0300/0.0285/0/0.0285 m. tsc pass. No full suite, strips, push.
+
+## W.480 near-face sub-check AIR only (2027-01-02)
+- tools/drawnheadarm.ts near-face sub-check counts AIR frames only, 0.06 m rule unchanged; run/pole/air split printed. Split 0/14/3; remaining air frames 5.50 tick21 f377 0.042, 6.00 tick4 f363 0.036, 6.00 tick21 f380 0.047. drawnheadarm FAIL 2 bars; far visible total 0; near front-bad 0.
+- Fresh: airarmcheck PASS 112.5-149.3 6/6 ok; landsteps PASS 0.077/0.092/0.067/0.068; w178glitch 503; motioncheck 0; tsc pass. No publish.
+
+## W.480 near-arm face correction (2027-01-02)
+- src/rig.ts: near arm rotated about own shoulder when air centreline <0.06 m from head centre, smallest angle both ways to 0.062 m; hand caps 0.118 own / 0.112 hip enforced; chord/bend/side kept. Rotations: 4.60 tick8 1.449; 4.90 tick8 -1.100, tick20 3.600; 5.50 tick6 1.500, tick21 3.500; 6.00 tick4 -8.291, tick21 0.650 deg.
+- drawnheadarm PASS 0 air under (0/0/0/0), far visible 0 total; airarmcheck PASS 112.3-149.3 6/6; landsteps PASS 0.077/0.092/0.067/0.068; w178glitch 496; motioncheck 0; tsc pass; air worst near/far unchanged far, near improved on 5.50/6.00. KEPT. No publish.

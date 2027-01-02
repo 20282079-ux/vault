@@ -1204,32 +1204,22 @@ export class Renderer {
     // past edge-on: at that moment both sides sit at the same depth, so the
     // hand-over is not visible (and the colours meet on the same mid tone)
     const last = this.side >= 0;
-    // W.463: ONE occlusion owner for every stage (rig.armOrder): an arm that
-    // overlaps the head disc and is nearer the camera along the view axis is
-    // drawn AFTER the head; the other is drawn under it. The pole keeps its
-    // dead band, ramp and want rule; run, air and land use a 0.01 m dead band
-    // and the stage's seed order when there is no overlap. The same helper is
-    // called by tools/drawnheadarm.ts, so the gate counts what is drawn.
+    // W.463/W.480: keep armOrder's state for the gate's flip watch, but the
+    // head/arm draw order is fixed: head after the far arm (F), before the
+    // near arm (N), with the pole/bar/body base z-order unchanged.
     const ord = armOrder(this.poleOrd, Math.floor(f.phaseTime * 60 + 1e-6), rig.j, rig.fwd, rig.front, f.stage);
     this.lastArmOrder = ord;
-    const over = (near: boolean): boolean => (near ? ord.overN : ord.overF);
     // W.463: three layers per arm. 0 = under the torso (the arm's base layer
     // when it is the far-from-camera arm, and the pole's "under" as before);
     // 1 = over the torso but under the hair/head (a camera-side arm in run,
     // air or land that the depth order puts behind the head -- it must not
     // jump behind the torso); 2 = over the head.
-    const lateFar = f.stage === 'pole' && f.phaseTime > 0.48 && f.phaseTime < 0.82;
     const layer = (near: boolean): number => {
-      // W.464 B: in the pole the camera-side arm (the `last` arm) is no longer
-      // skipped when it is not over the head: it is drawn in the under-torso
-      // layer, like the other arm there. The torso then covers its shoulder
-      // seam; the over-torso-under-head layer put skin over the collar and the
-      // jersey bottom instead (4.60 f300, f315 strips), so it is not used here.
-      if (f.stage === 'pole') {
-        if (over(near) || (lateFar && !near)) return 2;
-        return 0;
-      }
-      if (over(near)) return 2;
+      // W.480: the near arm (N) always draws in front of the head; the far arm
+      // (F) always draws behind it. Keep the existing torso and pole base layers
+      // for everything else.
+      if (near) return 2;
+      if (f.stage === 'pole') return 0;
       return near === last ? 1 : 0;
     };
     const lvF = layer(!last), lvN = layer(last);

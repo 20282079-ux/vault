@@ -25,22 +25,24 @@ for (const bar of BARS) {
 }
 
 
-// `npx tsx tools/handtrace.ts --head`: every drawn air tick on all four bars,
-// with the signed clearance of the far upper arm, the far elbow and the far
-// forearm against the drawn head circle (L.headR = 0.169 m) and the writing
-// source of each far-arm joint. Negative = inside the circle.
+// `npx tsx tools/handtrace.ts --head`: every drawn run, pole and air tick on all
+// four bars, with signed clearance of both upper arms, elbows, forearms and
+// hands against the drawn head circle (radius 0.169 m) and the writing source of
+// each joint. Negative = inside the circle.
 if (process.argv.includes('--head')) {
   const { createCanvas } = await import('@napi-rs/canvas');
   const { Renderer } = await import('../src/render');
   const { resetDrawLimit } = await import('../src/rig');
   const { C, VaultSim } = await import('../src/sim');
-  const HEAD_R = 0.169;
+  const HEAD_R = 0.112; // L.headR (was 0.169 in the old dump)
   const W = 840, H = 760;
   (globalThis as any).window = { devicePixelRatio: 1, innerWidth: W, innerHeight: H, addEventListener() {}, removeEventListener() {} };
   const extras = { rings: [], trail: [], flash: 0, resultFade: 0, intro: 0, slow: 0 } as any;
   console.log(`head circle radius ${HEAD_R.toFixed(4)} m; clearance = distance - circle radius (negative = inside)`);
-  console.log(' bar   tick  frame  part      clearance   shoulderFSource  elbowFSource  handFSource');
-  type Rec = { bar: number; tick: number; frame: number; up: number; elb: number; fore: number; nup: number; nelb: number; nfore: number; sh: number; ss: string; es: string; hs: string };
+  type Rec = { bar: number; stage: string; tick: number; frame: number;
+    upF: number; elbF: number; foreF: number; handF: number;
+    upN: number; elbN: number; foreN: number; handN: number;
+    sFS: string; eFS: string; hFS: string; sNS: string; eNS: string; hNS: string };
   const recs: Rec[] = [];
   for (const bar of [4.6, 4.9, 5.5, 6.0]) {
     C.BAR_H = bar;
@@ -50,14 +52,15 @@ if (process.argv.includes('--head')) {
     rend.W = W; rend.H = H; rend.dpr = 1;
     const sim = new VaultSim() as any;
     sim.reset(); sim.runQ = 1; sim.plantQ = 1;
-    let swung = false, turned = false, k = 0, frame = 0, tick = 0;
-    const segPen = (p: any, a: any, b: any): number => {
+    let swung = false, turned = false, k = 0, frame = 0;
+    const tickOf: Record<string, number> = { run: 0, pole: 0, air: 0 };
+    const segClr = (p: any, a: any, b: any): number => {
       const abx = b.x - a.x, aby = b.y - a.y;
       const l2 = abx * abx + aby * aby || 1e-12;
       const u = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / l2));
-      const d = Math.hypot(p.x - (a.x + abx * u), p.y - (a.y + aby * u));
-      return HEAD_R - d;
+      return Math.hypot(p.x - (a.x + abx * u), p.y - (a.y + aby * u)) - HEAD_R;
     };
+    const ptClr = (p: any, q: any): number => Math.hypot(q.x - p.x, q.y - p.y) - HEAD_R;
     while (sim.time < 18) {
       if (sim.stage === 'pole') {
         if (!swung && sim.stageTime >= C.SWING_IDEAL) { swung = true; sim.swing(); }
@@ -70,43 +73,60 @@ if (process.argv.includes('--head')) {
       const pg = { x: f.root.x, y: f.root.y + 0.25 };
       rend.draw(f, { x: pg.x - 0.02, y: pg.y + 0.05, scale: H / 2.05, shake: 0 }, extras);
       const j = rend.drawnJoints ?? rend.prevJoints;
-      if (f.stage === 'air') {
-        const up = -segPen(j.head, j.shoulderF, j.elbowF);
-        const elb = Math.hypot(j.elbowF.x - j.head.x, j.elbowF.y - j.head.y) - HEAD_R;
-        const fore = -segPen(j.head, j.elbowF, j.handF);
-        const nup = -segPen(j.head, j.shoulderN, j.elbowN);
-        const nelb = Math.hypot(j.elbowN.x - j.head.x, j.elbowN.y - j.head.y) - HEAD_R;
-        const nfore = -segPen(j.head, j.elbowN, j.handN);
-        const sh = Math.hypot(j.shoulderF.x - j.head.x, j.shoulderF.y - j.head.y) - HEAD_R;
-        const r: Rec = { bar, tick, frame, up, elb, fore, nup, nelb, nfore, sh,
-          ss: String(j.shoulderFSource ?? '?'), es: String(j.elbowFSource ?? '?'), hs: String(j.handFSource ?? '?') };
+      if (f.stage === 'run' || f.stage === 'pole' || f.stage === 'air') {
+        const tick = tickOf[f.stage]++;
+        const r: Rec = {
+          bar, stage: f.stage, tick, frame,
+          upF: segClr(j.head, j.shoulderF, j.elbowF), elbF: ptClr(j.head, j.elbowF), foreF: segClr(j.head, j.elbowF, j.handF), handF: ptClr(j.head, j.handF),
+          upN: segClr(j.head, j.shoulderN, j.elbowN), elbN: ptClr(j.head, j.elbowN), foreN: segClr(j.head, j.elbowN, j.handN), handN: ptClr(j.head, j.handN),
+          sFS: String(j.shoulderFSource ?? '?'), eFS: String(j.elbowFSource ?? '?'), hFS: String(j.handFSource ?? '?'),
+          sNS: String(j.shoulderNSource ?? '?'), eNS: String(j.elbowNSource ?? '?'), hNS: String(j.handNSource ?? '?'),
+        };
         recs.push(r);
-        const p = (v: number) => v.toFixed(3).padStart(7);
-        console.log(` ${bar.toFixed(2)} ${String(tick).padStart(5)} ${String(frame).padStart(6)}  upF ${p(up)}  elbF ${p(elb)}  foreF ${p(fore)}   ${r.ss}  ${r.es}  ${r.hs}`);
-        tick++;
+        const pp = (v: number) => v.toFixed(3).padStart(7);
+        console.log(` ${bar.toFixed(2)} ${f.stage.padEnd(4)} ${String(tick).padStart(4)} ${String(frame).padStart(4)} | F up ${pp(r.upF)} el ${pp(r.elbF)} fo ${pp(r.foreF)} ha ${pp(r.handF)} | N up ${pp(r.upN)} el ${pp(r.elbN)} fo ${pp(r.foreN)} ha ${pp(r.handN)} | N ${r.sNS}/${r.eNS}/${r.hNS}`);
       }
       if (f.stage === 'land' && f.phaseTime > 0.51) break;
       frame++;
     }
   }
-  const flat = recs.flatMap((r) => [
-    { bar: r.bar, tick: r.tick, part: 'upperF', c: r.up, ss: r.ss, es: r.es, hs: r.hs },
-    { bar: r.bar, tick: r.tick, part: 'elbowF', c: r.elb, ss: r.ss, es: r.es, hs: r.hs },
-    { bar: r.bar, tick: r.tick, part: 'foreF', c: r.fore, ss: r.ss, es: r.es, hs: r.hs },
-  ]).sort((a, b) => a.c - b.c);
-  console.log(`\nWORST 10 AIR TICKS (bar, tick, part, signed clearance, sources)`);
-  for (const r of flat.slice(0, 10)) console.log(`  bar ${r.bar.toFixed(2)}  tick ${String(r.tick).padStart(4)}  ${r.part.padEnd(6)}  ${r.c.toFixed(4).padStart(8)}  sh=${r.ss} el=${r.es} hand=${r.hs}`);
-  console.log('\nWORST PER BAR (air ticks):');
+  const flat: Array<{ bar: number; stage: string; tick: number; frame: number; arm: string; part: string; c: number; w: string }> = [];
+  for (const r of recs) {
+    const far = `sh=${r.sFS} el=${r.eFS} hand=${r.hFS}`;
+    const near = `sh=${r.sNS} el=${r.eNS} hand=${r.hNS}`;
+    flat.push(
+      { bar: r.bar, stage: r.stage, tick: r.tick, frame: r.frame, arm: 'F', part: 'upperF', c: r.upF, w: far },
+      { bar: r.bar, stage: r.stage, tick: r.tick, frame: r.frame, arm: 'F', part: 'elbowF', c: r.elbF, w: far },
+      { bar: r.bar, stage: r.stage, tick: r.tick, frame: r.frame, arm: 'F', part: 'foreF', c: r.foreF, w: far },
+      { bar: r.bar, stage: r.stage, tick: r.tick, frame: r.frame, arm: 'F', part: 'handF', c: r.handF, w: far },
+      { bar: r.bar, stage: r.stage, tick: r.tick, frame: r.frame, arm: 'N', part: 'upperN', c: r.upN, w: near },
+      { bar: r.bar, stage: r.stage, tick: r.tick, frame: r.frame, arm: 'N', part: 'elbowN', c: r.elbN, w: near },
+      { bar: r.bar, stage: r.stage, tick: r.tick, frame: r.frame, arm: 'N', part: 'foreN', c: r.foreN, w: near },
+      { bar: r.bar, stage: r.stage, tick: r.tick, frame: r.frame, arm: 'N', part: 'handN', c: r.handN, w: near },
+    );
+  }
+  flat.sort((a, b) => a.c - b.c);
+  console.log(`\nWORST 10 TICKS PER BAR AND STAGE (both arms: bar, stage, tick, frame, part, signed clearance, writer)`);
   for (const bar of [4.6, 4.9, 5.5, 6.0]) {
-    const mine = flat.filter((x) => x.bar === bar);
-    const w = mine[0];
-    const nIn = new Set(mine.filter((x) => x.c < 0).map((x) => x.tick)).size;
-    const rr = recs.filter((r) => r.bar === bar);
-    const nw = Math.min(...rr.flatMap((r) => [r.nup, r.nelb, r.nfore]));
-    const allIn = rr.filter((r) => Math.min(r.up, r.elb, r.fore) < 0 || Math.min(r.nup, r.nelb, r.nfore) < 0).length;
-    const shMin = Math.min(...rr.map((r) => r.sh));
-    console.log(`  bar ${bar.toFixed(2)}: far worst ${w.c.toFixed(4)} m ${w.part} at tick ${w.tick}; far-inside ticks ${nIn} / ${rr.length}; near worst ${nw.toFixed(4)}; any-arm-inside ticks ${allIn} / ${rr.length}; shoulderF-head min ${shMin.toFixed(4)}`);
-    for (const r of rr) if (Math.min(r.nup, r.nelb, r.nfore) < 0) console.log(`    near-inside tick ${r.tick} frame ${r.frame}: upN ${r.nup.toFixed(3)} elbN ${r.nelb.toFixed(3)} foreN ${r.nfore.toFixed(3)}`);
+    for (const stage of ['run', 'pole', 'air']) {
+      const mine = flat.filter((x) => x.bar === bar && x.stage === stage);
+      if (!mine.length) continue;
+      console.log(`BAR ${bar.toFixed(2)} ${stage.toUpperCase()}`);
+      for (const r of mine.slice(0, 10)) console.log(`  bar ${r.bar.toFixed(2)}  ${r.stage.padEnd(4)} tick ${String(r.tick).padStart(4)} frame ${String(r.frame).padStart(4)}  ${r.part.padEnd(6)}  ${r.c.toFixed(4).padStart(8)}  ${r.w}`);
+    }
+  }
+  console.log('\nWORST PER BAR AND STAGE (signed clearance):');
+  for (const bar of [4.6, 4.9, 5.5, 6.0]) {
+    for (const stage of ['run', 'pole', 'air']) {
+      const mine = flat.filter((x) => x.bar === bar && x.stage === stage);
+      if (!mine.length) continue;
+      const w = mine[0];
+      const wF = mine.find((x) => x.arm === 'F')!;
+      const wN = mine.find((x) => x.arm === 'N')!;
+      const badN = new Set(mine.filter((x) => x.arm === 'N' && x.c < -0.03).map((x) => x.tick)).size;
+      const badF = new Set(mine.filter((x) => x.arm === 'F' && x.c < -0.03).map((x) => x.tick)).size;
+      console.log(`  bar ${bar.toFixed(2)} ${stage.padEnd(4)}: worst ${w.c.toFixed(4)} ${w.part} tick ${w.tick}; far worst ${wF.c.toFixed(4)} ${wF.part} (${badF} ticks >0.03 inside); near worst ${wN.c.toFixed(4)} ${wN.part} (${badN} ticks >0.03 inside)`);
+    }
   }
   process.exit(0);
 }

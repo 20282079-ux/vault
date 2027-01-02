@@ -8791,10 +8791,11 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
       }
       {
         // W.480 head clearance: no air arm bone centreline inside the drawn head
-        // circle (0.169 m about the head centre). Rotate each hand around its
+        // circle (L.headR = 0.112 m about the head centre; old value 0.169 m was
+        // the chest-to-shoulder bone). Rotate each hand around its
         // shoulder, keeping the chord length and elbow side; keep the upper-arm
         // step <= 12.7 deg and the hip-relative hand step <= 0.112 m.
-        const HEAD_R2 = 0.169, CLR_MARGIN = 0.004, CLR_TRIGGER = 0.012, CLR_TARGET = 0.004, SH_PAD = 0.002;
+        const HEAD_R2 = 0.112, SHOULDER_R = 0.169, CLR_MARGIN = 0.004, CLR_TRIGGER = 0.012, CLR_TARGET = 0.004, SH_PAD = 0.002;
         const distSeg2 = (a: Vec, b: Vec): number => {
           const abx = b.x - a.x, aby = b.y - a.y;
           const l2 = abx * abx + aby * aby || 1e-12;
@@ -8805,15 +8806,16 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
         const prevDrawHand: any = (st as any).drawHandRel;
         const SD_sd = (sd: 'N' | 'F'): Vec => (sd === 'N' ? jD.shoulderN : jD.shoulderF);
         var transd: any = { N: false, F: false };
-        for (const sdH of ['N', 'F'] as const) {
+        for (const sdH of ['F'] as ('N' | 'F')[]) {
           if (!prevWu) continue;
           let SH = sdH === 'N' ? jD.shoulderN : jD.shoulderF;
           let EH = sdH === 'N' ? jD.elbowN : jD.elbowF;
           let HH = sdH === 'N' ? jD.handN : jD.handF;
+          const preS = { ...SH }, preE = { ...EH }, preH = { ...HH };
           const dSh = Math.hypot(SH.x - jD.head.x, SH.y - jD.head.y);
-          if (dSh < HEAD_R2 + SH_PAD) {
+          if (dSh < SHOULDER_R + SH_PAD) {
             transd[sdH] = true;
-            const ksh = (HEAD_R2 + SH_PAD - dSh) / (dSh || 1e-9);
+            const ksh = (SHOULDER_R + SH_PAD - dSh) / (dSh || 1e-9);
             const mv = { x: (SH.x - jD.head.x) * ksh, y: (SH.y - jD.head.y) * ksh };
             SH = { x: SH.x + mv.x, y: SH.y + mv.y };
             EH = { x: EH.x + mv.x, y: EH.y + mv.y };
@@ -8930,6 +8932,36 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
             solveEl(sdH, sideH0);
             }
           }
+
+          {
+            const fullS = sdH === 'N' ? jD.shoulderN : jD.shoulderF;
+            const fullE = sdH === 'N' ? jD.elbowN : jD.elbowF;
+            const fullH = sdH === 'N' ? jD.handN : jD.handF;
+            const gs = (st as any).guardSmooth ?? ((st as any).guardSmooth = { N: { w: 0, tx: 0, ty: 0, ang: 0 }, F: { w: 0, tx: 0, ty: 0, ang: 0 } });
+            const g = gs[sdH];
+            const needW = clr0 < 0.15;
+            if (needW) {
+              const a0s = Math.atan2(preH.y - preS.y, preH.x - preS.x);
+              const a1s = Math.atan2(fullH.y - fullS.y, fullH.x - fullS.x);
+              let daS = a1s - a0s; while (daS > Math.PI) daS -= 2 * Math.PI; while (daS < -Math.PI) daS += 2 * Math.PI;
+              g.tx = fullS.x - preS.x; g.ty = fullS.y - preS.y; g.ang = daS;
+            }
+            g.w = Math.max(0, Math.min(1, g.w + (needW ? 1 / 3 : -1 / 3)));
+            const wG = g.w;
+            if (wG <= 1e-9) {
+              if (sdH === 'N') { jD.shoulderN = preS; jD.elbowN = preE; jD.handN = preH; }
+              else { jD.shoulderF = preS; jD.elbowF = preE; setHandF('air-head-guard', preH); tagVal(jD, 'shoulderFSource', 'air-head-guard'); }
+            } else {
+              const Sb = { x: preS.x + g.tx * wG, y: preS.y + g.ty * wG };
+              const vx0 = preH.x - preS.x, vy0 = preH.y - preS.y;
+              const ca = Math.cos(g.ang * wG), sa = Math.sin(g.ang * wG);
+              const Hb = { x: Sb.x + vx0 * ca - vy0 * sa, y: Sb.y + vx0 * sa + vy0 * ca };
+              const sideB = sideOf2(preS, preE, preH);
+              if (sdH === 'N') { jD.shoulderN = Sb; jD.handN = Hb; } else { jD.shoulderF = Sb; setHandF('air-head-guard', Hb); tagVal(jD, 'shoulderFSource', 'air-head-guard'); }
+              solveEl(sdH, sideB);
+              void fullE;
+            }
+          }
         }
       }
       (st as any).__tr = transd;
@@ -9035,6 +9067,133 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
           relOut[sdM] = { x: (sdM === 'N' ? jD.handN.x : jD.handF.x) - SM.x, y: (sdM === 'N' ? jD.handN.y : jD.handF.y) - SM.y };
         }
         (st as any).drawRel = relOut;
+      }
+      {
+        // W.480: if a solved air elbow bend is above 150 deg, nudge the shoulder
+        // joint toward the hand (max 0.03 m, inside the existing shoulder step
+        // cap), keeping the hand fixed and the elbow side, until the solved bend
+        // is 149.5 deg or less; pick the offset with the best head clearance.
+        let maxNudge = 0;
+        for (const sd of ['N', 'F'] as const) {
+          const S = sd === 'N' ? jD.shoulderN : jD.shoulderF;
+          const E = sd === 'N' ? jD.elbowN : jD.elbowF;
+          const H = sd === 'N' ? jD.handN : jD.handF;
+          const d = Math.hypot(H.x - S.x, H.y - S.y) || 1e-9;
+          const bend = Math.acos(Math.max(-1, Math.min(1, (L.upperArm * L.upperArm + L.foreArm * L.foreArm - d * d) / (2 * L.upperArm * L.foreArm)))) * 180 / Math.PI;
+          if (bend <= 150) continue;
+          const targetChord = Math.sqrt(L.upperArm * L.upperArm + L.foreArm * L.foreArm - 2 * L.upperArm * L.foreArm * Math.cos(149.5 * Math.PI / 180));
+          const sideB = sideOf2(S, E, H);
+          const elFor = (Sx: Vec): Vec => {
+            const dx = H.x - Sx.x, dy = H.y - Sx.y, dd = Math.hypot(dx, dy) || 1e-9;
+            const ux = dx / dd, uy = dy / dd;
+            const aa = Math.max(0, Math.min(L.upperArm, (dd * dd + L.upperArm * L.upperArm - L.foreArm * L.foreArm) / (2 * dd)));
+            const hh = Math.sqrt(Math.max(0, L.upperArm * L.upperArm - aa * aa));
+            const e1 = { x: Sx.x + ux * aa - uy * hh, y: Sx.y + uy * aa + ux * hh };
+            const e2 = { x: Sx.x + ux * aa + uy * hh, y: Sx.y + uy * aa - ux * hh };
+            return sideOf2(Sx, e1, H) === sideB ? e1 : e2;
+          };
+          const segD = (a: Vec, b: Vec): number => {
+            const abx = b.x - a.x, aby = b.y - a.y, l2 = abx * abx + aby * aby || 1e-12;
+            const u = Math.max(0, Math.min(1, ((jD.head.x - a.x) * abx + (jD.head.y - a.y) * aby) / l2));
+            return Math.hypot(jD.head.x - (a.x + abx * u), jD.head.y - (a.y + aby * u));
+          };
+          let pick: { S2: Vec; clr: number; disp: number } | null = null;
+          const uxH = (H.x - S.x) / d, uyH = (H.y - S.y) / d;
+          for (let r = 0.0005; r <= Math.min(0.03, d - targetChord + 0.025) + 1e-9; r += 0.0005) {
+            for (let k = 0; k < 72; k++) {
+              const an = (k * Math.PI) / 36;
+              const dx = Math.cos(an) * r, dy = Math.sin(an) * r;
+              if (dx * uxH + dy * uyH <= 0) continue;
+              const S2 = { x: S.x + dx, y: S.y + dy };
+              if (Math.hypot(H.x - S2.x, H.y - S2.y) > targetChord + 1e-9) continue;
+              const E2 = elFor(S2);
+              const clr = Math.min(segD(S2, E2), segD(E2, H), Math.hypot(E2.x - jD.head.x, E2.y - jD.head.y));
+              if (!pick || clr > pick.clr + 1e-9 || (Math.abs(clr - pick.clr) <= 1e-9 && r < pick.disp)) pick = { S2, clr, disp: r };
+            }
+          }
+          if (pick) {
+            if (sd === 'N') jD.shoulderN = pick.S2; else jD.shoulderF = pick.S2;
+            solveEl(sd, sideB);
+            maxNudge = Math.max(maxNudge, pick.disp);
+          }
+        }
+        tagVal(jD, 'shoulderNudge', maxNudge);
+      }
+      {
+        // W.480: if the near-arm centreline is under 0.06 m from the head centre
+        // in the air, rotate the whole near arm about its own shoulder by the
+        // smallest angle (both directions) that brings it to 0.062 m or more.
+        // The own-shoulder and hip-relative hand step caps are enforced; the
+        // full rotation can be applied in one tick when the face needs it.
+        const S = jD.shoulderN, E = jD.elbowN, H = jD.handN, P = jD.head;
+        const segDAt = (p: Vec, a: Vec, b: Vec): number => {
+          const abx = b.x - a.x, aby = b.y - a.y, l2 = abx * abx + aby * aby || 1e-12;
+          const u = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / l2));
+          return Math.hypot(p.x - (a.x + abx * u), p.y - (a.y + aby * u));
+        };
+        const distAt = (deg: number): number => {
+          const th = (deg * Math.PI) / 180, c = Math.cos(th), sn = Math.sin(th);
+          const rot = (v: Vec): Vec => ({ x: S.x + (v.x - S.x) * c - (v.y - S.y) * sn, y: S.y + (v.x - S.x) * sn + (v.y - S.y) * c });
+          const e2 = rot(E), h2 = rot(H);
+          return Math.min(segDAt(P, S, e2), segDAt(P, e2, h2), Math.hypot(P.x - e2.x, P.y - e2.y));
+        };
+        const d0 = distAt(0);
+        tagVal(jD, 'nearFaceDist', d0);
+        let pre: number | null = null;
+        if (d0 < 0.06 - 1e-9 || pre !== null) {
+          const prevRel = (st as any).drawRel?.N as Vec | undefined;
+          const prevHip = (st as any).drawHandRel?.N as Vec | undefined;
+          const prevWu = (st as any).drawWu?.N as number | undefined;
+          const wu0 = Math.atan2(E.y - S.y, E.x - S.x);
+          const hipNow = { x: (jD.hipN.x + jD.hipF.x) / 2, y: (jD.hipN.y + jD.hipF.y) / 2 };
+          const wrapN = (a: number): number => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+          const okAt = (deg: number): boolean => {
+            const th = (deg * Math.PI) / 180, c = Math.cos(th), sn = Math.sin(th);
+            const rot = (v: Vec): Vec => ({ x: S.x + (v.x - S.x) * c - (v.y - S.y) * sn, y: S.y + (v.x - S.x) * sn + (v.y - S.y) * c });
+            const H2 = rot(H);
+            if (prevRel && Math.hypot(H2.x - S.x - prevRel.x, H2.y - S.y - prevRel.y) > 0.118 + 1e-9) return false;
+            if (prevHip && Math.hypot(H2.x - hipNow.x - prevHip.x, H2.y - hipNow.y - prevHip.y) > 0.112 + 1e-9) return false;
+            if (prevWu !== undefined && Math.abs(wrapN(wu0 + th - prevWu)) > 30 * Math.PI / 180 + 1e-9) return false;
+            return true;
+          };
+          const needs: number[] = [];
+          for (const sg of [1, -1]) {
+            for (let a = 0.05; a <= 20 + 1e-9; a += 0.05) {
+              if (distAt(sg * a) >= 0.062 - 1e-9) { needs.push(sg * a); break; }
+            }
+          }
+          needs.sort((a, b) => Math.abs(a) - Math.abs(b));
+          let use = 0;
+          if (d0 < 0.06 - 1e-9) {
+            for (const cand of needs) {
+              if (okAt(cand)) { use = cand; break; }
+            }
+          }
+          if (use === 0 && pre !== null && okAt(pre)) use = pre;
+          if (use === 0 && needs.length) {
+            // no candidate fits the caps: take the larger allowed step on the
+            // best direction (the ramp handles the remaining correction).
+            let bestGain = 0;
+            for (const cand of needs) {
+              const sg = Math.sign(cand) || 1;
+              let lo = 0, hi = Math.abs(cand);
+              for (let it = 0; it < 20; it++) {
+                const mid = (lo + hi) / 2;
+                if (okAt(sg * mid)) lo = mid; else hi = mid;
+              }
+              const gain = distAt(sg * lo) - d0;
+              if (gain > bestGain + 1e-9) { bestGain = gain; use = sg * lo; }
+            }
+          }
+          if (Math.abs(use) > 1e-6) {
+            const th = (use * Math.PI) / 180, c = Math.cos(th), sn = Math.sin(th);
+            const rot = (v: Vec): Vec => ({ x: S.x + (v.x - S.x) * c - (v.y - S.y) * sn, y: S.y + (v.x - S.x) * sn + (v.y - S.y) * c });
+            jD.elbowN = rot(E);
+            jD.handN = rot(H);
+            tagVal(jD, 'nearFaceRot', Math.abs(use));
+            tagVal(jD, 'nearFaceRotS', use);
+          } else { tagVal(jD, 'nearFaceRot', 0); tagVal(jD, 'nearFaceRotS', 0); }
+        } else tagVal(jD, 'nearFaceRot', 0);
       }
       const savedOrig = (st as any).orig;
       (st as any).orig = savedOrig;
