@@ -14,6 +14,7 @@ export default defineConfig({
     port: 3000,
     allowedHosts: previewHosts,
   },
+  base: './',
   build: {
     target: 'es2020',
   },
