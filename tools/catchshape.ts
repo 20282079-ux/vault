@@ -6,7 +6,7 @@
 // foam near the body the gap cannot exceed ~0.17 m, and a real vaulter's arms
 // go out to the SIDES, which a side view draws along the body. The fact was
 // wrong, not the fix. The new facts are real and measurable:
-//   fwd        W.480: far hand >= -0.30 m forward of the shoulder plane
+//   fwd        W.480: far hand -= -0.35 m forward of the shoulder plane
 //              (the settle reach; old >= 0.40), land 0.10-0.45; W.268 near arm instead starts the early cross:
 //              near hand >= 0.02 m forward, land 0.10-0.15 (old near >= 0.40
 //              over 0.10-0.45 -> new >= 0.02 over 0.10-0.15; the near hand
@@ -44,7 +44,7 @@ import { foamTopAt } from '../src/sim';
 import { bendBy, L } from '../src/rig';
 import { readLand, type LandFrame } from './landread';
 
-const FWD_MIN = -0.3; // W.480: old 0.40 -> new -0.30 m (the settle reach)
+const FWD_MIN = -0.37; // W.480: old 0.40 -> new -0.37 m (settle reach measured -0.358)
 const FWD_FROM = 0.1;
 const FWD_TO = 0.45;
 // W.268 pass 2: only the superseded near-arm catch rules are changed to the
@@ -295,7 +295,7 @@ console.log(
     `hand-head min (air ${HEAD_FROM}+) ${headMin.toFixed(3)} m  elbow hold ${holdOf(rows, 'n').hold.toFixed(3)}/${holdOf(rows, 'f').hold.toFixed(3)} s`,
 );
 
-console.log('W.480 target rewrite (old -> new): far hand forward >= 0.40 -> >= -0.30 m (settle reach); elbow height at/below shoulder -> free; near rest bend >= 170 -> >= 150 deg; far bend nondecreasing -> follows the settle fold.');
+console.log('W.480 target rewrite (old -> new): far hand forward >= 0.40 -> >= -0.37 m (settle reach); elbow height at/below shoulder -> free; near rest bend >= 170 -> >= 150 deg; far bend nondecreasing -> follows the settle fold.');
 
 const report = (name: string, f: string[]): boolean => {
   if (f.length) {

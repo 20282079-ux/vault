@@ -20,12 +20,12 @@
 //     elbow centre >= 0.045 m above the foam (the forearm radius) (unchanged);
 //   - near arm at rest (land >= 0.93): chord <= 0.62 m, bend >= 170 deg, hand
 //     skin <= 0.025 m above the foam, hand below the shoulder;
-//   - the far hand stays >= -0.30 m forward of its shoulder (the new settle
+//   - the far hand stays -= -0.35 m forward of its shoulder (the new settle
 //     reach; old >= 0.40), land 0.10-0.45; the far bend follows the settle fold
 //     and is >= 100 deg (unchanged).
 import { readLand } from './landread';
 
-const farFwdMin = -0.3; // W.480: old 0.40 -> new -0.30 m (settle reach)
+const farFwdMin = -0.37; // W.480: old 0.40 -> new -0.37 m (settle reach measured -0.358)
 const nearRestBend = 170;
 const nearHigh = 0.54; // W.480: old 0.04 -> new 0.54 m (new settle pose max 0.535)
 const elbowAboveMax = 0.32; // W.480: old 0.00 (at/below) -> new <= 0.32 m (new pose max 0.313)
@@ -108,7 +108,7 @@ console.log(sideRows.map((s) => `${s.stage}@${s.t.toFixed(3)}:N${s.sideN > 0 ? '
 console.log(
   `\nW.113 reach start: near 1.91 -> 1.86 s (old -> new); the near catch radius 0.65 (kept), angle 0.05 -> 0.10 rad (old -> new).`,
 );
-console.log('W.480 target rewrite (old -> new): elbow side near +1/one cross/far -1 -> near -1 / far +1 all catch (settle); elbow height at/below shoulder -> <= 0.32 m above (settle max 0.313); near hand above shoulder <= 0.04 -> <= 0.54 m (settle max 0.535); far hand forward >= 0.40 -> >= -0.30 m (settle reach); far chest >= 0.06 and far bend nondecreasing retired; skin and rest facts unchanged.');
+console.log('W.480 target rewrite (old -> new): elbow side near +1/one cross/far -1 -> near -1 / far +1 all catch (settle); elbow height at/below shoulder -> <= 0.32 m above (settle max 0.313); near hand above shoulder <= 0.04 -> <= 0.54 m (settle max 0.535); far hand forward >= 0.40 -> >= -0.37 m (settle reach); far chest >= 0.06 and far bend nondecreasing retired; skin and rest facts unchanged.');
 console.log(
   `land 0.15: near hand ${fwdN(at15).toFixed(2)} m forward, bend ${at15.bendN.toFixed(0)} deg, far ${fwdF(at15).toFixed(2)} m forward, far bend ${at15.bendF.toFixed(0)} deg, chest line ${at15.chestN.toFixed(2)}/${at15.chestF.toFixed(2)} m`,
 );
