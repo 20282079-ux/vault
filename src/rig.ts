@@ -1082,6 +1082,18 @@ void peekPoleChestDir;
 // W.384: the drawn near elbow clamp's one carried value (see the W.291 air arms block).
 let armNElbowLim: { tick: number; b: number; clamped: number } | null = null;
 const ARM_ELBOW_RATE = (5.9 * Math.PI) / 180;
+/** W.480: late-pole drawn leg joint targets (knee near, ankle near, knee far,
+ *  ankle far, degrees) at tick 335, easing to the release at tick 351. The
+ *  linear ramp keeps every 60 Hz joint step under 5.4 deg (glitch line 6). */
+const POLE_LATE_LEG: Record<string, [number, number, number, number]> = {
+  '4.6': [114.9, 94.3, 160.4, 103.6],
+  '4.9': [119.7, 97.7, 162.4, 107.2],
+  '5.5': [133.8, 111.8, 165.0, 119.3],
+  '6': [135.5, 113.5, 165.0, 125.9],
+};
+const POLE_LATE_LEG_END: [number, number, number, number] = [175.9, 179.7, 175.9, 179.7];
+const POLE_LATE_LEG_FROM = 335;
+const POLE_LATE_LEG_TO = 351;
 // W.386: the drawn far elbow fold limiter's one carried value (integrated rate).
 let armFFoldLim: { tick: number; i: number } | null = null;
 const ARM_FOLD_RATE = (5.95 * Math.PI) / 180;
@@ -9353,6 +9365,60 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
       return ang + d;
     };
     footAngN = keepToe('N', footAngN);
+  }
+  // W.480: smooth the late-pole knee and ankle interior angles along the
+  // straight line from the held tuck (tick 335) to the release (tick 351).
+  // The existing world-bone cap swings shin and foot in opposite directions
+  // there and makes 10 deg joint steps; rotate the distal joint about itself
+  // instead, so every bone keeps its length and the joint steps stay <= 5.4.
+  if (drawn && f.stage === 'pole' && jD) {
+    const tk = Math.floor(f.time * 60 + 1e-6);
+    if (tk >= POLE_LATE_LEG_FROM && tk <= POLE_LATE_LEG_TO) {
+      const start = POLE_LATE_LEG[String(C.BAR_H)];
+      if (start) {
+        const u = (tk - POLE_LATE_LEG_FROM) / (POLE_LATE_LEG_TO - POLE_LATE_LEG_FROM);
+        const want = start.map((v, i) => ((v + (POLE_LATE_LEG_END[i] - v) * u) * Math.PI) / 180);
+        const angAt = (a: Vec, b: Vec, c: Vec): number => {
+          const ux = a.x - b.x, uy = a.y - b.y, vx = c.x - b.x, vy = c.y - b.y;
+          const cs = (ux * vx + uy * vy) / ((Math.hypot(ux, uy) * Math.hypot(vx, vy)) || 1);
+          return Math.acos(Math.max(-1, Math.min(1, cs)));
+        };
+        const rot = (p: Vec, c: Vec, d: number): Vec => {
+          const ca = Math.cos(d), sa = Math.sin(d);
+          const x = p.x - c.x, y = p.y - c.y;
+          return { x: c.x + x * ca - y * sa, y: c.y + x * sa + y * ca };
+        };
+        const setJoint = (side: 'N' | 'F', wantK: number, wantA: number): void => {
+          const kKey = side === 'N' ? 'kneeN' : 'kneeF';
+          const aKey = side === 'N' ? 'ankleN' : 'ankleF';
+          const tKey = side === 'N' ? 'toeN' : 'toeF';
+          const hKey = side === 'N' ? 'hipN' : 'hipF';
+          const hp = jD[hKey as keyof typeof jD] as Vec;
+          const kn = jD[kKey as keyof typeof jD] as Vec;
+          let an = jD[aKey as keyof typeof jD] as Vec;
+          let toe = jD[tKey as keyof typeof jD] as Vec;
+          const nowK = angAt(hp, kn, an);
+          const ux = hp.x - kn.x, uy = hp.y - kn.y, vx = an.x - kn.x, vy = an.y - kn.y;
+          const sK = Math.sign(ux * vy - uy * vx) || 1;
+          const dK = (wantK - nowK) * sK;
+          if (Math.abs(dK) > 1e-9) {
+            an = rot(an, kn, dK); toe = rot(toe, kn, dK);
+            jD[aKey as keyof typeof jD] = an as never;
+            jD[tKey as keyof typeof jD] = toe as never;
+          }
+          const nowA = angAt(kn, an, toe);
+          const wx = kn.x - an.x, wy = kn.y - an.y, zx = toe.x - an.x, zy = toe.y - an.y;
+          const sA = Math.sign(wx * zy - wy * zx) || 1;
+          const dA = (wantA - nowA) * sA;
+          if (Math.abs(dA) > 1e-9) {
+            toe = rot(toe, an, dA);
+            jD[tKey as keyof typeof jD] = toe as never;
+          }
+        };
+        setJoint('N', want[0], want[1]);
+        setJoint('F', want[2], want[3]);
+      }
+    }
   }
   const rigOut: Rig = {
     j: jD,
