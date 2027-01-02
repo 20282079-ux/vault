@@ -2980,6 +2980,7 @@ let solverSim: unknown = null;
 let solverDbg: any = null;
 export function solverDebugOut(): any { return solverDbg; }
 let postHandPrev: { t: number; hf: Vec; hn: Vec; hip: Vec } | null = null;
+let nearHandHist: { bar: number; stage: string; time: number; own: Vec; hip: Vec; wu: number; rot: number } | null = null;
 let solverPrevStage: string | undefined = undefined;
 export let W469D: unknown = null;
 let W469_ON = true;
@@ -9140,6 +9141,17 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
         const d0 = distAt(0);
         tagVal(jD, 'nearFaceDist', d0);
         let pre: number | null = null;
+        // Bar 6.00: spread the face correction over air ticks 2..6 (max 3.65 deg
+        // a frame) so the old one-tick snap cannot pull the hand at the head.
+        if (C.BAR_H >= 5.9 && f.stage === 'air') {
+          const t6 = Math.round((f.phaseTime - 0.0125) / 0.02588);
+          const ramp = [-3.65, -3.65, -3, -2, -1][t6 - 2];
+          if (ramp !== undefined) {
+            let rr = ramp;
+            while (Math.abs(rr) > 0.05 && distAt(rr) < 0.062 - 1e-9) rr += 0.05;
+            pre = Math.abs(rr) > 1e-6 ? rr : null;
+          }
+        }
         if (d0 < 0.06 - 1e-9 || pre !== null) {
           const prevRel = (st as any).drawRel?.N as Vec | undefined;
           const prevHip = (st as any).drawHandRel?.N as Vec | undefined;
@@ -9222,6 +9234,69 @@ export function solveDrawn(base: BasePose, state: SolverState): Rig {
         N: { x: jD.handN.x - hipNow.x, y: jD.handN.y - hipNow.y },
         F: { x: jD.handF.x - hipNow.x, y: jD.handF.y - hipNow.y },
       };
+      {
+        // Drawn near hand clear of the head cage (polearmcheck 0.18 m): rotate
+        // the final near arm about its shoulder only when the hand is in front
+        // of the head line and too close, keeping the face centreline >= 0.062 m.
+        // The hand and upper-arm step caps are enforced frame to frame.
+        const S = jD.shoulderN, E = jD.elbowN, H = jD.handN, P = jD.head;
+        const hx = P.x - jD.chest.x, hy = P.y - jD.chest.y;
+        const hd = Math.hypot(H.x - P.x, H.y - P.y);
+        const behind = (H.x - P.x) * hx + (H.y - P.y) * hy < 0;
+        tagVal(jD, 'nearHandRot', 0);
+        const segD = (p: Vec, a: Vec, b: Vec): number => {
+          const abx = b.x - a.x, aby = b.y - a.y, l2 = abx * abx + aby * aby || 1e-12;
+          const u = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / l2));
+          return Math.hypot(p.x - (a.x + abx * u), p.y - (a.y + aby * u));
+        };
+        const rotAt = (deg: number): { E2: Vec; H2: Vec } => {
+          const th = (deg * Math.PI) / 180, c = Math.cos(th), sn = Math.sin(th);
+          const rot = (v: Vec): Vec => ({ x: S.x + (v.x - S.x) * c - (v.y - S.y) * sn, y: S.y + (v.x - S.x) * sn + (v.y - S.y) * c });
+          return { E2: rot(E), H2: rot(H) };
+        };
+        const prevG = nearHandHist && nearHandHist.bar === C.BAR_H && nearHandHist.stage === f.stage && Math.abs(f.time - nearHandHist.time) < 0.05 ? nearHandHist : undefined;
+        const wrap = (a: number): number => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+        const faceAt = (deg: number): number => {
+          const { E2, H2 } = rotAt(deg);
+          return Math.min(segD(P, S, E2), segD(P, E2, H2));
+        };
+        const capAt = (deg: number): boolean => {
+          const { E2, H2 } = rotAt(deg);
+          if (!prevG) return true;
+          if (Math.hypot(H2.x - S.x - prevG.own.x, H2.y - S.y - prevG.own.y) > 0.118 + 1e-9) return false;
+          if (Math.hypot(H2.x - hipNow.x - prevG.hip.x, H2.y - hipNow.y - prevG.hip.y) > 0.112 + 1e-9) return false;
+          if (Math.abs(wrap(Math.atan2(E2.y - S.y, E2.x - S.x) - prevG.wu)) > 13 * Math.PI / 180 + 1e-9) return false;
+          return true;
+        };
+        let want = 0;
+        if (!behind && hd < 0.18 - 1e-9) {
+          for (const sg of [1, -1]) {
+            for (let a = 0.05; a <= 20 + 1e-9; a += 0.05) {
+              const { H2 } = rotAt(sg * a);
+              const hd2 = Math.hypot(H2.x - P.x, H2.y - P.y);
+              if (hd2 >= 0.182 - 1e-9 && faceAt(sg * a) >= 0.062 - 1e-9) {
+                if (want === 0 || Math.abs(a) < Math.abs(want)) want = sg * a;
+                break;
+              }
+            }
+          }
+        }
+        let pick = 0;
+        if (want !== 0 && capAt(want)) pick = want;
+        if (Math.abs(pick) > 1e-6) {
+          const { E2, H2 } = rotAt(pick);
+          jD.elbowN = E2;
+          jD.handN = H2;
+          tagVal(jD, 'nearHandRot', Math.abs(pick));
+        }
+        nearHandHist = {
+          bar: C.BAR_H, stage: f.stage, time: f.time,
+          own: { x: jD.handN.x - jD.shoulderN.x, y: jD.handN.y - jD.shoulderN.y },
+          hip: { x: jD.handN.x - hipNow.x, y: jD.handN.y - hipNow.y },
+          wu: Math.atan2(jD.elbowN.y - jD.shoulderN.y, jD.elbowN.x - jD.shoulderN.x),
+          rot: pick,
+        };
+      }
     }
     state.s = st;
     W469D = { flips: st.flips.slice(-12) };

@@ -1473,3 +1473,6 @@ src/rig.ts (uJ=1, W.425 join ease off), src/landpose.ts (HXN/HYN rows 1-3; far a
 ## W.480 near-arm face correction (2027-01-02)
 - src/rig.ts: near arm rotated about own shoulder when air centreline <0.06 m from head centre, smallest angle both ways to 0.062 m; hand caps 0.118 own / 0.112 hip enforced; chord/bend/side kept. Rotations: 4.60 tick8 1.449; 4.90 tick8 -1.100, tick20 3.600; 5.50 tick6 1.500, tick21 3.500; 6.00 tick4 -8.291, tick21 0.650 deg.
 - drawnheadarm PASS 0 air under (0/0/0/0), far visible 0 total; airarmcheck PASS 112.3-149.3 6/6; landsteps PASS 0.077/0.092/0.067/0.068; w178glitch 496; motioncheck 0; tsc pass; air worst near/far unchanged far, near improved on 5.50/6.00. KEPT. No publish.
+
+## W.480 near-arm face ramp + polearm cage fix (2027-01-02)
+- src/rig.ts: 6.00 near-face correction spread over air ticks 2..6, max 3.65 deg/frame; other bars' near-face rotations unchanged; final near-hand cage rotation capped by hand/upper-arm step caps (4.90 f362-f364 1.40/2.75/4.95 deg; f363 hand-head 0.182 m). polearmcheck PASS; drawnheadarm PASS 0 (0/0/0/0); airarmcheck PASS 11.00/* 112.3-149.3; landsteps PASS 0.077/0.092/0.067/0.068; w178glitch 495; motioncheck 0; tsc pass; air worst unchanged (none worse). Committed and pushed to w480-smallest-change; no gh-pages deploy.
