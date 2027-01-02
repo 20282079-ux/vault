@@ -1479,3 +1479,6 @@ src/rig.ts (uJ=1, W.425 join ease off), src/landpose.ts (HXN/HYN rows 1-3; far a
 
 ## W.480 footcheck near-foot air clamp (2027-01-02)
 - src/rig.ts: clamp final drawn air near toe to within 169.5 deg of pelvis->head away on default 4.90 bar; footAngN follows toe delta. footcheck PASS (worst 170 deg, t1.58); airarmcheck PASS; landsteps PASS; drawnheadarm PASS 0; polearmcheck PASS; w178glitch 496; motioncheck 0; tsc pass. Branch committed/pushed; no gh-pages deploy for fix (6100d9b published as bfdcc7d, index-Bp7bgz7d.js).
+
+## W.480 contact knee bend side fix (2027-01-02)
+- src/rig.ts: contact bendLeg side hint uses fwd instead of fwd*f.front (f.front=-1 late air bent knees backward). Only knees move; knee-side worst -0.105 -> 0.000 m at air 1.66. kneedir PASS; airlegcheck/airfootcheck/footcheck/airarmcheck/landsteps/drawnheadarm/polearmcheck PASS; w178glitch 476; motioncheck 0; tsc pass. Branch committed/pushed; no gh-pages deploy for fix (e65c859 published as 097e4f2, index-BjIAvb6P.js).

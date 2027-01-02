@@ -6978,7 +6978,9 @@ export function baseRig(f: Frame, prevArms?: { n: Vec; f: Vec; hn?: Vec; hf?: Ve
     const k = Math.max(0, Math.min(1, (t - 1.36) / (1.67 - 1.36)));
     if (k > 0) {
       const w = k * k * (3 - 2 * k);
-      const cn = { x: fwd.x * f.front, y: fwd.y * f.front };
+      // W.480: the contact knee bend keeps the patella on the body's fwd side
+      // (f.front is -1 through late air, so f.front * fwd bent the knee back).
+      const cn = { x: fwd.x, y: fwd.y };
       const bendLeg = (hp: Vec, kn: Vec, an: Vec, toe: Vec, deltaDeg: number) => {
         const dd = deltaDeg * w; // degrees
         if (dd <= 0) return { knee: kn, ankle: an, toe };
